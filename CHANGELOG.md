@@ -29,6 +29,10 @@ An independent review of Phase 3C named fourteen points. They and what became of
   `pnpm identity:setup-link <address>`; an authenticator app is still enough to sign in there.
 - Required before staging: a recovery waits until somebody was told
   ([DC-ADM-011](docs/planning/deferred-capabilities.md#33-platform-administration-dc-adm)).
+- The reviewer read the corrections as well and found all fourteen points closed. What was found on
+  the way waits for a follow-up (DC-ADM-012 to DC-ADM-015). Until then the
+  [operations page](docs/operations/control-plane-operations.md#when-an-account-or-a-link-is-in-the-wrong-hands)
+  says what to do when an account or a setup link is in the wrong hands.
 
 Beyond the review: Keycloak's account page says what to do when somebody disconnects their only way
 to sign in, and Keycloak's applications for administrators are off in the customers' realm as well.

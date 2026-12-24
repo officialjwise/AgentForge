@@ -86,13 +86,43 @@ On 2026-12-24 a separate Claude Code session, which had written none of this cod
 
 **Left for later.** A recovery takes effect at the end of its waiting period even if no message about it was delivered. The owner has decided that this has to change before staging: [DC-ADM-011](../../planning/deferred-capabilities.md#33-platform-administration-dc-adm).
 
-**Runs on 2026-12-24 with the corrections.** Each of them covered a part. The complete run and a clean first start on the last commit stand in the pull request.
+**The corrections were read again.** The reviewing session read them on 2026-12-24, at commit `dcce6c83`, and ran nothing. It found all fourteen points closed and no changed test that checks less than before. It named five new points: two of low weight and three remarks. No code was changed because of them, so that the complete run still counts.
+
+| New | Found | What becomes of it |
+|---|---|---|
+| 1, low | A reset does not end a setup link that is still open. The new link waits for it, and for that time another reset is refused | [DC-ADM-012](../../planning/deferred-capabilities.md#33-platform-administration-dc-adm). The [operations page](../../operations/control-plane-operations.md#when-an-account-or-a-link-is-in-the-wrong-hands) says what to do until then |
+| 2, low | The operations page said to suspend somebody first and then to reset their ways to sign in. That reset is refused for whoever is suspended, for staff and for customers. This is older than the corrections | DC-ADM-013. The operations page is corrected |
+| 3, remark | The check of the customers' realm lets a client pass that is named like a program and has four ways to sign in switched off. It does not look at two more: device codes and CIBA | DC-ADM-015. Nothing on the platform makes such a client |
+| 4, remark | When Keycloak cannot be reached and its address is not known either, the answer to a sign-out looks as if Keycloak had confirmed it | DC-ADM-014. AgentForge's own session is over in that case too |
+| 5, remark | The check of the realms does not report a client that uses a sign-in flow of its own, for example the former one of the staff, which stays for a rollback | DC-ADM-015. Only somebody who may manage the realm's clients can point one at it |
+
+**Runs on 2026-12-24 with the corrections.** The first three covered a part each. The complete run passed at the third attempt, and a clean first start followed at the same commit. The computer was the one described [above](#results).
 
 | Time (UTC) | Files | With | Result |
 |---|---|---|---|
 | 09:13 to 09:23 | Points 1, 2 and 9, before their commit | Keycloak 26.8.4, PostgreSQL 17.12, NATS 2.12.15 | Six ways to use these three points: with the former realm file all of them worked, with the new one none. `administration` passed with 166 tests, and `identity` with 24. In `journeys` 3 of 53 tests failed and in `live` 5 of 38, all because of mistakes in the tests |
 | 10:13 to 10:31 | The files of `d96812a4` | PostgreSQL 16.10, without NATS and without containers | An early check. `administration` passed with 177 tests, all but the file that starts the programs, which needs NATS. `audited`: 62 operations with a duty, 31 of them changing something, 2,338 entries, none missing |
 | 10:48 to 10:53 | Commit `8a36b104` | Keycloak 26.8.4, PostgreSQL 17.12, NATS 2.12.15 | `journeys` passed with 53 tests and `live` with 39 |
+| 11:11 to 11:24 | Commit `21bbd7ee` | The same, complete run | **Failed** in 2 of 25 steps, because of `restore`, `seed` and the Postman collections. Everything else passed |
+| 11:30 to 11:48 | Commit `bd768197` | The same, complete run | **Failed** in 1 of 24 steps, because of one test in `journeys` and one in `live`. Everything else passed |
+| 12:07 to 12:23 | Commit `dcce6c83` | The same, complete run | **Passed** in all 24 steps, with no failed and no skipped test |
+| 13:41 to 13:47 | Commit `dcce6c83` | The same, clean first start: a new clone, the documented commands, everything stopped and started once more | **Passed** in all 25 steps |
+
+Between the last two rows nobody worked on this. The session that made the corrections had reached its usage limit, from 12:16 to 13:31, and the complete run finished by itself in that time.
+
+In the complete run that passed, `unit` had 89 tests and 9 for the scripts, `integration` 323, `administration` 178, `identity` 24, `journeys` 53, `live` 39 and `seed` 12. `audited` saw 62 operations with a duty, 31 of them changing something, 2,336 entries and none missing. `isolation` tried 110 operations in 567 cases, and `restore` brought back all 60 tables. The two Postman collections sent 571 requests with 1,531 tests.
+
+Why the first two failed. All five causes were in tests and rehearsals, and nothing that runs on the platform was changed because of them:
+
+| Run | What failed | Why | Now |
+|---|---|---|---|
+| First | `restore` | The rehearsal made a setup token that names nobody, which the database now refuses. It also left the new table with the recovery settings empty | It fills both, so restoring them is checked as well |
+| First | `seed` | The test that example staff are never written where real staff work was refused for another setting, before the one that it is about | It sets that one as a real deployment would |
+| First | Postman, staff, workflow 4 | It expected a second setup link within seconds. That one now waits until the first is over | It looks for the link that waits |
+| Second | `journeys`: a member of staff cannot delete their account | Keycloak asks for a new sign-in first, as soon as the last one is a second old. The test expected the refusal at once, which only a fast run gives | It always signs in again and then expects the same refusal |
+| Second | `live`: signing out after Keycloak was stopped and started | Keycloak did not confirm the first sign-out within the two seconds that the API waits. The API then sends the browser to Keycloak's own page, as its contract says. The computer was short of memory, with about 10 GB swapped out. That is the likely reason and not a proven one: a delay made on purpose gives the same answer, but the slow answer itself did not come back | The test lets Keycloak do each of these requests once before it counts. That a slow sign-out has no test of its own is in the register (DC-ADM-014) |
+
+After `dcce6c83` came documents only, and a merge of `main` that changes nothing but `apps/web` and the changelog. Hosted CI checks the result.
 
 The early check says nothing about NATS, and nothing about how PostgreSQL 17 finds the rows of one older query of the email queue: both were left out there. The complete run covers them.
 

@@ -93,7 +93,7 @@ It prints the public half as `RECOVERY_ANCHOR=…`. That line, the addresses of 
 
 **What it does not do.** It gives no access to customers' data. It never gives two roles at once. If the account that `--replaces` suspends had support access, that ends and stands in the customer's audit trail, but the customer gets no email about it. The super administrator whom it appoints cannot approve their own proposals, also not as an owner, and actions of class C still take a second person. A request for `operations` counts only when it was signed after the last recovery of an owner was completed, so two signatures made together do not work. The date in a request is the signer's own statement: whoever holds the key could write a later one.
 
-**When the account of an owner is in the wrong hands.** Whoever has it can stop every recovery, and can keep one from beginning by suspending the person it is for. If there is another owner, suspend the account in the console, and no recovery is needed. The console never suspends the last owner. Then take the account away at the identity provider first:
+**When the account of an owner is in the wrong hands.** Whoever has it can stop every recovery, and can keep one from beginning by suspending the person it is for. If there is another owner, suspend the account in the console, and no recovery is needed. [These steps](#when-an-account-or-a-link-is-in-the-wrong-hands) let the person back in. The console never suspends the last owner. In that case, take the account away at the identity provider first:
 
 1. In Keycloak, in the staff realm, switch the account off.
 2. Wait for six minutes. An access token lives for five minutes, and an answer about it is kept for half a minute, so after that the account can change nothing here any more. A support access that it has open can still read until the staff session counts as idle, 15 minutes at most.
@@ -129,7 +129,7 @@ The relay compares the trails, the anchors and the accounts, and reports what do
 | `chain_broken` | An entry of the platform's audit trail was changed or is gone | Treat it as an attack on the database until you know better. Save the database and the file with the anchors, then compare with an earlier backup |
 | `anchor_differs` | The file says something else than the trail (`other_digest`, `entry_gone`), or lines of the file are missing (`lines_lost`) | The same. After a restore from a backup it is expected, see below |
 | `record_missing` | A customer's audit trail lacks what the platform did to that customer: it was never written there, or it is gone | Look the entry up in the platform's trail and tell the customer. Nothing adds it later |
-| `factor_unknown` | A member of staff has an authenticator app, or a passkey that nothing explains: no link from the platform, and no visit from the console by somebody who had a passkey already. Each link and each visit explains one passkey | Ask the person, by phone. If it is not theirs, suspend them at once and then reset their ways to sign in. A link that an administrator sent from Keycloak also leads here |
+| `factor_unknown` | A member of staff has an authenticator app, or a passkey that nothing explains: no link from the platform, and no visit from the console by somebody who had a passkey already. Each link and each visit explains one passkey | Ask the person, by phone. If it is not theirs, suspend them at once and [follow these steps](#when-an-account-or-a-link-is-in-the-wrong-hands). A link that an administrator sent from Keycloak also leads here |
 
 One kind closes by itself or with a note:
 
@@ -166,7 +166,7 @@ A link lets in a passkey, so a second one waits until the first is over. The aud
 
 | Outcome and code | What it means |
 |---|---|
-| `held`, `link_open` | An earlier link to this person can still be open. The new one goes out by itself when that is over, at the latest four hours and a quarter after the earlier one went out. Until then the approval that asked for it stays `approved` |
+| `held`, `link_open` | An earlier link to this person can still be open. The new one goes out by itself when that is over, at the latest four hours and a quarter after the earlier one went out. Until then the approval that asked for it stays `approved`. If somebody else may have the earlier link, [do not wait for this](#when-an-account-or-a-link-is-in-the-wrong-hands) |
 | `cancelled`, `link_waiting` | An earlier decision asked for a link as well, and that one goes out |
 | `cancelled`, `has_passkey` | The person has a passkey. They add another one in the console |
 | `cancelled`, `superseded` | Somebody was suspended or came back since. The later decision has work of its own |
@@ -181,6 +181,21 @@ Good to know:
 - Resetting the ways to sign in also removes the password. A customer then chooses "Forgot password?" on the sign-in page. Connected Google and GitHub accounts stay connected.
 - A passkey that somebody removes in the console works at Keycloak until the relay has done its work.
 - The two clients for this work (`OIDC_OPERATOR_KEY`, `STAFF_OIDC_OPERATOR_KEY`) can manage accounts in their realm. Only the relay holds their keys.
+
+### When an account or a link is in the wrong hands
+
+Somebody of the staff has a passkey that is not theirs, or somebody else may have read the email with their link. Resetting their ways to sign in is not enough then. It does not end a link that is still open, and it is refused for somebody who is suspended (`account_disabled`). Take these steps instead:
+
+1. Suspend the person in the console. That counts at once.
+2. Wait until the last link to them is over. That is four hours and a quarter after it went out, and the audit trail says when that was (`provider.link_sent`). Whoever has the link could use it if the person were back earlier.
+3. In Keycloak, in the staff realm, delete everything on the **Credentials** tab of the person's account: the password, every passkey and every authenticator app. The person would come back with whatever is left there.
+4. Make sure that nobody else can read the person's email, because the next link goes there. Then reinstate them. The platform finds no passkey and sends the link by itself.
+
+A second reset is no way around this. While a new link waits for an earlier one, another reset is refused (`already_requested`).
+
+**For a customer's account** the reset is refused as well while the account is disabled. Disable it, delete everything on the same tab in the customers' realm, then enable it again. The customer chooses "Forgot password?" on the sign-in page and sets up a new second factor. That link goes to their address too, so the same is true of their email.
+
+What would make this shorter is in the register: [DC-ADM-012 and DC-ADM-013](../planning/deferred-capabilities.md#33-platform-administration-dc-adm).
 
 ## Events and emails that were given up
 
