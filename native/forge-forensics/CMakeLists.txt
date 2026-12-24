@@ -149,7 +149,7 @@ target_compile_definitions(
 # Their label lets CI run them under AddressSanitizer in a job of their own and leave them out of
 # ThreadSanitizer.
 set(_crash_matrix
-    "*RecoveryPartsTest*:*StopAnywhereTest*:*AStoppedRecovery*:*StoppedExportTest*:*StoppedDispositionTest*:*ProcessDeathTest*")
+    "*RecoveryPartsTest*:*StopAnywhereTest*:*AStoppedRecovery*:*StoppedExportTest*:*StoppedDispositionTest*:*ProcessDeathTest*:*AnswerAfterAStopTest*")
 gtest_discover_tests(
   forge_forensics_tests
   TEST_PREFIX "Forensics."

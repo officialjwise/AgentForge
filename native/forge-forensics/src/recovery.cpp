@@ -224,7 +224,9 @@ class TenantRepair {
     return open();
   }
 
-  // The last writer may have died between a write and its flush.
+  // The last writer may have died between a write and its flush. The flush of the ledger here and
+  // the one before a HELLO answer (Ingestor::coverage) are each other's only cover: neither is
+  // removed because the tests still pass without it. AnswerAfterAStopTest fails without either.
   [[nodiscard]] VaultResult<void> flush() {
     if (auto synced = store_->ledger().sync(); !synced) {
       return synced;

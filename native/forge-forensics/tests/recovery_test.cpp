@@ -783,5 +783,198 @@ TEST_F(RecoveryTest, AnInterruptedEnrollmentGetsItsCustodyRecords) {
   EXPECT_GT(completed, 0U);
 }
 
+// ---- What an answer after a stop rests on -----------------------------------------------------
+// A HELLO answer says how far a run is held, and the collector deletes its copies up to there. So
+// everything the answer names must have been flushed. Four flushes stand for that: of the ledger
+// and of the custody ledger in recovery, and of both again before the answer. The independent
+// review (2026-12-24) found that no test noticed when a flush before the answer was removed, and
+// that the two flushes of the ledger are each other's only cover. The first test is the review's
+// probe. A killed process does not show a loss of power, so the test also records which flush came
+// before which answer. The same holds for the answer to a batch that is sent again: the second
+// and the third test.
+class AnswerAfterAStopTest : public RecoveryTest {
+ protected:
+  /// The first operation of this kind below `directory` among those numbered `from` to `to`.
+  [[nodiscard]] std::ptrdiff_t first(OperationKind kind, const std::string& directory,
+                                     std::size_t from, std::size_t to) const {
+    const auto& all = files_->operations();
+    for (std::size_t index = from; index < to && index < all.size(); ++index) {
+      if (all[index].kind == kind && all[index].path.starts_with(directory)) {
+        return static_cast<std::ptrdiff_t>(index);
+      }
+    }
+    return -1;
+  }
+};
+
+// The program is stopped after each of its operations: what it wrote stays, and what it did not
+// flush is not durable. It is started again as the service starts and asked for its coverage as a
+// HELLO does. Then the power fails and nothing unflushed is kept. What the answer called held must
+// still be held.
+TEST_F(AnswerAfterAStopTest, WhatAHelloCallsHeldWasFlushedAndSurvivesALossOfPower) {
+  const auto operations = operations_of_work();
+  std::size_t completed_by_recovery = 0;
+  // The owner's second case: the commit and its custody record are written, and the process is
+  // killed at the flush of that custody record.
+  std::size_t killed_at_custody_flush = 0;
+  for (std::size_t stop = 0; stop < operations; ++stop) {
+    start_over();
+    SCOPED_TRACE("operation " + std::to_string(stop));
+    const auto at_custody_flush = std::make_shared<bool>(false);
+    {
+      auto number = std::make_shared<std::size_t>(0);
+      files_->set_fault_plan([number, stop, at_custody_flush, custody = layout().custody](
+                                 std::size_t, const Operation& operation) {
+        if ((*number)++ != stop) {
+          return Fault{};
+        }
+        *at_custody_flush =
+            operation.kind == OperationKind::sync_file && operation.path.starts_with(custody);
+        return Fault{.kind = Fault::Kind::crash, .partial_bytes = operation.bytes};
+      });
+    }
+    run_until_crash([this] { work(); });
+    auto left = files_->after_process_death();
+    stop_and_renew_sources(2);
+    ASSERT_NO_FATAL_FAILURE(restart_on(std::move(left)));
+    ASSERT_TRUE(ingestor_->blocked().empty());
+
+    // The start. It flushes both logs whether or not it finds something to repair, and it flushes
+    // the ledger before a custody record names a commit of it.
+    const auto of_start = files_->operations().size();
+    const auto ledger_flushed = first(OperationKind::sync_file, layout().ledger, 0, of_start);
+    EXPECT_GE(ledger_flushed, 0) << "a start that did not flush the ledger";
+    EXPECT_GE(first(OperationKind::sync_file, layout().custody, 0, of_start), 0)
+        << "a start that did not flush the custody ledger";
+    killed_at_custody_flush += *at_custody_flush ? 1U : 0U;
+    const auto recovered = ingestor_->recovered().find(kTenantA);
+    if (recovered != ingestor_->recovered().end() && recovered->second.acquisitions_recorded > 0) {
+      ++completed_by_recovery;
+      const auto named = first(OperationKind::append, layout().custody, 0, of_start);
+      EXPECT_TRUE(ledger_flushed >= 0 && named >= 0 && ledger_flushed < named)
+          << "a start named a commit in custody before it flushed the ledger";
+    }
+
+    // The answer. This process flushes both logs before it says what is held.
+    const auto said = ingestor_->coverage(source_.submitter(), source_.stream(), source_.nonce());
+    ASSERT_TRUE(said) << why(said);
+    const auto of_hello = files_->operations().size();
+    EXPECT_GE(first(OperationKind::sync_file, layout().ledger, of_start, of_hello), 0)
+        << "an answer without a flush of the ledger before it";
+    EXPECT_GE(first(OperationKind::sync_file, layout().custody, of_start, of_hello), 0)
+        << "an answer without a flush of the custody ledger before it";
+
+    // The answer has left, and the collector may delete what it names. Now the power fails.
+    auto dark = files_->after_power_loss(0);
+    stop_and_renew_sources(3);
+    ASSERT_NO_FATAL_FAILURE(restart_on(std::move(dark)));
+    ASSERT_TRUE(ingestor_->blocked().empty()) << "after the loss of power the tenant does not open";
+    EXPECT_GE(ledger().coverage(source_.stream(), "col-1", source_.nonce()).value_or(0),
+              said.value().value_or(0))
+        << "an answer named something that a loss of power then took";
+    const auto redone = ingestor_->recovered().find(kTenantA);
+    EXPECT_FALSE(redone != ingestor_->recovered().end() && redone->second.acquisitions_recorded > 0)
+        << "a custody record that the answer rested on was gone after the loss of power";
+    if (HasFailure()) {
+      return;
+    }
+  }
+  EXPECT_GT(completed_by_recovery, 0U);
+  EXPECT_GT(killed_at_custody_flush, 0U);
+  RecordProperty("stops", static_cast<int>(operations));
+  RecordProperty("completed_by_recovery", static_cast<int>(completed_by_recovery));
+  RecordProperty("killed_at_custody_flush", static_cast<int>(killed_at_custody_flush));
+}
+
+// The review's second probe. A tenant gets its first batch, so each of its logs gets its first
+// segment: a new name in a directory. The program is stopped after each operation of that and
+// started again. The collector sends the batch again and gets an answer. Then the power fails and
+// nothing unflushed is kept, a directory's unflushed names included. The batch must be held. The
+// review found that no test noticed when a log no longer flushed the directory of a segment that
+// its process found and did not create (SegmentedLog::flush).
+TEST_F(AnswerAfterAStopTest, AFirstBatchAnsweredAfterARestartSurvivesALossOfPower) {
+  SimulatedSource other({.collector_id = "col-2", .source_id = "src-a", .key_label = "key-2"});
+  other.produce(2);
+  start_over();
+  expect_accepted(other, other.batch(1, 2, 1));
+  const auto operations = files_->operations().size();
+  std::size_t answered = 0;
+  for (std::size_t stop = 0; stop < operations; ++stop) {
+    start_over();
+    SCOPED_TRACE("operation " + std::to_string(stop));
+    plan(stop, [](const Operation& operation) {
+      return Fault{.kind = Fault::Kind::crash, .partial_bytes = operation.bytes};
+    });
+    run_until_crash([this, &other] {
+      static_cast<void>(ingestor_->ingest(other.submitter(), other.batch(1, 2, 1)));
+    });
+    auto left = files_->after_process_death();
+    stop_and_renew_sources(2);
+    ASSERT_NO_FATAL_FAILURE(restart_on(std::move(left)));
+    ASSERT_TRUE(ingestor_->blocked().empty());
+
+    const auto outcome = ingestor_->ingest(other.submitter(), other.batch(1, 2, 1));
+    ASSERT_TRUE(outcome) << why(outcome);
+    ASSERT_NE(outcome.value().status, IngestStatus::refused) << outcome.value().reason;
+    ++answered;
+
+    // The answer has left, and the collector may delete the batch. Now the power fails.
+    auto dark = files_->after_power_loss(0);
+    stop_and_renew_sources(3);
+    ASSERT_NO_FATAL_FAILURE(restart_on(std::move(dark)));
+    ASSERT_TRUE(ingestor_->blocked().empty()) << "after the loss of power the tenant does not open";
+    ASSERT_NE(ingestor_->store(testing::kTenantB), nullptr);
+    EXPECT_EQ(ledger(testing::kTenantB).batches().size(), 1U)
+        << "an answered batch that a loss of power then took";
+    if (HasFailure()) {
+      return;
+    }
+  }
+  EXPECT_EQ(answered, operations);
+  RecordProperty("stops", static_cast<int>(operations));
+}
+
+// The step that the review asked the crash matrix for. After each stop the program is started
+// again, the collector sends everything again and then asks, as a HELLO does, what is held. Then
+// the power fails and nothing unflushed is kept. Everything that was answered, by the stopped
+// program or by the one after it, must be held.
+TEST_F(AnswerAfterAStopTest, WhatWasAnsweredAfterARestartAndAResendSurvivesALossOfPower) {
+  const auto operations = operations_of_work();
+  std::size_t cases = 0;
+  for (std::size_t stop = 0; stop < operations; ++stop) {
+    start_over();
+    SCOPED_TRACE("operation " + std::to_string(stop));
+    plan(stop, [](const Operation& operation) {
+      return Fault{.kind = Fault::Kind::crash, .partial_bytes = operation.bytes};
+    });
+    run_until_crash([this] { work(); });
+    auto left = files_->after_process_death();
+    if (!is_new_case(*left)) {
+      continue;
+    }
+    ++cases;
+    stop_and_renew_sources(2);
+    ASSERT_NO_FATAL_FAILURE(restart_on(std::move(left)));
+    ASSERT_NO_FATAL_FAILURE(expect_that_a_resend_completes_it());
+    const auto said = ingestor_->coverage(source_.submitter(), source_.stream(), source_.nonce());
+    ASSERT_TRUE(said) << why(said);
+    EXPECT_EQ(said.value(), 10U);
+
+    // Every answer has left. Now the power fails.
+    auto dark = files_->after_power_loss(0);
+    stop_and_renew_sources(3);
+    ASSERT_NO_FATAL_FAILURE(restart_on(std::move(dark)));
+    ASSERT_NO_FATAL_FAILURE(expect_everything_answered_is_held());
+    EXPECT_EQ(ledger().batches().size(), 5U) << "a batch answered after the restart is gone";
+    EXPECT_EQ(ledger().coverage(source_.stream(), "col-1", source_.nonce()), 10U);
+    if (HasFailure()) {
+      return;
+    }
+  }
+  EXPECT_GT(cases, 0U);
+  RecordProperty("stops", static_cast<int>(operations));
+  RecordProperty("cases", static_cast<int>(cases));
+}
+
 }  // namespace
 }  // namespace agentforge::forensics
