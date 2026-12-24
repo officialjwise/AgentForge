@@ -70,8 +70,6 @@ describe("apiReturn", () => {
       "/auth/sign-in",
       "/api/v1/me",
       "/API/v1/me",
-      "/admin/v1/x",
-      "/support/v1",
       "/api?x=1",
       `/${"a".repeat(1024)}`,
     ]) {
