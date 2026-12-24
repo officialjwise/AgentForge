@@ -70,7 +70,7 @@ __pycache__/
 npm-debug.log*
 pnpm-debug.log*
 
-# Files of API clients that hold signed-in sessions or the results of runs: private to this computer
+# Postman: signed-in environments and the results of test runs (postman/README.md)
 /postman/private/
 /postman/results/
 

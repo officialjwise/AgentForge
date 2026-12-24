@@ -117,6 +117,7 @@ So the domain (OD-03) and the reviewed legal texts (OD-04) come first.
 | `{"status":"ok"}` appears although Google asked nothing | The window was still signed in. Use a new private window. |
 | `request.malformed` with status 400 after connecting Google or setting up a second factor | The result is in the address bar, as `action_status`. This test ends on a health check, which refuses the extra words in its address. The web application has a page for it. |
 | `auth.unauthenticated` with status 401 on the session page | Nobody is signed in to AgentForge in this window. Start with the first row. |
+| Keycloak knows the new account, and AgentForge does not | The sign-in began on Keycloak's own account page, so it ended there. AgentForge learns of an account when somebody signs in to AgentForge with it. Open the address of the first row. |
 | A second message asks you to confirm the address again | You connected Google while you were not signed in, so an account was made and connected in one go. Follow the newer link. |
 | It worked before, and now Google does not know the client | Google deletes a client that was not used for six months. Create a new one. |
 

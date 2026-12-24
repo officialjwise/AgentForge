@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { realms } from "../identity/provision.mjs";
+import * as office from "./seed-staff.mjs";
 import { examples, open, seed } from "./seed.mjs";
 
 test("the example data", async (t) => {
@@ -46,5 +47,43 @@ test("the example data", async (t) => {
   await t.test("only the local Keycloak gets to see the passwords", async () => {
     const elsewhere = { ...process.env, OIDC_ISSUER: "http://localhost:58081/realms/other" };
     await assert.rejects(open(elsewhere), /for the local Keycloak/);
+  });
+});
+test("the synthetic staff", async (t) => {
+  const { appoint, colleagues } = office;
+  const env = { ...process.env, STAFF_FACTOR: "second_factor" };
+  const world = await office.open(env);
+  t.after(world.close);
+  const unapproved = ["platform_owner", "platform_owner", "super_administrator"];
+  await t.test("a second run finds every role and adds nothing", async () => {
+    assert.deepEqual((await appoint(world, env)).sort(), colleagues.map((c) => c.email).sort());
+    assert.deepEqual(await appoint(world, env), []);
+  });
+  await t.test("everybody has the role that the realm file announces, and no other", async () => {
+    for (const { email, role } of colleagues) {
+      const { json } = await (await world.visit(email)).ask("GET", "/admin/v1/me");
+      assert.deepEqual(
+        json.roles.map((r) => [r.role, r.origin]),
+        [[role, unapproved.includes(role) ? "bootstrap" : "api"]],
+        email,
+      );
+    }
+  });
+  await t.test("the audit trail names the roles that nobody approved", async () => {
+    const auditor = await world.visit(colleagues.find((c) => c.role === "platform_auditor").email);
+    const about = "/admin/v1/audit/";
+    const { json } = await auditor.ask("GET", about + "entries?action=example_data.appoint");
+    assert.deepEqual(json.data.map((e) => e.details.role).sort(), unapproved);
+    for (const { actor_type, actor_id } of json.data)
+      assert.deepEqual([actor_type, actor_id], ["system", "example-data"]);
+    assert.equal((await auditor.ask("GET", about + "verification")).json.valid, true);
+  });
+  await t.test("only the local Keycloak gets to see the passwords", async () => {
+    const elsewhere = { ...env, STAFF_OIDC_ISSUER: "http://localhost:58081/realms/other" };
+    await assert.rejects(office.open(elsewhere), /for the local Keycloak/);
+  });
+  await t.test("an app is not enough where a passkey is needed", async () => {
+    const strict = { ...env, STAFF_FACTOR: "phishing_resistant" };
+    await assert.rejects(office.open(strict), /STAFF_FACTOR=second_factor/);
   });
 });

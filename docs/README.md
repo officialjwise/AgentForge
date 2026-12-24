@@ -76,6 +76,9 @@ The [index](adr/README.md) lists every record with its status. The table below s
 |---|---|---|
 | [api/conventions.md](api/conventions.md) | REST, error, event schema and versioning conventions | Initial |
 | [api/customer-api.md](api/customer-api.md) | Guide to the customer API for whoever builds a client | Living |
+| [api/customer-web-integration.md](api/customer-web-integration.md) | Connecting Forge Web to the customer API, screen by screen | Living |
+| [api/staff-console-integration.md](api/staff-console-integration.md) | Connecting the staff console to the administration API, screen by screen | Living |
+| [postman/README.md](../postman/README.md) | Every HTTP operation as a ready request, with workflows for customers and for staff, and one command that runs them all | Living |
 | [services/api-gateway/README.md](../services/api-gateway/README.md) | How the backend is built, and how to add an operation | Living |
 | [security/threat-model.md](security/threat-model.md) | Threat model: assets, actors, trust boundaries, threats and mitigations | Initial (extended each phase) |
 

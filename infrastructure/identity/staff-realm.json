@@ -207,6 +207,23 @@
       },
       "defaultScopes": ["basic", "acr", "forge-admin-api", "profile", "email"],
       "optionalScopes": []
+    },
+    {
+      "clientId": "_system",
+      "name": "_system",
+      "description": "Stands in on pages that belong to no application, such as signing out without one. Keycloak would make it with the first request that needs it, and two at once would end with an error. Nobody can sign in with it.",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-jwt",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": [],
+      "webOrigins": [],
+      "attributes": {},
+      "defaultScopes": [],
+      "optionalScopes": []
     }
   ],
   "disabledClients": ["account", "account-console"],

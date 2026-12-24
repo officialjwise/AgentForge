@@ -354,7 +354,13 @@ test("a copy that was changed, cut or made up is noticed without the platform", 
   const lines = file.trim().split("\n");
   for (const [name, changed] of [
     ["a line removed", [...lines.slice(0, 2), ...lines.slice(3)]],
-    ["a line changed", lines.map((l, i) => (i === 1 ? l.replace(/"sha256:./, '"sha256:0') : l))],
+    // One digest in 16 begins with a zero already. It gets another digit, whichever stands there.
+    [
+      "a line changed",
+      lines.map((l, i) =>
+        i === 1 ? l.replace(/"sha256:(.)/, (_, d) => `"sha256:${d === "0" ? 1 : 0}`) : l,
+      ),
+    ],
     ["no JSON", [...lines, "{"]],
     ["nothing about these entries", []],
   ] as const)
