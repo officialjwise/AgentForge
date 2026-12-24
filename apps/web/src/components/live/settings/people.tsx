@@ -25,20 +25,22 @@ import { ORG_ROLE_SUMMARIES } from "@/lib/role-summaries";
 import { ORG_ROLES, ORG_ROLE_LABELS, type OrgRole } from "@/lib/roles";
 import { LiveInvitationsGroup } from "./invitations";
 import { useLiveOrganization } from "./organization";
+import { LiveTeamDetail, LiveTeamsGroup } from "./teams";
 import { Loading, LiveProblem, useNow, useRead } from "./shared";
 
 /** How long typing pauses before the search goes to the API. Enter searches at once. */
 export const MEMBER_SEARCH_DELAY_MS = 300;
 
 /**
- * People in the live app: the organization's members, one member's role and removal, and the
- * invitations. Teams are planned here. What the person may do comes from the membership's
- * `permissions`; the API refuses anything else and says why.
+ * People in the live app: the organization's members, one member's role and removal, the teams and
+ * the invitations. What the person may do comes from the membership's `permissions`; the API
+ * refuses anything else and says why.
  */
 export function LivePeoplePanel({ item }: { item: readonly string[] }) {
   const org = useLiveOrganization();
   const [kind, id] = item;
   if (kind === "member" && id) return <MemberDetail userId={id} />;
+  if (kind === "team" && id) return <LiveTeamDetail teamId={id} />;
   return (
     <>
       <OrganizationScopeLine />
@@ -49,11 +51,7 @@ export function LivePeoplePanel({ item }: { item: readonly string[] }) {
         </p>
       ) : null}
       <MembersGroup />
-      <SettingsGroup id="teams" title="Teams">
-        <Alert tone="info" title="Planned">
-          Teams group members for projects and reviews. They give no rights of their own.
-        </Alert>
-      </SettingsGroup>
+      <LiveTeamsGroup />
       <LiveInvitationsGroup />
     </>
   );

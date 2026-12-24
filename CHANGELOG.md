@@ -6,6 +6,20 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, ninth slice: People, teams, in the live app
+
+- People › Teams lists the organization's teams from `GET /api/v1/orgs/{org_id}/teams`, with their
+  member counts and further pages by cursor. A team groups members and gives no rights of its own.
+  With `team.manage`, a name and an optional description create one (`POST`, with an
+  `Idempotency-Key` kept only while the API says the same request may be tried again); a taken
+  name is shown at its field.
+- A team's page lists its members. With `team.manage` a member can be removed, and one chosen from
+  the organization's members added (`PUT`, which changes nothing when repeated). The choice reads
+  at most five pages of 100 members and says so when there are more. Renaming and deleting a team
+  are not offered yet.
+- Without `team.read` the group says the role doesn't include teams. Nothing in People is shown as
+  Planned any more.
+
 ### Phase 3D-4, eighth slice: People, invitations, in the live app
 
 - People › Invitations lists the organization's invitations from
