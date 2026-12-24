@@ -559,15 +559,24 @@ func TestWorkspaceLife(t *testing.T) {
 }
 
 func TestRoom(t *testing.T) {
-	b := newBench(t, func(c *Config) { c.PerTenant = 3 })
+	t.Run("the limit of the tenant", func(t *testing.T) { room(t, 3, 2) })
+	t.Run("the limit of the backend", func(t *testing.T) { room(t, 10, 1) })
+}
+
+// room fills one or two backends, each with places for 2 runs, and counts.
+func room(t *testing.T, perTenant, backends int) {
+	b := newBench(t, func(c *Config) { c.PerTenant = perTenant })
 	report := fake.Report(domain.TrustedLocalNone)
 	report.MaxConcurrentRuns = 2
 	id, _ := b.attach("one", scripted(t, t.TempDir(), report))
-	other, _ := b.attach("two", scripted(t, t.TempDir(), report))
-	spaces := []string{b.workspace(id), b.workspace(other)}
+	spaces := []string{b.workspace(id)}
+	if backends == 2 {
+		other, _ := b.attach("two", scripted(t, t.TempDir(), report))
+		spaces = append(spaces, b.workspace(other))
+	}
 	var runs []string
 	for i := range 10 {
-		runs = append(runs, b.run(spaces[i%2], "sleep", "0.1"))
+		runs = append(runs, b.run(spaces[i%backends], "sleep", "0.1"))
 	}
 	most, mostOfOne := 0, 0
 	b.until("all are closed", func() bool {
@@ -582,13 +591,44 @@ func TestRoom(t *testing.T) {
 		most, mostOfOne = max(most, all), max(mostOfOne, one)
 		return open == 0
 	})
-	if most > 3 || mostOfOne > 2 {
+	if most > perTenant || mostOfOne > 2 {
 		t.Errorf("%d at the same time, %d of one backend", most, mostOfOne)
 	}
 	for _, run := range runs {
 		b.closes(run, domain.Succeeded)
 	}
 	t.Logf("at most %d at the same time, %d of one backend", most, mostOfOne)
+}
+
+// A report is stored once and in order, and a change of a run needs its newest version.
+func TestReports(t *testing.T) {
+	b, _, _, w := simple(t, nil)
+	run := b.run(w, "sleep", "30")
+	b.reaches(run, statemachine.RunRunning)
+	ctx := t.Context()
+	err := b.b.Store.In(ctx, b.tenant, func(tx *store.Tx) error {
+		r, err := tx.Run(ctx, run, true)
+		if err != nil {
+			return err
+		}
+		before := r
+		again := domain.AttemptEvent{Kind: domain.ProcessExited, Source: r.Last.Source, OccurredAt: time.Now(), Exit: &domain.Exit{}}
+		if err := apply(ctx, tx, &r, again); err != nil || r.LastSeq != before.LastSeq || r.State != before.State {
+			t.Errorf("a repeated report changed the run to %s, %d: %v", r.State, r.LastSeq, err)
+		}
+		again.Source += 2
+		refuses(t, "a report after a gap", apply(ctx, tx, &r, again), domain.Conflict)
+		if err := tx.Save(ctx, &r); err != nil {
+			return err
+		}
+		refuses(t, "a change of an old version", tx.Save(ctx, &before), domain.PreconditionFailed)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.cancel(run, domain.Terminate)
+	b.closes(run, domain.Killed)
 }
 
 // Another tenant learns nothing, not even that something exists.
