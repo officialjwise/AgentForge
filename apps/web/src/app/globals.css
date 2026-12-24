@@ -4444,6 +4444,12 @@ html[data-theme="light"] .inbox-drawer::backdrop {
   gap: 0.25rem;
   min-height: 1.5rem;
 }
+/* The live footer for somebody signed in: Settings and signing out, side by side. */
+.auth-foot-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--af-space-1);
+}
 .preview-pill-static {
   display: inline-flex;
   align-items: center;
@@ -4854,6 +4860,24 @@ button.org-row:disabled .org-avatar {
 .org-row-chevron {
   flex: none;
   color: var(--af-color-text-muted);
+}
+/* A row with buttons of its own (an invitation) is not a link: no hover, and it wraps on phones. */
+.org-row[data-static] {
+  flex-wrap: wrap;
+}
+.org-row[data-static]:hover {
+  background: var(--af-color-surface-1);
+}
+.org-row-actions {
+  display: flex;
+  flex: none;
+  gap: var(--af-space-1);
+  margin-inline-start: auto;
+}
+/* A refusal or confirmation that belongs to one row, under it. */
+.org-row-problem {
+  padding: 0 var(--af-space-3) var(--af-space-3);
+  background: var(--af-color-surface-1);
 }
 .org-section {
   display: flex;

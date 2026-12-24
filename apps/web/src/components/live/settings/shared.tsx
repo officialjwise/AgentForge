@@ -3,8 +3,9 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Alert, Button } from "@agentforge/ui/react";
+import { answerInvitation, type Organization } from "@/api/account";
 import { signInHref, type Session } from "@/api/auth";
-import type { ApiResult } from "@/api/client";
+import { apiClient, newIdempotencyKey, type ApiResult } from "@/api/client";
 import { ProblemNotice } from "@/components/ProblemNotice";
 import { ACCOUNT_ACTIONS, accountActionResult, type AccountAction } from "@/lib/account-actions";
 import { describeProblem, type Problem } from "@/lib/problems";
@@ -200,4 +201,27 @@ export function AccountActionBanner() {
 export function useNow(): string {
   const [now] = useState(() => new Date().toISOString());
   return now;
+}
+
+/**
+ * Accepting or declining one invitation. One `Idempotency-Key` per decision, kept when the same
+ * answer is sent again (for example after a step-up). `onAnswered` gets the organization joined, or
+ * null after declining.
+ */
+export function useInvitationDecision(
+  invitationId: string,
+  onAnswered: (joined: Organization | null) => void,
+) {
+  const [keys] = useState(() => ({ accept: newIdempotencyKey(), decline: newIdempotencyKey() }));
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const answer = async (kind: "accept" | "decline") => {
+    setBusy(true);
+    setProblem(null);
+    const result = await answerInvitation(apiClient(), kind, invitationId, keys[kind]);
+    setBusy(false);
+    if (result.ok) onAnswered(result.data);
+    else setProblem(result.problem);
+  };
+  return { busy, problem, answer };
 }

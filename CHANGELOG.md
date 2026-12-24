@@ -6,6 +6,28 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, fifth slice: choosing and creating an organization in the live app
+
+- `/auth/select-organization` lists the person's organizations from `GET /api/v1/me/organizations`
+  and the invitations addressed to them, with Accept and Decline. Opening one remembers it with
+  `PATCH /api/v1/me` (`last_organization_id`); that is a convenience, so the organization opens
+  even if remembering fails. The personal workspace is created with
+  `PUT /api/v1/me/personal-workspace` only when the person presses the button, and only from a
+  confirmed address.
+- `/auth/create-organization` creates one with `POST /api/v1/orgs` and an `Idempotency-Key` that is
+  kept while the same name and address are sent again. A taken address is shown at its field; the
+  addresses `auth`, `api` and `account` are refused before sending, because the app's own routes
+  use them and the API does not refuse them yet.
+- `/{org}` is a first start page for an organization the person belongs to: its name, their role,
+  the platform's notices (`GET /api/v1/notices`), "changes are paused", and a suspended or
+  scheduled deletion state. An organization that does not exist and one of somebody else's show
+  the same "Organization not found". Projects, people and the organization's settings are shown as
+  Planned.
+- The root opens the organization chosen last, or the choice. Signed-in pages carry Settings and
+  signing out in their footer.
+- The isolation test expects the preview's one-segment organization addresses to open the live
+  organization page, with no sample text; deeper preview addresses stay not found.
+
 ### Phase 3D-4, fourth slice: the person's own Settings in the live app
 
 - Signed in, the live root opens Settings (`?settings=`) with the person's own sections. Account:
