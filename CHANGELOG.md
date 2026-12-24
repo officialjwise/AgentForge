@@ -6,6 +6,17 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, first slice: the same-origin API proxy (no screen connected yet)
+
+- `apps/web` can pass every request under `/api` on to the control-plane API named by the
+  server-side `AF_WEB_API_ORIGIN`. The proxy exists only in a build without the sample preview;
+  a preview build ignores the variable. Only an origin is accepted (plain http only for a loopback
+  host), and an invalid value stops the build.
+- `pnpm --filter @agentforge/web dev:integrated` runs the development server as the live app, with no
+  preview route, on port 3200. `dev` stays the sample preview.
+- `apps/web` depends on `@agentforge/sdk-typescript`; nothing uses it yet. No screen, session,
+  CSRF or Content-Security-Policy change is part of this slice.
+
 ### Notification catalogue: EM-033 to EM-100 in the registry, as designs (not sent)
 
 - The e-mail registry (`packages/email/src/catalogue.v1.json`, version 1.1.0) now lists the 68 designed
