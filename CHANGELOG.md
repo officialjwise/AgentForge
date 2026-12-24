@@ -67,6 +67,119 @@ releasable artifacts exist; until then entries are grouped by phase.
 - The sensor's TLS layer can name the key of a peer's certificate, which the vault compares with the
   enrolled one.
 
+### Corrections after the security review of the platform administration (2026-12-24)
+
+An independent review of Phase 3C named fourteen points. They and what became of each are in the
+[evidence](docs/evidence/phase-3c/README.md#the-security-review). In short:
+
+- Staff: only a link adds a first passkey, and without a passkey a password opens nothing. Keycloak's
+  own applications are switched off for them, and they cannot change the name that a customer sees.
+  A second link waits until the first one is over, and a passkey that no link and no visit from the
+  console explains is reported.
+- First owner: the setup token is for one named person (`pnpm admin:bootstrap prepare --person`).
+- Recovery: one contact at least is somebody outside of the staff. Another key or other contacts are
+  written down, and the staff and the former contacts get an email.
+- Support: a ticket ends with an idle session. The database compares an emergency access with every
+  part of its approval, and a customer whom no message can reach is a finding.
+- Nobody closes a finding about themselves, and a warning gets through however many messages were
+  sent before it.
+- The administration's contract has one more kind of finding, `customer_not_told`. The customers'
+  contract did not change. Migration 0023, two more emails.
+- After updating, run `pnpm setup:dev` once. Setup tokens for a first owner that were not used yet
+  are worthless afterwards. For a first passkey on your machine there is
+  `pnpm identity:setup-link <address>`; an authenticator app is still enough to sign in there.
+- Required before staging: a recovery waits until somebody was told
+  ([DC-ADM-011](docs/planning/deferred-capabilities.md#33-platform-administration-dc-adm)).
+- The reviewer read the corrections as well and found all fourteen points closed. What was found on
+  the way waits for a follow-up (DC-ADM-012 to DC-ADM-015). Until then the
+  [operations page](docs/operations/control-plane-operations.md#when-an-account-or-a-link-is-in-the-wrong-hands)
+  says what to do when an account or a setup link is in the wrong hands.
+
+Beyond the review: Keycloak's account page says what to do when somebody disconnects their only way
+to sign in, and Keycloak's applications for administrators are off in the customers' realm as well.
+The results of the owner's second try with Google and GitHub are in the
+[record of Phase 3B](docs/evidence/phase-3b/README.md#trying-google-and-github-for-real).
+
+### Phase 3D-4, fifth slice: choosing and creating an organization in the live app
+
+- `/auth/select-organization` lists the person's organizations from `GET /api/v1/me/organizations`
+  and the invitations addressed to them, with Accept and Decline. Opening one remembers it with
+  `PATCH /api/v1/me` (`last_organization_id`); that is a convenience, so the organization opens
+  even if remembering fails. The personal workspace is created with
+  `PUT /api/v1/me/personal-workspace` only when the person presses the button, and only from a
+  confirmed address.
+- `/auth/create-organization` creates one with `POST /api/v1/orgs` and an `Idempotency-Key` that is
+  kept while the same name and address are sent again. A taken address is shown at its field; the
+  addresses `auth`, `api` and `account` are refused before sending, because the app's own routes
+  use them and the API does not refuse them yet.
+- `/{org}` is a first start page for an organization the person belongs to: its name, their role,
+  the platform's notices (`GET /api/v1/notices`), "changes are paused", and a suspended or
+  scheduled deletion state. An organization that does not exist and one of somebody else's show
+  the same "Organization not found". Projects, people and the organization's settings are shown as
+  Planned.
+- The root opens the organization chosen last, or the choice. Signed-in pages carry Settings and
+  signing out in their footer.
+- The isolation test expects the preview's one-segment organization addresses to open the live
+  organization page, with no sample text; deeper preview addresses stay not found.
+
+### Phase 3D-4, fourth slice: the person's own Settings in the live app
+
+- Signed in, the live root opens Settings (`?settings=`) with the person's own sections. Account:
+  the profile from `GET /api/v1/me`, saved with `PATCH /api/v1/me` against the revision read
+  (`If-Match`), the identity provider's changes (name, address, password) as links to
+  `/api/v1/auth/login?action=…`, the organizations from `GET /api/v1/me/organizations` with Leave,
+  and the invitations addressed to the person with Accept and Decline. Security & login: the second
+  factor's actions and the sessions, with Revoke and Sign out everywhere else. Appearance: the four
+  device preferences. Notifications is shown as Planned.
+- A refusal shows what the API means: an ended session opens the session-expired page, a step-up
+  offers the sign-in the server asks for, a list that can't be read never shows as empty.
+- The Settings dialog's frame, sections, search and layout pieces are shared with the preview
+  without its sample data. A unit test walks the live app's imports and fails if any reaches
+  `src/preview`, `src/fixtures` or `src/data/preview`.
+- An account action name inherited by every object (`?action=toString`) no longer makes the dialog
+  throw.
+
+### Phase 3D-4: the auth check of the return rule
+
+- A return address after sign-in is refused when it is an auth page in any letter case, as
+  `/api` already was, and no longer when it only starts with those letters: `/authors` is an
+  organization's address and now comes back after sign-in.
+
+### Phase 3D-4, third slice: sign-in and session in the live app
+
+- The live app (a build without the sample preview) has its own sign-in, create account, signed-out,
+  session-expired and access-denied pages (`*.live.tsx`). They show only the sign-in methods
+  `GET /api/v1/auth/providers` names, as links to `/api/v1/auth/login`; credentials are entered only
+  at the identity provider. The API's `?error=` words have their own messages.
+- The root reads `GET /api/v1/auth/session`: signed out, it opens the sign-in page; signed in, it
+  says who is signed in and offers signing out (`POST /api/v1/sessions/current/revoke`, then the
+  identity provider's sign-out address when the API gives one). No organization data is shown yet.
+- `build:integrated` now stops without `AF_WEB_API_ORIGIN`. The isolation test builds with an origin
+  where nothing listens and checks the live pages for sample text as well.
+- The signed-out layout, provider marks and return-address rule moved out of the preview's code,
+  unchanged.
+
+### Phase 3D-4, second slice: the browser's API client (no screen connected yet)
+
+- `apps/web/src/api`: one client for the control-plane API through the `/api` proxy. Every change
+  carries the session's CSRF token, which is kept in memory only; reads carry none. Nothing is
+  cached and no redirect is followed.
+- After 403 `auth.csrf_invalid` the client reads the session again and repeats the request once,
+  with the same `Idempotency-Key`.
+- An answer that is not a problem document, such as the proxy's plain-text 500, or no answer at all,
+  shows the usual error state with no code. A bare 429 shows "wait".
+
+### Status lines in CLAUDE.md, the evidence items of the Phase 3 gate, and the status matrix (2026-12-24)
+
+- `CLAUDE.md`: the header status now says implementation is in progress and points to
+  `docs/planning/implementation-status.md` and `docs/planning/current.md` for what is merged. The
+  note in section 9A now says what has merged since the amendment (the 3C foundation, API only, and
+  the first console screens as a preview on example data; neither accepted). No rule changed.
+- Prompts 03 and 04: evidence timelines and verification reports belong to the 2C gate. They
+  neither pass nor block the Phase 3 gate; its evidence part still needs 2B.
+- `docs/planning/current.md`: the status matrix records the owner's decisions of 2026-12-24: 4A
+  started, the review commit of the vault PR named, the 5A.1 entry exception approved, the 3D-4 order.
+
 ### Both APIs in Postman, example staff, and a guide for each web application (2026-12-24; PR #51, merge `c4b5c58`)
 
 - Two generated Postman collections, one for customers and one for the platform's staff: a request

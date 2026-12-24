@@ -1,8 +1,10 @@
 <#-- Adapted by AgentForge from Keycloak 26.8.4 base/login/error.ftl (Apache License 2.0). See themes/NOTICE.md. -->
 <#import "template.ftl" as layout>
+<#-- Staff only: the password is right, and there is no passkey yet that the account could be opened with. -->
+<#assign notSetUp = (((message.summary)!"") == msg("afNotSetUp"))>
 <@layout.registrationLayout displayMessage=false; section>
   <#if section = "header">
-    <#if layout.linkGone>${msg("afLinkGoneTitle")}<#else>${kcSanitize(msg("errorTitle"))?no_esc}</#if>
+    <#if layout.linkGone>${msg("afLinkGoneTitle")}<#elseif notSetUp>${msg("afNotSetUpTitle")}<#else>${kcSanitize(msg("errorTitle"))?no_esc}</#if>
   <#elseif section = "form">
     <div id="kc-error-message" class="auth-stack">
       <#if layout.linkGone>

@@ -20,8 +20,8 @@ pnpm install --frozen-lockfile
 pnpm --filter @agentforge/web dev            # http://localhost:3200 → /my-org (preview included in dev)
 # production build with the preview:
 pnpm --filter @agentforge/web build:preview && pnpm --filter @agentforge/web start:preview   # 127.0.0.1:3201
-# production build without it (what ships until 3D-4):
-pnpm --filter @agentforge/web build:integrated && pnpm --filter @agentforge/web start:integrated   # 127.0.0.1:3202
+# production build without it, the live app (needs the API's origin; fixed at build time):
+AF_WEB_API_ORIGIN=http://localhost:3001 pnpm --filter @agentforge/web build:integrated && pnpm --filter @agentforge/web start:integrated   # 127.0.0.1:3202
 # the live app against the local API (3D-4, in progress): no preview, /api proxied to the API
 AF_WEB_API_ORIGIN=http://localhost:3001 pnpm --filter @agentforge/web dev:integrated   # http://localhost:3200
 ```
@@ -29,7 +29,8 @@ AF_WEB_API_ORIGIN=http://localhost:3001 pnpm --filter @agentforge/web dev:integr
 `dev` is always the sample preview and never reaches a backend. `dev:integrated` is the live app: it
 compiles no preview route and passes every request under `/api` on to the API named by the
 server-side `AF_WEB_API_ORIGIN` (an origin only; plain http only for a loopback host). Without that
-variable there is no proxy; an invalid value stops the server or build. The rule lives in
+variable the development server has no proxy and `build:integrated` stops; an invalid value stops
+either. The rule lives in
 `config/api-proxy.ts`. A production build fixes the target when it is built. The backend runs with
 `pnpm backend:dev` from the repository root (API on 3001); it expects the app at
 `http://localhost:3200`.
@@ -52,6 +53,10 @@ preview panel. They are not authorization.
 | `public/brand` | Official GitHub and Google marks for the sign-in buttons ([provenance](docs/brand-assets.md)) |
 | `src/components/settings` | The Settings dialog and its panels (Personal, Workspace, Plan, Engineering) |
 | `src/components/screens` | Work screens and the auth screens |
+| `src/app/(live)` | Live-app routes (`*.live.tsx`, compiled only in a build without the preview): sign in, create account, signed out, session expired, access denied, choosing and creating an organization, and an organization's start page at `/{org}`. The root (`src/app/page.tsx`) opens the organization chosen last, or the choice. Signed-in pages carry the person's own Settings and signing out in their footer |
+| `src/api` | The browser's API client, the in-memory CSRF token, sign-in links and sign-out |
+| `src/components/live` | The live app's pages, on the server's answers, with no sample data |
+| `src/components/settings/SettingsFrame.tsx`, `layout.tsx`, `links.tsx`, `src/lib/settings-sections.ts` | The Settings dialog's frame, sections and layout, shared by the preview and the live app; they hold no sample data |
 | `src/preview` | Route records, settings locations and search, providers, the per-tab preview store |
 | `src/fixtures` | Typed sample data and the settings registry |
 | `src/lib` | Device preferences (`af-web-prefs`), formatting |
@@ -70,7 +75,8 @@ pnpm --filter @agentforge/web typecheck
 pnpm --filter @agentforge/web test
 pnpm --filter @agentforge/web build:preview
 pnpm --filter @agentforge/web test:e2e        # desktop and mobile projects, port 3201
-pnpm --filter @agentforge/web build:integrated
+# an origin where nothing listens, so the isolation run never reaches a backend:
+AF_WEB_API_ORIGIN=http://127.0.0.1:9 pnpm --filter @agentforge/web build:integrated
 pnpm --filter @agentforge/web test:isolation  # proves no preview text reaches the integrated build, port 3202
 ```
 

@@ -6,10 +6,10 @@
 | Title | Identity and control plane (overview, shared context, exit gate) |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0); amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): subphase 3C added inside the Phase 3 gate |
+| Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0); amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): subphase 3C added inside the Phase 3 gate; amended 2026-12-24 (DEC-1D-269, recorded in coordination records not yet published): evidence timelines and verification reports belong to the 2C gate (section 17) |
 | Parent | Build order, CLAUDE.md section 11 |
 | Subphases | [3A](03a-api-foundation-persistence.md) API foundation and persistence; [3B](03b-identity-authorization-evidence-api.md) identity, authorization and evidence API; [3C](03c-platform-administration-foundation.md) platform administration foundation (API only) |
-| Prerequisites | 0B merged. 3A can start after 0B. 3B evidence API needs 2A contracts merged; live evidence queries need 2B. |
+| Prerequisites | 0B merged. 3A can start after 0B. 3B evidence API needs 2A contracts merged; live evidence queries need 2B. Evidence timelines and verification reports need 2C and are verified at the 2C gate, not here (section 17). |
 | Estimated sessions | 3A: 2 to 3; 3B: 3 to 4; 3C: 4; phase gate verification: 1 |
 | Environment class | Local macOS (Docker Compose for PostgreSQL, NATS and the identity provider). No Linux lab required. Cloud sessions only for documentation edits. |
 
@@ -225,6 +225,8 @@ Phase 3 builds a minimal TypeScript API, PostgreSQL migrations, users/organizati
 - [ ] Real test output recorded with commands, exit codes and commit SHA; docs and traceability updated; owner review requested.
 
 If 2B is not merged, the evidence API part of the gate is **Blocked** (fixture-backed tests may pass, but live evidence access is not claimed). A Blocked evidence part means the gate is not passed. Phase 4A alone may still begin under the narrow entry exception in [Phase 4 overview section 2.1](04-forgeruntime.md#21-entry-exception-for-4a-only) ([DEC-1D-190, DEC-1D-200](../docs/planning/decisions.md)). The gate report then names each Blocked evidence item and confirms that 4A does not depend on it.
+
+**Timelines and verification reports belong to the 2C gate** (DEC-1D-269, recorded in coordination records not yet published). The case timeline of 3B-F16, the verification runs and reports of 3B-F18 and the verifier interface they call come from 2C ([02c-provenance-timeline-verifier.md](02c-provenance-timeline-verifier.md)). They are verified when the 2C gate runs, on the revision it runs on, and they neither pass nor block this gate. The Phase 3 evidence item above covers case scoping, access custody records and the absence of mutation and deletion endpoints. Its live part still needs 2B. The gate report lists the timeline and verification items as "2C gate", not as Blocked.
 
 ## 18. Acceptance criteria and definition of done (phase)
 

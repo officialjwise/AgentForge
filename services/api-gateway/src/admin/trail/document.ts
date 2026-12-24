@@ -38,6 +38,7 @@ export const details = {
     blocked_by: nullable(label),
     changes: list(change, 50),
     comment: free,
+    contacts: count,
     customer_told_from: time,
     data_request_id: label,
     expires_at: time,

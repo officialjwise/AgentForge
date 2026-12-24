@@ -353,6 +353,8 @@ describe("sign-in return address", () => {
   it("accepts same-site workspace paths", () => {
     expect(safeReturn("/northwind/tasks/t-142")).toBe("/northwind/tasks/t-142");
     expect(safeReturn("/northwind/logs?env=env-staging")).toBe("/northwind/logs?env=env-staging");
+    // Only the /auth segment is refused, not a longer one.
+    expect(safeReturn("/authors")).toBe("/authors");
   });
 
   it("rejects other sites, protocol-relative links, scripts and auth loops", () => {
@@ -362,6 +364,8 @@ describe("sign-in return address", () => {
       "javascript:alert(1)",
       "/\\evil.example",
       "/auth/sign-in",
+      "/AUTH/sign-in",
+      "/auth",
       "northwind",
       "",
       null,

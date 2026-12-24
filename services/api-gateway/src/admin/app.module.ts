@@ -98,12 +98,17 @@ export async function createAdministration(cfg: Shared, id: Staff, options: Opti
   const { log = logger(), now = Date.now } = options;
   const db = pool(cfg);
   const vault = new Vault(id.secrets);
+  const messages = new Messages(
+    new Mailer(new Vault(id.mailSecrets), id.webOrigin),
+    id.customerOrigin,
+    log,
+  );
   const realm = staffRealm(id);
   const { provider, keys, tokens, sessions, login } = assemble(realm, {
     db,
     retry: cfg,
     vault,
-    observer: new StaffAccounts(vault, now),
+    observer: new StaffAccounts(vault, messages, now),
     log,
     now,
   });
@@ -119,20 +124,16 @@ export async function createAdministration(cfg: Shared, id: Staff, options: Opti
   );
   const paging = { ...cfg, cursor: id.cursor };
   const desk = new Desk(db, paging, id.factor, log, now);
-  const messages = new Messages(
-    new Mailer(new Vault(id.mailSecrets), id.webOrigin),
-    id.customerOrigin,
-  );
   const decisions = new Decisions(desk, id.decided);
   const governance = new Governance(desk, messages, decisions, [
     ...staffHandlers({ issuer: id.issuer, sessions, messages }),
     ...customerHandlers(messages),
     ...configurationHandlers,
     ...trailHandlers,
-    ...supportHandlers(messages, decisions),
+    ...supportHandlers(messages, decisions, log),
     ...recoveryHandlers,
   ]);
-  const support = new SupportService(desk, governance, messages);
+  const support = new SupportService(desk, governance, messages, log);
   const signs = new Signs(db, "administration", log);
   const minutely = setInterval(() => {
     for (const [name, work] of [

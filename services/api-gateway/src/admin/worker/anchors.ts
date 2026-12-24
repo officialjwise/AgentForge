@@ -6,7 +6,7 @@ import type { Pool, PoolClient } from "pg";
 import type { Logger } from "pino";
 import { transaction } from "../../db/transaction";
 import { line, readLine, type Anchor } from "../trail/document";
-import { found, settled, type Finding } from "./findings";
+import { found, settled, type Finding } from "../findings";
 const minute = 60000;
 // More than the longest line.
 const reach = 4096;

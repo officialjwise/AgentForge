@@ -30,6 +30,15 @@ record: `docs/adr/ADR-0030-customer-web-workspace-foundation.md`.
   (`config/api-proxy.ts`), which exists only in a build without the preview and only when the
   server-side `AF_WEB_API_ORIGIN` is a valid origin. No other prefix is proxied, and no API address
   appears in browser code or in a `NEXT_PUBLIC_*` variable.
+- Live-app routes are `*.live.tsx` under `src/app/(live)`, compiled only in a build without the
+  preview; preview routes are `*.preview.tsx`. A live page imports nothing from `src/preview`,
+  `src/fixtures` or `src/data/preview` and shows no sample value.
+  `tests/unit/live-imports.test.ts` walks the imports of every live route, the root files,
+  `src/components/live` and the modules shared with the preview (the Settings frame, its sections
+  and layout) and fails on any path into those folders. A module shared by both stays free of them.
+- Browser requests go through `src/api/client.ts`. The CSRF token stays in memory (`src/api/csrf.ts`):
+  never in storage, a cookie, the URL or a log. Changes carry it; reads do not. Sign-in is a page
+  navigation, never a request. A repeated request keeps its `Idempotency-Key`.
 - No token, secret, role decision or tenant ID in browser code. The `?as=` and `?state=` preview
   parameters select fixture data; they are not authorization.
 - No dead controls and no fabricated success. A fixture action says what it did not do.
@@ -56,7 +65,7 @@ pnpm --filter @agentforge/ui test && pnpm --filter @agentforge/ui typecheck
 pnpm --filter @agentforge/web lint && pnpm --filter @agentforge/web typecheck \
   && pnpm --filter @agentforge/web test && pnpm --filter @agentforge/web build:preview
 pnpm --filter @agentforge/web test:e2e
-pnpm --filter @agentforge/web build:integrated && pnpm --filter @agentforge/web test:isolation
+AF_WEB_API_ORIGIN=http://127.0.0.1:9 pnpm --filter @agentforge/web build:integrated && pnpm --filter @agentforge/web test:isolation
 # and, after any packages/ui change:
 pnpm --filter @agentforge/website lint && pnpm --filter @agentforge/website typecheck \
   && pnpm --filter @agentforge/website test && pnpm --filter @agentforge/website build

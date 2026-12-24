@@ -6,16 +6,18 @@ session and message: the themes change how a page looks and what it says, never 
 | Theme | Used by | Contains |
 |---|---|---|
 | `agentforge` | Not selected directly | Layout, form controls, icons, styles, fonts and the shared wording |
-| `agentforge-customer` | Realm `agentforge-customer` | Customer brand panel and its wording; customer emails |
+| `agentforge-customer` | Realm `agentforge-customer` | Customer brand panel and its wording; customer emails; the words of one refusal on the account page |
 | `agentforge-staff` | Realm `agentforge-staff` | Staff brand panel, the "Staff environment" band and staff wording; staff emails |
 
 The parent of `agentforge` is Keycloak's `keycloak.v2`, so any page we do not replace still works and
-takes our styles through `theme.properties`. The administration console keeps Keycloak's design.
+takes our styles through `theme.properties`. The administration console keeps Keycloak's design, and so does
+the customers' account page: its parent is `keycloak.v3`, and `account/messages/messages_en.properties` only
+changes what it says to somebody who tries to disconnect their only way to sign in.
 
 ## How they are installed
 
 - **Local development:** `infrastructure/docker/compose.identity.yaml` mounts this directory read-only at
-  `/opt/keycloak/themes`. The realm files select the themes (`loginTheme`, `emailTheme`), and
+  `/opt/keycloak/themes`. The realm files select the themes (`loginTheme`, `accountTheme`, `emailTheme`), and
   `pnpm identity:start` applies them. Nothing is copied into a running container, so recreating or restarting it changes nothing.
   Development mode does not cache themes: save a file and reload the page.
 - **Production (not provisioned):** copy the three theme directories into the image that is deployed, at
@@ -86,6 +88,8 @@ The templates we replace are adapted copies, so a new Keycloak release can chang
    ```
 
 2. List the originals that changed: `node infrastructure/identity/themes/sync.mjs --upstream upstream/theme`.
+   The account page is in another file, `org.keycloak.keycloak-account-ui-<version>.jar`. Look there and in
+   `base/account` whether the two messages that we replace still have the same names.
 3. Carry each change over, record the new digests in `upstream.json`, then run `pnpm identity:test`,
    `pnpm identity:verify-restart` and the browser journeys.
 

@@ -6,6 +6,7 @@
  * (`orgSettings`); personal values for the four display preferences live in browser storage.
  * The real registry comes from the 3A contract (3D-3). `validateRegistry` checks this one in tests.
  */
+import { PREF_COPY } from "@/lib/prefs-copy";
 import type { PreviewRole } from "@/preview/types";
 
 export type Scope = "platform" | "organization" | "user";
@@ -75,8 +76,8 @@ export const settingRegistry: readonly SettingDef[] = [
   {
     key: "ui.theme",
     section: "interface",
-    label: "Theme",
-    description: "Colour scheme of the workspace. System follows the operating system.",
+    label: PREF_COPY["ui.theme"].label,
+    description: PREF_COPY["ui.theme"].description,
     type: "enum",
     allowed: ["dark", "light", "system"],
     labels: { dark: "Dark", light: "Light", system: "System" },
@@ -92,8 +93,8 @@ export const settingRegistry: readonly SettingDef[] = [
   {
     key: "ui.density",
     section: "interface",
-    label: "Density",
-    description: "Row height and spacing of tables, forms and panels.",
+    label: PREF_COPY["ui.density"].label,
+    description: PREF_COPY["ui.density"].description,
     type: "enum",
     allowed: ["comfortable", "compact"],
     labels: { comfortable: "Comfortable", compact: "Compact" },
@@ -109,8 +110,8 @@ export const settingRegistry: readonly SettingDef[] = [
   {
     key: "ui.sidebar.collapsed",
     section: "interface",
-    label: "Collapse the sidebar",
-    description: "Show the navigation as an icon rail on wide screens.",
+    label: PREF_COPY["ui.sidebar.collapsed"].label,
+    description: PREF_COPY["ui.sidebar.collapsed"].description,
     type: "boolean",
     default: false,
     owner: "web",

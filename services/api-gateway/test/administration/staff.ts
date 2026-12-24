@@ -200,6 +200,7 @@ export async function bureau(options: Options = {}) {
       );
       await c.query("DELETE FROM platform.single_operator_ends");
       await c.query("DELETE FROM platform.owner_decisions");
+      await c.query("DELETE FROM platform.recovery_settings");
       await c.query("COMMIT");
     } finally {
       c.release();
@@ -316,6 +317,7 @@ export async function firstDay(f: Pick<Bureau, "root">) {
       "bootstrap_tokens",
       "role_grants",
       "owner_decisions",
+      "recovery_settings",
     ])
       await c.query("DELETE FROM platform." + table);
     await c.query("COMMIT");
