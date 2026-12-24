@@ -205,6 +205,10 @@ describe("a staff account with a passkey", { concurrency: true }, () => {
     const page = await signIn(who, console_);
     await who.key.use(page);
     await arrive(console_, page);
+    const refusedAt = (action) => {
+      assert.ok(page.left, `${action} led to ${page.id}: ${page.title}`);
+      assert.equal(page.left.searchParams.get("kc_action_status"), "error", action);
+    };
     for (const action of [
       "UPDATE_PROFILE",
       "VERIFY_PROFILE",
@@ -213,12 +217,16 @@ describe("a staff account with a passkey", { concurrency: true }, () => {
       "CONFIGURE_RECOVERY_AUTHN_CODES",
       "webauthn-register-passwordless",
       "delete_credential:" + id,
-      "delete_account",
     ]) {
       await start(console_, { kc_action: action }, page);
-      assert.ok(page.left, `${action} led to ${page.id}: ${page.title}`);
-      assert.equal(page.left.searchParams.get("kc_action_status"), "error", action);
+      refusedAt(action);
     }
+    // Keycloak asks for a new sign-in before this one, unless the last one was in the same second. The
+    // test always takes that way, and it leads to nothing either.
+    await start(console_, { kc_action: "delete_account", prompt: "login" }, page);
+    await page.submit("kc-form-login", { username: who.email, password: who.password });
+    await who.key.use(page);
+    refusedAt("delete_account");
     assert.deepEqual(await facts(), earlier);
   });
 });
