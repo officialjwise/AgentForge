@@ -746,7 +746,7 @@ test("an owner whom nobody can ask for anything gets the operations back by a re
     );
     return { proposers, deciders, alone };
   };
-  // Otto was the second owner for a while, which ended deciding alone. Then Petra lost her keys.
+  // Otto was the second owner for a while, which ended deciding alone. Then Petra lost all passkeys.
   const two = await petra.as("POST", `/admin/v1/staff/${fiona.wire}/grants`, {
     body: { role: "release_manager", reason: "Fiona looks after the releases" },
   });

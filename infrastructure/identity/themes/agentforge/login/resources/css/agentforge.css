@@ -875,6 +875,10 @@ html[data-theme="light"] .provider-btn[data-provider="google"] {
 html[data-theme="light"] .provider-btn[data-provider="google"]:hover {
   background: linear-gradient(rgb(48 48 48 / 0.08), rgb(48 48 48 / 0.08)) #ffffff;
 }
+/* On a light page GitHub's button has the grey border of Google's, so that the two look like a pair. */
+html[data-theme="light"] .provider-btn[data-provider="github"] {
+  border-color: #747775;
+}
 /* GitHub's guidelines: the white mark on dark surfaces, the black mark on light ones. */
 html[data-theme="light"] .mark-on-dark,
 html:not([data-theme="light"]) .mark-on-light {
