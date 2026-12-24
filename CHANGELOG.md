@@ -57,8 +57,9 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ### Corrections after the merge of Phase 3C (2026-12-23; PR #48, merge `67097ab`)
 
-- Four minor findings of the security review: a state-changing handler that names no verbs no longer
-  runs on a read-only grant; a second open emergency-access request for the same thing is refused;
+- Four minor findings of the security review: a change that names no required rights never runs on a
+  right to look (no published operation was affected); a second open request for the same thing is
+  refused, for an invitation of staff, an export of the audit trail, a notice or an emergency access;
   the staff session list shows only sessions that are still valid; and the database also checks the
   approvals for emergency access and role grants (migration `0022`).
 - Two findings of the first start in a new clone: the very first staff sign-in on a new realm is no
