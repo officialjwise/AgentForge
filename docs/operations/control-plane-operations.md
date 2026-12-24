@@ -166,7 +166,7 @@ A link lets in a passkey, so a second one waits until the first is over. The aud
 
 | Outcome and code | What it means |
 |---|---|
-| `held`, `link_open` | An earlier link to this person can still be open. The new one goes out by itself when that is over, at the latest four hours and a quarter after the earlier one went out |
+| `held`, `link_open` | An earlier link to this person can still be open. The new one goes out by itself when that is over, at the latest four hours and a quarter after the earlier one went out. Until then the approval that asked for it stays `approved` |
 | `cancelled`, `link_waiting` | An earlier decision asked for a link as well, and that one goes out |
 | `cancelled`, `has_passkey` | The person has a passkey. They add another one in the console |
 | `cancelled`, `superseded` | Somebody was suspended or came back since. The later decision has work of its own |

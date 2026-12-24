@@ -89,7 +89,7 @@ test("the synthetic staff", async (t) => {
     await assert.rejects(office.open(strict), /STAFF_FACTOR=second_factor/);
   });
   await t.test("nothing is written where real staff work", async () => {
-    const deployed = { ...env, NODE_ENV: "production", AF_STAGE: "staging" };
+    const deployed = { ...env, NODE_ENV: "production", AF_STAGE: "staging", TEST_AUTH: "" };
     await assert.rejects(office.open(deployed), /for development and tests only/);
     // Another database behind the same port, for example through a tunnel.
     const { Client } = createRequire(root + "services/api-gateway/package.json")("pg");

@@ -18112,8 +18112,52 @@
               "response": []
             },
             {
-              "name": "4.24 The identity provider has done its part",
+              "name": "4.24 The account works again, and its new link has to wait",
               "id": "step-4.24",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 200 with a PlatformAuditEntryPage\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/PlatformAuditEntryPage\", components });",
+                      "});",
+                      "pm.test(\"The first one can still be open\", () => pm.expect(pm.response.json().data[0]?.code === \"link_open\").to.equal(true));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  { "key": "Cookie", "value": "__Host-af_staff_session={{session_pavel}}" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/admin/v1/audit/entries?outcome=held&authority={{run_approval_id}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["admin", "v1", "audit", "entries"],
+                  "query": [
+                    { "key": "outcome", "value": "held" },
+                    { "key": "authority", "value": "{{run_approval_id}}" }
+                  ]
+                },
+                "auth": { "type": "noauth" },
+                "description": "The relay does it within seconds. Send this request again until the entry is there."
+              },
+              "response": []
+            },
+            {
+              "name": "4.25 So the request is not done yet",
+              "id": "step-4.25",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -18126,7 +18170,7 @@
                       "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
                       "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/Approval\", components });",
                       "});",
-                      "pm.test(\"It is done\", () => pm.expect(pm.response.json().state).to.eql(\"executed\"));"
+                      "pm.test(\"Agreed, and waiting for the link\", () => pm.expect(pm.response.json().state).to.eql(\"approved\"));"
                     ]
                   }
                 }
@@ -18148,13 +18192,13 @@
                   "variable": [{ "key": "approval_id", "value": "{{run_approval_id}}" }]
                 },
                 "auth": { "type": "noauth" },
-                "description": "The relay does it within seconds. Send this request again until the state is `executed`."
+                "description": "A link lets in a passkey, so the new one waits until the first is over, about four hours after it was sent. Then it goes out by itself, and the state is `executed`."
               },
               "response": []
             },
             {
-              "name": "4.25 Selma ends every session of the account",
-              "id": "step-4.25",
+              "name": "4.26 Selma ends every session of the account",
+              "id": "step-4.26",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -18207,8 +18251,8 @@
               "response": []
             },
             {
-              "name": "4.26 And asks for new ways to sign in",
-              "id": "step-4.26",
+              "name": "4.27 And asks for new ways to sign in",
+              "id": "step-4.27",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -18261,8 +18305,8 @@
               "response": []
             },
             {
-              "name": "4.27 Petra agrees to that",
-              "id": "step-4.27",
+              "name": "4.28 Petra agrees to that",
+              "id": "step-4.28",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -18313,8 +18357,8 @@
               "response": []
             },
             {
-              "name": "4.28 Another link was sent",
-              "id": "step-4.28",
+              "name": "4.29 One link waits already, and it is enough",
+              "id": "step-4.29",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -18354,8 +18398,8 @@
               "response": []
             },
             {
-              "name": "4.29 The last review",
-              "id": "step-4.29",
+              "name": "4.30 The last review",
+              "id": "step-4.30",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
