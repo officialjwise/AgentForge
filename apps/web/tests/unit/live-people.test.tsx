@@ -61,6 +61,7 @@ import {
 } from "@/api/members";
 import type { Organization } from "@/api/organizations";
 import { LiveOrganizationHome } from "@/components/live/organizations";
+import { liveSearchIndex } from "@/components/live/settings/LiveSettingsDialog";
 import { LiveOrganizationProvider } from "@/components/live/settings/organization";
 import { appendMembers, LivePeoplePanel, roleBlocked } from "@/components/live/settings/people";
 import { LiveSessionProvider } from "@/components/live/settings/shared";
@@ -200,6 +201,21 @@ describe("which Settings sections the live app opens", () => {
     const all = membership({ permissions: ["setting.read", "entitlement.read", "audit.read"] });
     for (const s of ["general", "integrations", "usage", "billing", "models", "api"] as const)
       expect(liveSectionAccess(s, all)).toBe("planned");
+  });
+
+  it("searches People's teams and invitations except in a personal workspace", () => {
+    const groups = (m: Membership) =>
+      liveSearchIndex(m)
+        .filter((e) => e.sectionId === "people")
+        .map((e) => e.target);
+    expect(groups(membership())).toEqual(
+      expect.arrayContaining(["section-teams", "section-invitations"]),
+    );
+    const personal = groups(membership({ governance: "personal" }));
+    expect(personal).not.toContain("section-teams");
+    expect(personal).not.toContain("section-invitations");
+    expect(personal).toContain(null);
+    expect(liveSearchIndex(null).some((e) => e.sectionId === "people")).toBe(false);
   });
 
   it("reads a permission from the list only, never from the role", () => {
@@ -343,6 +359,16 @@ describe("the live People panel", () => {
     expect(host.textContent).not.toMatch(/Sample|simulat|Preview|Northwind/i);
   });
 
+  it("shows no teams or invitations in a personal workspace, which has nobody to add", async () => {
+    net.route = () => page([member(1, { name: "Ada Example", is_you: true, role: "org_owner" })]);
+    await render([], membership({ governance: "personal", role: "org_owner" }));
+    expect(host.textContent).toContain("A personal workspace has you alone");
+    expect(host.textContent).toContain("Ada Example (you)");
+    expect(host.querySelector("#section-teams")).toBeNull();
+    expect(host.querySelector("#section-invitations")).toBeNull();
+    expect(host.textContent).not.toContain("Planned");
+  });
+
   it("shows a failed read as the API's refusal, never as an empty list", async () => {
     net.route = () => problem(403, "auth.forbidden");
     await render([]);
@@ -478,9 +504,12 @@ describe("the live People panel", () => {
       a.textContent?.includes("second factor"),
     );
     expect(link?.getAttribute("href")).toMatch(/^\/api\/v1\/auth\/login\?return=.*&acr=mfa$/);
-    expect(decodeURIComponent(link!.getAttribute("href")!)).toContain(
-      `settings=people/member/${id("usr", 2)}`,
-    );
+    // The return is this place: the organization's page, with Settings open on the member. The
+    // Settings place is a query value, so its slashes arrive encoded and decode back exactly.
+    const back = new URL(link!.getAttribute("href")!, "http://web.test").searchParams.get("return");
+    const place = new URL(back ?? "", "http://web.test");
+    expect(place.pathname).toBe("/team-1");
+    expect(place.searchParams.get("settings")).toBe(`people/member/${id("usr", 2)}`);
   });
 
   it("offers a stale member a reload instead of overwriting", async () => {

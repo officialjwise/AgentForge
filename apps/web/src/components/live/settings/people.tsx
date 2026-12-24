@@ -51,8 +51,13 @@ export function LivePeoplePanel({ item }: { item: readonly string[] }) {
         </p>
       ) : null}
       <MembersGroup />
-      <LiveTeamsGroup />
-      <LiveInvitationsGroup />
+      {/* A personal workspace has nobody else to group or invite, so it shows neither. */}
+      {org.governance === "personal" ? null : (
+        <>
+          <LiveTeamsGroup />
+          <LiveInvitationsGroup />
+        </>
+      )}
     </>
   );
 }
