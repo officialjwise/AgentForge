@@ -15,18 +15,22 @@ import type { components } from "@agentforge/sdk-typescript";
 
 export type Session = components["schemas"]["Session"];
 
-/** Paths the API refuses as a return address (its own programs); refused here first. */
-const PROGRAM_PATHS = /^\/(api|admin\/v1|support\/v1)(\/|\?|$)/i;
+/**
+ * This API's own paths, which the API refuses as a return address; refused here first. The API also
+ * refuses the staff programs' addresses, which customer code never names (the separation check in
+ * services/api-gateway/scripts), so a crafted link to one ends in the API's refusal instead.
+ */
+const API_PATHS = /^\/api(\/|\?|$)/i;
 const MAX_RETURN = 1024;
 
 /**
  * A return address the API accepts: a same-origin path into the workspace, 1 to 1024 characters,
  * never an API path and never an auth page. Anything else is dropped, so a crafted link cannot send
- * someone elsewhere after sign-in (open redirect), and a request never ends in a 422.
+ * someone elsewhere after sign-in (open redirect).
  */
 export function apiReturn(value: string | null): string | null {
   const ret = safeReturn(value);
-  if (ret === null || ret.length > MAX_RETURN || PROGRAM_PATHS.test(ret)) return null;
+  if (ret === null || ret.length > MAX_RETURN || API_PATHS.test(ret)) return null;
   return ret;
 }
 
