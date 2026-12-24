@@ -466,9 +466,12 @@ describe("the live People panel", () => {
       a.textContent?.includes("second factor"),
     );
     expect(link?.getAttribute("href")).toMatch(/^\/api\/v1\/auth\/login\?return=.*&acr=mfa$/);
-    expect(decodeURIComponent(link!.getAttribute("href")!)).toContain(
-      `settings=people/member/${id("usr", 2)}`,
-    );
+    // The return is this place: the organization's page, with Settings open on the member. The
+    // Settings place is a query value, so its slashes arrive encoded and decode back exactly.
+    const back = new URL(link!.getAttribute("href")!, "http://web.test").searchParams.get("return");
+    const place = new URL(back ?? "", "http://web.test");
+    expect(place.pathname).toBe("/team-1");
+    expect(place.searchParams.get("settings")).toBe(`people/member/${id("usr", 2)}`);
   });
 
   it("offers a stale member a reload instead of overwriting", async () => {
