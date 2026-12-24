@@ -18,6 +18,11 @@ import {
 import { apiClient } from "@/api/client";
 import { ProviderMark } from "@/components/auth/ProviderMark";
 import { Standalone, type BrandPanel } from "@/components/workspace/standalone";
+import { SettingsLink } from "@/components/settings/links";
+import { SettingsNavProvider } from "@/components/settings/settings-context";
+import { LiveSettingsDialog } from "@/components/live/settings/LiveSettingsDialog";
+import { LiveSessionProvider } from "@/components/live/settings/shared";
+import { sameScreenSettingsLocation } from "@/lib/settings-sections";
 import {
   offersSignUp,
   signInOptions,
@@ -316,9 +321,10 @@ type HomeState =
   | { state: "failed"; problem: Problem };
 
 /**
- * The live app's root until the workspace screens are connected: who is signed in, and signing
- * out. Signed out, it sends the browser to the sign-in page. It shows no organization, project or
- * other data, because none is connected yet.
+ * The live app's root until the workspace screens are connected: who is signed in, the person's own
+ * Settings (account, sign-in and sessions, appearance) and signing out. Signed out, it sends the
+ * browser to the sign-in page. It shows no organization or project data, because none is connected
+ * yet.
  */
 export function LiveHome() {
   const router = useRouter();
@@ -382,27 +388,38 @@ export function LiveHome() {
   const name = user.display_name || user.name || user.email || "your account";
   const failed = signingOut !== null && signingOut !== "busy" ? signingOut : null;
   return (
-    <Page panel="quiet">
-      <EmptyState
-        headingLevel={1}
-        title="AgentForge workspace"
-        actions={
-          <Button variant="secondary" onClick={onSignOut} disabled={signingOut === "busy"}>
-            {signingOut === "busy" ? "Signing out…" : "Sign out"}
-          </Button>
-        }
-      >
-        You’re signed in as <span className="break-anywhere">{name}</span>. The workspace screens
-        are being connected; nothing from your organizations is shown yet.
-      </EmptyState>
-      {failed ? (
-        <>
-          <Alert tone="warning" title={describeProblem(failed).title}>
-            {describeProblem(failed).message}
-          </Alert>
-          <Reference problem={failed} />
-        </>
-      ) : null}
-    </Page>
+    <LiveSessionProvider session={home.session}>
+      <SettingsNavProvider linkLocation={sameScreenSettingsLocation}>
+        <Page panel="quiet">
+          <EmptyState
+            headingLevel={1}
+            title="AgentForge workspace"
+            actions={
+              <>
+                <SettingsLink to="account" className="af-btn" data-variant="primary">
+                  Settings
+                </SettingsLink>
+                <Button variant="secondary" onClick={onSignOut} disabled={signingOut === "busy"}>
+                  {signingOut === "busy" ? "Signing out…" : "Sign out"}
+                </Button>
+              </>
+            }
+          >
+            You’re signed in as <span className="break-anywhere">{name}</span>. Your account,
+            sign-in and appearance are in Settings. The workspace screens are being connected;
+            nothing from your organizations is shown here yet.
+          </EmptyState>
+          {failed ? (
+            <>
+              <Alert tone="warning" title={describeProblem(failed).title}>
+                {describeProblem(failed).message}
+              </Alert>
+              <Reference problem={failed} />
+            </>
+          ) : null}
+        </Page>
+        <LiveSettingsDialog />
+      </SettingsNavProvider>
+    </LiveSessionProvider>
   );
 }

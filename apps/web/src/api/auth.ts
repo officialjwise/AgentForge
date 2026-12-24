@@ -2,6 +2,7 @@ import { parseProviderDiscovery, type ProviderDiscovery } from "@/lib/auth-provi
 import { safeReturn } from "@/lib/return-path";
 import { call, type ApiClient, type ApiResult } from "./client";
 import { clearCsrfToken, setCsrfToken } from "./csrf";
+import type { AccountAction } from "@/lib/account-actions";
 import type { components } from "@agentforge/sdk-typescript";
 
 /**
@@ -41,6 +42,8 @@ export interface SignInRequest {
   prompt?: "create" | "login";
   /** `mfa`: a second factor (step-up). */
   acr?: "mfa";
+  /** A change made at the identity provider; it returns with `action` and `action_status`. */
+  action?: AccountAction;
 }
 
 /** The address of the sign-in, for a link or `location.assign`. Relative: it stays on this origin. */
@@ -51,6 +54,7 @@ export function signInHref(request: SignInRequest = {}): string {
   if (request.provider) query.set("provider", request.provider);
   if (request.prompt) query.set("prompt", request.prompt);
   if (request.acr) query.set("acr", request.acr);
+  if (request.action) query.set("action", request.action);
   const qs = query.toString();
   return `/api/v1/auth/login${qs ? `?${qs}` : ""}`;
 }

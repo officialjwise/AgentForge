@@ -33,6 +33,9 @@ record: `docs/adr/ADR-0030-customer-web-workspace-foundation.md`.
 - Live-app routes are `*.live.tsx` under `src/app/(live)`, compiled only in a build without the
   preview; preview routes are `*.preview.tsx`. A live page imports nothing from `src/preview`,
   `src/fixtures` or `src/data/preview` and shows no sample value.
+  `tests/unit/live-imports.test.ts` walks the imports of every live route, the root files,
+  `src/components/live` and the modules shared with the preview (the Settings frame, its sections
+  and layout) and fails on any path into those folders. A module shared by both stays free of them.
 - Browser requests go through `src/api/client.ts`. The CSRF token stays in memory (`src/api/csrf.ts`):
   never in storage, a cookie, the URL or a log. Changes carry it; reads do not. Sign-in is a page
   navigation, never a request. A repeated request keeps its `Idempotency-Key`.

@@ -6,6 +6,23 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, fourth slice: the person's own Settings in the live app
+
+- Signed in, the live root opens Settings (`?settings=`) with the person's own sections. Account:
+  the profile from `GET /api/v1/me`, saved with `PATCH /api/v1/me` against the revision read
+  (`If-Match`), the identity provider's changes (name, address, password) as links to
+  `/api/v1/auth/login?action=…`, the organizations from `GET /api/v1/me/organizations` with Leave,
+  and the invitations addressed to the person with Accept and Decline. Security & login: the second
+  factor's actions and the sessions, with Revoke and Sign out everywhere else. Appearance: the four
+  device preferences. Notifications is shown as Planned.
+- A refusal shows what the API means: an ended session opens the session-expired page, a step-up
+  offers the sign-in the server asks for, a list that can't be read never shows as empty.
+- The Settings dialog's frame, sections, search and layout pieces are shared with the preview
+  without its sample data. A unit test walks the live app's imports and fails if any reaches
+  `src/preview`, `src/fixtures` or `src/data/preview`.
+- An account action name inherited by every object (`?action=toString`) no longer makes the dialog
+  throw.
+
 ### Phase 3D-4: the auth check of the return rule
 
 - A return address after sign-in is refused when it is an auth page in any letter case, as
