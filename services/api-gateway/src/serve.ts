@@ -71,6 +71,8 @@ export async function serve(s: Serving) {
     await s.close();
   });
   const routes = new Set<string>();
+  // For the check of the Postman collections, which has to see what is really served.
+  server.decorate("served", routes);
   server.addHook("onRoute", ({ method, url }) => {
     for (const m of [method].flat()) if (m !== "HEAD") routes.add(m + " " + url);
   });
