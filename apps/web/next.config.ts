@@ -28,6 +28,11 @@ if (fixturePreview && !isDev && process.env.VERCEL) {
  * the build. A production build fixes the target at build time.
  */
 const apiOrigin = fixturePreview ? null : parseApiOrigin(process.env[API_ORIGIN_VARIABLE]);
+// An integrated production build is the live app, whose pages call /api: without a target every
+// call would end on Next.js's 404 page, so the build stops instead of guessing.
+if (integrated && !isDev && apiOrigin === null) {
+  throw new Error(`An integrated build needs ${API_ORIGIN_VARIABLE} (see apps/web/.env.example).`);
+}
 
 /**
  * The customer workspace is an authenticated product surface that is never indexed. Until the 3D-4
@@ -73,7 +78,9 @@ const nextConfig: NextConfig = {
   // Each output folder has its own tsconfig, so one build never type-checks another's generated
   // route types (the dev server's include the preview routes; an integrated build has none).
   typescript: { tsconfigPath: process.env.AF_WEB_TSCONFIG || "tsconfig.json" },
-  pageExtensions: fixturePreview ? ["preview.tsx", "tsx", "ts"] : ["tsx", "ts"],
+  // `*.preview.tsx` routes exist only with the preview, `*.live.tsx` routes only without it, so the
+  // two never share a build.
+  pageExtensions: fixturePreview ? ["preview.tsx", "tsx", "ts"] : ["live.tsx", "tsx", "ts"],
   env: { AF_WEB_FIXTURE_PREVIEW: fixturePreview ? "1" : "0" },
   // Bottom right, clear of the sidebar toggle and the account area (bottom left).
   devIndicators: { position: "bottom-right" },

@@ -137,6 +137,30 @@ describe("next.config.ts", () => {
     ).rejects.toThrow(/AF_WEB_API_ORIGIN is not a usable API origin/);
   });
 
+  it("an integrated production build without an origin fails instead of guessing", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    await expect(load({ AF_WEB_INTEGRATED: "1" })).rejects.toThrow(/needs AF_WEB_API_ORIGIN/);
+  });
+
+  it("an integrated production build has the proxy and the live routes, not the preview's", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const config = await load({ AF_WEB_INTEGRATED: "1", AF_WEB_API_ORIGIN: "http://127.0.0.1:9" });
+    expect(config.pageExtensions).toEqual(["live.tsx", "tsx", "ts"]);
+    expect(await config.rewrites?.()).toEqual([
+      { source: "/api/:path*", destination: "http://127.0.0.1:9/api/:path*" },
+    ]);
+  });
+
+  it("a preview build compiles the preview's routes and never the live ones", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const config = await load({
+      AF_WEB_FIXTURE_PREVIEW: "1",
+      AF_WEB_API_ORIGIN: "http://localhost:3001",
+    });
+    expect(config.pageExtensions).toEqual(["preview.tsx", "tsx", "ts"]);
+    expect(await config.rewrites?.()).toEqual([]);
+  });
+
   it("refuses the fixture preview and the integrated flag together", async () => {
     await expect(load({ AF_WEB_FIXTURE_PREVIEW: "1", AF_WEB_INTEGRATED: "1" })).rejects.toThrow(
       /cannot both be set/,

@@ -30,6 +30,9 @@ record: `docs/adr/ADR-0030-customer-web-workspace-foundation.md`.
   (`config/api-proxy.ts`), which exists only in a build without the preview and only when the
   server-side `AF_WEB_API_ORIGIN` is a valid origin. No other prefix is proxied, and no API address
   appears in browser code or in a `NEXT_PUBLIC_*` variable.
+- Live-app routes are `*.live.tsx` under `src/app/(live)`, compiled only in a build without the
+  preview; preview routes are `*.preview.tsx`. A live page imports nothing from `src/preview`,
+  `src/fixtures` or `src/data/preview` and shows no sample value.
 - Browser requests go through `src/api/client.ts`. The CSRF token stays in memory (`src/api/csrf.ts`):
   never in storage, a cookie, the URL or a log. Changes carry it; reads do not. Sign-in is a page
   navigation, never a request. A repeated request keeps its `Idempotency-Key`.
@@ -59,7 +62,7 @@ pnpm --filter @agentforge/ui test && pnpm --filter @agentforge/ui typecheck
 pnpm --filter @agentforge/web lint && pnpm --filter @agentforge/web typecheck \
   && pnpm --filter @agentforge/web test && pnpm --filter @agentforge/web build:preview
 pnpm --filter @agentforge/web test:e2e
-pnpm --filter @agentforge/web build:integrated && pnpm --filter @agentforge/web test:isolation
+AF_WEB_API_ORIGIN=http://127.0.0.1:9 pnpm --filter @agentforge/web build:integrated && pnpm --filter @agentforge/web test:isolation
 # and, after any packages/ui change:
 pnpm --filter @agentforge/website lint && pnpm --filter @agentforge/website typecheck \
   && pnpm --filter @agentforge/website test && pnpm --filter @agentforge/website build

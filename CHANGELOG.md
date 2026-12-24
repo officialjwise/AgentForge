@@ -6,6 +6,20 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, third slice: sign-in and session in the live app
+
+- The live app (a build without the sample preview) has its own sign-in, create account, signed-out,
+  session-expired and access-denied pages (`*.live.tsx`). They show only the sign-in methods
+  `GET /api/v1/auth/providers` names, as links to `/api/v1/auth/login`; credentials are entered only
+  at the identity provider. The API's `?error=` words have their own messages.
+- The root reads `GET /api/v1/auth/session`: signed out, it opens the sign-in page; signed in, it
+  says who is signed in and offers signing out (`POST /api/v1/sessions/current/revoke`, then the
+  identity provider's sign-out address when the API gives one). No organization data is shown yet.
+- `build:integrated` now stops without `AF_WEB_API_ORIGIN`. The isolation test builds with an origin
+  where nothing listens and checks the live pages for sample text as well.
+- The signed-out layout, provider marks and return-address rule moved out of the preview's code,
+  unchanged.
+
 ### Phase 3D-4, second slice: the browser's API client (no screen connected yet)
 
 - `apps/web/src/api`: one client for the control-plane API through the `/api` proxy. Every change
