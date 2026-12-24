@@ -6,6 +6,23 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Resetting a customer leaves nothing of the former account (2026-12-24)
+
+- A customer who is reset gets a new account at Keycloak with their name and address. The one from
+  before is deleted, and with it the password, the second factors, the connected Google and GitHub
+  accounts, every session and every open page or link. In AgentForge they stay the same person.
+- Nobody can sign in to the account from the decision until the work is done, also if it fails
+  halfway. If somebody put another address on the account in the meantime, the work stops and says
+  so (`address_changed`).
+- The customer gets an email that says what was removed and how to come back.
+- A disabled customer can be reset and stays disabled. Before, that was refused
+  (`account_disabled`). For a member of staff who is suspended it still is.
+- When the work about an account failed, the same can be decided again. Before, the failed request
+  counted as open.
+- Migration 0024. The contracts have no new operation, field or error code.
+- The [operations page](docs/operations/control-plane-operations.md#a-customers-account) says what to
+  do when the address on the account is not the customer's any more.
+
 ### Corrections after the security review of the platform administration (2026-12-24)
 
 An independent review of Phase 3C named fourteen points. They and what became of each are in the

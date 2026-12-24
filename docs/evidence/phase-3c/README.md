@@ -91,11 +91,11 @@ On 2026-12-24 a separate Claude Code session, which had written none of this cod
 | New | Found | What becomes of it |
 |---|---|---|
 | 1, low | A reset does not end a setup link that is still open. The new link waits for it, and for that time another reset is refused | [DC-ADM-012](../../planning/deferred-capabilities.md#33-platform-administration-dc-adm). The [operations page](../../operations/control-plane-operations.md#when-an-account-or-a-link-is-in-the-wrong-hands) says what to do until then |
-| 2, low | The operations page said to suspend somebody first and then to reset their ways to sign in. That reset is refused for whoever is suspended, for staff and for customers. This is older than the corrections | DC-ADM-013. The operations page is corrected |
+| 2, low | The operations page said to suspend somebody first and then to reset their ways to sign in. That reset is refused for whoever is suspended, for staff and for customers. This is older than the corrections | DC-ADM-013. The operations page is corrected. Since then a disabled customer can be reset; for staff nothing has changed |
 | 3, remark | The check of the customers' realm lets a client pass that is named like a program and has four ways to sign in switched off. It does not look at two more: device codes and CIBA | DC-ADM-015. Nothing on the platform makes such a client |
 | 4, remark | When Keycloak cannot be reached and its address is not known either, the answer to a sign-out looks as if Keycloak had confirmed it | DC-ADM-014. AgentForge's own session is over in that case too |
 | 5, remark | The check of the realms does not report a client that uses a sign-in flow of its own, for example the former one of the staff, which stays for a rollback | DC-ADM-015. Only somebody who may manage the realm's clients can point one at it |
-| 6, low | A reset leaves a customer's connected Google and GitHub accounts, and the operations page did not say to remove them. Such an account signs in without a password, and nothing else is asked once the second factor is gone. This is older than the corrections | DC-ADM-013. The operations page says it now |
+| 6, low | A reset leaves a customer's connected Google and GitHub accounts, and the operations page did not say to remove them. Such an account signs in without a password, and nothing else is asked once the second factor is gone. This is older than the corrections | DC-ADM-013. Changed on the same day in a pull request of its own: [a customer's reset](#a-customers-reset) |
 
 **Runs on 2026-12-24 with the corrections.** The first three covered a part each. The complete run passed at the third attempt, and a clean first start followed at the same commit. The computer was the one described [above](#results).
 
@@ -128,6 +128,14 @@ Why the first two failed. All five causes were in tests and rehearsals, and noth
 After `3dfa9bea` come documents only. The runs did not cover the newer `apps/web`, which is the same as on `main`. Hosted CI checks the result.
 
 The early check says nothing about NATS, and nothing about how PostgreSQL 17 finds the rows of one older query of the email queue: both were left out there. The complete run covers them.
+
+## A customer's reset
+
+After the review the owner decided that a reset also removes connected Google and GitHub accounts, ends every session and tells the customer, and that a test has to show that somebody else's connected account does not get back in (the owner's written decision, 24 December 2026, DEC-1D-301, recorded in coordination records not yet published). The customer now gets a new account at Keycloak ([ADR-0047](../../adr/ADR-0047-administration-entry-point.md), decision 14).
+
+`live/providers.test.ts` plays it through with Keycloak and a simulated GitHub. Somebody has a customer's password and one code and has read their email once. They connect a GitHub account of their own and prepare everything else that Keycloak offers: open pages for a password, an authenticator app, a second factor and a Google account, links to a new password and to another address, a session, a token of the command line and Keycloak's own account page. Then two members of staff agree to the reset. The test tries all of it, before and after the work at Keycloak, and says for each way whether it is still open.
+
+The runs have not taken place yet.
 
 ## Requirements
 
