@@ -110,6 +110,14 @@ describe("afterSignOut", () => {
     expect(afterSignOut("/somewhere")).toBe(SIGNED_OUT_PATH);
     expect(afterSignOut("https://user:pw@idp.example")).toBe(SIGNED_OUT_PATH);
   });
+
+  it("follows plain http only to this machine", () => {
+    expect(afterSignOut("https://idp.example/logout")).toBe("https://idp.example/logout");
+    expect(afterSignOut("http://127.0.0.1:58080/logout")).toBe("http://127.0.0.1:58080/logout");
+    expect(afterSignOut("http://[::1]:58080/logout")).toBe("http://[::1]:58080/logout");
+    expect(afterSignOut("http://idp.example/logout")).toBe(SIGNED_OUT_PATH);
+    expect(afterSignOut("http://localhost.example/logout")).toBe(SIGNED_OUT_PATH);
+  });
 });
 
 describe("signInError", () => {

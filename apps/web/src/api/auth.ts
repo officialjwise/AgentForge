@@ -66,17 +66,22 @@ export async function readSession(client: ApiClient): Promise<ApiResult<Session>
 
 export const SIGNED_OUT_PATH = "/auth/signed-out";
 
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
 /**
  * Where to go after the API has ended the session: the identity provider's sign-out address when
  * it gives one (it leads back to /auth/signed-out), otherwise /auth/signed-out directly. Only an
- * absolute http(s) address is followed; anything else falls back to the local page.
+ * absolute https address without credentials is followed, or plain http to this machine (local
+ * development, the same rule as the API origin in config/api-proxy.ts); anything else falls back to
+ * the local page.
  */
 export function afterSignOut(endSessionUrl: string | null | undefined): string {
   if (!endSessionUrl) return SIGNED_OUT_PATH;
   try {
     const url = new URL(endSessionUrl);
-    if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password)
-      return url.href;
+    const secure =
+      url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname));
+    if (secure && !url.username && !url.password) return url.href;
   } catch {
     // Not an absolute address.
   }
