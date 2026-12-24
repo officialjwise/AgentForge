@@ -114,6 +114,9 @@ The session that wrote Phase 2B changed its model during the work. The times are
 | `c1afdf66`, `6505b291` | 22:33 to 22:35 | Documents | This section of the handoff |
 | `ced4c50a` | 22:57 | Merge, made with a mistake | `main` at `67beed2a`. Three documents resolved by hand. **The commit carries the message of another change and left conflict markers in `CHANGELOG.md`**: a fourth conflict was overlooked, and a commit meant for one line of the phase index completed the merge. Not rewritten |
 | `cca71d1d` | 22:59 | Documents | Resolves `CHANGELOG.md` and says in its message what the merge did |
+| `94055297` | 23:02 | Documents | Evidence record: the hosted run on `c755b9f7` with both attempts. This handoff: the merge made with a mistake |
+| `09d9dc83` | 23:36 | Merge | `main` at `67097abd`; no conflict |
+| `a9fd917a` | 2026-12-24, 00:24 | Tests | Two tests of the ingestor, written after two deliberate mistakes were not noticed: the quota of the whole vault, and a duplicate of a batch whose writer never flushed. A first version of the second check failed for a fault of the test and was reworked before the commit. No code of the product |
 
 The commit that adds this section and every later commit of this branch are made with Fable 5.2 as well, unless a later handoff says otherwise. So are the runs dated after the change: the kill test of section 4A of the evidence record, the times to open a tenant, the results on `ba81fd85` and the run of the real programs with a held lock.
 
