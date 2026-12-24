@@ -1,5 +1,6 @@
 "use client";
 
+import { Building2 } from "lucide-react";
 import { useCallback } from "react";
 import { ROLE_LABELS } from "@/preview/capabilities";
 import { useOrgContext } from "@/preview/context";
@@ -58,7 +59,7 @@ export function SettingsDialog() {
       searchHint="Try “invoice”, “theme”, “members” or a setting key such as tables.defaultPageSize."
       context={
         <>
-          {ctx.org?.name} · {ROLE_LABELS[ctx.role]}
+          <Building2 size={13} aria-hidden="true" /> {ctx.org?.name} · {ROLE_LABELS[ctx.role]}
         </>
       }
       scopeName={ctx.org?.name ?? null}

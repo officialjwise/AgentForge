@@ -5,10 +5,12 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useId, useState, type ReactNode } from "react";
 import { Badge, Button, Dialog, EmptyState, type BadgeTone } from "@agentforge/ui/react";
-import { formatDate, formatRelative } from "@/lib/format";
+import { Time } from "@/components/Time";
 import { ROLE_LABELS } from "@/preview/capabilities";
 import { useOrgContext } from "@/preview/context";
 import type { EntryDef } from "@/preview/routes";
+
+export { Time };
 
 /** Page title block. Where the data will come from is in the preview panel's notes, not in customer copy. */
 export function PageHeader({
@@ -29,15 +31,6 @@ export function PageHeader({
       </div>
       {actions ? <div className="page-actions">{actions}</div> : null}
     </header>
-  );
-}
-
-export function Time({ iso, now }: { iso: string | null; now: string }) {
-  if (!iso) return <span className="subtle">Unknown time</span>;
-  return (
-    <time dateTime={iso} title={formatDate(iso)}>
-      {formatRelative(iso, now)}
-    </time>
   );
 }
 

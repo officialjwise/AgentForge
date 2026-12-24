@@ -36,7 +36,6 @@ import { ROLE_LABELS } from "@/preview/capabilities";
 import { useOrgContext } from "@/preview/context";
 import { sectionById, settingAlsoRequires } from "@/preview/settings-nav";
 import { useStore } from "@/preview/store";
-import type { UserSession } from "@/preview/types";
 import { Status, Time } from "@/components/workspace/ui";
 import { InlineConfirm } from "../InlineConfirm";
 import {
@@ -48,6 +47,9 @@ import {
   SettingsGroup,
 } from "../common";
 import { useUnsavedChanges } from "../settings-context";
+import { clientLabel, sessionLabel } from "@/lib/sessions";
+
+export { clientLabel, sessionLabel };
 
 const TIMEZONES = [
   "UTC",
@@ -614,26 +616,6 @@ export function LoginPanel() {
       </SettingsGroup>
     </>
   );
-}
-
-/**
- * 3B sends client identifiers, not labels. The browser application is left out because `device`
- * already names the browser; an identifier this screen doesn't know (a later extension or IDE)
- * reads "Another AgentForge app" rather than breaking.
- */
-export function clientLabel(id: string): string | null {
-  if (id === "forge-web") return null;
-  if (id === "forge-cli") return "Forge CLI";
-  return "Another AgentForge app";
-}
-
-/** A session in words: the device as the server names it, then any other app signed in through it. */
-export function sessionLabel(s: Pick<UserSession, "clients" | "device">): string {
-  const apps = [...new Set(s.clients.map(clientLabel).filter((l): l is string => l !== null))];
-  const device = s.device ?? "Unknown device";
-  return apps.length
-    ? `${device} · with ${new Intl.ListFormat("en", { type: "conjunction" }).format(apps)}`
-    : device;
 }
 
 /* Appearance --------------------------------------------------------------------------------- */

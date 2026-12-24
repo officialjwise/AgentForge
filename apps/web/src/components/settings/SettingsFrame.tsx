@@ -77,7 +77,7 @@ export interface SettingsFrameProps {
   searchIndex: readonly SettingsSearchEntry[];
   /** Examples under "No settings match". */
   searchHint: ReactNode;
-  /** The header's context line, for example the organization and the person's role. */
+  /** The header's context line with its icon, for example the organization and the role. */
   context: ReactNode;
   /** The name the unsaved-changes question gives as the place, or null to name none. */
   scopeName: string | null;
@@ -230,9 +230,7 @@ export function SettingsFrame({
             <h2 id="settings-title" className="sd-title">
               Settings
             </h2>
-            <span className="sd-header-org">
-              <Building2 size={13} aria-hidden="true" /> {context}
-            </span>
+            <span className="sd-header-org">{context}</span>
             <button
               type="button"
               className="sd-icon-button sd-close"
