@@ -720,7 +720,6 @@ jobs:
       contents: read
     timeout-minutes: 30
     env:
-      GOTOOLCHAIN: local
       GOFLAGS: -p=4
       # The password belongs to a database that lives as long as this job.
       RUNTIME_TEST_DATABASE_URL: postgres://postgres:disposable@127.0.0.1:5432/postgres?sslmode=disable
@@ -743,6 +742,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Installs the version of the toolchain line and then sets GOTOOLCHAIN=local. If that were set
+      # before, it would take the older version of the go line.
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: services/sandbox-manager/go.mod
@@ -766,6 +767,8 @@ jobs:
       - name: Licenses of the Go modules
         run: make licenses
       - name: Tests with the race detector, on a disposable PostgreSQL
+        if: ${{ !cancelled() }}
         run: make race
       - name: Short fuzzing of what reads untrusted input
+        if: ${{ !cancelled() }}
         run: make fuzz FUZZTIME=20s
