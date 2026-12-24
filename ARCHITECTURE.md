@@ -190,7 +190,7 @@ Each dataset has exactly one owning module. Other modules read it through that m
 - **Role model:** organization, project, environment and case roles, combined with RBAC and ABAC policies, MFA, SSO and service accounts. Billing RBAC is tenant-scoped.
 - **Credentials never cross tenant boundaries.** Backends, MCP connectors and deployment credentials are scoped per tenant and per run.
 - **Local individual mode** is a single-tenant configuration of the same model, not a separate code path with weaker checks.
-- **Platform is a scope, not a tenant.** Platform staff are platform principals in a separate realm. No tenant identifier, tenant role or token claim confers a platform permission, and no platform role, including Platform Owner, has standing access to customer content; support uses consent-based delegated access grants (FR-IDN-009, Planned 3C).
+- **Platform is a scope, not a tenant.** Platform staff are platform principals in a separate realm. No tenant identifier, tenant role or token claim confers a platform permission, and no platform role, including Platform Owner, has standing access to customer content; support uses consent-based delegated access grants (FR-IDN-009, FR-ADM-012; Implemented in 3C, not formally accepted).
 - **Managed execution tenancy.** The initial policy is one ephemeral provider VM per active run, never reassigned across tenants; a shared-kernel container is not a tenant boundary (Planned 9C).
 - **Verification:** cross-tenant isolation and a permission matrix are part of the Phase 3 exit gate and are retested in Phase 13.
 
@@ -210,7 +210,7 @@ Each dataset has exactly one owning module. Other modules read it through that m
 - [docs/architecture/trust-domains.md](docs/architecture/trust-domains.md): trust domains, identities and residual risks
 - [docs/architecture/module-map.md](docs/architecture/module-map.md): module and sub-module map
 - [docs/architecture/managed-execution.md](docs/architecture/managed-execution.md): managed cloud execution (Planned, Phase 9C)
-- [docs/security/platform-administration.md](docs/security/platform-administration.md): platform roles, action classes and privileged access (Planned, Phases 3C and 11C)
+- [docs/security/platform-administration.md](docs/security/platform-administration.md): platform roles, action classes and privileged access (API Implemented in 3C, not formally accepted; console Planned, Phase 11C)
 - [docs/adr/README.md](docs/adr/README.md): ADR index, in particular [ADR-0006 polyglot stack](docs/adr/ADR-0006-polyglot-stack.md), [ADR-0007 evidence semantics and integrity](docs/adr/ADR-0007-evidence-semantics-and-integrity.md), [ADR-0008 native Linux target and validation lab](docs/adr/ADR-0008-native-linux-target-and-validation-lab.md) and [ADR-0010 commerce, entitlements and billing boundary](docs/adr/ADR-0010-commerce-entitlements-and-billing-boundary.md)
 - [docs/security/threat-model.md](docs/security/threat-model.md): threat model
 - [docs/api/conventions.md](docs/api/conventions.md): API and event conventions

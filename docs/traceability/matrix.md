@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Document | Requirements traceability matrix for [SRS-AF-001](../srs/SRS-AF-001.md) version 0.12 |
+| Document | Requirements traceability matrix for [SRS-AF-001](../srs/SRS-AF-001.md) version 0.13 |
 | Status | Draft; maintained by every implementing session |
-| Date | 2026-12-23 (first version 2026-12-06) |
+| Date | 2026-12-24 (first version 2026-12-06) |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
 
 This matrix links every functional (`FR-*`) and nonfunctional (`NFR-*`) requirement in the SRS to its owning phase or subphase, design artifact, implementation location, verification and current status. It is the only place where requirement status is recorded. The SRS defines what is required; this matrix records what has actually been done, with evidence.
@@ -821,3 +821,4 @@ When an assumption proves false, record it in [`docs/planning/decisions.md`](../
 | 2026-12-23 | SRS-AF-001 version 0.11 (owner-approved Phase 5 connector amendment, DEC-1D-196) adds seven planned 5B and 5D requirements. 391 total. FR-AUT-005 and FR-AUT-006 rows unchanged in status | Codex; applied and reconciled by Claude Code (Session 1) |
 | 2026-12-23 | SRS-AF-001 version 0.12 (the owner's written decision, 2026-12-23, DEC-1D-187, recorded in coordination records not yet published) amends FR-ADM-011: governed recovery in two stages. Its summary here follows. No requirement added or removed, 391 total | Claude Code (Phase 3C session) |
 | 2026-12-23 | The 28 rows of Phase 3C name their code, tests and evidence; the coverage table says 25 Implemented and three In progress (FR-ADM-024 health part only, FR-ADM-028 framework only, NFR-ADM-002 without the network part) | Claude Code (Phase 3C session) |
+| 2026-12-24 | SRS-AF-001 version 0.13 updates the status column of its section 6.3. No requirement added, changed or removed, 391 total, and no status changed here | Claude Code (Phase 3C session) |
