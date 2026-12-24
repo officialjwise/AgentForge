@@ -22,6 +22,7 @@ import {
   code,
   customer,
   forgotPassword,
+  kc,
   linkSentTo,
   registered,
   remove,
@@ -29,6 +30,8 @@ import {
   signIn,
   staff,
 } from "./people.mjs";
+import { provisionRealm, realms } from "../provision.mjs";
+import { secrets } from "../store.mjs";
 
 describe("sign-in journeys", { concurrency: true }, () => {
   after(remove);
@@ -267,6 +270,22 @@ describe("sign-in journeys", { concurrency: true }, () => {
       await page.submit("kc-logout-confirm");
       assert.equal(page.title, "You’re signed out");
       assert.match(page.text, /Sign in again/);
+    }
+  });
+  it("lets several people sign out of a new staff realm at the same moment", async () => {
+    // Keycloak makes some things only when somebody needs them for the first time.
+    const [, file] = realms();
+    const realm = "agentforge-new-staff";
+    const path = "/" + realm;
+    await kc.del(path, undefined, [404]);
+    await provisionRealm(kc, { ...file, realm, groups: [], users: [] }, variables, secrets(), {});
+    try {
+      const out = `${issuer(realm)}/protocol/openid-connect/logout`;
+      const pages = await Promise.all(Array.from({ length: 6 }, () => new Page().open(out)));
+      for (const page of pages) await page.submit("kc-logout-confirm");
+      assert.deepEqual([...new Set(pages.map((p) => p.title))], ["You’re signed out"]);
+    } finally {
+      await kc.del(path);
     }
   });
   it("refuses an address the application never registered", async () => {
