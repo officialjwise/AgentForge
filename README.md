@@ -360,7 +360,7 @@ Phase 0A uses only the web subset: pnpm workspaces, Node.js 22 LTS, Next.js 16 A
 
 ## 📁 Repository layout
 
-**In the repository on 2026-12-22:**
+**In the repository on 2026-12-24:**
 
 ```text
 AgentForge/
@@ -377,19 +377,23 @@ AgentForge/
     web/                    customer web application, preview on example data (3D)
     admin/                  staff console, preview on example data (3E)
   services/
-    api-gateway/            customer API and event relay (3A, 3B)
+    api-gateway/            customer API, administration API and event relay (3A to 3C)
   packages/
     contracts/              API description, events, permissions, evidence and sensor schemas
     sdk-typescript/         generated client of the customer API
+    sdk-administration/     generated clients for the platform's staff (3C)
     email/                  messages, design and delivery of transactional email (3B)
+    notification-design/    catalogue and preview of notification types
     ui/                     shared design tokens and components
   native/
     forge-sensor/           sensor core, Linux eBPF adapter, transport and spool (1A to 1D)
     evidence-integrity/     evidence envelope, hashing, signing and verification (2A)
+    event-processing/       transport codec shared by the sensor and the ingestion side (2B)
   infrastructure/
     docker/                 database, event stream and identity provider for development
     environment/            setup, checks, tests and example data
     identity/               realms, sign-in pages and provisioning of Keycloak (3B)
+  postman/                  requests and workflows for both APIs, and a program that runs them
   scripts/                  checks of licenses, native code and the Linux environment, lab tools
   docs/                     SRS, architecture, ADRs, API, security, setup, operations, planning, evidence
   prompts/                  phase and subphase implementation prompts
@@ -399,7 +403,7 @@ AgentForge/
 
 | Planned path | Contents | Phase |
 |---|---|---|
-| `native/forge-forensics/`, `native/event-processing/`, `native/provenance-engine/` | Ingestion, vault, provenance and timeline | 2B, 2C |
+| `native/forge-forensics/`, `native/provenance-engine/` | Ingestion, vault, provenance and timeline | 2B, 2C |
 | `packages/protobuf/`, `packages/sdk-python/` | Further contracts and SDKs | When a phase needs them |
 | `services/sandbox-manager/` | ForgeRuntime and ForgeTerminal workers | 4 |
 | `services/mcp-gateway/`, `mcp-servers/*` | ForgeMCP gateway and first-party servers | 5 |
@@ -594,6 +598,9 @@ The full annotated index is [docs/README.md](docs/README.md).
 | [ADR-0012](docs/adr/ADR-0012-public-documentation-boundary.md) | Public documentation boundary (Proposed) |
 | [docs/api/conventions.md](docs/api/conventions.md) | REST, error, event schema and versioning conventions |
 | [docs/api/customer-api.md](docs/api/customer-api.md) | Guide to the customer API for whoever builds a client |
+| [docs/api/customer-web-integration.md](docs/api/customer-web-integration.md) | Connecting Forge Web to the customer API |
+| [docs/api/staff-console-integration.md](docs/api/staff-console-integration.md) | Connecting the staff console to the administration API |
+| [postman/README.md](postman/README.md) | Every HTTP operation as a ready request, and workflows that run them |
 | [docs/architecture/identity-federation.md](docs/architecture/identity-federation.md) | Signing in through Google, GitHub and, later, a company's own provider |
 | [docs/security/threat-model.md](docs/security/threat-model.md) | Threat model |
 

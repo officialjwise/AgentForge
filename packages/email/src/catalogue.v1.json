@@ -4733,7 +4733,7 @@
       "purpose": "Says that somebody changes something alone, while there is still time to stop it.",
       "family": "approval_forensic",
       "audience": "staff",
-      "recipient": "whoever oversees the platform, and the person themselves",
+      "recipient": "platform owners, super administrators, security administrators, platform auditors, and the person who acts",
       "sensitivity": "security",
       "channels": ["email", "in_app"],
       "owner": "platform-administration",
@@ -4774,7 +4774,7 @@
       "key": "staff.recovery",
       "name": "Recovery requested",
       "category": "platform_administration",
-      "purpose": "Says that a recovery has begun, while it can still be stopped.",
+      "purpose": "Says that a recovery has begun, while it can still be stopped. The outcome is what it would restore, which is known when it begins.",
       "family": "security_alert",
       "audience": "staff",
       "recipient": "every member of staff, and the contacts that the owner of the platform registered for recoveries",
@@ -4784,7 +4784,7 @@
       "trigger": "a recovery ceremony begins",
       "status": "active",
       "subject": "A recovery of AgentForge platform administration was requested",
-      "preview": "It takes effect unless it is stopped before.",
+      "preview": "It takes effect unless someone stops it first.",
       "variables": [
         {
           "name": "outcome",

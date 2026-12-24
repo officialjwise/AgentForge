@@ -28,14 +28,15 @@ const made = [];
 export const address = (name, client = customer) =>
   `${name}.${run}@${client === staff ? "staff.agentforge.test" : "northwind.test"}`;
 
-export async function account(name, { client = customer, app = false, steps = [] } = {}) {
+// `app` is the number of authenticator apps. All of them show the same codes.
+export async function account(name, { client = customer, app = 0, steps = [] } = {}) {
   const email = address(name, client);
   const password = random();
   const credentials = [{ type: "password", value: password, temporary: false }];
-  if (app)
+  for (const userLabel of ["Work phone", "Old phone"].slice(0, +app))
     credentials.push({
       type: "otp",
-      userLabel: "Work phone",
+      userLabel,
       secretData: JSON.stringify({ value: secret }),
       credentialData: JSON.stringify({
         subType: "totp",
