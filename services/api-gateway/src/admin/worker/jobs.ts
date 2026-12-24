@@ -59,8 +59,8 @@ interface Done {
   readonly sent?: boolean;
   readonly factors?: readonly Factor[];
   readonly gone?: "all" | { readonly id: string };
-  // The account from before, which is deleted now that the person has another one.
-  readonly former?: Former;
+  // The account from before, which is deleted, and the one that took its place.
+  readonly replaced?: Former & { readonly by: string };
 }
 interface Former {
   readonly subject: string;
@@ -366,7 +366,7 @@ export class Jobs {
     const released = await at.release(account, status === "active");
     if (!released) throw new Final("absent");
     if (released === "taken") throw new Final("taken");
-    return { result: "replaced", former };
+    return { result: "replaced", replaced: { ...former, by: account } };
   }
   // What an earlier attempt of the same work has done already.
   private async former({ id }: Claimed) {
@@ -421,7 +421,7 @@ export class Jobs {
     const finished = await transaction(this.db, async (tx) => {
       // AgentForge lets the customer in again. This comes first, because the relay sees a customer only as
       // long as there is work about them.
-      if (done.former) {
+      if (done.replaced) {
         if (!(await this.ours(tx, job))) return false;
         await tx.query("UPDATE control.users SET sessions_from=clock_timestamp() WHERE id=$1", [
           subject_id,
@@ -483,8 +483,13 @@ export class Jobs {
             operation: kind,
             result: done.result,
             ...(done.gone === "all" ? { authenticators: changes.length } : {}),
-            ...(done.former
-              ? { former_account: done.former.subject, connected_accounts: done.former.connected }
+            // Afterwards nothing else says that the two belong to the same person.
+            ...(done.replaced
+              ? {
+                  former_account: done.replaced.subject,
+                  new_account: done.replaced.by,
+                  connected_accounts: done.replaced.connected,
+                }
               : {}),
           },
         });

@@ -17,11 +17,15 @@ CREATE TABLE control.former_accounts (
  PRIMARY KEY (issuer,subject)
 );
 CREATE INDEX former_accounts_of ON control.former_accounts (user_id);
+CREATE TRIGGER final BEFORE UPDATE OR DELETE ON control.former_accounts
+ FOR EACH ROW EXECUTE FUNCTION platform.unchanged();
 ALTER TABLE control.former_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE control.former_accounts FORCE ROW LEVEL SECURITY;
 CREATE POLICY signing_in ON control.former_accounts FOR SELECT TO af_app
  USING (issuer||' '||subject=control.login());
 GRANT SELECT (issuer,subject) ON control.former_accounts TO af_app;
+-- A person can belong to several organizations or to none, so there is no tenant here, as in control.users.
+-- The policies are narrower than a tenant: one account at a time, for whoever presents it or works on it.
 -- Only a reset that the administration has asked for opens these rows to the relay, and only until it is done.
 CREATE POLICY replacing ON control.former_accounts TO af_relay
  USING (EXISTS (SELECT 1 FROM platform.provider_jobs j WHERE j.id=job_id AND j.state='queued'))

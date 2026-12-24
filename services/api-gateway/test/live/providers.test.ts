@@ -549,6 +549,17 @@ test("signing in with Google and GitHub", async (t) => {
 
     // She has a new account there, with her name and her address and nothing else.
     assert.equal(await people.kc.call("GET", ama.path, undefined, [404]), undefined);
+    // Keycloak still has the events of the one from before, for whoever looks into what happened: what was
+    // done with it, by which account at GitHub, and who deleted it.
+    const former = ama.path.split("/").at(-1);
+    const events = await people.kc.get(`/${realm}/events?user=${former}&max=100`);
+    const link = events.find((e: { type: string }) => e.type === "FEDERATED_IDENTITY_LINK");
+    assert.equal(link?.details.identity_provider_identity, "person-" + theirs.id);
+    const [end] = await people.kc.get(
+      `/${realm}/admin-events?operationTypes=DELETE&resourcePath=users/${former}`,
+    );
+    const [operator] = await people.kc.get(`/${realm}/clients?clientId=forge-identity-operator`);
+    assert.equal(end?.authDetails.clientId, operator.id);
     const path = await people.registered(ama.email, { realm });
     const { username, email, emailVerified, enabled, firstName, lastName } =
       await people.kc.get(path);

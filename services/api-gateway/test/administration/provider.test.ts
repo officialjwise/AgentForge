@@ -12,7 +12,7 @@ import { Operator } from "../../src/admin/worker/operator";
 import { Vault } from "../../src/common/crypto";
 import { external, internal, uuid } from "../../src/common/ids";
 import { operations } from "../../src/config/config";
-import { pool } from "../../src/db/transaction";
+import { pool, transaction } from "../../src/db/transaction";
 import { Mailer } from "../../src/mail/queue";
 import { way, type Held } from "../directory";
 import { account, issuer } from "../issuer";
@@ -197,6 +197,8 @@ async function office(t: TestContext) {
   async function everywhere<T>(
     prepare: () => Promise<T>,
     check: (made: T, broken: string) => Promise<void>,
+    // How things are between the attempt that broke off and the next one.
+    meanwhile: (made: T, broken: string) => Promise<void> = async () => undefined,
   ) {
     const tried = { database: 0, provider: 0 };
     for (const when of ["before", "after"] as const) {
@@ -206,6 +208,7 @@ async function office(t: TestContext) {
         await work(broken.db).catch((e: { code?: string }) => assert.equal(e.code, "08006"));
         more = broken.failed !== undefined;
         if (more) tried.database++;
+        await meanwhile(made, `${when} statement ${at}: ${broken.failed}`);
         await due();
         await work();
         await check(made, `${when} statement ${at}: ${broken.failed}`);
@@ -218,6 +221,7 @@ async function office(t: TestContext) {
         more = lost.at <= 0;
         if (more) tried.provider++;
         for (const idp of [staff, customers]) idp.state.lost = undefined;
+        await meanwhile(made, `${when} request ${at}`);
         await due();
         await work();
         await check(made, `${when} request ${at}`);
@@ -1043,6 +1047,7 @@ test("a customer's account follows what was decided about it", async (t) => {
     operation: "reset_factors",
     result: "replaced",
     former_account: account.id,
+    new_account: subject,
     connected_accounts: ["github", "google"],
   });
   // She hears of each decision, and nothing of what the relay does.
@@ -1114,6 +1119,7 @@ test("an address that somebody changes after the decision does not get the accou
 test("a lost connection never leaves a customer with the account from before", async (t) => {
   const o = await office(t);
   const { accounts } = o.customers.directory;
+  const halves = { "both are there": 0, "only the new one is there": 0 };
   const tried = await o.everywhere(
     async () => {
       const ama = await o.customer();
@@ -1140,8 +1146,33 @@ test("a lost connection never leaves a customer with the account from before", a
         broken,
       );
     },
+    // Half done, it lets nobody in.
+    async ({ ama }, broken) => {
+      const { closed } = await o.knownOf(ama);
+      const [job] = await o.jobsOf(ama.wire);
+      assert.equal(closed, job!.state !== "done", broken);
+      const former = accounts.get(ama.account.id);
+      const others = [...accounts.values()].filter(
+        (a) => a !== former && a.email.startsWith(ama.email),
+      );
+      assert.ok(others.length <= 1, broken);
+      const [other] = others;
+      // The one from before is switched off before anything else happens, and never comes back.
+      if (former?.enabled) assert.deepEqual([former.ended, other], [0, undefined], broken);
+      if (other && former) {
+        halves["both are there"]++;
+        assert.deepEqual([former.enabled, other.enabled], [false, false], broken);
+      }
+      // The new one is switched on last of all, and it has nothing with which somebody could sign in.
+      if (other && !former && closed) halves["only the new one is there"]++;
+      if (other) assert.deepEqual([other.ways, other.connected], [[], []], broken);
+    },
   );
   assert.ok(tried.database >= 20 && tried.provider >= 18, JSON.stringify(tried));
+  assert.ok(
+    Object.values(halves).every((n) => n > 0),
+    JSON.stringify(halves),
+  );
   // Nothing is left of an attempt that was given up.
   const waiting = [...accounts.values()].filter((a) => a.email.endsWith(".invalid"));
   assert.deepEqual(waiting, []);
@@ -1232,11 +1263,24 @@ test("the relay changes whose account it is only for a customer whose reset it w
     ama.account.id,
   ]);
   await o.work();
-  assert.deepEqual(
-    (await o.c.db.query("SELECT issuer,subject FROM control.former_accounts")).rows,
-    [],
-  );
+  const seen = (login: string) =>
+    transaction(o.c.db, async (tx) => {
+      await tx.query("SELECT set_config('app.login',$1,true)", [login]);
+      return (await tx.query("SELECT issuer,subject FROM control.former_accounts")).rows;
+    });
+  const hers = { issuer: customersRealm, subject: ama.account.id };
+  assert.deepEqual(await seen(`${hers.issuer} ${hers.subject}`), [hers]);
+  assert.deepEqual(await seen(`${hers.issuer} ${kofi.account.id}`), []);
+  assert.deepEqual(await seen(""), []);
   await assert.rejects(o.c.db.query("SELECT user_id FROM control.former_accounts"), refused);
+  // What was written down stays as it is, whoever asks.
+  for (const change of [
+    "UPDATE control.former_accounts SET replaced_at=now()",
+    "DELETE FROM control.former_accounts",
+  ]) {
+    for (const db of [o.relay, o.c.db]) await assert.rejects(db.query(change), refused);
+    await assert.rejects(o.f.root.query(change), { code: "AF003" });
+  }
 });
 // The whole way of an attacker who has connected an account of their own, with the provider and both APIs.
 test("after a reset the account from before is nobody, and the new one is the same person", async (t) => {

@@ -49,6 +49,7 @@ export const details = {
     kind: label,
     minutes: count,
     mode: label,
+    new_account: label,
     notice: label,
     operation: label,
     reason: label,
