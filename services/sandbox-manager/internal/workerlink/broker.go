@@ -1,0 +1,423 @@
+// Package workerlink carries the calls of a backend over the stream that a worker opens. The broker
+// sees a connected worker as a backend.Adapter (Link), and the worker serves its adapter (Serve).
+package workerlink
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
+	runtimev1 "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/wire"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/workspacefs"
+)
+
+const (
+	// HeartbeatEvery and Silence are the times of 4A-F03.
+	HeartbeatEvery = 10 * time.Second
+	Silence        = 30 * time.Second
+	// MaxMessage leaves room for a file of 8 MiB.
+	MaxMessage = 16 << 20
+	// Events that wait for the broker, per attempt. If there are more, the link asks again later.
+	queue = 256
+)
+
+// BrokerStream is the broker's end of the stream.
+type BrokerStream interface {
+	Send(*runtimev1.BrokerCommand) error
+	Receive() (*runtimev1.WorkerMessage, error)
+}
+
+// Link is a connected worker.
+type Link struct {
+	stream       BrokerStream
+	registration domain.Registration
+	silence      time.Duration
+	sending      sync.Mutex
+	done         chan struct{}
+
+	mu      sync.Mutex
+	health  domain.Health
+	pending map[string]chan *runtimev1.CommandResult
+	subs    map[string]*subscription
+	err     error
+}
+
+type subscription struct {
+	events chan domain.AttemptEvent
+	// lost is set when the queue was full. The rest is asked for again.
+	lost bool
+}
+
+var _ backend.Adapter = (*Link)(nil)
+
+// Accept reads the first message of a worker. A silence of 0 is the normal one.
+func Accept(stream BrokerStream, silence time.Duration) (*Link, error) {
+	if silence <= 0 {
+		silence = Silence
+	}
+	first, err := stream.Receive()
+	if err != nil {
+		return nil, err
+	}
+	hello := first.GetHello()
+	if first.StreamSeq != 1 || hello == nil || hello.JournalId == "" {
+		return nil, domain.Errorf(domain.Invalid, "the first message of a worker says who it is")
+	}
+	report := wire.FromReport(hello.Capabilities)
+	if err := report.Validate(); err != nil {
+		return nil, err
+	}
+	return &Link{
+		stream: stream, silence: silence, done: make(chan struct{}),
+		registration: domain.Registration{Build: hello.WorkerBuild, JournalID: hello.JournalId, Capabilities: report},
+		health:       domain.Health{State: domain.Healthy, ReasonCodes: []string{}, LastHeartbeat: time.Now().UTC()},
+		pending:      map[string]chan *runtimev1.CommandResult{}, subs: map[string]*subscription{},
+	}, nil
+}
+
+// Serve reads the stream until it ends, breaks a rule or stays silent. Then every call fails.
+func (l *Link) Serve(ctx context.Context) error {
+	failed := make(chan error, 1)
+	beat := make(chan struct{}, 1)
+	go func() {
+		for want := uint64(2); ; want++ {
+			m, err := l.stream.Receive()
+			if err == nil && m.StreamSeq != want {
+				err = domain.Errorf(domain.Invalid, "message %d of a worker came instead of %d", m.StreamSeq, want)
+			}
+			if err == nil {
+				err = l.take(m, beat)
+			}
+			if err != nil {
+				failed <- err
+				return
+			}
+		}
+	}()
+	silent := time.NewTimer(l.silence)
+	defer silent.Stop()
+	var err error
+	for err == nil {
+		select {
+		case err = <-failed:
+		case <-ctx.Done():
+			err = ctx.Err()
+		case <-silent.C:
+			err = domain.Errorf(domain.BackendUnavailable, "the worker sent no heartbeat for %s", l.silence)
+		case <-beat:
+			silent.Reset(l.silence)
+		}
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.err = err
+	l.health.State, l.health.ReasonCodes = domain.Unavailable, []string{"worker.disconnected"}
+	close(l.done)
+	return err
+}
+
+// Done is closed when the worker is gone.
+func (l *Link) Done() <-chan struct{} { return l.done }
+
+func (l *Link) take(m *runtimev1.WorkerMessage, beat chan<- struct{}) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	switch body := m.Body.(type) {
+	case *runtimev1.WorkerMessage_Heartbeat:
+		l.health = wire.FromHealth(body.Heartbeat.GetHealth())
+		l.health.LastHeartbeat = time.Now().UTC() // The broker's clock, not the worker's.
+		select {
+		case beat <- struct{}{}:
+		default:
+		}
+	case *runtimev1.WorkerMessage_Result:
+		if answer := l.pending[body.Result.GetCommandId()]; answer != nil {
+			delete(l.pending, body.Result.CommandId)
+			answer <- body.Result
+		}
+	case *runtimev1.WorkerMessage_AttemptEvents:
+		s := l.subs[body.AttemptEvents.GetSubscriptionId()]
+		if s == nil {
+			return nil // The broker has stopped listening.
+		}
+		for _, p := range body.AttemptEvents.Events {
+			e, err := wire.FromEvent(p)
+			if err != nil {
+				return err
+			}
+			if len(s.events) == cap(s.events) {
+				s.lost = true
+			}
+			if !s.lost {
+				s.events <- e
+			}
+		}
+		if body.AttemptEvents.End {
+			l.drop(body.AttemptEvents.SubscriptionId)
+		}
+	default:
+		return domain.Errorf(domain.Invalid, "a worker sent a message that has no place here")
+	}
+	return nil
+}
+
+func (l *Link) drop(id string) {
+	if s := l.subs[id]; s != nil {
+		delete(l.subs, id)
+		close(s.events)
+	}
+}
+
+func gone() error {
+	return domain.Errorf(domain.BackendUnavailable, "the worker of this backend is not connected")
+}
+
+// call sends a command and waits for its result.
+func (l *Link) call(ctx context.Context, command *runtimev1.BrokerCommand) (*runtimev1.CommandResult, error) {
+	command.CommandId = domain.FormatID("cmd", domain.NewUUID())
+	answer := make(chan *runtimev1.CommandResult, 1)
+	l.mu.Lock()
+	if l.err != nil {
+		l.mu.Unlock()
+		return nil, gone()
+	}
+	l.pending[command.CommandId] = answer
+	l.mu.Unlock()
+	defer func() {
+		l.mu.Lock()
+		delete(l.pending, command.CommandId)
+		l.mu.Unlock()
+	}()
+	l.sending.Lock()
+	err := l.stream.Send(command)
+	l.sending.Unlock()
+	if err != nil {
+		return nil, gone()
+	}
+	select {
+	case r := <-answer:
+		return r, wire.FromError(r.Error)
+	case <-l.done:
+		return nil, gone()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func (l *Link) Register(context.Context) (domain.Registration, error) { return l.registration, nil }
+
+func (l *Link) Capabilities(context.Context) (domain.CapabilityReport, error) {
+	return l.registration.Capabilities, nil
+}
+
+// Health is what the last heartbeat said, and unavailable once the worker is gone.
+func (l *Link) Health(context.Context) (domain.Health, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.health, nil
+}
+
+func (l *Link) CreateWorkspace(ctx context.Context, spec domain.WorkspaceSpec) error {
+	_, err := l.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_PrepareWorkspace{
+		PrepareWorkspace: &runtimev1.PrepareWorkspace{
+			WorkspaceId: spec.ID, TenantId: spec.Tenant, LocalRoot: spec.LocalRoot,
+			Trust: wire.Enum[runtimev1.Trust](runtimev1.Trust_value, "TRUST", spec.Trust),
+		},
+	}})
+	return err
+}
+
+func (l *Link) DestroyWorkspace(ctx context.Context, id string) (domain.CleanupReport, error) {
+	r, err := l.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_DestroyWorkspace{
+		DestroyWorkspace: &runtimev1.DestroyWorkspaceCommand{WorkspaceId: id},
+	}})
+	return wire.FromCleanup(r.GetCleanup()), err
+}
+
+func (l *Link) StartRun(ctx context.Context, req domain.StartRequest) (domain.AttemptStatus, error) {
+	r, err := l.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_StartAttempt{
+		StartAttempt: &runtimev1.StartAttempt{
+			RunId: req.Run, AttemptId: req.Attempt, FencingToken: req.Token, Spec: wire.RunSpec(req.Spec),
+			SpecHash: req.SpecHash, PreviousAttemptId: req.Previous, TenantId: req.Tenant,
+		},
+	}})
+	return wire.FromStatus(r.GetAttempt()), err
+}
+
+func (l *Link) ResumeRun(ctx context.Context, req domain.StartRequest) (domain.AttemptStatus, error) {
+	if req.Previous == "" {
+		return domain.AttemptStatus{}, domain.Errorf(domain.Invalid, "a resume names the attempt that it follows")
+	}
+	return l.StartRun(ctx, req)
+}
+
+func (l *Link) CancelRun(ctx context.Context, req domain.CancelRequest) error {
+	_, err := l.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_CancelAttempt{
+		CancelAttempt: &runtimev1.CancelAttempt{
+			RunId: req.Run, AttemptId: req.Attempt, FencingToken: req.Token,
+			Mode: wire.Enum[runtimev1.CancelMode](runtimev1.CancelMode_value, "CANCEL_MODE", req.Mode),
+		},
+	}})
+	return err
+}
+
+func (l *Link) Attempt(ctx context.Context, run, attempt string) (domain.AttemptStatus, error) {
+	r, err := l.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_QueryAttempt{
+		QueryAttempt: &runtimev1.QueryAttempt{RunId: run, AttemptId: attempt},
+	}})
+	return wire.FromStatus(r.GetAttempt()), err
+}
+
+// subscribe asks for the events of an attempt from a number on.
+func (l *Link) subscribe(ctx context.Context, run, attempt string, from uint64) (string, *subscription, error) {
+	id := domain.FormatID("sub", domain.NewUUID())
+	s := &subscription{events: make(chan domain.AttemptEvent, queue)}
+	l.mu.Lock()
+	l.subs[id] = s
+	l.mu.Unlock()
+	_, err := l.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_SubscribeAttempt{
+		SubscribeAttempt: &runtimev1.SubscribeAttempt{RunId: run, AttemptId: attempt, FromSourceSeq: from, SubscriptionId: id},
+	}})
+	if err != nil {
+		l.unsubscribe(id)
+	}
+	return id, s, err
+}
+
+func (l *Link) unsubscribe(id string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.drop(id)
+}
+
+// Events also closes its channel when the worker is gone. Attempt then fails, which tells the two
+// apart.
+func (l *Link) Events(ctx context.Context, run, attempt string, from uint64) (<-chan domain.AttemptEvent, error) {
+	next := max(from, 1)
+	id, s, err := l.subscribe(ctx, run, attempt, next)
+	if err != nil {
+		return nil, err
+	}
+	out := make(chan domain.AttemptEvent)
+	go func() {
+		defer close(out)
+		defer func() { l.unsubscribe(id) }()
+		for {
+			var e domain.AttemptEvent
+			more := false
+			l.mu.Lock()
+			lost := s.lost && len(s.events) == 0
+			l.mu.Unlock()
+			if !lost {
+				select {
+				case e, more = <-s.events:
+				case <-l.done:
+					return
+				case <-ctx.Done():
+					return
+				}
+				if !more {
+					l.mu.Lock()
+					lost = s.lost
+					l.mu.Unlock()
+					if !lost {
+						return
+					}
+				}
+			}
+			if lost {
+				l.unsubscribe(id)
+				if id, s, err = l.subscribe(ctx, run, attempt, next); err != nil {
+					return
+				}
+				continue
+			}
+			select {
+			case out <- e:
+				next = e.Source + 1
+			case <-l.done:
+				return
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return out, nil
+}
+
+func (l *Link) Artifacts(ctx context.Context, run string) ([]domain.ArtifactRef, error) {
+	r, err := l.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_ListArtifacts{
+		ListArtifacts: &runtimev1.ListAttemptArtifacts{RunId: run},
+	}})
+	refs := []domain.ArtifactRef{}
+	for _, a := range r.GetArtifacts().GetArtifacts() {
+		refs = append(refs, *wire.FromArtifact(a))
+	}
+	return refs, err
+}
+
+func (l *Link) Cleanup(ctx context.Context, run string) (domain.CleanupReport, error) {
+	r, err := l.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_CleanupAttempts{
+		CleanupAttempts: &runtimev1.CleanupAttempts{RunId: run},
+	}})
+	return wire.FromCleanup(r.GetCleanup()), err
+}
+
+// Files does not ask the worker. The first use says whether the workspace is there.
+func (l *Link) Files(workspace string) (backend.Files, error) { return files{l, workspace}, nil }
+
+type files struct {
+	link      *Link
+	workspace string
+}
+
+func (f files) Read(ctx context.Context, path string, max int64) ([]byte, string, bool, error) {
+	r, err := f.link.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_ReadFile{
+		ReadFile: &runtimev1.ReadFileRequest{WorkspaceId: f.workspace, Path: path, MaxBytes: uint64(max)},
+	}})
+	v := r.GetReadFile()
+	return v.GetContent(), v.GetSha256(), v.GetTruncated(), err
+}
+
+func (f files) List(ctx context.Context, path, after string, limit int) ([]workspacefs.Info, bool, error) {
+	r, err := f.link.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_ListFiles{
+		ListFiles: &runtimev1.ListFilesRequest{WorkspaceId: f.workspace, Path: path, PageToken: after, PageSize: uint32(limit)},
+	}})
+	var entries []workspacefs.Info
+	for _, i := range r.GetListFiles().GetEntries() {
+		entries = append(entries, wire.FromInfo(i))
+	}
+	return entries, r.GetListFiles().GetNextPageToken() != "", err
+}
+
+func (f files) Stat(ctx context.Context, path string, withHash bool) (workspacefs.Info, error) {
+	r, err := f.link.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_StatFile{
+		StatFile: &runtimev1.StatFileRequest{WorkspaceId: f.workspace, Path: path, WithHash: withHash},
+	}})
+	return wire.FromInfo(r.GetStatFile().GetInfo()), err
+}
+
+func (f files) Create(ctx context.Context, path string, content []byte, parents bool) (string, error) {
+	r, err := f.link.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_CreateFile{
+		CreateFile: &runtimev1.CreateFileRequest{WorkspaceId: f.workspace, Path: path, Content: content, CreateParents: parents},
+	}})
+	return r.GetCreateFile().GetSha256(), err
+}
+
+func (f files) Edit(ctx context.Context, path, expected string, content []byte) (string, int, int, error) {
+	r, err := f.link.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_EditFile{
+		EditFile: &runtimev1.EditFileRequest{WorkspaceId: f.workspace, Path: path, ExpectedSha256: expected, Content: content},
+	}})
+	v := r.GetEditFile()
+	return v.GetNewSha256(), int(v.GetLinesAdded()), int(v.GetLinesRemoved()), err
+}
+
+func (f files) Delete(ctx context.Context, path, expected string) error {
+	_, err := f.link.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_DeleteFile{
+		DeleteFile: &runtimev1.DeleteFileRequest{WorkspaceId: f.workspace, Path: path, ExpectedSha256: expected},
+	}})
+	return err
+}

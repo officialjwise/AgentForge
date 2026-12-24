@@ -68,7 +68,7 @@ func Report(isolation domain.Isolation) domain.CapabilityReport {
 
 // New keeps its journal and its workspaces in dir.
 func New(dir string, report domain.CapabilityReport) (*Adapter, error) {
-	log, err := attemptlog.Open(dir)
+	log, err := attemptlog.OpenUnsafe(dir)
 	if err != nil {
 		return nil, err
 	}

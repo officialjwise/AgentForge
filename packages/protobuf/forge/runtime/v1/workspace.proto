@@ -64,12 +64,6 @@ message LocalAuthorization {
   google.protobuf.Timestamp revoked_at = 6;
 }
 
-message DestroyOptions {
-  // Destroy even if idle TTL has not passed. Never overrides a hold or quarantine.
-  bool force = 1;
-  string reason = 2;
-}
-
 // Cleanup is idempotent and always reports what it did (4A-F15).
 message CleanupReport {
   string cleanup_id = 1; // cln_

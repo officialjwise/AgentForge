@@ -86,6 +86,7 @@ type Log struct {
 	mu         sync.Mutex
 	id         string
 	file, lock *os.File
+	durable    bool
 	broken     error
 	tokens     map[string]uint64
 	attempts   map[string]*Attempt
@@ -94,7 +95,12 @@ type Log struct {
 
 // Open reads the journal of a folder or starts one. A last line that a crash cut off is dropped,
 // since nobody was told of it. Any other damage is an error: a journal with a hole must not answer.
-func Open(dir string) (*Log, error) {
+func Open(dir string) (*Log, error) { return start(dir, true) }
+
+// OpenUnsafe does not wait for the disk. It is for backends that run nothing.
+func OpenUnsafe(dir string) (*Log, error) { return start(dir, false) }
+
+func start(dir string, durable bool) (*Log, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -108,7 +114,8 @@ func Open(dir string) (*Log, error) {
 		return nil, fmt.Errorf("another worker uses this state folder: %w", err)
 	}
 	l := &Log{
-		id: domain.FormatID("jnl", domain.NewUUID()), tokens: map[string]uint64{},
+		durable: durable,
+		id:      domain.FormatID("jnl", domain.NewUUID()), tokens: map[string]uint64{},
 		attempts: map[string]*Attempt{}, workspaces: map[string]domain.WorkspaceSpec{},
 	}
 	if err := l.load(path); err != nil {
@@ -278,7 +285,7 @@ func (l *Log) store(r record) error {
 	if err == nil {
 		_, err = l.file.Write(append(line, '\n'))
 	}
-	if err == nil {
+	if err == nil && l.durable {
 		err = l.file.Sync()
 	}
 	if err != nil {

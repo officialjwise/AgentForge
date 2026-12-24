@@ -1336,7 +1336,6 @@ func (x *PrepareWorkspace) GetLocalRoot() string {
 type DestroyWorkspaceCommand struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
-	Options       *DestroyOptions        `protobuf:"bytes,2,opt,name=options,proto3" json:"options,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1378,13 +1377,6 @@ func (x *DestroyWorkspaceCommand) GetWorkspaceId() string {
 	return ""
 }
 
-func (x *DestroyWorkspaceCommand) GetOptions() *DestroyOptions {
-	if x != nil {
-		return x.Options
-	}
-	return nil
-}
-
 // Idempotent per attempt_id: a worker that already knows the attempt answers with its status.
 type StartAttempt struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
@@ -1395,8 +1387,10 @@ type StartAttempt struct {
 	SpecHash     string                 `protobuf:"bytes,5,opt,name=spec_hash,json=specHash,proto3" json:"spec_hash,omitempty"` // the worker recomputes it and refuses a mismatch
 	// Set for a resumed run: the worker refuses while this attempt still has a process.
 	PreviousAttemptId string `protobuf:"bytes,6,opt,name=previous_attempt_id,json=previousAttemptId,proto3" json:"previous_attempt_id,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The worker refuses if the workspace was prepared for another tenant.
+	TenantId      string `protobuf:"bytes,7,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *StartAttempt) Reset() {
@@ -1467,6 +1461,13 @@ func (x *StartAttempt) GetSpecHash() string {
 func (x *StartAttempt) GetPreviousAttemptId() string {
 	if x != nil {
 		return x.PreviousAttemptId
+	}
+	return ""
+}
+
+func (x *StartAttempt) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
 	}
 	return ""
 }
@@ -1847,10 +1848,9 @@ const file_forge_runtime_v1_worker_proto_rawDesc = "" +
 	"\ttenant_id\x18\x02 \x01(\tR\btenantId\x12-\n" +
 	"\x05trust\x18\x03 \x01(\x0e2\x17.forge.runtime.v1.TrustR\x05trust\x12\x1d\n" +
 	"\n" +
-	"local_root\x18\x04 \x01(\tR\tlocalRoot\"x\n" +
+	"local_root\x18\x04 \x01(\tR\tlocalRoot\"<\n" +
 	"\x17DestroyWorkspaceCommand\x12!\n" +
-	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12:\n" +
-	"\aoptions\x18\x02 \x01(\v2 .forge.runtime.v1.DestroyOptionsR\aoptions\"\xe5\x01\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\"\x82\x02\n" +
 	"\fStartAttempt\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1d\n" +
 	"\n" +
@@ -1858,7 +1858,8 @@ const file_forge_runtime_v1_worker_proto_rawDesc = "" +
 	"\rfencing_token\x18\x03 \x01(\x04R\ffencingToken\x12-\n" +
 	"\x04spec\x18\x04 \x01(\v2\x19.forge.runtime.v1.RunSpecR\x04spec\x12\x1b\n" +
 	"\tspec_hash\x18\x05 \x01(\tR\bspecHash\x12.\n" +
-	"\x13previous_attempt_id\x18\x06 \x01(\tR\x11previousAttemptId\"\x9c\x01\n" +
+	"\x13previous_attempt_id\x18\x06 \x01(\tR\x11previousAttemptId\x12\x1b\n" +
+	"\ttenant_id\x18\a \x01(\tR\btenantId\"\x9c\x01\n" +
 	"\rCancelAttempt\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1d\n" +
 	"\n" +
@@ -1949,9 +1950,8 @@ var file_forge_runtime_v1_worker_proto_goTypes = []any{
 	(*EditFileRequest)(nil),         // 41: forge.runtime.v1.EditFileRequest
 	(*DeleteFileRequest)(nil),       // 42: forge.runtime.v1.DeleteFileRequest
 	(Trust)(0),                      // 43: forge.runtime.v1.Trust
-	(*DestroyOptions)(nil),          // 44: forge.runtime.v1.DestroyOptions
-	(*RunSpec)(nil),                 // 45: forge.runtime.v1.RunSpec
-	(CancelMode)(0),                 // 46: forge.runtime.v1.CancelMode
+	(*RunSpec)(nil),                 // 44: forge.runtime.v1.RunSpec
+	(CancelMode)(0),                 // 45: forge.runtime.v1.CancelMode
 }
 var file_forge_runtime_v1_worker_proto_depIdxs = []int32{
 	2,  // 0: forge.runtime.v1.WorkerMessage.hello:type_name -> forge.runtime.v1.Hello
@@ -1997,16 +1997,15 @@ var file_forge_runtime_v1_worker_proto_depIdxs = []int32{
 	41, // 40: forge.runtime.v1.BrokerCommand.edit_file:type_name -> forge.runtime.v1.EditFileRequest
 	42, // 41: forge.runtime.v1.BrokerCommand.delete_file:type_name -> forge.runtime.v1.DeleteFileRequest
 	43, // 42: forge.runtime.v1.PrepareWorkspace.trust:type_name -> forge.runtime.v1.Trust
-	44, // 43: forge.runtime.v1.DestroyWorkspaceCommand.options:type_name -> forge.runtime.v1.DestroyOptions
-	45, // 44: forge.runtime.v1.StartAttempt.spec:type_name -> forge.runtime.v1.RunSpec
-	46, // 45: forge.runtime.v1.CancelAttempt.mode:type_name -> forge.runtime.v1.CancelMode
-	1,  // 46: forge.runtime.v1.WorkerService.Connect:input_type -> forge.runtime.v1.WorkerMessage
-	11, // 47: forge.runtime.v1.WorkerService.Connect:output_type -> forge.runtime.v1.BrokerCommand
-	47, // [47:48] is the sub-list for method output_type
-	46, // [46:47] is the sub-list for method input_type
-	46, // [46:46] is the sub-list for extension type_name
-	46, // [46:46] is the sub-list for extension extendee
-	0,  // [0:46] is the sub-list for field type_name
+	44, // 43: forge.runtime.v1.StartAttempt.spec:type_name -> forge.runtime.v1.RunSpec
+	45, // 44: forge.runtime.v1.CancelAttempt.mode:type_name -> forge.runtime.v1.CancelMode
+	1,  // 45: forge.runtime.v1.WorkerService.Connect:input_type -> forge.runtime.v1.WorkerMessage
+	11, // 46: forge.runtime.v1.WorkerService.Connect:output_type -> forge.runtime.v1.BrokerCommand
+	46, // [46:47] is the sub-list for method output_type
+	45, // [45:46] is the sub-list for method input_type
+	45, // [45:45] is the sub-list for extension type_name
+	45, // [45:45] is the sub-list for extension extendee
+	0,  // [0:45] is the sub-list for field type_name
 }
 
 func init() { file_forge_runtime_v1_worker_proto_init() }

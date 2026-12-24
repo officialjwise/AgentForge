@@ -78,10 +78,11 @@ message CreateWorkspaceRequest {
 message GetWorkspaceRequest {
   string workspace_id = 1;
 }
+// Works before the idle time is over, and never overrides a hold: a quarantined workspace answers
+// with a report that says what was kept.
 message DestroyWorkspaceRequest {
   string workspace_id = 1;
   uint64 expected_version = 2; // 0 skips the comparison
-  DestroyOptions options = 3;
 }
 message QuarantineWorkspaceRequest {
   string workspace_id = 1;
@@ -108,7 +109,6 @@ message GetRunRequest {
 message CancelRunRequest {
   string run_id = 1;
   CancelMode mode = 2;
-  string reason = 3;
 }
 message ResumeRunRequest {
   string run_id = 1;

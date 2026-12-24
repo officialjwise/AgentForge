@@ -148,6 +148,9 @@ func look(dir *os.Root, name string) (fs.FileInfo, error) {
 	return info, exact(dir, name)
 }
 
+// NameOf is the last component of a path. It is what List continues after.
+func NameOf(path string) string { return path[strings.LastIndexByte(path, '/')+1:] }
+
 func split(path string) []string {
 	if path == "" {
 		return nil
@@ -398,9 +401,11 @@ func (f *FS) List(path, after string, limit int) (entries []Info, more bool, err
 	if err != nil {
 		return nil, false, refused(err)
 	}
-	slices.Sort(names)
+	// By the name that is shown, or a page would not continue where the last one ended.
+	shown := func(name string) string { return strings.ToValidUTF8(name, "\uFFFD") }
+	slices.SortFunc(names, func(a, b string) int { return strings.Compare(shown(a), shown(b)) })
 	for _, name := range names {
-		if name <= after {
+		if shown(name) <= after {
 			continue
 		}
 		if len(entries) == limit {

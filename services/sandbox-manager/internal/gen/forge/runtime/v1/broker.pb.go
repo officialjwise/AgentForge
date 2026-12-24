@@ -390,11 +390,12 @@ func (x *GetWorkspaceRequest) GetWorkspaceId() string {
 	return ""
 }
 
+// Works before the idle time is over, and never overrides a hold: a quarantined workspace answers
+// with a report that says what was kept.
 type DestroyWorkspaceRequest struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
 	WorkspaceId     string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
 	ExpectedVersion uint64                 `protobuf:"varint,2,opt,name=expected_version,json=expectedVersion,proto3" json:"expected_version,omitempty"` // 0 skips the comparison
-	Options         *DestroyOptions        `protobuf:"bytes,3,opt,name=options,proto3" json:"options,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -441,13 +442,6 @@ func (x *DestroyWorkspaceRequest) GetExpectedVersion() uint64 {
 		return x.ExpectedVersion
 	}
 	return 0
-}
-
-func (x *DestroyWorkspaceRequest) GetOptions() *DestroyOptions {
-	if x != nil {
-		return x.Options
-	}
-	return nil
 }
 
 type QuarantineWorkspaceRequest struct {
@@ -674,7 +668,6 @@ type CancelRunRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
 	Mode          CancelMode             `protobuf:"varint,2,opt,name=mode,proto3,enum=forge.runtime.v1.CancelMode" json:"mode,omitempty"`
-	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -721,13 +714,6 @@ func (x *CancelRunRequest) GetMode() CancelMode {
 		return x.Mode
 	}
 	return CancelMode_CANCEL_MODE_UNSPECIFIED
-}
-
-func (x *CancelRunRequest) GetReason() string {
-	if x != nil {
-		return x.Reason
-	}
-	return ""
 }
 
 type ResumeRunRequest struct {
@@ -939,11 +925,10 @@ const file_forge_runtime_v1_broker_proto_rawDesc = "" +
 	"\fdecision_ref\x18\x03 \x01(\tR\vdecisionRef\x12C\n" +
 	"\rtrace_context\x18\x04 \x01(\v2\x1e.forge.runtime.v1.TraceContextR\ftraceContext\"8\n" +
 	"\x13GetWorkspaceRequest\x12!\n" +
-	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\"\xa3\x01\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\"g\n" +
 	"\x17DestroyWorkspaceRequest\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12)\n" +
-	"\x10expected_version\x18\x02 \x01(\x04R\x0fexpectedVersion\x12:\n" +
-	"\aoptions\x18\x03 \x01(\v2 .forge.runtime.v1.DestroyOptionsR\aoptions\"W\n" +
+	"\x10expected_version\x18\x02 \x01(\x04R\x0fexpectedVersion\"W\n" +
 	"\x1aQuarantineWorkspaceRequest\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"T\n" +
@@ -956,11 +941,10 @@ const file_forge_runtime_v1_broker_proto_rawDesc = "" +
 	"\fdecision_ref\x18\x03 \x01(\tR\vdecisionRef\x12C\n" +
 	"\rtrace_context\x18\x04 \x01(\v2\x1e.forge.runtime.v1.TraceContextR\ftraceContext\"&\n" +
 	"\rGetRunRequest\x12\x15\n" +
-	"\x06run_id\x18\x01 \x01(\tR\x05runId\"s\n" +
+	"\x06run_id\x18\x01 \x01(\tR\x05runId\"[\n" +
 	"\x10CancelRunRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x120\n" +
-	"\x04mode\x18\x02 \x01(\x0e2\x1c.forge.runtime.v1.CancelModeR\x04mode\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"|\n" +
+	"\x04mode\x18\x02 \x01(\x0e2\x1c.forge.runtime.v1.CancelModeR\x04mode\"|\n" +
 	"\x10ResumeRunRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12.\n" +
 	"\x13previous_attempt_id\x18\x02 \x01(\tR\x11previousAttemptId\x12!\n" +
@@ -1033,83 +1017,81 @@ var file_forge_runtime_v1_broker_proto_goTypes = []any{
 	(*Backend)(nil),                         // 16: forge.runtime.v1.Backend
 	(*WorkspaceSpec)(nil),                   // 17: forge.runtime.v1.WorkspaceSpec
 	(*TraceContext)(nil),                    // 18: forge.runtime.v1.TraceContext
-	(*DestroyOptions)(nil),                  // 19: forge.runtime.v1.DestroyOptions
-	(*RunSpec)(nil),                         // 20: forge.runtime.v1.RunSpec
-	(CancelMode)(0),                         // 21: forge.runtime.v1.CancelMode
-	(*ReadFileRequest)(nil),                 // 22: forge.runtime.v1.ReadFileRequest
-	(*ListFilesRequest)(nil),                // 23: forge.runtime.v1.ListFilesRequest
-	(*StatFileRequest)(nil),                 // 24: forge.runtime.v1.StatFileRequest
-	(*CreateFileRequest)(nil),               // 25: forge.runtime.v1.CreateFileRequest
-	(*EditFileRequest)(nil),                 // 26: forge.runtime.v1.EditFileRequest
-	(*DeleteFileRequest)(nil),               // 27: forge.runtime.v1.DeleteFileRequest
-	(*LocalAuthorization)(nil),              // 28: forge.runtime.v1.LocalAuthorization
-	(*Workspace)(nil),                       // 29: forge.runtime.v1.Workspace
-	(*CleanupReport)(nil),                   // 30: forge.runtime.v1.CleanupReport
-	(*Run)(nil),                             // 31: forge.runtime.v1.Run
-	(*RunEvent)(nil),                        // 32: forge.runtime.v1.RunEvent
-	(*ListArtifactsResponse)(nil),           // 33: forge.runtime.v1.ListArtifactsResponse
-	(*ReadFileResponse)(nil),                // 34: forge.runtime.v1.ReadFileResponse
-	(*ListFilesResponse)(nil),               // 35: forge.runtime.v1.ListFilesResponse
-	(*StatFileResponse)(nil),                // 36: forge.runtime.v1.StatFileResponse
-	(*CreateFileResponse)(nil),              // 37: forge.runtime.v1.CreateFileResponse
-	(*EditFileResponse)(nil),                // 38: forge.runtime.v1.EditFileResponse
-	(*DeleteFileResponse)(nil),              // 39: forge.runtime.v1.DeleteFileResponse
+	(*RunSpec)(nil),                         // 19: forge.runtime.v1.RunSpec
+	(CancelMode)(0),                         // 20: forge.runtime.v1.CancelMode
+	(*ReadFileRequest)(nil),                 // 21: forge.runtime.v1.ReadFileRequest
+	(*ListFilesRequest)(nil),                // 22: forge.runtime.v1.ListFilesRequest
+	(*StatFileRequest)(nil),                 // 23: forge.runtime.v1.StatFileRequest
+	(*CreateFileRequest)(nil),               // 24: forge.runtime.v1.CreateFileRequest
+	(*EditFileRequest)(nil),                 // 25: forge.runtime.v1.EditFileRequest
+	(*DeleteFileRequest)(nil),               // 26: forge.runtime.v1.DeleteFileRequest
+	(*LocalAuthorization)(nil),              // 27: forge.runtime.v1.LocalAuthorization
+	(*Workspace)(nil),                       // 28: forge.runtime.v1.Workspace
+	(*CleanupReport)(nil),                   // 29: forge.runtime.v1.CleanupReport
+	(*Run)(nil),                             // 30: forge.runtime.v1.Run
+	(*RunEvent)(nil),                        // 31: forge.runtime.v1.RunEvent
+	(*ListArtifactsResponse)(nil),           // 32: forge.runtime.v1.ListArtifactsResponse
+	(*ReadFileResponse)(nil),                // 33: forge.runtime.v1.ReadFileResponse
+	(*ListFilesResponse)(nil),               // 34: forge.runtime.v1.ListFilesResponse
+	(*StatFileResponse)(nil),                // 35: forge.runtime.v1.StatFileResponse
+	(*CreateFileResponse)(nil),              // 36: forge.runtime.v1.CreateFileResponse
+	(*EditFileResponse)(nil),                // 37: forge.runtime.v1.EditFileResponse
+	(*DeleteFileResponse)(nil),              // 38: forge.runtime.v1.DeleteFileResponse
 }
 var file_forge_runtime_v1_broker_proto_depIdxs = []int32{
 	16, // 0: forge.runtime.v1.ListBackendsResponse.backends:type_name -> forge.runtime.v1.Backend
 	17, // 1: forge.runtime.v1.CreateWorkspaceRequest.spec:type_name -> forge.runtime.v1.WorkspaceSpec
 	18, // 2: forge.runtime.v1.CreateWorkspaceRequest.trace_context:type_name -> forge.runtime.v1.TraceContext
-	19, // 3: forge.runtime.v1.DestroyWorkspaceRequest.options:type_name -> forge.runtime.v1.DestroyOptions
-	20, // 4: forge.runtime.v1.CreateRunRequest.spec:type_name -> forge.runtime.v1.RunSpec
-	18, // 5: forge.runtime.v1.CreateRunRequest.trace_context:type_name -> forge.runtime.v1.TraceContext
-	21, // 6: forge.runtime.v1.CancelRunRequest.mode:type_name -> forge.runtime.v1.CancelMode
-	0,  // 7: forge.runtime.v1.CallerService.ListBackends:input_type -> forge.runtime.v1.ListBackendsRequest
-	2,  // 8: forge.runtime.v1.CallerService.GetBackend:input_type -> forge.runtime.v1.GetBackendRequest
-	3,  // 9: forge.runtime.v1.CallerService.AuthorizeLocalRoot:input_type -> forge.runtime.v1.AuthorizeLocalRootRequest
-	4,  // 10: forge.runtime.v1.CallerService.RevokeLocalAuthorization:input_type -> forge.runtime.v1.RevokeLocalAuthorizationRequest
-	5,  // 11: forge.runtime.v1.CallerService.CreateWorkspace:input_type -> forge.runtime.v1.CreateWorkspaceRequest
-	6,  // 12: forge.runtime.v1.CallerService.GetWorkspace:input_type -> forge.runtime.v1.GetWorkspaceRequest
-	7,  // 13: forge.runtime.v1.CallerService.DestroyWorkspace:input_type -> forge.runtime.v1.DestroyWorkspaceRequest
-	8,  // 14: forge.runtime.v1.CallerService.QuarantineWorkspace:input_type -> forge.runtime.v1.QuarantineWorkspaceRequest
-	9,  // 15: forge.runtime.v1.CallerService.ReleaseWorkspace:input_type -> forge.runtime.v1.ReleaseWorkspaceRequest
-	10, // 16: forge.runtime.v1.CallerService.CreateRun:input_type -> forge.runtime.v1.CreateRunRequest
-	11, // 17: forge.runtime.v1.CallerService.GetRun:input_type -> forge.runtime.v1.GetRunRequest
-	12, // 18: forge.runtime.v1.CallerService.CancelRun:input_type -> forge.runtime.v1.CancelRunRequest
-	13, // 19: forge.runtime.v1.CallerService.ResumeRun:input_type -> forge.runtime.v1.ResumeRunRequest
-	14, // 20: forge.runtime.v1.CallerService.StreamRunEvents:input_type -> forge.runtime.v1.StreamRunEventsRequest
-	15, // 21: forge.runtime.v1.CallerService.ListArtifacts:input_type -> forge.runtime.v1.ListArtifactsRequest
-	22, // 22: forge.runtime.v1.CallerService.ReadFile:input_type -> forge.runtime.v1.ReadFileRequest
-	23, // 23: forge.runtime.v1.CallerService.ListFiles:input_type -> forge.runtime.v1.ListFilesRequest
-	24, // 24: forge.runtime.v1.CallerService.StatFile:input_type -> forge.runtime.v1.StatFileRequest
-	25, // 25: forge.runtime.v1.CallerService.CreateFile:input_type -> forge.runtime.v1.CreateFileRequest
-	26, // 26: forge.runtime.v1.CallerService.EditFile:input_type -> forge.runtime.v1.EditFileRequest
-	27, // 27: forge.runtime.v1.CallerService.DeleteFile:input_type -> forge.runtime.v1.DeleteFileRequest
-	1,  // 28: forge.runtime.v1.CallerService.ListBackends:output_type -> forge.runtime.v1.ListBackendsResponse
-	16, // 29: forge.runtime.v1.CallerService.GetBackend:output_type -> forge.runtime.v1.Backend
-	28, // 30: forge.runtime.v1.CallerService.AuthorizeLocalRoot:output_type -> forge.runtime.v1.LocalAuthorization
-	28, // 31: forge.runtime.v1.CallerService.RevokeLocalAuthorization:output_type -> forge.runtime.v1.LocalAuthorization
-	29, // 32: forge.runtime.v1.CallerService.CreateWorkspace:output_type -> forge.runtime.v1.Workspace
-	29, // 33: forge.runtime.v1.CallerService.GetWorkspace:output_type -> forge.runtime.v1.Workspace
-	30, // 34: forge.runtime.v1.CallerService.DestroyWorkspace:output_type -> forge.runtime.v1.CleanupReport
-	29, // 35: forge.runtime.v1.CallerService.QuarantineWorkspace:output_type -> forge.runtime.v1.Workspace
-	29, // 36: forge.runtime.v1.CallerService.ReleaseWorkspace:output_type -> forge.runtime.v1.Workspace
-	31, // 37: forge.runtime.v1.CallerService.CreateRun:output_type -> forge.runtime.v1.Run
-	31, // 38: forge.runtime.v1.CallerService.GetRun:output_type -> forge.runtime.v1.Run
-	31, // 39: forge.runtime.v1.CallerService.CancelRun:output_type -> forge.runtime.v1.Run
-	31, // 40: forge.runtime.v1.CallerService.ResumeRun:output_type -> forge.runtime.v1.Run
-	32, // 41: forge.runtime.v1.CallerService.StreamRunEvents:output_type -> forge.runtime.v1.RunEvent
-	33, // 42: forge.runtime.v1.CallerService.ListArtifacts:output_type -> forge.runtime.v1.ListArtifactsResponse
-	34, // 43: forge.runtime.v1.CallerService.ReadFile:output_type -> forge.runtime.v1.ReadFileResponse
-	35, // 44: forge.runtime.v1.CallerService.ListFiles:output_type -> forge.runtime.v1.ListFilesResponse
-	36, // 45: forge.runtime.v1.CallerService.StatFile:output_type -> forge.runtime.v1.StatFileResponse
-	37, // 46: forge.runtime.v1.CallerService.CreateFile:output_type -> forge.runtime.v1.CreateFileResponse
-	38, // 47: forge.runtime.v1.CallerService.EditFile:output_type -> forge.runtime.v1.EditFileResponse
-	39, // 48: forge.runtime.v1.CallerService.DeleteFile:output_type -> forge.runtime.v1.DeleteFileResponse
-	28, // [28:49] is the sub-list for method output_type
-	7,  // [7:28] is the sub-list for method input_type
-	7,  // [7:7] is the sub-list for extension type_name
-	7,  // [7:7] is the sub-list for extension extendee
-	0,  // [0:7] is the sub-list for field type_name
+	19, // 3: forge.runtime.v1.CreateRunRequest.spec:type_name -> forge.runtime.v1.RunSpec
+	18, // 4: forge.runtime.v1.CreateRunRequest.trace_context:type_name -> forge.runtime.v1.TraceContext
+	20, // 5: forge.runtime.v1.CancelRunRequest.mode:type_name -> forge.runtime.v1.CancelMode
+	0,  // 6: forge.runtime.v1.CallerService.ListBackends:input_type -> forge.runtime.v1.ListBackendsRequest
+	2,  // 7: forge.runtime.v1.CallerService.GetBackend:input_type -> forge.runtime.v1.GetBackendRequest
+	3,  // 8: forge.runtime.v1.CallerService.AuthorizeLocalRoot:input_type -> forge.runtime.v1.AuthorizeLocalRootRequest
+	4,  // 9: forge.runtime.v1.CallerService.RevokeLocalAuthorization:input_type -> forge.runtime.v1.RevokeLocalAuthorizationRequest
+	5,  // 10: forge.runtime.v1.CallerService.CreateWorkspace:input_type -> forge.runtime.v1.CreateWorkspaceRequest
+	6,  // 11: forge.runtime.v1.CallerService.GetWorkspace:input_type -> forge.runtime.v1.GetWorkspaceRequest
+	7,  // 12: forge.runtime.v1.CallerService.DestroyWorkspace:input_type -> forge.runtime.v1.DestroyWorkspaceRequest
+	8,  // 13: forge.runtime.v1.CallerService.QuarantineWorkspace:input_type -> forge.runtime.v1.QuarantineWorkspaceRequest
+	9,  // 14: forge.runtime.v1.CallerService.ReleaseWorkspace:input_type -> forge.runtime.v1.ReleaseWorkspaceRequest
+	10, // 15: forge.runtime.v1.CallerService.CreateRun:input_type -> forge.runtime.v1.CreateRunRequest
+	11, // 16: forge.runtime.v1.CallerService.GetRun:input_type -> forge.runtime.v1.GetRunRequest
+	12, // 17: forge.runtime.v1.CallerService.CancelRun:input_type -> forge.runtime.v1.CancelRunRequest
+	13, // 18: forge.runtime.v1.CallerService.ResumeRun:input_type -> forge.runtime.v1.ResumeRunRequest
+	14, // 19: forge.runtime.v1.CallerService.StreamRunEvents:input_type -> forge.runtime.v1.StreamRunEventsRequest
+	15, // 20: forge.runtime.v1.CallerService.ListArtifacts:input_type -> forge.runtime.v1.ListArtifactsRequest
+	21, // 21: forge.runtime.v1.CallerService.ReadFile:input_type -> forge.runtime.v1.ReadFileRequest
+	22, // 22: forge.runtime.v1.CallerService.ListFiles:input_type -> forge.runtime.v1.ListFilesRequest
+	23, // 23: forge.runtime.v1.CallerService.StatFile:input_type -> forge.runtime.v1.StatFileRequest
+	24, // 24: forge.runtime.v1.CallerService.CreateFile:input_type -> forge.runtime.v1.CreateFileRequest
+	25, // 25: forge.runtime.v1.CallerService.EditFile:input_type -> forge.runtime.v1.EditFileRequest
+	26, // 26: forge.runtime.v1.CallerService.DeleteFile:input_type -> forge.runtime.v1.DeleteFileRequest
+	1,  // 27: forge.runtime.v1.CallerService.ListBackends:output_type -> forge.runtime.v1.ListBackendsResponse
+	16, // 28: forge.runtime.v1.CallerService.GetBackend:output_type -> forge.runtime.v1.Backend
+	27, // 29: forge.runtime.v1.CallerService.AuthorizeLocalRoot:output_type -> forge.runtime.v1.LocalAuthorization
+	27, // 30: forge.runtime.v1.CallerService.RevokeLocalAuthorization:output_type -> forge.runtime.v1.LocalAuthorization
+	28, // 31: forge.runtime.v1.CallerService.CreateWorkspace:output_type -> forge.runtime.v1.Workspace
+	28, // 32: forge.runtime.v1.CallerService.GetWorkspace:output_type -> forge.runtime.v1.Workspace
+	29, // 33: forge.runtime.v1.CallerService.DestroyWorkspace:output_type -> forge.runtime.v1.CleanupReport
+	28, // 34: forge.runtime.v1.CallerService.QuarantineWorkspace:output_type -> forge.runtime.v1.Workspace
+	28, // 35: forge.runtime.v1.CallerService.ReleaseWorkspace:output_type -> forge.runtime.v1.Workspace
+	30, // 36: forge.runtime.v1.CallerService.CreateRun:output_type -> forge.runtime.v1.Run
+	30, // 37: forge.runtime.v1.CallerService.GetRun:output_type -> forge.runtime.v1.Run
+	30, // 38: forge.runtime.v1.CallerService.CancelRun:output_type -> forge.runtime.v1.Run
+	30, // 39: forge.runtime.v1.CallerService.ResumeRun:output_type -> forge.runtime.v1.Run
+	31, // 40: forge.runtime.v1.CallerService.StreamRunEvents:output_type -> forge.runtime.v1.RunEvent
+	32, // 41: forge.runtime.v1.CallerService.ListArtifacts:output_type -> forge.runtime.v1.ListArtifactsResponse
+	33, // 42: forge.runtime.v1.CallerService.ReadFile:output_type -> forge.runtime.v1.ReadFileResponse
+	34, // 43: forge.runtime.v1.CallerService.ListFiles:output_type -> forge.runtime.v1.ListFilesResponse
+	35, // 44: forge.runtime.v1.CallerService.StatFile:output_type -> forge.runtime.v1.StatFileResponse
+	36, // 45: forge.runtime.v1.CallerService.CreateFile:output_type -> forge.runtime.v1.CreateFileResponse
+	37, // 46: forge.runtime.v1.CallerService.EditFile:output_type -> forge.runtime.v1.EditFileResponse
+	38, // 47: forge.runtime.v1.CallerService.DeleteFile:output_type -> forge.runtime.v1.DeleteFileResponse
+	27, // [27:48] is the sub-list for method output_type
+	6,  // [6:27] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_forge_runtime_v1_broker_proto_init() }

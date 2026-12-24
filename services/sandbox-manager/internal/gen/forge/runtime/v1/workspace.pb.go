@@ -397,59 +397,6 @@ func (x *LocalAuthorization) GetRevokedAt() *timestamppb.Timestamp {
 	return nil
 }
 
-type DestroyOptions struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Destroy even if idle TTL has not passed. Never overrides a hold or quarantine.
-	Force         bool   `protobuf:"varint,1,opt,name=force,proto3" json:"force,omitempty"`
-	Reason        string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *DestroyOptions) Reset() {
-	*x = DestroyOptions{}
-	mi := &file_forge_runtime_v1_workspace_proto_msgTypes[3]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *DestroyOptions) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*DestroyOptions) ProtoMessage() {}
-
-func (x *DestroyOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_runtime_v1_workspace_proto_msgTypes[3]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use DestroyOptions.ProtoReflect.Descriptor instead.
-func (*DestroyOptions) Descriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_workspace_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *DestroyOptions) GetForce() bool {
-	if x != nil {
-		return x.Force
-	}
-	return false
-}
-
-func (x *DestroyOptions) GetReason() string {
-	if x != nil {
-		return x.Reason
-	}
-	return ""
-}
-
 // Cleanup is idempotent and always reports what it did (4A-F15).
 type CleanupReport struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -466,7 +413,7 @@ type CleanupReport struct {
 
 func (x *CleanupReport) Reset() {
 	*x = CleanupReport{}
-	mi := &file_forge_runtime_v1_workspace_proto_msgTypes[4]
+	mi := &file_forge_runtime_v1_workspace_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -478,7 +425,7 @@ func (x *CleanupReport) String() string {
 func (*CleanupReport) ProtoMessage() {}
 
 func (x *CleanupReport) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_runtime_v1_workspace_proto_msgTypes[4]
+	mi := &file_forge_runtime_v1_workspace_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -491,7 +438,7 @@ func (x *CleanupReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CleanupReport.ProtoReflect.Descriptor instead.
 func (*CleanupReport) Descriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_workspace_proto_rawDescGZIP(), []int{4}
+	return file_forge_runtime_v1_workspace_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CleanupReport) GetCleanupId() string {
@@ -554,7 +501,7 @@ type CleanupReport_Item struct {
 
 func (x *CleanupReport_Item) Reset() {
 	*x = CleanupReport_Item{}
-	mi := &file_forge_runtime_v1_workspace_proto_msgTypes[5]
+	mi := &file_forge_runtime_v1_workspace_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -566,7 +513,7 @@ func (x *CleanupReport_Item) String() string {
 func (*CleanupReport_Item) ProtoMessage() {}
 
 func (x *CleanupReport_Item) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_runtime_v1_workspace_proto_msgTypes[5]
+	mi := &file_forge_runtime_v1_workspace_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -579,7 +526,7 @@ func (x *CleanupReport_Item) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CleanupReport_Item.ProtoReflect.Descriptor instead.
 func (*CleanupReport_Item) Descriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_workspace_proto_rawDescGZIP(), []int{4, 0}
+	return file_forge_runtime_v1_workspace_proto_rawDescGZIP(), []int{3, 0}
 }
 
 func (x *CleanupReport_Item) GetKind() string {
@@ -643,10 +590,7 @@ const file_forge_runtime_v1_workspace_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"revoked_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\">\n" +
-	"\x0eDestroyOptions\x12\x14\n" +
-	"\x05force\x18\x01 \x01(\bR\x05force\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xad\x03\n" +
+	"revoked_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\"\xad\x03\n" +
 	"\rCleanupReport\x12\x1d\n" +
 	"\n" +
 	"cleanup_id\x18\x01 \x01(\tR\tcleanupId\x12\x1d\n" +
@@ -686,35 +630,34 @@ func file_forge_runtime_v1_workspace_proto_rawDescGZIP() []byte {
 }
 
 var file_forge_runtime_v1_workspace_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_forge_runtime_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_forge_runtime_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_forge_runtime_v1_workspace_proto_goTypes = []any{
 	(WorkspaceState)(0),           // 0: forge.runtime.v1.WorkspaceState
 	(*WorkspaceSpec)(nil),         // 1: forge.runtime.v1.WorkspaceSpec
 	(*Workspace)(nil),             // 2: forge.runtime.v1.Workspace
 	(*LocalAuthorization)(nil),    // 3: forge.runtime.v1.LocalAuthorization
-	(*DestroyOptions)(nil),        // 4: forge.runtime.v1.DestroyOptions
-	(*CleanupReport)(nil),         // 5: forge.runtime.v1.CleanupReport
-	(*CleanupReport_Item)(nil),    // 6: forge.runtime.v1.CleanupReport.Item
-	(Trust)(0),                    // 7: forge.runtime.v1.Trust
-	(*durationpb.Duration)(nil),   // 8: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil), // 9: google.protobuf.Timestamp
-	(IsolationLevel)(0),           // 10: forge.runtime.v1.IsolationLevel
+	(*CleanupReport)(nil),         // 4: forge.runtime.v1.CleanupReport
+	(*CleanupReport_Item)(nil),    // 5: forge.runtime.v1.CleanupReport.Item
+	(Trust)(0),                    // 6: forge.runtime.v1.Trust
+	(*durationpb.Duration)(nil),   // 7: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
+	(IsolationLevel)(0),           // 9: forge.runtime.v1.IsolationLevel
 }
 var file_forge_runtime_v1_workspace_proto_depIdxs = []int32{
-	7,  // 0: forge.runtime.v1.WorkspaceSpec.trust:type_name -> forge.runtime.v1.Trust
-	8,  // 1: forge.runtime.v1.WorkspaceSpec.idle_ttl:type_name -> google.protobuf.Duration
+	6,  // 0: forge.runtime.v1.WorkspaceSpec.trust:type_name -> forge.runtime.v1.Trust
+	7,  // 1: forge.runtime.v1.WorkspaceSpec.idle_ttl:type_name -> google.protobuf.Duration
 	0,  // 2: forge.runtime.v1.Workspace.state:type_name -> forge.runtime.v1.WorkspaceState
-	7,  // 3: forge.runtime.v1.Workspace.trust:type_name -> forge.runtime.v1.Trust
-	8,  // 4: forge.runtime.v1.Workspace.idle_ttl:type_name -> google.protobuf.Duration
-	9,  // 5: forge.runtime.v1.Workspace.last_activity_at:type_name -> google.protobuf.Timestamp
-	9,  // 6: forge.runtime.v1.Workspace.created_at:type_name -> google.protobuf.Timestamp
-	10, // 7: forge.runtime.v1.Workspace.isolation_level:type_name -> forge.runtime.v1.IsolationLevel
-	9,  // 8: forge.runtime.v1.LocalAuthorization.created_at:type_name -> google.protobuf.Timestamp
-	9,  // 9: forge.runtime.v1.LocalAuthorization.revoked_at:type_name -> google.protobuf.Timestamp
-	6,  // 10: forge.runtime.v1.CleanupReport.removed:type_name -> forge.runtime.v1.CleanupReport.Item
-	6,  // 11: forge.runtime.v1.CleanupReport.retained:type_name -> forge.runtime.v1.CleanupReport.Item
-	6,  // 12: forge.runtime.v1.CleanupReport.failed:type_name -> forge.runtime.v1.CleanupReport.Item
-	9,  // 13: forge.runtime.v1.CleanupReport.completed_at:type_name -> google.protobuf.Timestamp
+	6,  // 3: forge.runtime.v1.Workspace.trust:type_name -> forge.runtime.v1.Trust
+	7,  // 4: forge.runtime.v1.Workspace.idle_ttl:type_name -> google.protobuf.Duration
+	8,  // 5: forge.runtime.v1.Workspace.last_activity_at:type_name -> google.protobuf.Timestamp
+	8,  // 6: forge.runtime.v1.Workspace.created_at:type_name -> google.protobuf.Timestamp
+	9,  // 7: forge.runtime.v1.Workspace.isolation_level:type_name -> forge.runtime.v1.IsolationLevel
+	8,  // 8: forge.runtime.v1.LocalAuthorization.created_at:type_name -> google.protobuf.Timestamp
+	8,  // 9: forge.runtime.v1.LocalAuthorization.revoked_at:type_name -> google.protobuf.Timestamp
+	5,  // 10: forge.runtime.v1.CleanupReport.removed:type_name -> forge.runtime.v1.CleanupReport.Item
+	5,  // 11: forge.runtime.v1.CleanupReport.retained:type_name -> forge.runtime.v1.CleanupReport.Item
+	5,  // 12: forge.runtime.v1.CleanupReport.failed:type_name -> forge.runtime.v1.CleanupReport.Item
+	8,  // 13: forge.runtime.v1.CleanupReport.completed_at:type_name -> google.protobuf.Timestamp
 	14, // [14:14] is the sub-list for method output_type
 	14, // [14:14] is the sub-list for method input_type
 	14, // [14:14] is the sub-list for extension type_name
@@ -734,7 +677,7 @@ func file_forge_runtime_v1_workspace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_forge_runtime_v1_workspace_proto_rawDesc), len(file_forge_runtime_v1_workspace_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   6,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

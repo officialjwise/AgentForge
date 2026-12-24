@@ -146,7 +146,6 @@ message PrepareWorkspace {
 
 message DestroyWorkspaceCommand {
   string workspace_id = 1;
-  DestroyOptions options = 2;
 }
 
 // Idempotent per attempt_id: a worker that already knows the attempt answers with its status.
@@ -158,6 +157,8 @@ message StartAttempt {
   string spec_hash = 5; // the worker recomputes it and refuses a mismatch
   // Set for a resumed run: the worker refuses while this attempt still has a process.
   string previous_attempt_id = 6;
+  // The worker refuses if the workspace was prepared for another tenant.
+  string tenant_id = 7;
 }
 
 message CancelAttempt {
