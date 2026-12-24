@@ -96,6 +96,16 @@ describe("the CSRF token", () => {
     expect(await refreshCsrfToken(client)).toBe(false);
     expect(getCsrfToken()).toBeNull();
   });
+
+  it("counts a session without a usable token as no token", async () => {
+    const { fetch } = fakeFetch([() => session(""), () => session(null)]);
+    const client = createApiClient({ baseUrl: ORIGIN, fetch });
+    setCsrfToken("tok_old");
+    expect(await refreshCsrfToken(client)).toBe(false);
+    expect(getCsrfToken()).toBeNull();
+    expect(await refreshCsrfToken(client)).toBe(false);
+    expect(getCsrfToken()).toBeNull();
+  });
 });
 
 describe("createApiClient", () => {

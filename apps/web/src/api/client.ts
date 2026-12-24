@@ -127,7 +127,8 @@ export async function refreshCsrfToken(client: ApiClient): Promise<boolean> {
       return false;
     }
     setCsrfToken(data.csrf_token);
-    return data.csrf_token !== null;
+    // True only when a usable token is now held: an empty or missing one is not a token.
+    return getCsrfToken() !== null;
   } catch {
     return false;
   }
