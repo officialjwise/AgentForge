@@ -77,7 +77,7 @@ Outstanding Phase 3 items when this exception was published (2026-12-23, main `6
 |---|---|---|---|
 | 3C, platform administration foundation (FR-ADM-002 to 018, 024, 026, 028 to 030, FR-IDN-009, NFR-ADM-001 to 003, 005, 006) | Planned; not merged | Yes; condition 1 | No: 4A uses service identities and tenancy, not the staff realm |
 | Evidence API reading the real vault, export bundles (FR-IDN-007) | In progress; Blocked until 2B is merged; timelines and verification reports until 2C | Yes; the evidence part stays Blocked | No: 4A emits runtime events to its outbox only (condition 7) |
-| Evidence submissions forwarded to the vault (FR-ADM-010) | Recorded, not forwarded; Blocked until 2B | Yes (evidence part) | No |
+| Evidence submissions forwarded to the vault (FR-ADM-009; first cited here as FR-ADM-010, the first-owner ceremony, corrected 2026-12-24) | Recorded, not forwarded; Blocked until 2B | Yes (evidence part) | No |
 | Least privilege across the platform (FR-SEC-007) | In progress; the customer API part implemented | Partly; the gate report states which part | Yes, in its own scope: 4A applies deny-by-default to the runtime broker and its `runtime` schema |
 | Refresh-token reuse rejection | Configured and checked by hand; automated test missing | Yes (identity flows) | Indirectly: 4A validates service tokens, not refresh tokens |
 | Identity-provider readiness | Correction not merged | Yes (identity flows) | Indirectly: the broker needs a known readiness signal for token validation |
