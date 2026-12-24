@@ -118,6 +118,8 @@ const membership = (n: number, over: Partial<Membership> = {}): Membership => ({
   status: "active",
   governance: "managed",
   revision: 1,
+  created_at: "2026-12-02T10:00:00Z",
+  updated_at: "2026-12-02T10:00:00Z",
   role: "member",
   permissions: [],
   policy_version: "1",
@@ -240,7 +242,7 @@ describe("an organization's name and address", () => {
     });
     expect(
       createOrganizationFieldErrors(
-        p(422, "request.validation_failed", { fields: [{ pointer: "/name", code: "pattern" }] }),
+        p(422, "request.validation_failed", { errors: [{ pointer: "/name", code: "pattern" }] }),
       ),
     ).toEqual({ name: "This name can’t be accepted." });
     expect(createOrganizationFieldErrors(p(429, "quota.exceeded"))).toBeNull();
