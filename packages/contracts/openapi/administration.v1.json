@@ -2625,7 +2625,7 @@
         "operationId": "resetStaffAuthenticators",
         "tags": ["Staff administration"],
         "summary": "Remove the password and every authenticator of a member of staff",
-        "description": "For somebody who lost their passkeys. Class C: a second person has to approve it in every case. Every session ends, and the identity provider sends the person a link for a new password and a new passkey. The password goes as well, because whoever knew only that could register a passkey of their own.",
+        "description": "For somebody who lost their passkeys, or whose account may be in the wrong hands. Class C: a second person has to approve it in every case. Every session ends. The person gets a new account at the identity provider and a link for a new password and a new passkey. The account from before is deleted, so nothing that was registered, sent or left open for it works any more. Somebody who is suspended stays so and gets the link when they are reinstated.",
         "x-agentforge-duty": { "staff.authenticators.reset": "C" },
         "security": [{ "session": [], "csrf": [] }],
         "parameters": [

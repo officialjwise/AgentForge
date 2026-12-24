@@ -359,8 +359,8 @@ export function staffHandlers({ issuer, sessions, messages }: Dependencies) {
     title: "Remove the password and every authenticator of a member of staff",
     action: "staff.authenticators.reset",
     async prepare(w, p) {
+      // Also for somebody who is suspended. They stay so, and get their link when they come back.
       const { member, grants } = await find(w, p.staff_id);
-      if (member.status !== "active") throw refuse("resource.conflict", "account_disabled");
       return {
         target: target(member),
         subject: member.id,
