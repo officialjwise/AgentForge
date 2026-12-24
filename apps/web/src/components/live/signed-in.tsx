@@ -28,25 +28,15 @@ export function signedInName(session: Session): string {
 }
 
 /**
- * A live page for somebody signed in. It reads the session first; signed out, it opens the sign-in
- * page and keeps this address to come back to. Signed in, it gives its content the session, and the
- * person's own Settings and signing out sit in the footer. A page inside an organization passes
- * `settings="page"` and renders `LiveSettingsDialog` itself, with the membership it read.
+ * The session for a live page. It reads the session first; signed out, it opens the sign-in page and
+ * keeps this address to come back to; a failed read is offered again. Signed in, it gives its content
+ * the session.
  */
-export function SignedIn({
-  panel,
-  settings = "personal",
-  children,
-}: {
-  panel: BrandPanel;
-  settings?: "personal" | "page";
-  children: ReactNode;
-}) {
+export function SessionGate({ children }: { children: (session: Session) => ReactNode }) {
   const router = useRouter();
   const here = useReturnHere();
   const [read, setRead] = useState<SessionState>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const [signingOut, setSigningOut] = useState<Problem | "busy" | null>(null);
   useEffect(() => {
     let live = true;
     readSession(apiClient()).then((result) => {
@@ -95,52 +85,98 @@ export function SignedIn({
       </Page>
     );
   }
+  return <LiveSessionProvider session={read.session}>{children(read.session)}</LiveSessionProvider>;
+}
 
-  const onSignOut = async () => {
+/** Signing out: the API ends the session and says where to go next; a refusal is kept to show. */
+export function useSignOut() {
+  const [signingOut, setSigningOut] = useState<Problem | "busy" | null>(null);
+  const signOutNow = async () => {
     setSigningOut("busy");
     const outcome = await signOut(apiClient());
     if (outcome.ok) window.location.assign(outcome.next);
     else setSigningOut(outcome.result.ok ? null : outcome.result.problem);
   };
-  const failed = signingOut !== null && signingOut !== "busy" ? signingOut : null;
+  return {
+    signOut: signOutNow,
+    busy: signingOut === "busy",
+    failed: signingOut !== null && signingOut !== "busy" ? signingOut : null,
+  };
+}
+
+/** A refusal to sign out, shown at the top of the page with its reference. */
+export function SignOutFailed({ problem }: { problem: Problem | null }) {
+  if (!problem) return null;
   return (
-    <LiveSessionProvider session={read.session}>
-      <SettingsNavProvider linkLocation={sameScreenSettingsLocation}>
-        <Page
-          panel={panel}
-          foot={
-            <>
-              <span className="subtle">
-                Signed in as <span className="break-anywhere">{signedInName(read.session)}</span>
-              </span>
-              <span className="auth-foot-actions">
-                <SettingsLink to="account" className="af-btn" data-variant="ghost" data-size="sm">
-                  Settings
-                </SettingsLink>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={onSignOut}
-                  disabled={signingOut === "busy"}
-                >
-                  {signingOut === "busy" ? "Signing out…" : "Sign out"}
-                </Button>
-              </span>
-            </>
-          }
-        >
-          {failed ? (
-            <>
-              <Alert tone="warning" title={describeProblem(failed).title}>
-                {describeProblem(failed).message}
-              </Alert>
-              <Reference problem={failed} />
-            </>
-          ) : null}
-          {children}
-        </Page>
-        {settings === "personal" ? <LiveSettingsDialog /> : null}
-      </SettingsNavProvider>
-    </LiveSessionProvider>
+    <>
+      <Alert tone="warning" title={describeProblem(problem).title}>
+        {describeProblem(problem).message}
+      </Alert>
+      <Reference problem={problem} />
+    </>
+  );
+}
+
+/**
+ * A live page for somebody signed in, on the brand panel: the session first (`SessionGate`), then
+ * the content, with the person's own Settings and signing out in the footer. A page inside an
+ * organization passes `settings="page"` and renders `LiveSettingsDialog` itself, with the membership
+ * it read.
+ */
+export function SignedIn({
+  panel,
+  settings = "personal",
+  children,
+}: {
+  panel: BrandPanel;
+  settings?: "personal" | "page";
+  children: ReactNode;
+}) {
+  return (
+    <SessionGate>
+      {(session) => (
+        <SettingsNavProvider linkLocation={sameScreenSettingsLocation}>
+          <SignedInPage panel={panel} session={session}>
+            {children}
+          </SignedInPage>
+          {settings === "personal" ? <LiveSettingsDialog /> : null}
+        </SettingsNavProvider>
+      )}
+    </SessionGate>
+  );
+}
+
+function SignedInPage({
+  panel,
+  session,
+  children,
+}: {
+  panel: BrandPanel;
+  session: Session;
+  children: ReactNode;
+}) {
+  const out = useSignOut();
+  return (
+    <Page
+      panel={panel}
+      foot={
+        <>
+          <span className="subtle">
+            Signed in as <span className="break-anywhere">{signedInName(session)}</span>
+          </span>
+          <span className="auth-foot-actions">
+            <SettingsLink to="account" className="af-btn" data-variant="ghost" data-size="sm">
+              Settings
+            </SettingsLink>
+            <Button variant="ghost" size="sm" onClick={out.signOut} disabled={out.busy}>
+              {out.busy ? "Signing out…" : "Sign out"}
+            </Button>
+          </span>
+        </>
+      }
+    >
+      <SignOutFailed problem={out.failed} />
+      {children}
+    </Page>
   );
 }
