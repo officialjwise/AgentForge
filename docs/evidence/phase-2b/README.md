@@ -40,34 +40,34 @@ Between `8cbff66b` and `ba81fd85` it changed in two ways: the access command tak
 
 Since `ba81fd85` the code of the product has not changed. `a9fd917a` and `efe728c0` add 15 tests and one option of the test file system, after the deliberate mistakes of section 11. The Mac results on `efe728c0` were run on 2026-12-24 between 01:42Z and 01:51Z.
 
-**Hosted**, run 51453304575 on `c755b9f7`, whose code of the product is that of `ba81fd85`, on 2026-12-23 from 22:28Z: **20 of 20 jobs passed, one of them only on its second attempt.** GitHub tested the merge of that commit with `main` at `d2fb32c`.
+**Hosted**, run 51493217096 on `22a86fd8`, on 2026-12-24 from 02:38Z to 02:58Z: **20 of 20 jobs passed at the first attempt.** `22a86fd8` is `efe728c0` with documents and a merge of `main` at `fddf3a1e` on top, so its code of the product is that of `ba81fd85` and its tests are those of `efe728c0`. GitHub tested the merge of that commit with `main` at `fddf3a1e`. The commits after `22a86fd8` change documents and merge `main`; the pull request shows the run on its current head.
 
 | Hosted job (Linux x86-64) | Result | Time |
 |---|---|---|
-| Control plane and versioned contracts | success on the second attempt; see below | 4 min 04 s |
-| Evidence fuzz smoke (libFuzzer, 60 s per harness) | success | 7 min 50 s |
-| Identity provider journeys | success | 4 min 01 s |
-| License inventory | success | 0 min 19 s |
-| Native Linux (clang-18) | success | 13 min 15 s |
-| Native Linux (gcc-13) | success | 10 min 28 s |
-| Native benchmarks (build and smoke run) | success | 6 min 19 s |
-| Native eBPF compile (x86-64, compile-only) | success | 13 min 45 s |
-| Native format (clang-format 18) | success | 0 min 33 s |
-| Native fuzz smoke (libFuzzer, 60 s per harness) | success | 19 min 49 s |
-| Native lint (clang-tidy 18, shard 1 of 4) | success | 14 min 13 s |
-| Native lint (clang-tidy 18, shard 2 of 4) | success | 12 min 55 s |
-| Native lint (clang-tidy 18, shard 3 of 4) | success | 15 min 02 s |
-| Native lint (clang-tidy 18, shard 4 of 4) | success | 15 min 58 s |
-| Native sanitizers (asan) | success | 13 min 05 s |
-| Native sanitizers (tsan) | success | 11 min 13 s |
-| Secret scan | success | 0 min 17 s |
-| Vault crash matrix (asan) | success | 9 min 26 s |
-| Verify-eBPF-env script | success | 0 min 34 s |
-| Website and tokens | success | 9 min 43 s |
+| Control plane and versioned contracts | success | 4 min 04 s |
+| Evidence fuzz smoke (libFuzzer, 60 s per harness) | success | 8 min 40 s |
+| Identity provider journeys | success | 4 min 04 s |
+| License inventory | success | 0 min 18 s |
+| Native Linux (clang-18) | success | 14 min 11 s |
+| Native Linux (gcc-13) | success | 11 min 47 s |
+| Native benchmarks (build and smoke run) | success | 5 min 10 s |
+| Native eBPF compile (x86-64, compile-only) | success | 10 min 53 s |
+| Native format (clang-format 18) | success | 0 min 55 s |
+| Native fuzz smoke (libFuzzer, 60 s per harness) | success | 20 min 04 s |
+| Native lint (clang-tidy 18, shard 1 of 4) | success | 19 min 29 s |
+| Native lint (clang-tidy 18, shard 2 of 4) | success | 11 min 38 s |
+| Native lint (clang-tidy 18, shard 3 of 4) | success | 17 min 49 s |
+| Native lint (clang-tidy 18, shard 4 of 4) | success | 15 min 49 s |
+| Native sanitizers (asan) | success | 13 min 25 s |
+| Native sanitizers (tsan) | success | 10 min 47 s |
+| Secret scan | success | 0 min 08 s |
+| Vault crash matrix (asan) | success | 7 min 39 s |
+| Verify-eBPF-env script | success | 0 min 39 s |
+| Website and tokens | success | 5 min 12 s |
 
-The job "Control plane and versioned contracts" failed in the first attempt. Its two contract steps passed. In its backend suites, one test of the control plane's administration suite ended with PostgreSQL's error "deadlock detected" in a hook that closes the test's data; 160 tests of that suite passed and 1 failed. That code is on `main` and this pull request does not change it; its owner found the cause in a test helper and recorded it for a later change. The failed job was run again once, with that cause on record, and passed; its log has no deadlock. The other 19 jobs passed in the first attempt, among them every job that builds or tests the vault.
+**The hosted run before it**, 51453304575 on `c755b9f7`, on 2026-12-23 from 22:28Z: 20 of 20 jobs passed, one of them only on its second attempt. There the job "Control plane and versioned contracts" failed in the first attempt. Its two contract steps passed. In its backend suites, one test of the control plane's administration suite ended with PostgreSQL's error "deadlock detected" in a hook that closes the test's data; 160 tests of that suite passed and 1 failed. That code is on `main` and this pull request does not change it; its owner found the cause in a test helper and recorded it for a later change. The failed job was run again once, with that cause on record, and passed; its log has no deadlock. The other 19 jobs passed in the first attempt, among them every job that builds or tests the vault. In the run on `22a86fd8` that job passed at once.
 
-The hosted run before it, 51385006169 on `8cbff66b`: 20 of 20 passed. So did run 51403758491 on `4244b614`. The two first hosted runs of this pull request: on `ec80296`, four jobs failed (members without a default value, which GCC and Clang on Linux refuse, and a race in a test double that ThreadSanitizer found) and the fuzz job ran into its time limit, because it also ran the crash matrix; on `7005732`, with these corrected and the crash matrix left to its own job, 20 of 20 passed.
+Earlier: run 51385006169 on `8cbff66b`: 20 of 20 passed. So did run 51403758491 on `4244b614`. The two first hosted runs of this pull request: on `ec80296`, four jobs failed (members without a default value, which GCC and Clang on Linux refuse, and a race in a test double that ThreadSanitizer found) and the fuzz job ran into its time limit, because it also ran the crash matrix; on `7005732`, with these corrected and the crash matrix left to its own job, 20 of 20 passed.
 
 **The programs together**, on `e343411`, with real files and processes: a vault was made; five signed batches were ingested; the same batch again was a duplicate; a batch under a wrong collector was refused; `forge-ingestd` took five unsigned batches over TLS and ended cleanly on SIGTERM; the ledgers verified; a case was listed, read and followed; a request for the other tenant was refused; a hold stopped a disposition; a redacted and a full bundle were written. Every command ended with the exit status it should have. On copies of the vault, a changed, a removed and a moved custody entry were each found. Run again on 2026-12-23 at 22:16Z with the Debug programs of `ba81fd85`, with the same steps and the same result: 34 commands, each with the exit status it should have, and the service ended cleanly. That run also asked for a time limit outside its range (refused as wrong usage, exit status 2) and held a lock against a command (section 10).
 
@@ -85,7 +85,7 @@ The hosted run before it, 51385006169 on `8cbff66b`: 20 of 20 passed. So did run
 | 6. Custody for every operation; tampering is found | Local: section 7 |
 | 7. Isolation matrix; a hold blocks a disposition; tombstone | Local: section 8 |
 | 8. Full and redacted bundles that verify with the library of 2A | Local: section 9 |
-| 9. Sanitizers, fuzzing, benchmarks | AddressSanitizer and ThreadSanitizer: the hosted jobs, section 2. Fuzzing: section 11. **Open:** the throughput benchmarks, and the time to open at 10,000 batches. The time to open at 100 and 1,000 batches is in section 10 |
+| 9. Sanitizers, fuzzing, benchmarks | AddressSanitizer and ThreadSanitizer: the hosted jobs, section 2. Fuzzing: section 11. The throughput benchmarks and the time to open at 100, 1,000 and 10,000 batches: section 10, measured on the Mac only. **Open:** whether the measured times to open are acceptable is the owner's decision with the design of ADR-0040, section 15 |
 | 10. Documents updated, pull request merged | Documents: done in this change. **Open:** the pull request of the vault is a draft; it merges only with the owner's authorization, after the independent review |
 
 ## 4. Crash matrix
@@ -264,26 +264,45 @@ Two sample bundles of the end-to-end run in section 2, made from 5 batches with 
 
 ## 10. Benchmarks
 
-**Throughput of ingestion** (100, 1,000 and 10,000 batches of 100 records, three times each, with `forge-vault-bench`): **NOT RUN on the final code.** It follows in a later commit of this pull request.
+**Throughput of ingestion** with `forge-vault-bench`, on 2026-12-24 between 03:37Z and 04:45Z, same machine, same Release build of `22a86fd8`. Batches of 100 records, one tenant, one stream, a new vault for every repetition. "Loopback" is the code of `forge-ingestd` behind TLS 1.3 on 127.0.0.1 with unsigned batches of transport 1.0; its time per batch runs from before the batch is written until its durable acknowledgement is read. "Signed" takes signed batch files through the library, as `forge-evidence ingest` reads them; its time is the time to decode, verify and store a batch, without a network.
 
-**Time to open a tenant**, measured on 2026-12-23 between 18:44Z and 18:51Z. Mac (arm64, APFS), Release build of `49daaf88`, whose code of the product is that of `8cbff66b`. One tenant; unsigned batches of 100 records stored through `forge-ingestd` with the full flush; each command a new process; three runs each. **The machine was not idle:** one-minute load average 6 to 11, memory pressure level 2.
+| Case | Flush | Batches | Repetitions | Records per second | Time per batch: p50 | p95 | p99 | Median of the first tenth and of the last tenth | Stored | Opening the vault again |
+|---|---|---|---|---|---|---|---|---|---|---|
+| loopback | full | 100 | 3 | 1,730, 1,836, 1,723 | 56, 54, 55 ms | 72, 64, 80 ms | 86, 74, 145 ms | 59 and 55 ms; 59 and 54 ms; 62 and 43 ms | 35 MB | 0.41 s, 0.40 s, 0.39 s |
+| signed | full | 100 | 3 | 1,482, 1,830, 1,753 | 58, 53, 56 ms | 106, 61, 61 ms | 125, 63, 62 ms | 64 and 56 ms; 54 and 58 ms; 57 and 57 ms | 40 MB | 0.39 s, 0.39 s, 0.39 s |
+| loopback | full | 1,000 | 3 | 1,847, 1,797, 1,835 | 53, 54, 54 ms | 68, 73, 70 ms | 79, 99, 82 ms | 54 and 54 ms; 58 and 54 ms; 56 and 49 ms | 353 MB | 3.64 s, 3.64 s, 3.63 s |
+| signed | full | 1,000 | 3 | 1,828, 1,787, 1,844 | 53, 53, 52 ms | 60, 63, 60 ms | 65, 99, 65 ms | 57 and 52 ms; 56 and 52 ms; 56 and 47 ms | 398 MB | 3.67 s, 3.61 s, 3.65 s |
+| loopback | without the full flush | 1,000 | 3 | 10,144, 10,525, 9,963 | 9, 9, 9 ms | 12, 11, 13 ms | 19, 16, 22 ms | 9 and 9 ms; 9 and 9 ms; 10 and 10 ms | 353 MB | 3.66 s, 3.66 s, 3.59 s |
+| loopback | full | 10,000 | 3 | 1,981, 1,823, 1,844 | 48, 52, 53 ms | 66, 73, 70 ms | 109, 150, 85 ms | 54 and 46 ms; 52 and 53 ms; 54 and 52 ms | 3.54 GB | 39.51 s, 36.55 s, 36.70 s |
+| signed | full | 10,000 | 3 | 1,800, 1,821, 1,828 | 53, 53, 52 ms | 61, 61, 61 ms | 73, 73, 72 ms | 53 and 52 ms; 52 and 51 ms; 50 and 51 ms | 3.98 GB | 36.67 s, 37.04 s, 36.94 s |
 
-| Batches | Size of the vault | `vault status`: the tenant's logs read and verified once | `query`: twice, the path of an access request | `custody verify` | `ledger verify`: every object read |
-|---|---|---|---|---|---|
-| 100 | 35 MB | 0.32 s, 0.34 s, 0.42 s | 0.76 s, 0.73 s, 0.74 s | 0.32 s | 1.2 s |
-| 1,000 | 352 MB | 3.2 s, 3.1 s, 3.2 s | 6.6 s, 8.3 s, 6.3 s | 3.1 s to 3.4 s | 13.1 s |
-| 10,000 | | **Not measured.** Started twice and stopped twice while the vault was being filled, before any timing | | | |
+One-minute load average at the start of the series: 2.78, 3.62, 3.16, 2.21, 2.69, 3.99, 2.66; memory pressure level 2. With the full flush every repetition, signed or not and at every size, stored between 1,482 and 1,981 records per second, with a median of 48 to 58 ms for a batch of 100 records. A batch near the end of a run of 10,000 was not slower than one at its start (at most 1.02 times the median of the first tenth). Without the full flush the same run of 1,000 batches stored 9,963 to 10,525 records per second, 5.6 times as many, so most of a batch's time is the flush to the disk; in that mode a loss of power can lose evidence that was acknowledged, and it is not the default. "Opening the vault again" is the time the benchmark needs to open the filled vault and its ingestor once more in the same process; it took about as long as a `query` in the table of the times to open.
 
-Between the two complete sizes the time grows in step with the number of batches: ten times the batches took about ten times as long. Nothing is claimed here about larger vaults.
+**Time to open a tenant**, measured on 2026-12-24 between 03:04Z and 03:37Z. Mac (arm64, APFS), Release build of `22a86fd8`, whose code of the product is that of `ba81fd85`. One tenant; unsigned batches of 100 records stored through `forge-ingestd` with the full flush; each command a new process; three runs each. No other session built or tested on the machine; an editor, five idle development containers and an idle virtual machine were running. One-minute load average 2.0 to 7.5 at the first timing of each size, memory pressure level 2.
+
+| Batches | Size of the vault | Time to fill it | `vault status`: the tenant's logs read and verified once | `query`: twice, the path of an access request | `custody verify` | `ledger verify`: every object read |
+|---|---|---|---|---|---|---|
+| 100 | 35 MB | 6 s | 0.19 s, 0.19 s, 0.19 s | 0.40 s, 0.40 s, 0.43 s | 0.22 s, 0.21 s, 0.20 s | 0.69 s |
+| 1,000 | 352 MB | 51 s | 1.79 s, 1.91 s, 1.82 s | 3.67 s, 3.97 s, 3.71 s | 1.77 s, 1.81 s, 1.79 s | 7.19 s |
+| 10,000 | 3.52 GB | 537 s | 18.0 s, 18.0 s, 17.9 s | 37.2 s, 37.1 s, 36.9 s | 17.8 s, 18.0 s, 17.9 s | 68.5 s |
+
+**How it grows.** From 100 to 1,000 batches the time to open grew 9.6 times and the time of a query 9.2 times; from 1,000 to 10,000 batches 9.8 times and 9.8 times. Filling took 8.6 times and 10.5 times as long. So between these sizes the times grow in step with the number of batches: ten times the batches took about ten times as long, to fill, to open and to verify. Nothing is claimed here about larger vaults or other machines.
+
+**The 10,000 batches needed a larger quota.** A development vault has a default quota of 2 GiB, and 10,000 batches of this size take 3.52 GB. For this size the quota was raised to 8 GiB (8,589,934,592 bytes) with `forge-evidence policy set` before the filling, which is the vault's own way to change it; the repository's benchmark sets 64 GiB for the same reason. The sizes of 100 and 1,000 batches ran with the default.
+
+**What happened at the default quota.** The first try at 10,000 batches, with the default quota, stopped at 03:12:14Z after 365 s: the test client ended with exit status 5, "a batch was refused or not answered". The measuring script threw the client's report away and removed the vault, as it did at every end, so that try was not observed further. The script was changed to keep both, and the same filling was run again (03:14:05Z to 03:20:14Z). It showed: 6,098 batches accepted; then 100 batches in a row refused, which the collector's side sees as `storage_unavailable`; then the service closed the session with `server_busy: too many batches in a row were refused`. `vault status` afterwards: storage level `critical`, 2,147,256,834 of 2,147,483,648 bytes used, 6,098 batches with 609,800 records, no conflict and no open gap, and 100 refusals with the reason `vault_full`, 10 listed and 90 summarized. `ledger verify`: verdict `pass`, 6,098 originals, no problem, nothing disposed. So every accepted batch was held, the full vault refused and removed nothing, and the service ended cleanly on SIGTERM. That the vault's reason `vault_full` reaches a collector of transport 1.0 as `storage_unavailable` is noted for the independent review.
 
 **Three queries at the same time for one tenant** (two rounds each):
 
 | Batches | Result |
 |---|---|
-| 100 | All three answered, after 0.8 s, 1.5 s and 2.3 s |
-| 1,000 | One answered, after 7.3 s and 8.3 s. The other two ended after 5.03 s with exit status 4 and no answer |
+| 100 | Round 1: 3 answered, after 0.41 s, 0.83 s, 1.28 s. Round 2: 3 answered, after 0.81 s, 0.83 s, 1.24 s |
+| 1,000 | Round 1: 2 answered, after 3.82 s, 7.56 s; 1 refused after 5.03 s with exit status 4 and `lock_timeout` on standard error. Round 2: 2 answered, after 3.92 s, 7.64 s; 1 refused after 5.03 s with exit status 4 and `lock_timeout` on standard error |
+| 10,000 | Round 1: 1 answered, after 37.6 s; 2 refused after 5.06 s, 5.07 s with exit status 4 and `lock_timeout` on standard error. Round 2: 1 answered, after 37.2 s; 2 refused after 5.05 s, 5.06 s with exit status 4 and `lock_timeout` on standard error |
 
-Exit status 4 is the command line's status for "the vault cannot be opened, read or written now". A command waits at most 5 seconds for the tenant's lock and then ends with `lock_timeout`, which is a refusal code of the access contract. That run kept only the standard output, so it did not record the refusal. No query was answered as a success wrongly.
+Exit status 4 is the command line's status for "the vault cannot be opened, read or written now". A command waits at most 5 seconds for the tenant's lock and then ends with `lock_timeout`, which is a refusal code of the access contract. A refused query wrote nothing on standard output and one line on standard error. No query was answered as a success wrongly.
+
+**The earlier measurement**, on 2026-12-23 between 18:44Z and 18:51Z, with the Release build of `49daaf88` (code of the product of `8cbff66b`) and the machine under load (one-minute load average 6 to 11): at 100 batches `vault status` took 0.32 s to 0.42 s and a query 0.73 s to 0.76 s; at 1,000 batches 3.1 s to 3.2 s and 6.3 s to 8.3 s; of three queries at once at 1,000 batches one was answered and two were refused after 5.03 s. The tables above replace it: they are on the final code and a quieter machine. The two measurements differ in the code of the product and in the load of the machine; which of the two made the difference was not examined.
 
 **What a caller receives when a lock is not free**, run on 2026-12-23 at 22:16Z with the Debug programs of `ba81fd85`, on a new small vault, while another process held the lock:
 
@@ -294,9 +313,9 @@ Exit status 4 is the command line's status for "the vault cannot be opened, read
 
 Both commands were answered normally once the lock was free. So the API's command always answered with a document, and the person's command answered a lock that was not free with its exit status and one line of text, not with a document. The `access` command with the tenant's lock held was not run as a process of its own, because that needs a signed request, which no program of the repository makes from the command line. The test `AccessCommandTest.TheWaitForTheTenantsLockIsPartOfTheTimeLimit` covers it through the tool's entry point with real files: a refusal document with `lock_timeout`, exit status 4, an unchanged custody ledger, and a free lock afterwards. The second row also shows a limit: the call took 5.11 s under a limit of 2 seconds (section 13).
 
-The measuring script is not part of the repository. It was changed once after a result: the first try at 1,000 batches stopped with an error in the script, because the script treated a query that did not end with status 0 as its own failure, and wrote no result. The script now records such a query, and 1,000 was measured again from its start with a new vault. The first try does not count.
+The measuring script for the times to open is not part of the repository. It was changed twice after a result. On 2026-12-23 the first try at 1,000 batches stopped with an error in the script, because the script treated a query that did not end with status 0 as its own failure, and wrote no result; the script now records such a query. On 2026-12-24 the first try at 10,000 batches stopped at the default quota, as told above, and the script had removed what would have shown why; it now keeps the client's report and the vault when a filling fails, and it can raise the quota. Neither try counts, and each size was measured again from its start with a new vault.
 
-What this means for section 15 of ADR-0040: at 1,000 batches of this size a single query takes 6 to 8 seconds, and a second request for the same tenant within those seconds is refused. The deviation recorded there is measured now; it is not solved.
+What this means for section 15 of ADR-0040: on this machine, with no other build or test running, a single query takes about 0.4 s at 100 batches of this size, 3.7 s to 4.0 s at 1,000 and 37 s at 10,000, and a second request for the same tenant that arrives meanwhile waits up to 5 seconds for the lock and is refused if it does not get it. An access call takes the same path, and its time limit is at most 30 seconds, 6 seconds when the API calls it. Derived from these numbers, and not measured with `access` itself: with a limit of 6 seconds an access call would be refused for a tenant of more than roughly 1,500 such batches, and with the highest limit of 30 seconds for a tenant of more than roughly 8,000. The deviation recorded there is measured now; it is not solved.
 
 ## 11. Fuzzing and deliberate mistakes
 
@@ -367,11 +386,13 @@ No collector in this repository knows the wider meanings, so none was tested wit
 | Two certificates from one authority for one collector name | NOT RUN. Tested with two authorities, because the test PKI does not keep the key of its authority |
 | The error path of a certificate whose key cannot be hashed | NOT RUN on the server's side |
 | An independent review of the order of ingestion and of the integrity rules, which the owner asked for | NOT RUN |
-| The throughput benchmarks on the final code; the time to open a tenant of 10,000 batches | NOT RUN. Section 10 has the time to open at 100 and 1,000 batches |
+| The benchmarks ran on one Mac only, with other programs idle beside them, each size from one vault | A known limit. No number here is a capacity claim. Nothing was measured on Linux, on another disk, with several tenants or streams at once, or with batches of another size |
+| The time to open a tenant grows in step with the number of its batches (section 10) | A known limit, the measured side of the deviation of ADR-0040, section 15. At 10,000 batches of 100 records a query took 37 s on this Mac. Derived, and not measured with `access` itself: an access call with the API's limit of 6 seconds would be refused for a tenant of more than roughly 1,500 such batches, and with the highest limit of 30 seconds for more than roughly 8,000. For the owner, with the design of ADR-0040, section 15 |
+| A development vault with the default quota of 2 GiB holds about 6,100 batches of 100 records | A known limit of the default, observed once (section 10). The quota is raised with `forge-evidence policy set`. A full vault refuses and removes nothing |
 | One of the 83 deliberate mistakes of the third campaign is noticed by no test: a second flush of a kept end of a log | By the author's reading no result depends on it (section 11). The 67 mistakes that were noticed on `a9fd917a` were not run again on `efe728c0` |
 | The test file system refuses every use of a file after a failed write or flush, which is stricter than a real disk | A known limit of the tests. It hid one missing check of a safeguard, which now has a test (section 11). Other places where the test file system is stricter than a real disk were not searched for; for the independent review |
 | One access request reads and verifies every log of its tenant, twice, and the two logs of the vault as a whole. It reads no other tenant's logs | A deviation from the merged access contract, which forbids it (ADR-0040, section 15). The API is not connected to the vault until it is solved. How long it takes: section 10 |
-| Requests for one tenant at the same time wait for each other's lock. Measured with three queries at once (section 10): at 100 batches all three were answered; at 1,000 batches one was answered and the other two ended after 5.03 s with exit status 4 and nothing on standard output | A known limit. A command waits at most 5 seconds for its tenant's lock, and an access call no longer than its own time limit; it is then refused with `lock_timeout` and releases nothing. What the caller receives is in section 10 |
+| Requests for one tenant at the same time wait for each other's lock. Measured with three queries at once (section 10): at 100 batches all three were answered; at 1,000 batches two were answered and one ended after 5.03 s with exit status 4 and nothing on standard output; at 10,000 batches one was answered and two were refused in the same way | A known limit. A command waits at most 5 seconds for its tenant's lock, and an access call no longer than its own time limit; it is then refused with `lock_timeout` and releases nothing. What the caller receives is in section 10 |
 | An access call that never gets its lock leaves no custody record in the vault, because writing the record needs that lock | A known limit, **accepted by the owner for development only**, because nothing is released (DEC-1D-258 and DEC-1D-260, recorded in coordination records not yet published). Production needs a new decision from him, and the point must be resolved before production ([DC-EVD-018](../../planning/deferred-capabilities.md)). The caller receives a refusal document. Before the API is connected to a real vault, the API must record every such refused attempt on its own side; that is not built |
 | The time limit of an access call starts when the request is read. The vault is opened before that, and there the registry's lock keeps its usual wait of up to 5 seconds | A known limit. Measured once: with the registry's lock held by another process, a call with a limit of 2 seconds was refused after 5.11 s (section 10). Not changed; for the owner and the independent review |
 | The custody records in a bundle, also a redacted one, name actors and reasons as they were given | By design for now, and said in the contract, the command's help and the README. For the independent review |

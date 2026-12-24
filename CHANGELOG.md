@@ -37,6 +37,10 @@ releasable artifacts exist; until then entries are grouped by phase.
   notice 2 in a first pass and 16 in the whole campaign. Fifteen tests were added, for all but one of
   these; none showed a defect of the product. The test file system can now leave a file usable after
   a failed flush, as a real disk does.
+- **Measured on one Mac, no capacity claim.** With the full flush the vault stored 1,500 to 2,000
+  records per second in batches of 100, at 100, 1,000 and 10,000 batches. The time to open a tenant
+  grows in step with its batches: 0.2 s, 1.8 s and 18 s, and a query takes twice as long. A vault with
+  the default quota of 2 GiB holds about 6,100 such batches; then it refuses and removes nothing.
 - `forge-ingestd` answers only in the published meaning of transport 1.0. Three wider answers exist
   behind an option, for compatibility tests only (ADR-0040, section 14).
 - The sensor's TLS layer can name the key of a peer's certificate, which the vault compares with the
