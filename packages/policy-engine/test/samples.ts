@@ -1,0 +1,126 @@
+// Made-up calls for the tests. None of the IDs belongs to anybody.
+import standard from "@agentforge/contracts/policy/bundles/platform-default.v1.json" with { type: "json" };
+import type {
+  Bundle,
+  Decision,
+  Effect,
+  EnvironmentClass,
+  Risk,
+} from "@agentforge/contracts/policy/v1";
+import {
+  evaluate,
+  loadBundle,
+  pinTool,
+  prepare,
+  type Branch,
+  type Call,
+  type Facts,
+  type LoadedBundle,
+  type PathUse,
+  type PinnedTool,
+  type Refusal,
+  type Resource,
+} from "../src/index.ts";
+// How often a test with made-up values runs. THOROUGH=10 makes it ten times as many.
+export const runs = (times: number) => ({ numRuns: times * Number(process.env.THOROUGH ?? 1) });
+export const id = (prefix: string, n = 1) => prefix + "_" + String(n).padStart(26, "0");
+export const tnt = id("tnt");
+export const bundle = standard as unknown as Bundle;
+export const rules = loadBundle(bundle);
+
+const known = new Map<string, PinnedTool>();
+// One tool for every risk and every way to speak about files.
+export function tool(risk: Risk, paths: PathUse = risk === "process_exec" ? "unknown" : "none") {
+  const tool_name = risk + "." + paths;
+  const files = {
+    type: "array",
+    maxItems: 1000,
+    items: { type: "string", format: "workspace-path" },
+  };
+  const made =
+    known.get(tool_name) ??
+    pinTool({
+      server_id: id("mcp"),
+      server_version: "1.0.0",
+      tool_name,
+      risk,
+      paths,
+      input_schema: {
+        type: "object",
+        properties: {
+          note: { type: "string" },
+          ...(paths === "named" || paths === "below" ? { files } : {}),
+        },
+      },
+    });
+  known.set(tool_name, made);
+  return made;
+}
+export const environment = (kind: EnvironmentClass) => ({ class: kind, id: id("env") });
+export const thing = (type: Exclude<Resource["type"], "repository">, n = 1): Resource => {
+  const prefix = { workspace: "wsp", database: "dbs", case: "case", external: "ext" }[type];
+  return { type, id: id(prefix, n), tenant_id: tnt };
+};
+export const repository = (
+  branch: Branch = { name: "forge/task-1", protected: false },
+  n = 1,
+): Resource => ({ type: "repository", id: id("rep", n), tenant_id: tnt, branch });
+
+const common = {
+  tenant: { id: tnt, state: "active", kind: "managed" },
+  subject: { type: "agent", principal_id: id("usr") },
+  mode: "agent",
+  resources: [thing("workspace")],
+  environment: "none",
+  run: { run_id: id("run"), attempt_id: id("att") },
+  budget: "within",
+} as const;
+// Somebody's agent reads one file of its workspace, unless the test says something else.
+export const invoke = (change: Partial<Facts> = {}): Facts => ({
+  action: "tool.invoke",
+  tool: tool("read_only", "named"),
+  arguments: { files: ["src/a.ts"] },
+  ...common,
+  ...change,
+});
+export const create = (change: Partial<Facts> = {}): Facts => ({
+  action: "run.create",
+  spec_hash: "sha256:" + "0".repeat(64),
+  ...common,
+  ...change,
+});
+export function made(facts: Facts): Call {
+  const call = prepare(facts);
+  if ("refused" in call) throw Error(call.refused + " at " + call.at);
+  return call;
+}
+export const refused = (facts: unknown): Refusal => {
+  const call = prepare(facts as Facts);
+  if (!("refused" in call)) throw Error("not refused");
+  return call;
+};
+export const decide = (facts: Facts, tenant?: LoadedBundle, platform = rules): Decision =>
+  evaluate(made(facts), platform, tenant);
+// "protected_files" certainly has a part, "protected_files?" only may have one.
+export const codes = ({ reasons }: Decision) =>
+  reasons.map(({ code, certain }) => code + (certain ? "" : "?"));
+
+const rank: Record<Effect, number> = { allow: 0, require_approval: 1, deny: 2 };
+// Whether the first decision allows nothing that the second one does not.
+export function noWeaker(a: Decision, b: Decision) {
+  const x = a.obligations,
+    y = b.obligations;
+  if (a.effect === "deny") return true;
+  const flags = ["redact_output", "dry_run_only", "require_mfa_fresh"] as const;
+  return (
+    rank[a.effect] >= rank[b.effect] &&
+    flags.every((f) => !y[f] || !!x[f]) &&
+    (x.max_output_bytes ?? Infinity) <= (y.max_output_bytes ?? Infinity) &&
+    (x.egress_policy === "none" || y.egress_policy === "declared") &&
+    (b.effect === "allow" ||
+      (x.approver_role!.every((r) => y.approver_role!.includes(r)) &&
+        x.approver_count! >= y.approver_count! &&
+        x.approval_valid_seconds! <= y.approval_valid_seconds! &&
+        (x.separation_of_duties! || !y.separation_of_duties)))
+  );
+}
