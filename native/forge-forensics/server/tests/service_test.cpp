@@ -849,6 +849,64 @@ TEST_F(IngestServiceTest, TheWriterRunsWhatIsQueuedBeforeItEndsAndTakesNothingAf
   EXPECT_FALSE(writer.post([](Ingestor&) {}));
 }
 
+/// A collector is told only `storage_unavailable` when the vault is full, the word of transport 1.0
+/// for a passing outage too, and it comes back for ever. So the service's own log says that the
+/// vault is full: once, however often a batch is refused, and once more when it is over.
+TEST_F(IngestServiceTest, AFullVaultIsSaidInTheLogOnceAndAgainWhenItIsOver) {
+  auto policy = default_vault_policy();
+  policy.vault_bytes = 150'000;
+  ASSERT_TRUE(vault_->set_policy(policy, actor(), testing::because("a small vault", "CHG-1")));
+  auto source = collector();
+  source.produce(41);
+  std::atomic<std::uint32_t> refused_at{0};
+  std::atomic<bool> taken_again{false};
+  VaultWriter writer(std::move(ingestor_), log_, 5ms);
+  writer.start();
+  const auto store = [&source](Ingestor& vault, std::uint32_t number) {
+    const auto outcome = vault.ingest(source.submitter(), source.batch(number, number, number));
+    return outcome.has_value() ? outcome.value().status : IngestStatus::refused;
+  };
+  // Each job takes longer than the writer's interval, so upkeep runs after each of them.
+  ASSERT_TRUE(writer.post([&](Ingestor& vault) {
+    std::uint32_t number = 1;
+    while (number <= 40 && store(vault, number) != IngestStatus::refused) {
+      ++number;
+    }
+    refused_at = number;
+    EXPECT_FALSE(vault.without_room().empty());
+    std::this_thread::sleep_for(12ms);
+  }));
+  ASSERT_TRUE(writer.post([&](Ingestor& vault) {
+    EXPECT_EQ(store(vault, refused_at.load()), IngestStatus::refused);
+    std::this_thread::sleep_for(12ms);
+  }));
+  ASSERT_TRUE(writer.post([&](Ingestor& vault) {
+    auto more = default_vault_policy();
+    more.vault_bytes = 4'000'000;
+    EXPECT_TRUE(vault.vault().set_policy(more, actor(), testing::because("more room", "CHG-2")));
+    taken_again = store(vault, refused_at.load()) == IngestStatus::accepted;
+    EXPECT_TRUE(vault.without_room().empty());
+    std::this_thread::sleep_for(12ms);
+  }));
+  writer.stop();
+  ASSERT_LE(refused_at.load(), 40U);
+  EXPECT_TRUE(taken_again.load());
+  const auto text = log_text_.str();
+  const auto count = [&text](std::string_view what) {
+    std::size_t found = 0;
+    for (auto at = text.find(what); at != std::string::npos; at = text.find(what, at + 1)) {
+      ++found;
+    }
+    return found;
+  };
+  EXPECT_EQ(count(R"("step":"room")"), 2U) << text;
+  EXPECT_EQ(count("vault_full: "), 1U) << text;
+  EXPECT_NE(text.find("the vault's quota is used up"), std::string::npos) << text;
+  const auto over = text.find("problem_over");
+  ASSERT_NE(over, std::string::npos) << text;
+  EXPECT_LT(text.find("vault_full: "), over) << text;
+}
+
 /// Upkeep does not wait for a quiet moment: while jobs keep coming, what is due between them is
 /// still looked at.
 TEST_F(IngestServiceTest, TheWriterDoesItsUpkeepWhileJobsKeepComing) {

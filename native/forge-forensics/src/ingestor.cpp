@@ -513,6 +513,7 @@ VaultResult<IngestOutcome> Ingestor::add_batch(Session& session, CheckedBatch& b
   const std::uint64_t needed = submission.received.size() + encoded.value().size() +
                                entries * kLedgerEntryBytes + kCustodyEntryBytes;
   if (const auto refused = refuse_without_room(store, needed); refused.has_value()) {
+    without_room_.insert_or_assign(session.tenant_id, refused->detail);
     return record_refusal(session, batch.submitter, *refused, submission.received, nullptr,
                           std::nullopt);
   }
@@ -669,6 +670,7 @@ VaultResult<IngestOutcome> Ingestor::finish(Session& session, const CheckedBatch
                                                      submission.stream_nonce);
   // Everything the outcome names is durable. A warning that cannot be written does not change it.
   note_capacity(session);
+  without_room_.erase(session.tenant_id);
   return VaultResult<IngestOutcome>::success(std::move(outcome));
 }
 

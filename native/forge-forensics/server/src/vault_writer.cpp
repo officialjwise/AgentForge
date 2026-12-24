@@ -96,6 +96,7 @@ void VaultWriter::do_upkeep(bool last) {
     report("unattributed_refusals", unattributed.has_value()
                                         ? VaultResult<void>::failure(*unattributed)
                                         : VaultResult<void>::success());
+    report_room();
   } catch (const std::exception&) {
     log_->write("upkeep_failed", JsonValue::object({}));
   }
@@ -115,6 +116,24 @@ void VaultWriter::report(const std::string& step, const VaultResult<void>& resul
   }
   problems_.insert_or_assign(step, result.error());
   log_->write("problem", JsonValue::object({{"step", step}, {"error", describe(result.error())}}));
+}
+
+// A collector cannot tell a full vault from a passing outage: transport 1.0 has one word for both,
+// and the collector comes back for ever. So the service's own log says it, for a person.
+void VaultWriter::report_room() {
+  std::string now;
+  for (const auto& [tenant_id, quota] : ingestor_->without_room()) {
+    now.append(now.empty() ? "" : "; ").append(tenant_id).append(": ").append(quota);
+  }
+  if (now == reported_without_room_) {
+    return;
+  }
+  if (now.empty()) {
+    log_->write("problem_over", JsonValue::object({{"step", "room"}}));
+  } else {
+    log_->write("problem", JsonValue::object({{"step", "room"}, {"error", "vault_full: " + now}}));
+  }
+  reported_without_room_ = std::move(now);
 }
 
 void VaultWriter::report_blocked() {

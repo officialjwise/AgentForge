@@ -142,6 +142,13 @@ class Ingestor {
   [[nodiscard]] const std::optional<VaultError>& unattributed_problem() const noexcept {
     return unattributed_problem_;
   }
+  /// The tenants whose last batch was refused for want of room, each with the quota that was used
+  /// up. A tenant leaves the list when one of its batches is taken. It is for the log of the
+  /// service: a collector is told only `storage_unavailable`, as for a passing outage.
+  [[nodiscard]] const std::map<std::string, std::string, std::less<>>& without_room()
+      const noexcept {
+    return without_room_;
+  }
   /// Bytes that count against the vault's quota: of every open tenant, and of one that was blocked
   /// while it was open. Of a tenant blocked from the start nothing is known.
   [[nodiscard]] std::uint64_t vault_bytes() const;
@@ -259,6 +266,7 @@ class Ingestor {
   std::uint64_t blocked_bytes_ = 0;
   std::unique_ptr<RejectionLog> unattributed_;
   std::optional<VaultError> unattributed_problem_;
+  std::map<std::string, std::string, std::less<>> without_room_;
   evidence::UtcTime unattributed_noted_at_;
   std::map<std::string, Watches, std::less<>> watches_;
 };

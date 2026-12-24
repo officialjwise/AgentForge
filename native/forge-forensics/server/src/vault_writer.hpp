@@ -52,6 +52,9 @@ class VaultWriter {
   /// Says a problem once, and once more when it changed or came back.
   void report(const std::string& step, const VaultResult<void>& result);
   void report_blocked();
+  /// Says once that tenants are refused for want of room, again when the list changed, and once
+  /// that it is over.
+  void report_room();
 
   std::unique_ptr<Ingestor> ingestor_;
   ServiceLog* log_;
@@ -65,6 +68,7 @@ class VaultWriter {
   // The writer's thread only.
   std::map<std::string, VaultError> problems_;
   std::set<std::string> reported_blocked_;
+  std::string reported_without_room_;
   std::thread thread_;
 };
 
