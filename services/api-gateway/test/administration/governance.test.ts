@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
+import matrix from "@agentforge/contracts/authz/platform-matrix.v1.json";
 import type { Role } from "../../src/admin/authz/engine";
 import { external, internal } from "../../src/common/ids";
 import { bureau, type Bureau, type Colleague, type Options } from "./staff";
@@ -230,6 +231,146 @@ test("of two people who decide at the same moment, one does", async (t) => {
   );
   assert.deepEqual(twice.map((a) => a.status).sort(), [200, 409]);
   assert.equal(twice.find((a) => a.status === 409)!.json.reason, "already_requested");
+});
+
+test("the same is not asked for twice, also when the server names what it is about", async (t) => {
+  const f = await office(t);
+  const colleagues = (role: Role) => Promise.all([f.colleague([role]), f.colleague([role])]);
+  const [owner] = await colleagues("platform_owner"),
+    [chief, deputy] = await colleagues("super_administrator"),
+    [pavel, paula] = await colleagues("platform_auditor"),
+    [sunny, sven] = await colleagues("customer_support_agent");
+  const someone = () => randomUUID() + "@staff.example.test";
+  const last_sequence = await f.last();
+  const cases: [Colleague, Colleague, Colleague, string, object, object][] = [
+    [
+      chief,
+      deputy,
+      owner,
+      "/admin/v1/staff/invitations",
+      { email: someone(), name: "Ama Mensah", role: "finance_administrator" },
+      { email: someone() },
+    ],
+    [
+      pavel,
+      paula,
+      owner,
+      "/admin/v1/audit/exports",
+      { first_sequence: 1, last_sequence, with_reasons: false },
+      { with_reasons: true },
+    ],
+    [
+      sunny,
+      sven,
+      chief,
+      "/admin/v1/notices",
+      // A request of an earlier run may still be open.
+      { kind: "announcement", title: "Database work", message: "On Sunday: " + randomUUID() },
+      { title: "Network work" },
+    ],
+  ];
+  for (const [first, second, decider, url, body, other] of cases) {
+    const asked = await first.as("POST", url, { body: { ...body, reason } });
+    assert.equal(asked.json.outcome, "proposed", JSON.stringify(asked.json));
+    // Neither who asks nor why makes it something else.
+    const more = "Somebody else would like this as well";
+    const twice = await second.as("POST", url, { body: { ...body, reason: more } });
+    assert.deepEqual([twice.status, twice.json.reason], [409, "already_requested"], url);
+    const different = await first.as("POST", url, { body: { ...body, ...other, reason } });
+    assert.equal(different.json.outcome, "proposed", url);
+    // Once it is decided, it can be asked for again.
+    const no = await decider.as("POST", about(asked.json.approval_id, "reject"), {
+      body: { reason },
+    });
+    assert.equal(no.json.state, "rejected", JSON.stringify(no.json));
+    const again = await second.as("POST", url, { body: { ...body, reason } });
+    assert.equal(again.json.outcome, "proposed", url);
+  }
+});
+
+test("the tables ask for the approval of a role as well, whatever the code thinks", async (t) => {
+  const f = await office(t);
+  const [asker, decider, person, other] = await Promise.all([1, 2, 3, 4].map(() => f.colleague()));
+  type Decision = { kind?: string; of?: string; state?: string; role?: string; about?: string };
+  // A decision and the role that rests on it, written as the administration writes them. Others may
+  // have been decided before.
+  const tried = async (
+    last: Decision = {},
+    grant: { role?: Role; by?: string; agreed?: string; times?: number } = {},
+    before: readonly Decision[] = [],
+  ) => {
+    const { role = "release_manager", by = asker!.id, agreed = decider!.id, times = 1 } = grant;
+    const db = await f.db.connect();
+    const decide = async (decision: Decision) => {
+      const approval = randomUUID(),
+        state = decision.state ?? "approved",
+        decided = state === "approved" || state === "executed";
+      await db.query(
+        `INSERT INTO platform.approvals (id,kind,action,class,state,parameters,parameters_digest,target_type,
+ target,target_state,subject_id,reason,requested_by,requested_role,requested_at,expires_at,decided_by,
+ decided_role,decided_at,closed_at,executed_at,correlation_id)
+ VALUES ($1,$2,'staff.appoint',$3,$4,$5,sha256(''),'staff','stf_x','{}',$6,$7,$8,'super_administrator',now(),
+ now()+interval '1 day',$9,'platform_owner',$10,$11,$11,'req_x')`,
+        [
+          approval,
+          decision.kind ?? "staff.grant",
+          decision.of ?? "C",
+          state,
+          { role: decision.role ?? role },
+          decision.about ?? person!.id,
+          reason,
+          asker!.id,
+          decided ? decider!.id : null,
+          decided ? new Date() : null,
+          state === "executed" ? new Date() : null,
+        ],
+      );
+      return approval;
+    };
+    await db.query("BEGIN");
+    try {
+      for (const decision of before) await decide(decision);
+      const approval = await decide(last);
+      for (let i = 0; i < times; i++)
+        await db.query(
+          `INSERT INTO platform.role_grants (id,user_id,role,origin,granted_by,approved_by,approval_id,reason,
+ granted_at,revoked_at,revoke_reason) VALUES ($1,$2,$3,'api',$4,$5,$6,$7,now(),$8,$9)`,
+          [randomUUID(), person!.id, role, by, agreed, approval, reason].concat(
+            // The former one has ended, so only the approval is used twice.
+            (i < times - 1 ? [new Date(), "replaced"] : [null, null]) as string[],
+          ),
+        );
+      return "allowed";
+    } catch (e) {
+      return (e as { code?: string }).code;
+    } finally {
+      await db.query("ROLLBACK");
+      db.release();
+    }
+  };
+  for (const kind of ["staff.grant", "staff.invite"])
+    assert.equal(await tried({ kind }), "allowed");
+  for (const decision of [
+    { kind: "staff.reinstate" },
+    { state: "proposed" },
+    { state: "executed" },
+    { role: "customer_support_agent" },
+    { about: other!.id },
+  ])
+    assert.equal(await tried(decision), "AF005", JSON.stringify(decision));
+  assert.equal(await tried({}, { by: other!.id }), "AF005");
+  assert.equal(await tried({}, { agreed: other!.id }), "AF005");
+  assert.equal(await tried({}, { times: 2 }), "23505", "One decision, one role");
+  // Another request that would fit does not help. The role has to name it.
+  assert.equal(await tried({ state: "proposed" }, {}, [{}]), "AF005");
+  // What somebody may decide alone in single-operator mode is of class B, and that never makes anybody
+  // powerful. The approved matrix says which roles those are.
+  for (const role of Object.keys(matrix.roles) as Role[])
+    assert.equal(
+      await tried({ of: "B" }, { role }),
+      matrix.elevated_roles.includes(role) ? "AF005" : "allowed",
+      role,
+    );
 });
 
 test("a repeated key repeats the answer and does nothing twice", async (t) => {

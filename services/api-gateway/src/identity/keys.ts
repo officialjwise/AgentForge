@@ -1,5 +1,5 @@
-// The issuer's public signing keys. They are kept for a bounded time, and a token that names an
-// unknown key causes at most one fetch per pause, so forged tokens cannot flood the provider.
+// The issuer's public signing keys. They are kept for a bounded time, and tokens that name an unknown
+// key cause at most one fetch per pause, so forged tokens cannot flood the provider.
 import {
   createLocalJWKSet,
   errors,
@@ -22,6 +22,8 @@ export class KeySet {
   private fetched = -Infinity;
   private tried = -Infinity;
   private loading: Promise<boolean> | undefined;
+  private searched = -Infinity;
+  private searching: Promise<boolean> | undefined;
   constructor(
     private readonly load: () => Promise<JSONWebKeySet>,
     private readonly now: () => number = Date.now,
@@ -33,7 +35,7 @@ export class KeySet {
     try {
       return await this.keys(header);
     } catch (e) {
-      if (!(e instanceof errors.JWKSNoMatchingKey) || !(await this.refresh())) throw e;
+      if (!(e instanceof errors.JWKSNoMatchingKey) || !(await this.search())) throw e;
       return this.keys(header);
     }
   };
@@ -53,7 +55,22 @@ export class KeySet {
   private get age() {
     return this.now() - this.fetched;
   }
-  private refresh(pause = this.age > lifetimes.usable ? lifetimes.retry : lifetimes.pause) {
+  // For a token that names an unknown key. The provider may just have made it: Keycloak creates the
+  // key of a new realm when it signs the first token. These fetches have a pause of their own, or a
+  // health check a moment ago would keep the new key out.
+  private search() {
+    if (this.searching) return this.searching;
+    if (this.now() - this.searched < lifetimes.pause) return Promise.resolve(false);
+    this.searched = this.now();
+    // A fetch that is under way may have begun before the key was there.
+    this.searching = Promise.resolve(this.loading)
+      .then(() => this.refresh(0))
+      .finally(() => {
+        this.searching = undefined;
+      });
+    return this.searching;
+  }
+  private refresh(pause: number = this.age > lifetimes.usable ? lifetimes.retry : lifetimes.pause) {
     if (this.loading) return this.loading;
     if (this.now() - this.tried < pause) return Promise.resolve(false);
     this.tried = this.now();

@@ -7,6 +7,7 @@ import Ajv from "ajv/dist/2020";
 import formats from "ajv-formats";
 import type { Operation } from "../../src/api/operation";
 import type { Schema } from "../../src/api/schema";
+import { sha256 } from "../../src/common/crypto";
 import { external, internal, uuid, type Prefix } from "../../src/common/ids";
 import { scoped } from "../../src/db/transaction";
 import { cfg, type Answer, type Asker, type Person, type Setup } from "./setup";
@@ -255,6 +256,36 @@ export const assigned = (f: Setup, w: World, who: Person, role: string) => {
     ),
   );
 };
+// What support reads with after somebody agreed to an access. Only the administration hands a ticket out.
+// Other tests cover that way.
+export async function ticketFor(f: Setup, w: World) {
+  const ticket = "afs_" + randomBytes(32).toString("base64url"),
+    grant = internal("sup", w.ids.grant_id!),
+    session = uuid(),
+    browser = uuid();
+  const [asked] = await f.beyond("SELECT staff_id FROM control.support_grants WHERE id=$1", [
+    grant,
+  ]);
+  const helper = asked!.staff_id as string;
+  await f.beyond(
+    `INSERT INTO platform.auth_sessions (id,user_id,issuer,sid_hash,client_id)
+ VALUES ($1,$2,'https://issuer.test/staff',$3,'forge-admin-console')`,
+    [session, helper, randomBytes(32)],
+  );
+  await f.beyond(
+    `INSERT INTO platform.web_sessions
+ (id,token_hash,session_id,user_id,access_expires_at,auth_time,idle_seconds,expires_at)
+ VALUES ($1,$2,$3,$4,now()+interval '5 minutes',now(),900,now()+interval '8 hours')`,
+    [browser, randomBytes(32), session, helper],
+  );
+  await f.beyond(
+    `INSERT INTO platform.support_tickets
+ (id,token_hash,grant_id,staff_id,session_id,session_ref,created_at,expires_at)
+ VALUES ($1,$2,$3,$4,$5,$6,now(),now()+interval '15 minutes')`,
+    [uuid(), sha256(ticket), grant, helper, browser, external("sid")],
+  );
+  return ticket;
+}
 // Somebody's own request for a copy of the evidence.
 export async function wanted(f: Setup, w: World, who: Person) {
   const id = uuid();

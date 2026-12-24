@@ -124,6 +124,7 @@ export function staffHandlers({ issuer, sessions, messages }: Dependencies) {
     kind: "staff.invite",
     title: "Appoint a new member of staff",
     action: "staff.appoint",
+    adds: ["staff_id"],
     async prepare(w, p) {
       const { rows } = await w.tx.query<Member>(
         `SELECT ${memberColumns} FROM platform.users u WHERE lower(u.email)=lower($1)
