@@ -18,6 +18,7 @@ Constraints that shape the choices:
 - **Worker-initiated, long-lived streams.** Remote workers dial the broker over mutual TLS and keep a bidirectional stream open (prompt 04 section 7; 4D). 4A's local worker uses the same shape on loopback.
 - **The 4A entry exception.** While 4A runs under prompt 04 section 2.1, it consumes 3A, 3B and 3C and changes none of their code, migrations or contracts. It emits runtime events to its own outbox only.
 - **Accepted conventions win over the prompt's spellings.** The API conventions (ADR-0027, accepted) fix error codes as `<domain>.<reason>` in lowercase and event types as `<domain>.<entity>.<past_tense_verb>`. Prompt 04a lists `POLICY_DECISION_REQUIRED` and `run.state_changed`; this ADR maps them to the convention (decision 6).
+
 ## Decision
 
 ### 1. RPC: Connect for Go, speaking the gRPC protocol between services
@@ -46,7 +47,8 @@ services/sandbox-manager/        # github.com/officialjwise/AgentForge/services/
   internal/backend/{fake,local,backendtest}/
   internal/workerlink/           # BackendAdapter over the worker stream, both ends
   internal/broker/               # engine, reconciliation, CallerService
-  internal/{exec,workspacefs,artifacts,policy,auth,wire}/
+  internal/{exec,workspacefs,artifacts,events,policy,auth,devfile,wire}/
+  internal/pgtest/               # a throwaway database per test
   internal/gen/                  # generated code, committed, never edited
   migrations/                    # runtime schema SQL
   tools/, tools/buf/             # pinned build tools, in modules of their own
@@ -58,6 +60,8 @@ packages/contracts/runtime/      # JSON Schemas of events and the capability rep
 - **Generated code is committed**, so building needs only the Go toolchain. CI generates it again and fails on any difference.
 - **Tools are pinned in the project.** `buf`, `protoc-gen-go`, `protoc-gen-connect-go` and `staticcheck` are Go tools with `go.sum` checksums, built into an ignored folder. `buf` has a module of its own because it needs a pre-release of the Protobuf module, which must not decide the version of the generators. Nothing is installed on the machine.
 - **`golangci-lint` is not used.** Its licence is GPL-3.0, which needs the owner's approval ([ADR-0009](ADR-0009-proprietary-licensing-and-code-oss-upstream.md)). `go vet` and `staticcheck` (MIT) take its place.
+- **Licences are checked against the files.** `tools/licenses.json` lists every module that the programs and tests are built from, with its licence and the SHA-256 of its licence files. CI fails for a module that is missing, changed or outside the allowed list of `scripts/license-policy.json`.
+- **The relay is tested against `nats-server` 2.15.3** (Apache-2.0) inside the test process. It is in no program. 2.15.4 needs Go 1.27.
 - **`CallerService` and `WorkerService` are separate services with separate authentication.** A caller token is refused on `WorkerService`, and a worker credential on `CallerService`.
 - **Dependency direction** as in prompt 04a section 7: adapters never import `store`; callers depend only on the contracts.
 
@@ -86,6 +90,10 @@ The 3A runner (`services/api-gateway/src/db/migrate.ts`) reads one directory, nu
 - Whether the two runners later become one is a question for the owning session of 3A.
 - The roles are `af_runtime` (the broker) and `af_runtime_relay` (the outbox relay). 3A's owning session will add them to `infrastructure/docker/roles.sql` with `CONNECT` only when the broker first needs the shared database; until then `services/sandbox-manager/dev/roles.sql` creates them in a disposable one. Their rights come from 4A's migrations, on 4A's tables only.
 - The schema has no foreign key into `control`. Tenant, project and principal come from verified decisions.
+- The broker's role cannot delete, and cannot change what a run was accepted with (tenant, project, principal, spec, decision), an event, a report or a used decision. The rights are per column, so this holds whatever the program does.
+- Every security hold of a workspace and its release are kept with actor and reason in `runtime.workspace_holds`. The free text is in no event.
+- Rows are locked in one order (run, workspace, permission, tenant, backend) and with `FOR NO KEY UPDATE`. `FOR UPDATE` conflicts with the foreign key of every event that is written, and led to deadlocks in the tests.
+- One broker works on a database at a time. It holds an advisory lock and stops when it loses it.
 
 ### 6. Names follow the accepted conventions
 
@@ -106,6 +114,7 @@ Error codes. They are in `packages/contracts/runtime/error-codes.v1.json` until 
 | `IDEMPOTENCY_KEY_REUSED` | `idempotency.key_reused` (exists) | 422 | No |
 | (new) untrusted run on a backend without isolation | `run.isolation_required` | 422 | No |
 | (new) stale fencing token | `run.attempt_superseded` | 409 | No |
+| (new) directory of the machine that the principal did not authorize, or whose permission was taken back | `workspace.local_root_not_authorized` | 403 | No |
 | (new) file on a path that exists, or a write to a file with several links | `workspace.path_conflict` | 409 | No |
 
 RPC errors carry the code in a `google.rpc.ErrorInfo`-shaped detail (`reason` = code, `domain` = `runtime.agentforge`), mapped to the nearest gRPC status. Clients use the code, never the message.
@@ -121,9 +130,12 @@ Event types (envelope v2 of the control plane, data schemas in `packages/contrac
 | `artifact.created` | `run.artifact.created` |
 | `workspace.file_changed` | `workspace.file.changed` |
 | `cleanup.completed` | `runtime.cleanup.completed` |
+| (new) state of a workspace | `workspace.state.changed` |
 | `heartbeat` | not an event: a message on the worker stream only |
 
 Inside a run's stream, events also carry the per-run `seq`; in the envelope it is `aggregate_sequence` with subject `{type: "run", id}`.
+
+The Go code writes one sample of every event into `packages/contracts/fixtures/runtime/events/`, and a TypeScript test checks them against the schemas. The correlation ID is always made by the broker; the caller's trace context is taken over if it is valid.
 
 New ID prefixes, listed in `packages/contracts/runtime/id-prefixes.v1.json` until they are added to conventions section 5: `prc` (runtime process), `cln` (cleanup report), `lwa` (local workspace authorization). Existing ones are reused: `bke`, `wsp`, `run`, `att`, `art`, `pdc`, `svc`, `tnt`, `prj`, `evt`.
 
@@ -137,6 +149,7 @@ Each attempt carries a `fencing_token` (unsigned 64-bit, strictly increasing per
 - The broker stores an event, the state change that follows from it, the new `source_seq` and the outbox row in one transaction. After any interruption it subscribes again from the next number. A repeated delivery changes nothing.
 - After a restart of the worker, a process that was running can no longer be observed. Its attempt is `indeterminate`, and the run ends in `unknown_outcome`. It is never started again on its own.
 - An attempt that the worker's journal does not know was never started only if the journal is the one the broker dispatched to (`journal_id`). Otherwise its outcome is unknown as well.
+- A worker that has called an attempt unknown refuses to start it from then on. Without this, a start command that was slow on its way could still start a process after the broker had recorded that there was none.
 
 ### 9. Development seams, refused elsewhere
 
@@ -152,7 +165,7 @@ Token checks themselves are real: signature against the issuer's keys, issuer, a
 
 ### 10. Delivery of events
 
-The outbox follows ADR-0028: the row is written with the change, a relay publishes it at least once with the event ID as the deduplication key, retries are bounded and exhausted rows are set aside. 4A claims no more than that (G-5 of the Phase 3A handoff is about the control plane's relay, not this one). No development NATS user may publish runtime subjects yet, so the relay is tested against a broker inside the test process.
+The outbox follows ADR-0028: the row is written with the change, a relay publishes it at least once with the event ID as the deduplication key, retries are bounded and exhausted rows are set aside. 4A claims no more than that (G-5 of the Phase 3A handoff is about the control plane's relay, not this one). Events of the runtime go to a stream of their own, `AF_RUNTIME_V1` (subjects `af.<env>.runtime.>`, 256 MiB, 14 days, new events refused when full). No development NATS user may publish runtime subjects yet, so the relay is tested against a broker inside the test process.
 
 ## Alternatives considered
 
@@ -181,6 +194,7 @@ The outbox follows ADR-0028: the row is written with the change, a relay publish
 - Two migration runners exist until the owning session of 3A decides otherwise.
 - Connect's long-lived streams over `net/http` have not been measured in 9C conditions; the fallback costs a regeneration, not a contract change.
 - The three development files of decision 9 are trusted input. Whoever can write them controls the broker, which is why it refuses every other environment.
+
 ## Follow-ups
 
 | Item | Where |

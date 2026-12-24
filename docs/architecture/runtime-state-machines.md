@@ -21,7 +21,7 @@ States: `accepted`, `provisioning`, `ready`, `running`, `stopping`, `exited` (wi
 |---|---|---|---|---|---|
 | R1 | (none) | `accepted` | `CreateRun` | Decision verified, bound to `spec_hash` and not used before; idempotency key new for the tenant; workspace `ready`, `in_use` or `idle`; R-G1 and R-G2 hold now | Row with tenant, project, principal and mode from the decision; attempt 1 `created` with fencing token 1; `run.state.changed` |
 | R2 | `accepted` | `provisioning` | The engine takes the run | Backend connected and not `unavailable`; R-G1 and R-G2 hold again; active runs of the backend and of the tenant below their limits, counted under a row lock | The current attempt `dispatched`; then the adapter is called |
-| R3 | `accepted` | `failed` | No longer possible | Guard of R2 fails with a registry code. A full backend is no failure: the run stays `accepted` | `reason_code` = `backend.capability_unsatisfied`, `run.isolation_required`, `backend.unavailable` or `workspace.not_ready`; attempt `not_started` |
+| R3 | `accepted` | `failed` | No longer possible | Guard of R2 fails with a registry code. A full backend is no failure: the run stays `accepted` | `reason_code` = `backend.capability_unsatisfied`, `run.isolation_required`, `backend.unavailable` (after 30 seconds without the backend), `workspace.not_ready`, `workspace.local_root_not_authorized`, or `policy.decision_required` when the grant has ended meanwhile; attempt `not_started` |
 | R4 | `provisioning` | `ready` | Adapter event `prepared` | Current attempt | The attempt stays `dispatched` until the process starts |
 | R5 | `provisioning`, `ready` | `failed` | Adapter event `not_started`, or a definite refusal of the start | Current attempt | Attempt `not_started` |
 | R6 | `ready` | `running` | Adapter event `process_started` | Current attempt | Attempt `started`; `run.process.started` |
@@ -34,18 +34,21 @@ States: `accepted`, `provisioning`, `ready`, `running`, `stopping`, `exited` (wi
 | R13 | `reconciling` | `running` | Worker reports the attempt running and no stop was requested | Current attempt | Attempt `started` |
 | R14 | `reconciling` | `unknown_outcome` | Worker cannot say, or did not return within the reconciliation bound | None | Attempt `unknown_outcome`; `reason_code` = `run.outcome_unknown` |
 | R15 | `exited`, `failed`, `unknown_outcome` | `cleaning_up` | Automatically after the terminal transition | None | Cleanup command; idempotent |
-| R16 | `cleaning_up` | `closed` | Cleanup report received, or nothing was ever dispatched | Report stored | `runtime.cleanup.completed` |
+| R16 | `cleaning_up` | `closed` | Cleanup report received, or nothing was ever dispatched | Report stored; workspace not `quarantined` | `runtime.cleanup.completed` |
 | R17 | `closed` | `accepted` | `ResumeRun` | The newest attempt is `unknown_outcome`, `not_started`, or `finished` without success; a new decision verified; the workspace still usable | New attempt `created` with `attempt_no + 1`, `parent_attempt_id` and fencing token + 1; result and reason cleared (4A-F11) |
 | R18 | `accepted` | `exited` | `CancelRun` before anything was dispatched | Caller authorized for the run | `result` = `cancelled`; attempt `not_started` |
 | R19 | `reconciling` | `failed` | Worker confirms that it never started the attempt | Same journal as at dispatch | `reason_code` = `backend.unavailable`; attempt `not_started` |
 | R20 | `reconciling` | `stopping` | Worker reports the attempt running and a stop was requested | Current attempt | Attempt `started`; the cancel command is sent again |
-| R21 | `reconciling` | `ready` | Worker reports the attempt prepared and not started yet | Current attempt; no stop requested | Attempt `dispatched` |
+| R21 | `reconciling` | `ready` | Worker reports the attempt prepared and not started yet, or finally not started | Current attempt | Attempt `dispatched`. If a stop was requested, R7 follows in the same transaction |
 
 Notes:
 
 - **A resume instead of a retry loop.** A resume is a new consequential action with its own decision. There is no automatic resume, and none before the earlier attempt is reconciled and cleaned up.
 - **What the diagram of prompt 04 does not show.** R7 from `provisioning` and `ready`, and R18, exist because 4A-F10 lets a caller cancel at any time. R19 to R21 complete the ways out of `reconciling`. R17 leaves `closed` because cleanup follows an end at once.
-- **A lost cancel is not lost.** The request is stored with the run, so R20 repeats it after a reconnect.
+- **A lost cancel is not lost.** The request is stored with the run, so R20 repeats it after a reconnect. Whether R13 or R20 applies is decided in the transaction of the change, since a stop may be asked for while the worker is asked.
+- **A new connection is asked at once.** Only a connection on which a run was lost before, while it still holds, is asked again after a growing pause.
+- **Unknown means never.** After a worker has answered that it does not know an attempt, it refuses to start it. R19 depends on this: a start command may still be on its way when the broker asks.
+- **Waiting for the worker.** A run whose worker never returns ends as `unknown_outcome` after the reconciliation bound (15 minutes) and stays in `cleaning_up`, because what it left on that machine has not been removed.
 - **A run whose outcome is unknown stays marked.** `reason_code` and the attempt's state keep it after `closed`.
 
 Guards:
@@ -92,7 +95,9 @@ States: `requested`, `provisioning`, `ready`, `in_use`, `idle`, `terminating`, `
 | W12 | `failed` | `terminating` | `DestroyWorkspace` | As W7 |
 | W13 | `requested` | `failed` | The backend refuses, or is not there | None |
 
-Illegal workspace transitions fail with `run.invalid_state_transition` as well (one code for all three machines, so the registry stays small; the message says which machine). Contents of a `quarantined` workspace are preserved; cleanup reports retained items with the reason `quarantined`.
+Illegal workspace transitions fail with `run.invalid_state_transition` as well (one code for all three machines, so the registry stays small; the message says which machine). Contents of a `quarantined` workspace are preserved; `DestroyWorkspace` removes nothing and returns a report that lists the workspace as retained with the reason `quarantined`. Runs that ended in it wait in `cleaning_up` until the release, so their files are kept too.
+
+A run has the trust of its workspace. Otherwise a trusted run would execute what an untrusted one wrote.
 
 ## 4. Backend health
 

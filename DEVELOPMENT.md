@@ -589,6 +589,35 @@ kill -TERM "$receiver"; wait "$receiver"
 
 The collector exits 0 when its spool drained. It exits 3 when records remain after the drain timeout; the spool keeps them for the next run. The receiver's summary (`agentforge.sensor.receiver_summary`) ends with its stream state: the run is complete when `highest_contiguous_sequence` equals the collector's `last_sequence` and `ranges` is empty. To start over, remove `build/loopback`. A collector state directory must not be restored from a copy or a snapshot, because its stream epochs would repeat (DC-SEN-034).
 
+### 11.7 ForgeRuntime (Phase 4A)
+
+The broker, the worker and `runtimectl` are Go programs in `services/sandbox-manager`. Go 1.21 or
+later is enough on the machine: it fetches the pinned 1.26.12 by itself, once. The other tools are
+built from pinned sources into `.bin/`. On the 8 GiB Mac, set `GOFLAGS=-p=1`; the first build of
+buf and of the test broker takes about 700 MB of memory.
+
+```bash
+cd services/sandbox-manager
+make tools            # once
+make check            # format, vet, staticcheck, contracts, licenses, tests
+make race             # tests with the race detector
+make generate         # after a change in packages/protobuf
+make breaking         # whether that change breaks what is on main
+```
+
+Tests that need a database are skipped with "NOT RUN" unless `RUNTIME_TEST_DATABASE_URL` holds the
+address of the superuser of a **disposable** PostgreSQL 16 or 17. They create databases and the
+roles of `dev/roles.sql` there. `RUNTIME_TEST_REQUIRED=1` turns the skip into a failure, as in CI.
+Never point it at a database you want to keep.
+
+`runtimectl contract-test -backend fake` runs the contract suite of the backends without a database.
+With `-backend local -root <empty directory>` it starts real processes there.
+**The local backend has no isolation.** Use synthetic workspaces only.
+
+A broker of your own is not useful yet: no identity provider issues tokens with the audience
+`forge-runtime` ([ADR-0051](docs/adr/ADR-0051-runtime-rpc-and-module-layout.md) decision 9). The
+end-to-end test in `cmd/runtimectl` starts one with tokens it signs itself.
+
 ## 12. Production host protection and website exception
 
 The existing Hostinger KVM 4 server (4 vCPU, 16 GB RAM) runs Coolify and live production applications. Its OS, kernel and free capacity are unverified; it is not a lab, general staging environment or CI runner. DEC-OPS-01 approves only the public website in its own isolated Coolify application. This grants no host administration or access to unrelated applications.

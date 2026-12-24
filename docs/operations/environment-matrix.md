@@ -56,6 +56,14 @@ The same matrix is recorded in [ADR-0008](../adr/ADR-0008-native-linux-target-an
 | Windows | Not supported for native code | Not applicable | Not applicable |
 | Existing Coolify VPS | Excluded | Excluded | Excluded |
 
+### 3.1a ForgeRuntime (Phase 4A)
+
+| Target | Broker, local and fake backend | Isolation |
+|---|---|---|
+| macOS arm64 | Built and tested here with PostgreSQL 16; synthetic workspaces only | None. Memory, process and disk limits are reported as `unsupported` |
+| Linux x86-64 (hosted CI) | Job `runtime`, with PostgreSQL 17.12 | None. The job shows portable behaviour only |
+| Linux aarch64 (`agentforge-lab`) | Not run | Belongs to 4C and needs its own authorization |
+
 ### 3.2 Support matrix after Phase 1B (2026-12-08)
 
 Results from branch `feat/forgesensor-ebpf-exec-exit` ([PR #9](https://github.com/officialjwise/AgentForge/pull/9)); commands, commits, counters and exit codes are in the [Phase 1B evidence record](../evidence/phase-1b/README.md). The same matrix is recorded in [ADR-0008](../adr/ADR-0008-native-linux-target-and-validation-lab.md). "Validated" means repository-specific tests passed on that exact target, nothing wider (NFR-SEN-003).
