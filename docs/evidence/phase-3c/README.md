@@ -86,7 +86,7 @@ On 2026-12-24 a separate Claude Code session, which had written none of this cod
 
 **Left for later.** A recovery takes effect at the end of its waiting period even if no message about it was delivered. The owner has decided that this has to change before staging: [DC-ADM-011](../../planning/deferred-capabilities.md#33-platform-administration-dc-adm).
 
-**The corrections were read again.** The reviewing session read them on 2026-12-24, at commit `dcce6c83`, and ran nothing. It found all fourteen points closed and no changed test that checks less than before. It named five new points: two of low weight and three remarks. When it read the documents that were written after that, it named a sixth, of low weight. No code was changed because of them, so that the complete run still counts.
+**The corrections were read again.** The reviewing session read them on 2026-12-24, at commit `3dfa9bea` before it was published, and ran nothing. It found all fourteen points closed and no changed test that checks less than before. It named five new points: two of low weight and three remarks. When it read the documents that were written after that, it named a sixth, of low weight. No code was changed because of them, so that the complete run still counts.
 
 | New | Found | What becomes of it |
 |---|---|---|
@@ -99,15 +99,17 @@ On 2026-12-24 a separate Claude Code session, which had written none of this cod
 
 **Runs on 2026-12-24 with the corrections.** The first three covered a part each. The complete run passed at the third attempt, and a clean first start followed at the same commit. The computer was the one described [above](#results).
 
+All of them ran on local commits, before anything was published. For publication the commits were put on the newest `main`. That gave them new numbers, and the table uses those. The code that ran is the same: each local commit and the one named here differ only in `apps/web` and the changelog, where `main` had gone on. For the complete run that passed and for the first start, the published commit is `3dfa9bea187f0f1f8820fe99e35806070deb76bb`. Its trees are `7dcb541de14c02a15e8ec3eef3edfd30246711d7` for `services`, `2079f023c04de7e80d452f28c516a96357ea1073` for `packages` and `4d93e6b82c9e6becd2066ab6b8fa5ae5e81cc7ac` for `infrastructure`, as in the runs. The messages of `c1902c28` and `75ea9d42` still use local numbers: what they call `21bbd7ee`, `bd768197` and `dcce6c83` is `5464a960`, `c1902c28` and `3dfa9bea` here.
+
 | Time (UTC) | Files | With | Result |
 |---|---|---|---|
 | 09:13 to 09:23 | Points 1, 2 and 9, before their commit | Keycloak 26.8.4, PostgreSQL 17.12, NATS 2.12.15 | Six ways to use these three points: with the former realm file all of them worked, with the new one none. `administration` passed with 166 tests, and `identity` with 24. In `journeys` 3 of 53 tests failed and in `live` 5 of 38, all because of mistakes in the tests |
-| 10:13 to 10:31 | The files of `d96812a4` | PostgreSQL 16.10, without NATS and without containers | An early check. `administration` passed with 177 tests, all but the file that starts the programs, which needs NATS. `audited`: 62 operations with a duty, 31 of them changing something, 2,338 entries, none missing |
-| 10:48 to 10:53 | Commit `8a36b104` | Keycloak 26.8.4, PostgreSQL 17.12, NATS 2.12.15 | `journeys` passed with 53 tests and `live` with 39 |
-| 11:11 to 11:24 | Commit `21bbd7ee` | The same, complete run | **Failed** in 2 of 25 steps, because of `restore`, `seed` and the Postman collections. Everything else passed |
-| 11:30 to 11:48 | Commit `bd768197` | The same, complete run | **Failed** in 1 of 24 steps, because of one test in `journeys` and one in `live`. Everything else passed |
-| 12:07 to 12:23 | Commit `dcce6c83` | The same, complete run | **Passed** in all 24 steps, with no failed and no skipped test |
-| 13:41 to 13:47 | Commit `dcce6c83` | The same, clean first start: a new clone, the documented commands, everything stopped and started once more | **Passed** in all 25 steps |
+| 10:13 to 10:31 | The files of `421a469c` | PostgreSQL 16.10, without NATS and without containers | An early check. `administration` passed with 177 tests, all but the file that starts the programs, which needs NATS. `audited`: 62 operations with a duty, 31 of them changing something, 2,338 entries, none missing |
+| 10:48 to 10:53 | Commit `a72e6833` | Keycloak 26.8.4, PostgreSQL 17.12, NATS 2.12.15 | `journeys` passed with 53 tests and `live` with 39 |
+| 11:11 to 11:24 | Commit `5464a960` | The same, complete run | **Failed** in 2 of 25 steps, because of `restore`, `seed` and the Postman collections. Everything else passed |
+| 11:30 to 11:48 | Commit `c1902c28` | The same, complete run | **Failed** in 1 of 24 steps, because of one test in `journeys` and one in `live`. Everything else passed |
+| 12:07 to 12:23 | Commit `3dfa9bea` | The same, complete run | **Passed** in all 24 steps, with no failed and no skipped test |
+| 13:41 to 13:47 | Commit `3dfa9bea` | The same, clean first start: a new clone, the documented commands, everything stopped and started once more | **Passed** in all 25 steps |
 
 Between the last two rows nobody worked on this. The session that made the corrections had reached its usage limit, from 12:16 to 13:31, and the complete run finished by itself in that time.
 
@@ -123,7 +125,7 @@ Why the first two failed. All five causes were in tests and rehearsals, and noth
 | Second | `journeys`: a member of staff cannot delete their account | Keycloak asks for a new sign-in first, as soon as the last one is a second old. The test expected the refusal at once, which only a fast run gives | It always signs in again and then expects the same refusal |
 | Second | `live`: signing out after Keycloak was stopped and started | Keycloak did not confirm the first sign-out within the two seconds that the API waits. The API then sends the browser to Keycloak's own page, as its contract says. The computer was short of memory, with about 10 GB swapped out. That is the likely reason and not a proven one: a delay made on purpose gives the same answer, but the slow answer itself did not come back | The test lets Keycloak do each of these requests once before it counts. That a slow sign-out has no test of its own is in the register (DC-ADM-014) |
 
-After `dcce6c83` came documents only, and merges of `main` that change nothing but `apps/web` and the changelog. Hosted CI checks the result.
+After `3dfa9bea` come documents only. The runs did not cover the newer `apps/web`, which is the same as on `main`. Hosted CI checks the result.
 
 The early check says nothing about NATS, and nothing about how PostgreSQL 17 finds the rows of one older query of the email queue: both were left out there. The complete run covers them.
 
