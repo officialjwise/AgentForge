@@ -441,6 +441,7 @@ test("the administration with Keycloak", async (t) => {
       const steps = ["VERIFY_EMAIL", "UPDATE_PASSWORD", "webauthn-register"];
       let link: string = await people.linkSentTo(who.email);
       const leftOpen = async () => {
+        const since = Date.now();
         const own = b.copy();
         const to = await own.ask("GET", LOGIN + "?return=/account&action=add_passkey");
         const passkey = await confirmed(await tab().open(String(to.headers.location)));
@@ -456,12 +457,15 @@ test("the administration with Keycloak", async (t) => {
         for (const { at } of [waiting, other, issued]) assert.match(at.html, /id="webauth"/);
         await who.key.use(issued.at);
         assert.ok(issued.at.left);
-        return { own, passkey, password, opened, link, waiting, other, issued };
+        return { since, own, passkey, password, opened, link, waiting, other, issued };
       };
       const sets = [await leftOpen(), await leftOpen()] as const;
       // They try everything that they have, and then to get in with what they have chosen.
-      const attack = async (from: (typeof sets)[0]) => {
-        const { own, passkey, password, opened, link, waiting, other, issued } = from;
+      const attack = async (from: (typeof sets)[0], when: string) => {
+        const { since, own, passkey, password, opened, link, waiting, other, issued } = from;
+        // A page of this realm is over after five minutes, and then it would prove nothing.
+        const age = Math.round((Date.now() - since) / 1000);
+        assert.ok(age < 240, `The pages are ${age} s old`);
         const chosen = randomUUID() + randomUUID();
         const form = { "password-new": chosen, "password-confirm": chosen };
         const keys = ["page", "opened", "unopened"].map((x) => new Passkey("Theirs, " + x));
@@ -488,14 +492,13 @@ test("the administration with Keycloak", async (t) => {
           }),
           await answer(other.at, () => other.at.follow(/login-actions\/restart/)),
         ];
-        t.diagnostic(name + ": " + JSON.stringify(answers));
         if (passkey.left) await own.ask("GET", passkey.left.pathname + passkey.left.search);
         await nextSecond();
         const labels: string[] = (await people.kc.get(who.path + "/credentials")).map(
           (c: { userLabel?: string }) => c.userLabel ?? "",
         );
         const key = keys.find((k) => labels.includes(k.label)) ?? keys[0];
-        return {
+        const found = {
           "their passkeys": labels.filter((label) => label.startsWith("Theirs")),
           "in with what they chose": await getsIn({ ...who, password: chosen, key }, staff),
           "in with what there was before": await nextSecond().then(() => getsIn(old, staff)),
@@ -505,6 +508,9 @@ test("the administration with Keycloak", async (t) => {
           "in with a code from before": await inside(issued, staff),
           "still in": (await b.ask("GET", ME)).status === 200,
         };
+        const said = { "seconds since the pages were opened": age, answers, found };
+        t.diagnostic(`${name}, ${when}: ${JSON.stringify(said)}`);
+        return found;
       };
       const nothing = {
         "their passkeys": [],
@@ -521,20 +527,22 @@ test("the administration with Keycloak", async (t) => {
         await done(chief, `/staff/${staff}/suspend`);
         await work();
       }
-      // Whoever signs in while the provider has not heard of it yet is signed out by it.
-      let between: Console | undefined;
+      // The provider has not heard of it yet, so everything from before still works there.
+      let between = "";
       await agreed(chief, `/staff/${staff}/authenticators/reset`, {}, async () => {
         await nextSecond();
-        if (!suspended) between = (await signIn(old)).b;
+        // Whoever is suspended is refused there as well by now.
+        if (suspended) return;
+        const { asked, to, session } = await signIn(old);
+        between = JSON.stringify([asked, to, session.status]);
+        t.diagnostic(`${name}, between the decision and the work: ${between}`);
       });
       if (suspended) await agreed(chief, `/staff/${staff}/reinstate`);
       const gone = (await people.kc.get(old.path, [404])) === undefined;
       who.path = await people.registered(who.email, people.staff);
       await nextSecond();
-      assert.deepEqual(await attack(sets[0]), nothing, name + ", right after it");
-      assert.equal(gone, true);
-      if (between) assert.equal((await between.ask("GET", ME)).status, 401);
-      assert.deepEqual(await credentials(who), []);
+      const found = [await attack(sets[0], "right after it")];
+      const left = await credentials(who);
 
       // They come back with the link that the reset sent, and nobody else does then either.
       await setUp(await newest(link, who), who);
@@ -546,7 +554,13 @@ test("the administration with Keycloak", async (t) => {
         roles.map((r: { role: string }) => r.role),
         ["security_administrator"],
       );
-      assert.deepEqual(await attack(sets[1]), nothing, name + ", once they are back");
+      found.push(await attack(sets[1], "once they are back"));
+      // All of it at the end, so that a run in which something gets through shows everything.
+      assert.deepEqual(found, [nothing, nothing], name);
+      assert.deepEqual([gone, left], [true, []]);
+      const passed = ["password", "passkey"];
+      const refused = [passed, "/auth/sign-in?error=failed&return=%2Fstaff", 401];
+      assert.equal(between, suspended ? "" : JSON.stringify(refused));
       assert.deepEqual(await credentials(who), ["password", "webauthn"]);
       assert.equal((await signIn(who)).to, "/staff");
     }

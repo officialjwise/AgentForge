@@ -179,6 +179,7 @@ Good to know:
 - Whoever lost the email with the link has to wait for the next one: reset their ways to sign in, and it goes out when the first one is over.
 - Send links from the console and not from Keycloak. The platform does not know of the others, so it reports the passkey that comes from them. The first owner is the exception: with their first sign-in the platform takes over what the account has already.
 - Whoever signs in without a passkey reads that they have to add one first, and nothing on the way offers to do it. After three attempts Keycloak takes no more of them for five minutes, also with the right password. The link works all the same, and the first sign-in after it waits until the five minutes are over.
+- From the decision about a reset until the relay has done its work, nobody can sign in to the console as that person. If the work fails, that ends, and what is still open at Keycloak works again. Suspend the person before you look for the cause.
 - A member of staff who is reset gets a new account at Keycloak, and the one from before is deleted. The audit trail names both (`former_account`, `new_account`), because Keycloak's own events know only the account.
 - Resetting the ways to sign in also removes the password. A customer then chooses "Forgot password?" on the sign-in page. Connected Google and GitHub accounts stay connected.
 - A passkey that somebody removes in the console works at Keycloak until the relay has done its work.
@@ -192,7 +193,7 @@ Somebody of the staff has a passkey that is not theirs, or somebody else may hav
 2. Reset their ways to sign in while they are suspended. A second person has to agree. The person gets a new account at Keycloak, which stays closed, and the one from before is deleted. Every password, passkey, session and link of it ends with it, and so does a page of Keycloak that somebody still has open.
 3. Make sure that nobody else can read the person's email, because the next link goes there. Then reinstate them. The platform sends the link by itself.
 
-Reinstating somebody without the reset gives them back the account as it was, with whatever somebody else has added to it. The same is true when the reset failed: look at the code in the audit trail and decide it again first.
+Reinstating somebody without the reset gives them back the account as it was, with whatever somebody else has added to it. The same is true when the reset failed: look at the code in the audit trail and decide it again first ([DC-ADM-016](../planning/deferred-capabilities.md#33-platform-administration-dc-adm)).
 
 If an earlier link went out in the last four hours and a quarter, the new one waits until that time is over, although the earlier one opens nothing any more. Meanwhile another reset is refused (`already_requested`).
 
