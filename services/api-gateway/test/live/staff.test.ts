@@ -150,8 +150,9 @@ test("the administration with Keycloak", async (t) => {
 
   // Somebody at a command line. The address is opened in a browser that the command knows nothing of.
   const settings = ceremonies(process.env);
+  const vault = new Vault(settings.mailSecrets);
   const messages = new Messages(
-    new Mailer(new Vault(settings.mailSecrets), settings.webOrigin),
+    new Mailer(vault, settings.webOrigin),
     "https://customers.example.test",
   );
   function atTheCommandLine(who: Person, enter: (page: any) => Promise<unknown>) {
@@ -184,8 +185,13 @@ test("the administration with Keycloak", async (t) => {
     "the first owner shows a passkey at the command line, and is the owner",
     async () => {
       const who = await outsider("petra");
-      const first = new Bootstrap(new Ceremony("bootstrap", ownerDb, id.issuer, messages), 30);
-      const { token } = (await first.prepare(["super_administrator"], reason)) as { token: string };
+      const first = new Bootstrap(
+        new Ceremony("bootstrap", ownerDb, id.issuer, messages, vault),
+        30,
+      );
+      const { token } = (await first.prepare(who.email, ["super_administrator"], reason)) as {
+        token: string;
+      };
       const { person, roles } = (await first.complete(
         token,
         atTheCommandLine(who, (page) => who.key.use(page)),
@@ -388,7 +394,7 @@ test("the administration with Keycloak", async (t) => {
     const { privateKey, publicKey: anchor } = generateKeyPairSync("ed25519");
     let passed = 0;
     const recovery = new Recoveries(
-      new Ceremony("recovery", ownerDb, id.issuer, messages, () => passed),
+      new Ceremony("recovery", ownerDb, id.issuer, messages, vault, () => passed),
       { anchor, wait: 120, contacts: [`advisor.${people.run}@contacts.example.test`] },
     );
     const request = await sign(privateKey, {

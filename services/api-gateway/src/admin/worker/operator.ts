@@ -28,6 +28,9 @@ export interface Newcomer {
   readonly email: string;
   readonly name: string;
 }
+// How long a link works with which somebody sets up how they sign in, in minutes. It lets in a passkey,
+// so the platform says this with every link and does not leave it to a setting of the realm.
+export const linkMinutes = 240;
 type Method = "GET" | "POST" | "PUT" | "DELETE";
 export type Hands = ReturnType<Operator["during"]>;
 export class Operator extends Connection {
@@ -126,14 +129,16 @@ export class Operator extends Connection {
       enable: async (id: string, enabled: boolean) => !!(await send("PUT", at(id), { enabled })),
       endSessions: async (id: string) => !!(await send("POST", at(id, "logout"))),
       // A link by email, with which somebody chooses a password and registers a passkey. Following it
-      // proves that the address is theirs. The realm decides how long it works, and the page at the end
-      // leads to the client named here.
-      setUp: async (id: string, client: string) =>
-        !!(await send(
-          "PUT",
-          at(id, "execute-actions-email") + "?" + new URLSearchParams({ client_id: client }),
-          ["VERIFY_EMAIL", "UPDATE_PASSWORD", "webauthn-register"],
-        )),
+      // proves that the address is theirs. The page at the end leads to the client named here.
+      async setUp(id: string, client: string) {
+        const lifespan = String(linkMinutes * 60);
+        const query = new URLSearchParams({ client_id: client, lifespan });
+        return !!(await send("PUT", at(id, "execute-actions-email") + "?" + query, [
+          "VERIFY_EMAIL",
+          "UPDATE_PASSWORD",
+          "webauthn-register",
+        ]));
+      },
       credentials: (id: string) => read<Factor[]>(at(id, "credentials")),
       remove: async (id: string, factor: string) =>
         !!(await send("DELETE", at(id, "credentials", factor))),

@@ -3,9 +3,16 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
+import { samples } from "@agentforge/email";
 import { Decisions } from "../../src/admin/decisions";
+import { Messages } from "../../src/admin/mail";
+import { Vault } from "../../src/common/crypto";
+import { uuid } from "../../src/common/ids";
+import { scoped } from "../../src/db/transaction";
+import { Mailer } from "../../src/mail/queue";
+import { sink } from "../fixtures";
 import type { Ask } from "../integration/asking";
-import { bureau, type Bureau, type Colleague, type Options } from "./staff";
+import { bureau, id, shared, type Bureau, type Colleague, type Options } from "./staff";
 const reason = "Agreed in the weekly review of access";
 const minute = 60000;
 const role = "finance_administrator";
@@ -222,6 +229,39 @@ test("whoever oversees the platform hears of it, and it can be stopped until the
   f.clock.pass(60);
   await f.due();
   assert.deepEqual(await grantsOf(f, fiona), []);
+});
+
+test("a warning gets through, however many messages were sent before it", async (t) => {
+  const f = await office(t);
+  const selma = await f.colleague(["security_administrator"], "Selma Security");
+  const lines: string[] = [];
+  const messages = new Messages(
+    new Mailer(new Vault(id.mailSecrets), id.webOrigin),
+    undefined,
+    sink((line) => lines.push(line)),
+  );
+  const sent = async (template: string) => {
+    await scoped(f.db, shared, {}, async (tx) => {
+      for (let i = 0; i < 31; i++)
+        await messages.staff(tx, [selma.id], {
+          template,
+          event: uuid(),
+          values: samples[template]!,
+        });
+    });
+    return (await f.mails(selma.email, template)).length;
+  };
+  // Whoever has taken over an account can ask for harmless things as often as they like.
+  assert.equal(await sent("approval.requested"), 30);
+  const [line, ...more] = lines.map((l) => JSON.parse(l));
+  assert.deepEqual(
+    [line.event, line.template, line.staff, more],
+    ["mail.staff_limit", "approval.requested", selma.wire, []],
+  );
+  assert.ok(!lines.join().includes(selma.email));
+  for (const template of ["approval.held", "staff.authenticator_changed", "staff.role_changed"])
+    assert.equal(await sent(template), 31, template);
+  assert.equal(lines.length, 1);
 });
 
 test("it happens once, however often somebody asks and however many processes look", async (t) => {

@@ -28,16 +28,30 @@ const [administrator] = withRole("super_administrator");
 const first = [...withRole("platform_owner"), administrator];
 const reason = "Synthetic staff for trying the administration out.";
 
+// Only `pnpm services:start` and the tests write this into a database, and only into the local one.
+async function local(env) {
+  const { configuration } = gateway("config/config");
+  const db = gateway("db/transaction").pool(configuration(env, "owner"));
+  try {
+    const { rows } = await db.query("SELECT current_setting('agentforge.local',true) AS said");
+    return rows[0].said === "on";
+  } finally {
+    await db.end();
+  }
+}
+
 // The administration API inside this process, and browsers in which the synthetic staff are signed in.
 export async function open(env) {
-  const { administration, staff: settings } = gateway("config/config");
+  const { administration, deployed, staff: settings, stageOf } = gateway("config/config");
+  if (deployed(stageOf(env))) throw Error("Synthetic staff are for development and tests only");
   const id = settings(env);
-  const local = `${base}/realms/${realm.realm}`;
+  const here = `${base}/realms/${realm.realm}`;
   // Their passwords are typed into the pages at this address.
-  if (id.issuer !== local)
-    throw Error(`Synthetic staff are for the local Keycloak, ${local}, only`);
+  if (id.issuer !== here) throw Error(`Synthetic staff are for the local Keycloak, ${here}, only`);
   if (id.factor !== "second_factor")
     throw Error("Synthetic staff have an app and no passkey. They need STAFF_FACTOR=second_factor");
+  if (!(await local(env)))
+    throw Error("This database does not say that it is a local one. Run: pnpm services:start");
   const quiet = gateway("common/logging").logger();
   quiet.level = "error";
   const app = await gateway("admin/app.module").createAdministration(

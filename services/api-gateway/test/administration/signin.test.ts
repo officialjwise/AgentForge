@@ -2,6 +2,7 @@
 // customer API opens the administration, and nothing opens the other way round.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { operations as administration } from "../../src/admin/app.module";
 import { operations as customers } from "../../src/app.module";
 import type { Role } from "../../src/admin/authz/engine";
@@ -338,6 +339,31 @@ test("staff sign in", async (t) => {
     assert.equal((await me()).roles.length, 1);
     clock.pass(2);
     assert.deepEqual((await me()).roles, []);
+  });
+  await t.test("the former address hears that another one took its place", async () => {
+    const who = account({ name: "Adwoa Nkansah" }),
+      b = new Console(f, idp),
+      former = who.email;
+    const { page, session } = await b.signIn(who);
+    const from = await f.last();
+    const told = () => f.mails(former, "staff.address_changed");
+    // A new name alone is no reason to write, and neither is the same address in capitals.
+    Object.assign(who, { name: "Adwoa Mensah", email: former.toUpperCase() });
+    clock.pass(2);
+    await b.signIn(session);
+    assert.deepEqual(await told(), []);
+    who.email = randomUUID() + "@staff.example.test";
+    clock.pass(2);
+    const { page: next } = await b.signIn(session);
+    assert.deepEqual([next.json.staff.id, next.json.staff.email], [page.json.staff.id, who.email]);
+    const [message, ...more] = await told();
+    assert.deepEqual([message!.to.name, more], ["Adwoa Mensah", []]);
+    assert.deepEqual(await f.mails(who.email, "staff.address_changed"), []);
+    const entries = (await f.trail(from)).filter((e) => e.action === "staff.address_changed");
+    assert.deepEqual(
+      entries.map((e) => [e.actor_id, e.target_id, e.details]),
+      [[page.json.staff.id, page.json.staff.id, {}]],
+    );
   });
 });
 
