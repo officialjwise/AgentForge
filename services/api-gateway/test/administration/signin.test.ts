@@ -64,19 +64,13 @@ test("staff sign in", async (t) => {
     assert.match(entries[1]!.session_ref!, /^[\w-]{20,}$/);
   });
   await t.test("not with less than a passkey, whatever the provider lets through", async () => {
+    // A password alone, and one with an authenticator app. Nobody is sent back for a second round, in
+    // which they could add a passkey: the first one comes from a link that somebody approved.
     for (const second of [false, true]) {
       const b = new Console(f, idp),
         kofi = account();
-      const { page, session, ...first } = await b.signIn(kofi, { second, less: true });
+      const { page, to } = await b.signIn(kofi, { second, less: true });
       assert.equal(page.status, 401);
-      let { to } = first;
-      if (second) {
-        // They may have added their first passkey just now, so they are asked to use it. Only once.
-        assert.equal(new URL(to).searchParams.get("prompt"), "login");
-        assert.equal(b.jar.has(cookie), false);
-        const next = await b.ask("GET", idp.visit(to, session, { less: true }).url);
-        to = String(next.headers.location);
-      }
       assert.equal(to, id.webOrigin + "/auth/sign-in?error=failed&return=%2Foverview");
       assert.equal(b.jar.size, 0);
       const { rows } = await f.root.query("SELECT 1 FROM platform.users WHERE subject=$1", [
@@ -84,14 +78,6 @@ test("staff sign in", async (t) => {
       ]);
       assert.equal(rows.length, 0);
     }
-  });
-  await t.test("whoever added their first passkey on the way uses it next", async () => {
-    const b = new Console(f, idp);
-    const { to, session } = await b.signIn(account(), { second: true, less: true });
-    const next = await b.ask("GET", idp.visit(to, session).url);
-    assert.equal(next.headers.location, id.webOrigin + "/overview");
-    const page = await b.ask("GET", "/admin/v1/auth/session");
-    assert.deepEqual([page.status, page.json.acr], [200, "phr"]);
   });
   await t.test("a tab that waited while another one finished the same sign-in", async () => {
     const b = new Console(f, idp);

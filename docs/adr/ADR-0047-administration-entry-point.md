@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Proposed |
-| Date | 2026-12-23 |
+| Date | 2026-12-23. Decision 3 changed on 2026-12-24, after an independent security review |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 3C Claude Code session |
 | Finalize in | Phase 3 gate review. Phase 3E-4 connects the first screens of the console to it, Phase 11C the rest |
 | Related | [ADR-0016](ADR-0016-administration-surface-and-api-boundary.md) (two entry points), [ADR-0017](ADR-0017-platform-identity-roles-and-privileged-access.md) (roles, classes, recovery) and [ADR-0018](ADR-0018-platform-configuration-and-versioned-activation.md) (configuration): this record says how they are built; [ADR-0035](ADR-0035-sessions-sign-in-and-online-checks.md) (sessions); [ADR-0043](ADR-0043-one-registry-for-operations.md) (operations); [ADR-0046](ADR-0046-transactional-email-and-operational-retention.md) (e-mail); [platform administration](../security/platform-administration.md); [prompt 03c](../../prompts/03c-platform-administration-foundation.md); FR-IDN-009, FR-ADM-001 to FR-ADM-030, NFR-ADM-001 to NFR-ADM-006 |
@@ -26,7 +26,7 @@ Three questions decided most of the design:
 
 2. **Staff sign in with the same code as customers, in the staff realm.** Only a browser session of the console counts. No access token opens the administration, whichever realm issued it. A sign-in counts as phishing-resistant only if the provider reports the level `phr` and a WebAuthn key (`hwk`); the accepted values stand in a [contract](../../packages/contracts/authz/staff-authenticators.v1.json). `STAFF_FACTOR` can lower this to an authenticator app on a developer's computer. In staging and production the process does not start with it.
 
-3. **A first passkey counts once it has been used.** Somebody who only has an authenticator app is asked to add a passkey when they sign in, and then has to sign in with it. Adding one is not enough.
+3. **Only a link adds a first passkey.** Whoever has found out a password, or a password and a code, could otherwise add a passkey of their own and be let in with it. So the staff realm refuses an account without a passkey and says what to do. The link follows an approved invitation or an approved reset. For the two people whom nobody on the platform can invite, the first owner and whoever a recovery is for, the administrator of the realm sends it. Further passkeys are added from the console, after one that is there already was used. The realm asks for the passkey itself, so a request that asks for less changes nothing, and Keycloak's own applications are switched off for staff.
 
 4. **A change is never older than its proof.** Every change needs a second factor within the step-up window (a setting, five minutes unless changed), and the identity provider confirmed the session at most 30 seconds ago. While the provider is away, the rest of the access token's life counts instead, at most five minutes. After that, administration stops. It never continues on an old answer.
 

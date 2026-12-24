@@ -70,7 +70,7 @@ No form leaves the console's origin this way, so its rule `form-action 'self'` c
 - Open the sign-in with the address of the current page, then send the same request again, once, with the same body and the same `Idempotency-Key`. The `csrf_token` is a new one by then.
 - Signing in leaves the page, and with it everything in memory. Either sign in in a second tab and repeat the request in the first, or keep the request in `sessionStorage` until it has an answer. It holds no credential, but it can hold a name and a reason.
 - After 401 `auth.unauthenticated` or `auth.session_revoked`, do not repeat anything. The person signs in and decides again.
-- Outside development only a passkey or a security key counts. Somebody who has just an app can add a passkey on the way and is then asked to use it.
+- Outside development only a passkey or a security key counts. Keycloak refuses somebody who has none, on a page of its own that says where the first one comes from: the link in the email of an invitation or a reset. Its button leads to `/auth/sign-in`, without an `error`.
 
 ## What happens after a change
 

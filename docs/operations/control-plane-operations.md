@@ -22,7 +22,7 @@ For whoever runs the customer API, the administration API and the relay. It says
 
 It works once in the life of a platform. There is no such page in the console, and no request can do it.
 
-1. A realm administrator creates the owner's account in the staff realm of Keycloak: address confirmed, required actions "Update password" and "Webauthn register". The owner follows the link and registers a passkey.
+1. An administrator of Keycloak creates the owner's account in the staff realm, with the address and the name and without a password. Then they send the owner a link: **Credential Reset** on the account's **Credentials** tab, with the steps "Verify Email", "Update Password" and "Webauthn Register", good for four hours. The owner opens it in that time, chooses a password and adds a passkey. An account without a passkey opens nothing, whoever knows its password.
 2. Somebody with access to the deployment prepares a token:
 
    ```bash
@@ -65,7 +65,7 @@ It prints the public half as `RECOVERY_ANCHOR=…`. That line, the addresses of 
      --person <address of the new owner> --reason "<what happened>" > request.txt
    ```
 
-2. The person named in it begins the recovery. They sign in with a passkey, as for the first owner.
+2. The person named in it begins the recovery. They sign in with a passkey. Somebody who has none yet gets an account and a link in the same way as the first owner.
 
    ```bash
    pnpm admin:recovery request request.txt
@@ -138,7 +138,8 @@ An approval whose work failed stays approved and is never carried out later by i
 Good to know:
 
 - After a timeout an invited person can get the same email twice. There is one account all the same. The newer link is the one to use.
-- A link to set up an account sets a password first and then registers a passkey. Somebody who stops in between has an account with a password and no second factor, and whoever knows that password can register the first one. Ask the person to finish it, or reset their ways to sign in.
+- A link to set up an account sets a password first and then adds a passkey. Somebody who stops in between has an account that opens nothing yet. The same link works again until it is four hours old, and asks for a password once more. After that they need a new one: reset their ways to sign in.
+- Whoever signs in without a passkey reads that they have to add one first, and nothing on the way offers to do it. After three attempts Keycloak takes no more of them for five minutes, also with the right password. The link works all the same, and the first sign-in after it waits until the five minutes are over.
 - Resetting the ways to sign in also removes the password. A customer then chooses "Forgot password?" on the sign-in page. Connected Google and GitHub accounts stay connected.
 - A passkey that somebody removes in the console works at Keycloak until the relay has done its work.
 - The two clients for this work (`OIDC_OPERATOR_KEY`, `STAFF_OIDC_OPERATOR_KEY`) can manage accounts in their realm. Only the relay holds their keys.
@@ -171,7 +172,8 @@ The page about [restoring](control-plane-restore.md#after-restoring-an-older-sta
 
 ## What is tested
 
-- The bootstrap with a software passkey against the real Keycloak, and staff sign-in with it, a change that asks for the passkey again, signing out and an invitation (`test/live/staff.test.ts`).
+- The bootstrap and a recovery with software passkeys against the real Keycloak, each for somebody who begins with nothing but a link, and an invitation. Then staff sign-in, a change that asks for the passkey again, and signing out (`test/live/staff.test.ts`).
+- What a staff password opens without a passkey, alone or with a code from an app, against the realm as its file says: nothing (`infrastructure/identity/test/staff.test.mjs`).
 - Both APIs while Keycloak is stopped and after it is back (`test/live/outage.test.ts`).
 - Both ceremonies with a software passkey against a test provider, with every refusal, two at the same time, a second attempt with the same request, and a crash in between (`test/administration/ceremonies.test.ts`).
 - The work at the identity provider against a test provider: order, timeouts, two relays, lost answers, a provider that is away or was restored, and approvals that were withdrawn (`provider.test.ts`).

@@ -263,6 +263,9 @@
       "optionalScopes": []
     }
   ],
+  "builtInClients": ["account", "account-console", "admin-cli", "security-admin-console"],
+  "disabledClients": [],
+  "registeredClients": "^svc_[0-9a-z]{26}$",
   "flows": [
     {
       "alias": "agentforge-browser-v3",

@@ -93,13 +93,13 @@ The numbers are those of the [Phase 3C prompt](../../../prompts/03c-platform-adm
 | 3C-F22 | A pause, and notices for customers | `effects.test.ts`: "a pause stops every change and leaves every way out open", "everybody who is signed in finds what the platform has to say" |
 | 3C-F23 | A register of what can be stopped at once | `overview.test.ts`: "every way to stop something at once is registered, and none is undone as quickly" |
 | 3C-F24 | Exports carry only what their schema names, and no secret | `audit.test.ts`: "an export takes a second person, a recent factor and lasts for a day", "an export holds what was asked for and never a secret" |
-| 3C-F25 | Passkeys of staff: adding, removing, setting up again | `test/live/staff.test.ts`: "another passkey, and never without one", "somebody invited, suspended, let back in and set up again". `provider.test.ts`: "a factor that nobody asked for is found, told and written down", "a reset leaves nothing with which anybody could sign in" |
+| 3C-F25 | Passkeys of staff: adding, removing, setting up again | `test/live/staff.test.ts`: "another passkey, and never without one", "somebody invited, suspended, let back in and set up again". `provider.test.ts`: "a factor that nobody asked for is found, told and written down", "a reset leaves nothing with which anybody could sign in". Without a passkey nothing opens and nothing can be added: `infrastructure/identity/test/staff.test.mjs` |
 | 3C-F26 | Who has which role, what waits, and what still needs a look | `governance.test.ts`: "the review of access shows every role that counts and marks what deserves a look", "what somebody is told they can do is what they then can" |
 | 3C-F27 | The state of evidence, without evidence | `overview.test.ts`: "what does not exist yet has a phase and no number". The vault is not connected, and the API says so |
 | 3C-N01 | Every table is classified, and the administration is refused where it has no business | `boundary.test.ts`, `test/integration/data-classes.test.ts` |
 | 3C-N02 | Nothing of the administration in the customers' contract, client or application | `scripts/separation.test.mjs`, `programs.test.ts`. The part about networks is [open](#not-checked) |
 | 3C-N03 | A change that is not written down does not happen | `governance.test.ts`: "a change that cannot be written down does not happen". `scripts/audited.mjs` |
-| 3C-N04 | Staff need a factor that resists phishing | `signin.test.ts`: "not with less than a passkey, whatever the provider lets through". `test/live/staff.test.ts`: "an authenticator app is not a passkey, and leads to one" |
+| 3C-N04 | Staff need a factor that resists phishing | `signin.test.ts`: "not with less than a passkey, whatever the provider lets through". `test/live/staff.test.ts`: "an authenticator app is not a passkey, and leads to none". `infrastructure/identity/test/staff.test.mjs`, with the realm as its file says |
 | 3C-N05 | Whoever takes over the customers' program gets nothing of the administration | `boundary.test.ts`: "the customers' process sees nothing of the platform's tables", "no process can become another one" |
 | 3C-N06 | Nothing secret in logs and in the trail | `signin.test.ts`: "nothing secret is logged" |
 
@@ -135,7 +135,7 @@ The prompt names commands that did not exist when it was written. These do the s
 
 On 2026-12-23, before the last commits, the [documented first steps](../../setup/local-development.md#the-administration-api) were followed in a real Chromium with a software passkey and Keycloak 26.8.4, on a disposable database. One synthetic person set up a password, an authenticator app and a passkey, confirmed the code of the command line, and became Platform Owner and Super Administrator. Then they signed in to the administration API and found both roles. A second bootstrap was refused.
 
-It found three things that the tests had not, and all three are corrected: the default address of the administration API shared a host with the customers' application, a passkey added a moment ago needed a clearer message, and one slow answer of Keycloak ended the ceremony. The walk described above passed with these corrections. It was not repeated at the last commit.
+It found three things that the tests had not, and all three are corrected: the default address of the administration API shared a host with the customers' application, a passkey added a moment ago needed a clearer message, and one slow answer of Keycloak ended the ceremony. The walk described above passed with these corrections. It was not repeated at the last commit. Since 2026-12-24 the way is another one: signing in no longer adds a first passkey, only a link does.
 
 ## Measurements
 
