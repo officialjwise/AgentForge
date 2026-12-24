@@ -5,7 +5,7 @@ export GOFLAGS ?= -p=2
 BIN := $(CURDIR)/.bin
 PROTO := ../../packages/protobuf
 
-.PHONY: tools generate generate-check lint-proto breaking fmt-check vet staticcheck test race fuzz check
+.PHONY: tools generate generate-check lint-proto breaking fmt-check vet staticcheck licenses test race fuzz check
 
 tools: $(BIN)/buf $(BIN)/protoc-gen-go $(BIN)/protoc-gen-connect-go $(BIN)/staticcheck
 
@@ -43,6 +43,9 @@ vet:
 	go vet ./...
 staticcheck: $(BIN)/staticcheck
 	$(BIN)/staticcheck ./...
+# The license of every module that is built in, compared with the reviewed inventory.
+licenses:
+	node tools/check-licenses.mjs
 test:
 	go test -count=1 ./...
 race:
@@ -53,4 +56,4 @@ fuzz:
 	go test -run '^$$' -fuzz FuzzParse -fuzztime $(FUZZTIME) ./internal/canon
 	go test -run '^$$' -fuzz FuzzRunSpecDecoding -fuzztime $(FUZZTIME) ./internal/wire
 
-check: fmt-check vet staticcheck lint-proto test
+check: fmt-check vet staticcheck lint-proto licenses test
