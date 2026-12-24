@@ -37,6 +37,7 @@ using testing::kTenantB;
 using testing::MemoryFileSystem;
 using testing::Operation;
 using testing::OperationKind;
+using testing::SimulatedCrash;
 using testing::SimulatedSource;
 using testing::TestSources;
 using testing::why;
@@ -230,6 +231,72 @@ TEST_F(IngestorTest, ABatchSentAgainIsADuplicateAndStoresNothing) {
   EXPECT_EQ(files_->files_under(layout().acquired), objects);
   EXPECT_EQ(entries("duplicate_received").size(), 1U);
   EXPECT_EQ(acquisitions().size(), 1U);
+}
+
+/// "Duplicate" tells the collector that it may give up its copy. Another process stores a batch
+/// and dies at its last flush: the custody record is written and not durable. This process then
+/// answers the same batch as a duplicate. It flushes both logs of the tenant first, and a loss of
+/// power straight after the answer takes nothing of them. A log that this process has flushed
+/// itself up to its end is not flushed again, so one process alone shows nothing of this.
+TEST_F(IngestorTest, ADuplicateOfABatchThatItsWriterNeverFlushedSurvivesALossOfPower) {
+  SimulatedSource source;
+  source.produce(2);
+  const auto tenant = layout();
+  {
+    TestSources tool_sources("the tool");
+    auto tool_vault = Vault::open(*files_, kRoot, tool_sources.get(), testing::test_tool());
+    ASSERT_TRUE(tool_vault) << why(tool_vault);
+    auto tool = Ingestor::open(*tool_vault.value());
+    ASSERT_TRUE(tool) << why(tool);
+    bool recorded = false;
+    files_->set_fault_plan([&](std::size_t, const Operation& operation) {
+      if (!operation.path.starts_with(tenant.custody)) {
+        return Fault{};
+      }
+      if (operation.kind == OperationKind::append) {
+        recorded = true;
+      }
+      const bool hit = recorded && operation.kind == OperationKind::sync_file;
+      return Fault{.kind = hit ? Fault::Kind::crash : Fault::Kind::none};
+    });
+    EXPECT_THROW(static_cast<void>(tool.value()->ingest(source.submitter(), source.batch(1, 2, 1))),
+                 SimulatedCrash);
+    files_->set_fault_plan({});
+    ASSERT_TRUE(recorded);
+  }
+  // What the dead process wrote last is not durable yet.
+  bool at_risk = false;
+  for (const auto& path : files_->files_under(tenant.custody)) {
+    at_risk = at_risk || files_->after_power_loss()->content(path) != files_->content(path);
+  }
+  ASSERT_TRUE(at_risk);
+
+  files_->clear_operations();
+  EXPECT_EQ(ingest(source, source.batch(1, 2, 1)).status, IngestStatus::duplicate);
+  const auto first = [&](OperationKind kind, const std::string& directory) {
+    const auto& operations = files_->operations();
+    for (std::size_t index = 0; index < operations.size(); ++index) {
+      if (operations[index].kind == kind && operations[index].path.starts_with(directory)) {
+        return static_cast<std::ptrdiff_t>(index);
+      }
+    }
+    return std::ptrdiff_t{-1};
+  };
+  const auto ledger_flushed = first(OperationKind::sync_file, tenant.ledger);
+  const auto custody_flushed = first(OperationKind::sync_file, tenant.custody);
+  const auto noted = first(OperationKind::append, tenant.ledger);
+  ASSERT_GE(ledger_flushed, 0);
+  ASSERT_GE(custody_flushed, 0);
+  ASSERT_GE(noted, 0);
+  // The flushes come before the vault writes that it saw the duplicate, not with that entry.
+  EXPECT_LT(ledger_flushed, noted);
+  EXPECT_LT(custody_flushed, noted);
+  const auto left = files_->after_power_loss();
+  for (const auto& directory : {tenant.ledger, tenant.custody}) {
+    for (const auto& path : files_->files_under(directory)) {
+      EXPECT_EQ(left->content(path), files_->content(path)) << path;
+    }
+  }
 }
 
 TEST_F(IngestorTest, OneIdentifierWithOtherContentIsAConflictWithACopy) {
@@ -974,6 +1041,46 @@ TEST_F(IngestorTest, AFullTenantIsRefusedAndTheOtherGoesOn) {
   policy.tenant_bytes = 4'000'000;
   ASSERT_TRUE(vault_->set_policy(policy, actor(), because("more room", "CHG-2")));
   expect_accepted(source, source.batch(number, number, number));
+}
+
+/// The quota of the whole vault counts every tenant together. A tenant without a quota of its own
+/// is refused when the vault is full, and so is every other tenant.
+TEST_F(IngestorTest, AFullVaultIsRefusedForEveryTenantAndNothingIsRemoved) {
+  auto policy = default_vault_policy();
+  policy.vault_bytes = 150'000;
+  ASSERT_TRUE(vault_->set_policy(policy, actor(), because("a small vault", "CHG-1")));
+  SimulatedSource source;
+  source.produce(40);
+  std::uint32_t number = 1;
+  IngestOutcome outcome;
+  for (; number <= 40; ++number) {
+    outcome = ingest(source, source.batch(number, number, number));
+    if (outcome.status == IngestStatus::refused) {
+      break;
+    }
+  }
+  ASSERT_EQ(outcome.status, IngestStatus::refused);
+  EXPECT_EQ(outcome.reason, "vault_full");
+  EXPECT_LE(store().evidence_bytes(), 150'000U);
+  EXPECT_GT(number, 2U);
+  bool vault_named = false;
+  for (const auto& entry : entries("capacity_crossed")) {
+    vault_named = vault_named || text(entry, "quota") == "vault";
+  }
+  EXPECT_TRUE(vault_named);
+  // Nothing was removed, and what is held is still answered.
+  EXPECT_EQ(ledger().batches().size(), number - 1);
+  EXPECT_EQ(ingest(source, source.batch(1, 1, 1)).status, IngestStatus::duplicate);
+  // The other tenant has no room either: its batch is larger than the one that did not fit.
+  SimulatedSource other({.collector_id = "col-2", .key_label = "key-2"});
+  other.produce(3);
+  expect_refused(other, other.batch(1, 1, 3), "vault_full");
+  EXPECT_TRUE(ledger(kTenantB).batches().empty());
+  // More room: both batches are taken.
+  policy.vault_bytes = 4'000'000;
+  ASSERT_TRUE(vault_->set_policy(policy, actor(), because("more room", "CHG-2")));
+  expect_accepted(source, source.batch(number, number, number));
+  expect_accepted(other, other.batch(1, 1, 3));
 }
 
 TEST_F(IngestorTest, ARefusalStandsWhenItCannotBeWritten) {
