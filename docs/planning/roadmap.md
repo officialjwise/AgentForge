@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-19 (priority sequence after Phase 1D, DEC-1D-84, section 1). Earlier: 2026-12-18 (standing product engineering principles, DEC-1D-60, section 5; Phase 1D-P planning decisions, DEC-1D-58, section 2.3a). Earlier: 2026-12-08 (platform administration and managed cloud execution planning amendment: subphases 3C and 11C, separately gated extension 9C, milestone DF-1, DEC-PAM-01 to DEC-PAM-36; earlier the same day: Phase 1C accepted as Verified within the lab scope, DEC-1C-30; Phase 1 gate after 1D, DEC-1C-32; closeout: DC-SEN-023 recorded; Phase 1E scheduled after 1D, DEC-1C-27; temporary public visibility exception, DEC-OPS-06) |
+| Last updated | 2026-12-24 (section 2.5: Phase 3C merged). Earlier: 2026-12-19 (priority sequence after Phase 1D, DEC-1D-84, section 1). Earlier: 2026-12-18 (standing product engineering principles, DEC-1D-60, section 5; Phase 1D-P planning decisions, DEC-1D-58, section 2.3a). Earlier: 2026-12-08 (platform administration and managed cloud execution planning amendment: subphases 3C and 11C, separately gated extension 9C, milestone DF-1, DEC-PAM-01 to DEC-PAM-36; earlier the same day: Phase 1C accepted as Verified within the lab scope, DEC-1C-30; Phase 1 gate after 1D, DEC-1C-32; closeout: DC-SEN-023 recorded; Phase 1E scheduled after 1D, DEC-1C-27; temporary public visibility exception, DEC-OPS-06) |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Summary view | [ROADMAP.md](../../ROADMAP.md) (phases, gates, subphases, environments) |
 | Prompt index | [prompts/PHASE-INDEX.md](../../prompts/PHASE-INDEX.md) |
@@ -91,9 +91,11 @@ From [01e-extended-file-network-telemetry.md](../../prompts/01e-extended-file-ne
 2. **1E-2**: two ADRs, descriptor tracking and resolved file identity, each with alternatives, privileges, kernel requirements, overhead expectations and a privacy assessment, presented for the owner's decision. No code.
 3. **1E-3** (FR-SEN-032, conditional): nothing is implemented until Daniel confirms that the 1E-2 architecture is accepted, overhead numbers exist and the privacy review is done.
 
-### 2.5 Phase 3C, Phase 11C and Phase 9C (planned 2026-12-08; none started)
+### 2.5 Phase 3C, Phase 11C and Phase 9C (planned 2026-12-08; 3C merged 2026-12-23)
 
-Planning only (DEC-PAM-01): no implementation, purchase or provisioning is authorized. In short, from the prompts:
+**3C** is merged and not formally accepted ([PR #45](https://github.com/officialjwise/AgentForge/pull/45), corrections [PR #48](https://github.com/officialjwise/AgentForge/pull/48)). What was checked, and what was not, is in its [evidence](../evidence/phase-3c/README.md). A preview of the staff console on example data was merged as Phase 3E ([PR #26](https://github.com/officialjwise/AgentForge/pull/26)); Phase 11C has not started.
+
+For 11C, 9C and DF-1 this is still planning only (DEC-PAM-01): no implementation, purchase or provisioning is authorized. In short, from the prompts:
 
 1. **3C** ([prompt](../../prompts/03c-platform-administration-foundation.md)): staff realm and administration entry point contained from the customer API; nine-role matrix with action labels passing cell by cell; class C refused with one operator and single-operator mode never restored automatically; bootstrap once and governed recovery; database negative coverage showing that no platform role reads tenant content, evidence or secrets; audit chain verified against an anchor and reconciled with tenant trails; delegated access and break-glass refused when expired, out of scope or revoked. API only.
 2. **11C** ([prompt](../../prompts/11c-platform-administration-console.md)): `apps/admin` on the shared design system with its own origin and sessions; per-role end-to-end suite equal to the matrix; every panel backed by an implemented port or stating "not yet available"; no fabricated operational data.

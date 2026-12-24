@@ -83,7 +83,8 @@ export class Page {
     const found = [...this.html.matchAll(/(<form\s[^>]*>)([\s\S]*?)<\/form>/g)].find(
       ([, tag]) => !form || attribute(tag, "id") === form,
     );
-    if (!found) throw Error(`No form ${form} on ${this.id || this.left}: ${this.title}`);
+    if (!found)
+      throw Error(`No form ${form} on ${this.id || this.left}: ${this.status} ${this.title}`);
     const fields = {};
     for (const [tag] of found[2].matchAll(/<input\s[^>]*>/g)) {
       const optional = ["checkbox", "radio"].includes(attribute(tag, "type"));

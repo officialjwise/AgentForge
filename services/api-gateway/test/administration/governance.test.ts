@@ -598,7 +598,7 @@ test("what somebody does alone can be stopped, and only by those who know of it"
   );
   assert.deepEqual((await chief.as("GET", "/admin/v1/approvals/" + id)).json.can, ["cancel"]);
   const stopped = await chief.as("POST", about(id, "cancel"), {
-    body: { comment: "Ada is on holiday, this cannot be her" },
+    body: { comment: "Ada is on holiday, so somebody else asks here" },
   });
   assert.equal(stopped.json.state, "cancelled");
   f.clock.pass(31 * 60);

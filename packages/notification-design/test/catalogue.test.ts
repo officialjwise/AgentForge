@@ -72,6 +72,40 @@ describe("notification catalogue v1 (registry shape)", () => {
     for (const t of T) expect(t.key, t.id).toMatch(/^[a-z]+\.[a-z0-9_]+$/);
   });
 
+  it("EM-033 to EM-100 match the registry, which holds them as design_only", () => {
+    const registry = JSON.parse(
+      readFileSync(new URL("../../email/src/catalogue.v1.json", import.meta.url), "utf8"),
+    ) as { templates: Record<string, unknown>[] };
+    const shared = [
+      "id",
+      "key",
+      "name",
+      "category",
+      "purpose",
+      "audience",
+      "recipient",
+      "sensitivity",
+      "channels",
+      "owner",
+      "trigger",
+      "status",
+      "dependency",
+      "subject",
+      "preview",
+      "variables",
+    ];
+    const later = T.filter((t) => Number(t.id.slice(3)) >= 33);
+    expect(later).toHaveLength(68);
+    for (const t of later) {
+      const r = registry.templates.find((e) => e.key === t.key);
+      expect(r, t.key).toBeDefined();
+      expect(r!.status, t.key).toBe("design_only");
+      expect(r!.family, t.key).toBe(t.design.layout_family);
+      const mine = t as unknown as Record<string, unknown>;
+      for (const f of shared) expect(r![f], `${t.key} ${f}`).toEqual(mine[f]);
+    }
+  });
+
   it("uses only the declared vocabulary", () => {
     for (const t of T) {
       expect(V.sensitivity, t.key).toContain(t.sensitivity);
