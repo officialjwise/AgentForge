@@ -28,6 +28,7 @@ const SHARED = [
   "components/settings/settings-context.tsx",
   "components/settings/layout.tsx",
   "components/settings/links.tsx",
+  "components/workspace/controls.tsx",
 ].map((p) => join(SRC, p));
 
 /** The live entry points: live routes, the shared root files, the live components and SHARED. */
