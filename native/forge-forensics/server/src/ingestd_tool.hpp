@@ -43,6 +43,9 @@ struct IngestdOptions {
   std::string port_file;
   /// 0: until a signal.
   std::chrono::seconds run_for{0};
+  /// Serve a vault that flushes for the death of a process only. A collector deletes from its spool
+  /// what the service calls durable, so such a vault is served only when the operator says so.
+  bool serve_process_crash_only = false;
   ServiceSettings service;
 };
 

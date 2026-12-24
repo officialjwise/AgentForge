@@ -253,6 +253,36 @@ TEST_F(IngestLoopbackTest, OnlyTheEnrolledCertificateOpensTheDoor) {
   EXPECT_NE(out_.str().find(R"("hellos_refused_unknown_collector":"2")"), std::string::npos);
 }
 
+// A vault made with --process-crash-only does not flush against a loss of power, and the service
+// tells a collector that its batch is durable, after which the collector deletes it. So the
+// service does not serve such a vault unless it is started with an option that says so.
+TEST_F(IngestLoopbackTest, AVaultThatFlushesLessIsServedOnlyWhenToldTo) {
+  auto weak = options_;
+  weak.root = scratch_.at("weak-vault");
+  InitRequest request;
+  request.root = weak.root;
+  request.config.vault_id = "weak-vault";
+  request.config.development_actor_id = "usr_01j0000000e008000000000009";
+  request.config.keystore_directory = scratch_.at("weak-keys");
+  request.config.anchor_directory = scratch_.at("weak-anchors");
+  request.config.accept_unsigned = true;
+  request.config.sync_mode = SyncMode::process_crash_only;
+  const auto files = make_posix_file_system(SyncMode::process_crash_only);
+  const auto created = init_vault(*files, std::move(request), sources_.get());
+  ASSERT_TRUE(created) << why(created);
+
+  // A service that served it all the same would end by itself after this second, and the test
+  // would say so instead of waiting for ever.
+  weak.run_for = std::chrono::seconds(1);
+  EXPECT_EQ(run_ingestd(weak, listen_with_tls, stop_, out_, err_), ExitStatus::configuration);
+  EXPECT_NE(err_.str().find("--serve-process-crash-only"), std::string::npos) << err_.str();
+  EXPECT_EQ(out_.str().find("\"serving\""), std::string::npos) << out_.str();
+
+  weak.serve_process_crash_only = true;
+  EXPECT_EQ(run_ingestd(weak, listen_with_tls, stop_, out_, err_), ExitStatus::ok) << err_.str();
+  EXPECT_NE(out_.str().find(R"("flush":"process_crash_only")"), std::string::npos) << out_.str();
+}
+
 TEST_F(IngestLoopbackTest, TheProgramSaysWhyItDoesNotStart) {
   auto elsewhere = options_;
   elsewhere.root = scratch_.at("nothing");

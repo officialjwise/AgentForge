@@ -191,7 +191,7 @@ VaultResult<IngestdOptions> parse_ingestd(std::span<const std::string_view> give
                           "--port-file", "--run-seconds", "--max-frame-bytes", "--max-batch-bytes",
                           "--max-batch-events", "--heartbeat-interval-ms", "--hello-timeout-ms"},
               .repeated = {},
-              .flags = {"--evaluate-wider-answers"}});
+              .flags = {"--evaluate-wider-answers", "--serve-process-crash-only"}});
   if (!parsed) {
     return Parsed::failure(parsed.error());
   }
@@ -212,6 +212,7 @@ VaultResult<IngestdOptions> parse_ingestd(std::span<const std::string_view> give
   }
   std::tie(options.listen_host, options.listen_port) = address.value();
   options.port_file = arguments.text("--port-file");
+  options.serve_process_crash_only = arguments.has("--serve-process-crash-only");
   if (arguments.has("--evaluate-wider-answers")) {
     options.service.session.answers = AnswerRules::evaluation;
   }
@@ -242,6 +243,9 @@ Usage: forge-ingestd --root DIR --tls-dir DIR [options]
   --hello-timeout-ms N        close a connection that sends no HELLO (default 10000)
   --evaluate-wider-answers    for compatibility tests only: also use the three wider answers of
                               ADR-0040 section 14. Never against a collector whose evidence counts
+  --serve-process-crash-only  for test volumes only: serve a vault that was made with
+                              --process-crash-only. It does not flush against a loss of power,
+                              and collectors are told that their batches are durable all the same
   --help
 
 Each line on standard output is one JSON object. Exit status: 0 ok, 2 usage, 3 vault or settings,
@@ -263,6 +267,16 @@ ExitStatus run_ingestd(const IngestdOptions& options, const ListenerFactory& mak
   const auto opened = open_vault(options.root, sources.get(), this_tool(kIngestdName));
   if (!opened) {
     return complain("cannot open the vault", opened.error());
+  }
+  // A collector deletes from its spool what the service calls durable. A vault in this mode does
+  // not flush against a loss of power, so it is served only when the operator says so.
+  if (opened.value().vault->config().sync_mode == SyncMode::process_crash_only &&
+      !options.serve_process_crash_only) {
+    err << kIngestdName
+        << ": this vault flushes for the death of a process only (vault init "
+           "--process-crash-only), and a collector deletes what the service calls durable. It is "
+           "for test volumes. To serve it all the same, start with --serve-process-crash-only\n";
+    return ExitStatus::configuration;
   }
   auto ingestor = Ingestor::open(*opened.value().vault);
   if (!ingestor) {
