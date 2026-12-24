@@ -1,7 +1,9 @@
 // The example data on an empty database (`pnpm backend:test seed`). It uses the local Keycloak.
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import test from "node:test";
 import { realms } from "../identity/provision.mjs";
+import { root } from "./local.mjs";
 import * as office from "./seed-staff.mjs";
 import { examples, open, seed } from "./seed.mjs";
 
@@ -85,5 +87,22 @@ test("the synthetic staff", async (t) => {
   await t.test("an app is not enough where a passkey is needed", async () => {
     const strict = { ...env, STAFF_FACTOR: "phishing_resistant" };
     await assert.rejects(office.open(strict), /STAFF_FACTOR=second_factor/);
+  });
+  await t.test("nothing is written where real staff work", async () => {
+    const deployed = { ...env, NODE_ENV: "production", AF_STAGE: "staging", TEST_AUTH: "" };
+    await assert.rejects(office.open(deployed), /for development and tests only/);
+    // Another database behind the same port, for example through a tunnel.
+    const { Client } = createRequire(root + "services/api-gateway/package.json")("pg");
+    const { PG_PORT: port, PG_BOOTSTRAP_PASSWORD: password } = env;
+    const db = new Client({ host: "127.0.0.1", port, user: "postgres", password });
+    await db.connect();
+    try {
+      await db.query("ALTER DATABASE agentforge RESET agentforge.local");
+      await assert.rejects(office.open(env), /does not say that it is a local one/);
+    } finally {
+      await db.query("ALTER DATABASE agentforge SET agentforge.local='on'");
+      await db.end();
+    }
+    await (await office.open(env)).close();
   });
 });

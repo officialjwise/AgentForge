@@ -3,12 +3,14 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
+import { samples } from "@agentforge/email";
 import { operations } from "../../src/admin/app.module";
-import { sha256 } from "../../src/common/crypto";
+import { sha256, Vault } from "../../src/common/crypto";
 import { external, internal, uuid } from "../../src/common/ids";
 import { scoped } from "../../src/db/transaction";
+import { Mailer } from "../../src/mail/queue";
 import { cfg, setup, type Person, type Setup } from "../integration/setup";
-import { bureau, type Bureau, type Colleague, type Options } from "./staff";
+import { bureau, id, type Bureau, type Colleague, type Options } from "./staff";
 const purpose = "The build of the storefront fails since yesterday";
 const reason = "Agreed with the people on duty today";
 const minute = 60000;
@@ -326,6 +328,23 @@ test("a ticket is worth nothing without its person, its session and its hour", a
     sunny.principal.webSession,
   ]);
   assert.equal((await visit(c, second, "/access")).status, 200);
+  // A session that nobody uses any more is over as well, although nobody has ended it. Reading with
+  // the ticket is no use of it.
+  const rested = (seconds: number) =>
+    f.beyond(
+      "UPDATE platform.web_sessions SET last_used_at=now()-(idle_seconds+$2)*interval '1 second' WHERE id=$1",
+      [sunny.principal.webSession, seconds],
+    );
+  await rested(0);
+  assert.equal((await visit(c, second, "/access")).code, "auth.session_revoked");
+  await rested(-60);
+  assert.equal((await visit(c, second, "/access")).status, 200);
+  const [idle] = await f.beyond(
+    `SELECT last_used_at<=now()-(idle_seconds-60)*interval '1 second' AS still
+ FROM platform.web_sessions WHERE id=$1`,
+    [sunny.principal.webSession],
+  );
+  assert.equal(idle!.still, true);
   // The hour that the customer agreed to.
   await f.beyond(
     "UPDATE control.support_grants SET expires_at=now()-interval '1 second' WHERE id=$1",
@@ -714,6 +733,111 @@ test("an emergency takes two people, and the customer hears of it at once", asyn
   assert.equal((await visit(c, pass, "/projects")).json.reason, "grant_ended");
 });
 
+test("an access of which nobody there could be told stays open as a finding", async (t) => {
+  const { f, c } = await office(t, { decided: { emergency_access: longest } });
+  const guard = await f.colleague(["security_administrator"], "Selma Security"),
+    owner = await f.colleague(["platform_owner"], "Petra Owner"),
+    other = await f.colleague(["security_administrator"], "Simon Security");
+  const k = await customer(c);
+  // Nobody has confirmed one of the addresses of those who answer for the organization.
+  const confirmed = (yes: boolean) =>
+    f.beyond("UPDATE control.users SET email_verified=$2 WHERE id=ANY($1)", [
+      [k.owner.id, k.guard.id],
+      yes,
+    ]);
+  await confirmed(false);
+  const asked = await guard.as("POST", emergency, {
+    body: { organization_id: k.org.id, resource: "projects", minutes: 60, reason: danger },
+  });
+  assert.equal((await approve(owner, asked.json.approval_id)).json.state, "executed");
+  const access = async () =>
+    (await guard.as("GET", base + "?organization_id=" + k.org.id)).json.data[0];
+  const { id, customer_told } = await access();
+  assert.equal(customer_told.told_at, null);
+  // It is open all the same: that was decided, and the entry in the customer's trail says so.
+  assert.equal((await visit(c, await ticket(guard, id), "/projects")).status, 200);
+  const findings = async (state = "open") =>
+    (await guard.as("GET", `/admin/v1/audit/findings?state=${state}&limit=100`)).json.data.filter(
+      (x: any) => x.target_id === id,
+    );
+  const [finding, ...more] = await findings();
+  assert.deepEqual(
+    [finding.kind, finding.details, more],
+    ["customer_not_told", { organization_id: k.org.id, staff_id: guard.wire }, []],
+  );
+  const close = (who: Colleague) =>
+    who.as("POST", `/admin/v1/audit/findings/${finding.id}/close`, {
+      body: { note: "Called the owner and told them" },
+    });
+  assert.equal((await close(guard)).json.reason, "own_action");
+  assert.equal((await close(other)).status, 200);
+  // It is tried again after ten minutes. What somebody has closed is not reported once more.
+  f.clock.pass(9 * 60);
+  await f.due();
+  const [first] = await f.beyond("SELECT told_tried_at FROM control.support_grants WHERE id=$1", [
+    internal("sup", id),
+  ]);
+  f.clock.pass(61);
+  await f.due();
+  const [second] = await f.beyond("SELECT told_tried_at FROM control.support_grants WHERE id=$1", [
+    internal("sup", id),
+  ]);
+  assert.equal(second!.told_tried_at - first!.told_tried_at >= 10 * minute, true);
+  assert.deepEqual([(await findings()).length, (await findings("closed")).length], [0, 1]);
+  // Somebody confirms the address, and hears of it once.
+  await confirmed(true);
+  await f.due();
+  assert.deepEqual(await f.mails(k.owner.email, "access.emergency"), []);
+  f.clock.pass(601);
+  await f.due();
+  f.clock.pass(601);
+  await f.due();
+  for (const who of [k.owner, k.guard])
+    assert.equal((await f.mails(who.email, "access.emergency")).length, 1);
+  assert.ok((await access()).customer_told.told_at);
+});
+
+test("a finding about a customer who could not be told closes once they were", async (t) => {
+  const { f, c } = await office(t, { decided: { emergency_access: longest } });
+  const guard = await f.colleague(["security_administrator"], "Selma Security"),
+    owner = await f.colleague(["platform_owner"], "Petra Owner");
+  const k = await customer(c);
+  // One of the two has got so many of these within the hour that no other one is sent, and the address
+  // of the other one is not confirmed.
+  await f.beyond("UPDATE control.users SET email_verified=false WHERE id=$1", [k.guard.id]);
+  const about = { organization_id: k.org.id, resource: "projects", minutes: 60, reason: danger };
+  const template = "access.emergency",
+    mailer = new Mailer(new Vault(id.mailSecrets), id.webOrigin);
+  await scoped(f.db, cfg, {}, async (tx) => {
+    for (let i = 0; i < 20; i++)
+      await mailer.send(tx, {
+        template,
+        event: uuid(),
+        user: k.owner.id,
+        to: { email: k.owner.email },
+        values: samples[template]!,
+      });
+  });
+  const asked = await guard.as("POST", emergency, { body: about });
+  assert.equal((await approve(owner, asked.json.approval_id)).json.state, "executed");
+  const open = async () =>
+    (await guard.as("GET", "/admin/v1/audit/findings?state=open&limit=100")).json.data.filter(
+      (x: any) => x.details.organization_id === k.org.id,
+    );
+  assert.deepEqual(
+    (await open()).map((x: any) => x.kind),
+    ["customer_not_told"],
+  );
+  await f.beyond(
+    "UPDATE control.mail_messages SET created_at=created_at-interval '1 hour' WHERE user_id=$1",
+    [k.owner.id],
+  );
+  f.clock.pass(601);
+  await f.due();
+  assert.deepEqual(await open(), []);
+  assert.equal((await f.mails(k.owner.email, template)).length, 1);
+});
+
 test("an emergency is asked for once, and by everybody for themselves", async (t) => {
   const { f, c } = await office(t, { decided: { emergency_access: longest } });
   const guard = await f.colleague(["security_administrator"], "Selma Security"),
@@ -737,20 +861,38 @@ test("the tables ask for the approval of an emergency as well, whatever the code
     owner = await f.colleague(["platform_owner"], "Petra Owner");
   const k = await customer(c),
     { org: elsewhere } = await customer(c);
+  // What was asked for, next to the rest of the approval. In minutes from now: when the customer hears.
+  interface Decision {
+    readonly kind?: string;
+    readonly of?: string;
+    readonly state?: string;
+    readonly by?: string;
+    readonly tenant?: string;
+    readonly reason?: string;
+    readonly parameters?: object;
+  }
+  interface Written {
+    readonly project?: string;
+    readonly told?: number;
+    readonly because?: string;
+  }
   // A decision and the access that rests on it, written as the administration writes them. Others may
   // have been decided before.
-  const tried = async (last: object = {}, before: readonly object[] = []) => {
+  const tried = async (
+    last: Decision = {},
+    before: readonly Decision[] = [],
+    { project, told = 0, because }: Written = {},
+  ) => {
     const db = await f.db.connect();
-    const decide = async (decision: object) => {
+    const grant = uuid();
+    const decide = async (decision: Decision) => {
       const a = {
         kind: "support.emergency",
         of: "C",
         state: "approved",
         by: guard.id,
         tenant: k.org.tenant,
-        resource: "projects",
-        minutes: 60,
-        project: undefined as string | undefined,
+        reason: danger,
         ...decision,
       };
       const approval = uuid(),
@@ -766,9 +908,15 @@ test("the tables ask for the approval of an emergency as well, whatever the code
           a.kind,
           a.of,
           a.state,
-          { resource: a.resource, minutes: a.minutes, project_id: a.project },
+          {
+            grant_id: external("sup", grant),
+            organization_id: k.org.id,
+            resource: "projects",
+            minutes: 60,
+            ...decision.parameters,
+          },
           a.tenant,
-          reason,
+          a.reason,
           a.by,
           decided ? owner.id : null,
           decided ? new Date() : null,
@@ -783,10 +931,22 @@ test("the tables ask for the approval of an emergency as well, whatever the code
       const approval = await decide(last);
       await db.query(
         `INSERT INTO control.support_grants (id,tenant_id,organization_id,kind,state,scope_type,resource,
- staff_id,staff_name,purpose,minutes,requested_at,lapses_at,expires_at,approval_id,tell_at)
- VALUES ($1,$2,$3,'emergency','active','organization','projects',$4,'Selma Security',$5,60,now(),
- now()+interval '1 hour',now()+interval '1 hour',$6,now())`,
-        [uuid(), k.org.tenant, k.org.uuid, guard.id, danger, approval],
+ staff_id,staff_name,purpose,minutes,requested_at,lapses_at,expires_at,approval_id,project_id,tell_at,
+ delay_reason)
+ VALUES ($1,$2,$3,'emergency','active',CASE WHEN $7::uuid IS NULL THEN 'organization' ELSE 'project' END,
+ 'projects',$4,'Selma Security',$5,60,now(),now()+interval '1 hour',now()+interval '1 hour',$6,$7,
+ now()+$8*interval '1 minute',$9)`,
+        [
+          grant,
+          k.org.tenant,
+          k.org.uuid,
+          guard.id,
+          danger,
+          approval,
+          project ? internal("prj", project) : null,
+          told,
+          because ?? null,
+        ],
       );
       return "allowed";
     } catch (e) {
@@ -805,11 +965,34 @@ test("the tables ask for the approval of an emergency as well, whatever the code
     { state: "executed" },
     { by: other.id },
     { tenant: elsewhere.tenant },
-    { resource: "teams" },
-    { minutes: 30 },
-    { project: external("prj") },
-  ])
+    { reason: "Something else had been written down" },
+    { parameters: { grant_id: external("sup") } },
+    { parameters: { grant_id: undefined } },
+    { parameters: { organization_id: elsewhere.id } },
+    { parameters: { resource: "teams" } },
+    { parameters: { minutes: 30 } },
+    { parameters: { project_id: k.storefront.id } },
+  ] satisfies Decision[])
     assert.equal(await tried(decision), "AF005", JSON.stringify(decision));
+  // One project is not another one, and nothing that was approved for all of them is about one.
+  const project = k.storefront.id,
+    one = { parameters: { project_id: project } };
+  assert.equal(await tried(one, [], { project }), "allowed");
+  assert.equal(await tried(one, [], { project: k.payroll.id }), "AF005");
+  assert.equal(await tried({}, [], { project }), "AF005");
+  // The customer hears of it as late as was approved, for the reason that was approved, or earlier.
+  const because = "Order of a synthetic court, file 12",
+    until = new Date(Date.now() + 60 * minute).toISOString(),
+    late = { parameters: { delay: { until, obligation: because } } };
+  assert.equal(await tried(late, [], { told: 59, because }), "allowed");
+  assert.equal(await tried(late), "allowed");
+  for (const [decision, written] of [
+    [{}, { told: 59, because }],
+    [{}, { because }],
+    [late, { told: 61, because }],
+    [late, { told: 59, because: "Nobody has to know about this" }],
+  ] as const)
+    assert.equal(await tried(decision, [], written), "AF005", JSON.stringify(written));
   // Another request that would fit does not help. The access has to name it.
   assert.equal(await tried({ state: "proposed" }, [{}]), "AF005");
   // One that was opened for real can only end.

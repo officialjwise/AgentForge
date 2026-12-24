@@ -1,3 +1,4 @@
+import type { Logger } from "pino";
 import { Reply, type Call } from "../../api/http";
 import { paginate } from "../../api/paging";
 import { invalidField, Problem, refuse } from "../../common/errors/problem";
@@ -29,6 +30,7 @@ export class SupportService {
     private readonly desk: Desk,
     private readonly governance: Governance,
     private readonly messages: Messages,
+    private readonly log: Logger,
   ) {}
   private wire(d: Duty, g: port.SupportGrant) {
     const now = standing(g, d.now);
@@ -259,7 +261,7 @@ export class SupportService {
     return scoped(db, cfg, {}, async (tx) => {
       const now = await this.desk.moment(tx);
       const late = await port.untold(tx, now);
-      for (const g of late) await tellEmergency(this.messages, tx, g, now);
+      for (const g of late) await tellEmergency(this.messages, this.log, tx, g, now);
       return late.length;
     });
   }

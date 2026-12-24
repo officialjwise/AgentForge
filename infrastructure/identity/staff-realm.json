@@ -117,7 +117,7 @@
     {
       "clientId": "forge-admin-console",
       "name": "AgentForge staff console",
-      "description": "Confidential client held by the administration API. Sign-in without a second factor is refused.",
+      "description": "Confidential client held by the administration API. It takes a passkey or a security key. Only a developer's machine lets an authenticator app do.",
       "baseUrl": "${ADMIN_ORIGIN}/auth/sign-in",
       "publicClient": false,
       "standardFlowEnabled": true,
@@ -133,8 +133,8 @@
       "key": "STAFF_OIDC_CLIENT_KEY",
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "default.acr.values": "mfa",
-        "minimum.acr.value": "mfa",
+        "default.acr.values": "${STAFF_MINIMUM_ACR:-phr}",
+        "minimum.acr.value": "${STAFF_MINIMUM_ACR:-phr}",
         "post.logout.redirect.uris": "${ADMIN_ORIGIN}/auth/signed-out##${ADMIN_API_ORIGIN}/livez",
         "backchannel.logout.url": "${ADMIN_API_CONTAINER_ORIGIN}/admin/v1/auth/backchannel-logout",
         "backchannel.logout.session.required": "true",
@@ -226,11 +226,12 @@
       "optionalScopes": []
     }
   ],
-  "disabledClients": ["account", "account-console"],
+  "builtInClients": [],
+  "disabledClients": ["account", "account-console", "admin-cli", "security-admin-console"],
   "flows": [
     {
-      "alias": "agentforge-staff-browser-v4",
-      "description": "Password, then a second factor; a passkey or security key where phishing resistance is required",
+      "alias": "agentforge-staff-browser-v5",
+      "description": "Password, then a second factor; a passkey or security key where phishing resistance is required. Whoever has none is refused: only a setup link adds the first one.",
       "bind": "browserFlow",
       "steps": [
         {
@@ -302,23 +303,22 @@
                   ]
                 },
                 {
-                  "flow": "first-factor-setup",
+                  "flow": "no-factor",
                   "requirement": "CONDITIONAL",
                   "steps": [
                     {
                       "authenticator": "conditional-sub-flow-executed",
                       "requirement": "REQUIRED",
                       "config": {
-                        "flow_to_check": "agentforge-staff-browser-v4 chosen-factor",
+                        "flow_to_check": "agentforge-staff-browser-v5 chosen-factor",
                         "check_result": "not-executed"
                       }
                     },
                     {
-                      "authenticator": "auth-otp-form",
+                      "authenticator": "deny-access-authenticator",
                       "requirement": "REQUIRED",
                       "config": {
-                        "default.reference.value": "otp",
-                        "default.reference.maxAge": "28800"
+                        "denyErrorMessage": "afNotSetUp"
                       }
                     }
                   ]
@@ -350,11 +350,36 @@
                       }
                     },
                     {
+                      "authenticator": "conditional-user-configured",
+                      "requirement": "REQUIRED"
+                    },
+                    {
                       "authenticator": "webauthn-authenticator",
                       "requirement": "REQUIRED",
                       "config": {
                         "default.reference.value": "hwk",
                         "default.reference.maxAge": "28800"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "flow": "no-passkey",
+                  "requirement": "CONDITIONAL",
+                  "steps": [
+                    {
+                      "authenticator": "conditional-credential",
+                      "requirement": "REQUIRED",
+                      "config": {
+                        "credentials": "webauthn",
+                        "included": "false"
+                      }
+                    },
+                    {
+                      "authenticator": "deny-access-authenticator",
+                      "requirement": "REQUIRED",
+                      "config": {
+                        "denyErrorMessage": "afNotSetUp"
                       }
                     }
                   ]
@@ -370,7 +395,8 @@
       ]
     }
   ],
-  "requiredActions": ["CONFIGURE_TOTP", "webauthn-register"],
+  "requiredActions": ["VERIFY_EMAIL", "UPDATE_PASSWORD", "webauthn-register"],
+  "otherRequiredActions": "disabled",
   "identityProviders": [],
   "users": [
     {

@@ -16,11 +16,13 @@ import {
 import { append } from "../audit";
 import { governing } from "../authz/desk";
 import { endAlone } from "../authz/operators";
+import type { Messages } from "../mail";
 import { setting } from "../settings";
 import { ask } from "../work";
 export class StaffAccounts implements Observer {
   constructor(
     private readonly vault: Vault,
+    private readonly messages: Messages,
     private readonly now: () => number = Date.now,
   ) {}
   async created(tx: PoolClient, ctx: Context, user: string) {
@@ -28,9 +30,16 @@ export class StaffAccounts implements Observer {
     await tx.query(governing);
     await this.write(tx, ctx, user, "staff.account_seen", {});
   }
-  async moved(tx: PoolClient, ctx: Context, { user }: Moved) {
+  // Only whoever runs the identity provider changes the address of a member of staff. The former one hears
+  // of it, because it may be the only one that an intruder cannot read.
+  async moved(tx: PoolClient, ctx: Context, { user, ...former }: Moved) {
     await tx.query(governing);
     await this.write(tx, ctx, user, "staff.address_changed", {});
+    await this.messages.former(tx, user, former, {
+      template: "staff.address_changed",
+      event: ctx.request_id,
+      values: { time: new Date(this.now()).toISOString() },
+    });
   }
   async started(tx: PoolClient, ctx: Context, { user, session, second }: Started) {
     const { rows } = await tx.query<{ first: boolean }>(

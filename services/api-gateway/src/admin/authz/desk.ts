@@ -190,18 +190,26 @@ export class Desk {
     const duties = [call.op.duty!].flat() as readonly Action[];
     let after: Duty["after"] = [];
     const outcome: Outcome<T> = await scoped(this.db, this.cfg, {}, async (tx) => {
+      const look = async () => {
+        const d = await this.enter(tx, request);
+        const [first] = duties
+          .map((action) => ({ action, decision: decide(action, wanted, d.asked, looking) }))
+          .sort((a, b) => order.indexOf(a.decision.reason) - order.indexOf(b.decision.reason));
+        ({ action: d.action, decision: d.decision } = first!);
+        const { decision } = first!;
+        return { d, decision, problem: this.refusal(decision, d.asked.window) };
+      };
+      let seen = await look();
       // Whatever changes something takes its turn. What was true when it began stays true until it
-      // is written, so two requests can never act on each other's former state.
-      if (unsafe(call.op.method)) await tx.query(governing);
-      const d = await this.enter(tx, request);
+      // is written, so two requests can never act on each other's former state. That is why the
+      // permission is looked at once more. Whoever does not have it never waits, and keeps nobody
+      // else waiting.
+      if (!seen.problem && unsafe(call.op.method)) {
+        await tx.query(governing);
+        seen = await look();
+      }
+      const { d, decision, problem } = seen;
       ({ after } = d);
-      const [first] = duties
-        .map((action) => ({ action, decision: decide(action, wanted, d.asked, looking) }))
-        .sort((a, b) => order.indexOf(a.decision.reason) - order.indexOf(b.decision.reason));
-      const { action, decision } = first!;
-      d.action = action;
-      d.decision = decision;
-      const problem = this.refusal(decision, d.asked.window);
       if (problem) {
         await d.audit(addressed(request), { outcome: "denied", code: decision.reason });
         this.log.warn({

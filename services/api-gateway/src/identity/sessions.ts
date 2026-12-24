@@ -174,8 +174,9 @@ export class Sessions {
     if (!sid || !authTime || sid !== i.sid || c.subject !== i.subject) throw new Refused();
     const { demand } = this.realm;
     if (c.client !== this.realm.webClient || ((second || demand) && !c.mfaAt)) throw new Refused();
-    // Whoever added their first passkey on the way has not used it yet.
-    if (demand === "phr" && c.acr !== "phr") throw new Again();
+    // The provider refuses whoever has no passkey. One that lets them through is not set up as it has to
+    // be, and asking a second time would only offer them another way in.
+    if (demand === "phr" && c.acr !== "phr") throw new Refused();
     const value = token(),
       id = uuid();
     const held: Held = { ...grant, sid, subject: c.subject };
