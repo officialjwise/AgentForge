@@ -1,6 +1,7 @@
 "use client";
 
 import { Building2, UserRound } from "lucide-react";
+import { useCallback, useMemo } from "react";
 import { Alert } from "@agentforge/ui/react";
 import type { Membership } from "@/api/account";
 import { SettingsFrame } from "@/components/settings/SettingsFrame";
@@ -61,11 +62,17 @@ function Panel({ id, item }: { id: SettingsSectionId; item: readonly string[] })
 export function LiveSettingsDialog({ organization = null }: { organization?: Membership | null }) {
   const session = useLiveSession();
   const who = session.user.display_name || session.user.name || session.user.email;
-  const canOpen = (id: SettingsSectionId) => liveSectionAccess(id, organization) === "open";
+  // Kept the same while the organization is, so the frame's search results are not recomputed on
+  // every render.
+  const canOpen = useCallback(
+    (id: SettingsSectionId) => liveSectionAccess(id, organization) === "open",
+    [organization],
+  );
+  const searchIndex = useMemo(() => liveSearchIndex(organization), [organization]);
   const frame = (
     <SettingsFrame
       canOpen={canOpen}
-      searchIndex={liveSearchIndex(organization)}
+      searchIndex={searchIndex}
       searchHint={
         organization
           ? "Try “members”, “theme”, “password” or “time zone”."
