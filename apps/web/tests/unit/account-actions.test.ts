@@ -18,4 +18,9 @@ describe("account action results (S2)", () => {
     expect(accountActionResult("update_email", "maybe")).toBeNull();
     expect(accountActionResult(null, null)).toBeNull();
   });
+
+  it("ignores names every object inherits, which a crafted address could carry", () => {
+    for (const name of ["toString", "constructor", "__proto__", "hasOwnProperty"])
+      expect(accountActionResult(name, "completed"), name).toBeNull();
+  });
 });
