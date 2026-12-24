@@ -152,6 +152,8 @@ The owner tried both on 2026-12-23 with accounts of their own, on one Mac: the A
 | Turning back at the provider | NOT RUN | NOT RUN |
 | Signing out, and disconnecting the provider | NOT RUN | NOT RUN |
 
+**Why the new Google account never arrived in AgentForge.** Nothing was broken. The first attempt began in AgentForge and ended at "We couldn't send the email", because the local mail server did not take that address yet. Once it did, the sign-in was started on Keycloak's own account page, so it also ended there. AgentForge learns of an account when somebody signs in to AgentForge with it. The test "somebody who began on Keycloak's own page" repeats this with a simulated Google.
+
 What is NOT RUN here passes with the simulated providers of `test/live/providers.test.ts`. The staff realm has no provider at all, which was looked up in the running Keycloak that day, and `identity.test.mjs` keeps it so.
 
 ## Event subjects

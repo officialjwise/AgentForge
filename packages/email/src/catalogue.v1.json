@@ -1,6 +1,6 @@
 {
   "schema": "agentforge/email/catalogue",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "note": "The register of every message. One owner per message. An ID can cover several messages, each with its own key. A subject or preview uses {variable} for a required variable. The recipient's name is not a variable: the greeting adds it.",
   "templates": [
     {
@@ -1287,6 +1287,3441 @@
           "name": "time",
           "type": "datetime",
           "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-033",
+      "key": "billing.subscription_activated",
+      "name": "Subscription activated",
+      "category": "billing_subscriptions",
+      "purpose": "Subscription activated: a subscription becomes active.",
+      "family": "billing",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "a subscription becomes active",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "Your {plan_name} plan is active",
+      "preview": "{organization} is on {plan_name}. Your receipt is included.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "plan_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "billing_cycle",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "renews_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "amount_paid",
+          "type": "money",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "invoice_number",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "tax_lines",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "discount_lines",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-034",
+      "key": "billing.subscription_upgraded",
+      "name": "Subscription upgraded",
+      "category": "billing_subscriptions",
+      "purpose": "Subscription upgraded: a plan change to a higher plan takes effect.",
+      "family": "billing",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "a plan change to a higher plan takes effect",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "{organization} moved to {plan_name}",
+      "preview": "Your new plan is active.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "plan_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "previous_plan_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "effective_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "proration_amount",
+          "type": "money",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-035",
+      "key": "billing.subscription_downgraded",
+      "name": "Subscription downgraded",
+      "category": "billing_subscriptions",
+      "purpose": "Subscription downgraded: a plan change to a lower plan is scheduled or takes effect.",
+      "family": "billing",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "a plan change to a lower plan is scheduled or takes effect",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "{organization} will move to {plan_name}",
+      "preview": "Your plan changes on {effective_at}.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "plan_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "previous_plan_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "effective_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "features_lost_summary",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-036",
+      "key": "billing.subscription_renewal_reminder",
+      "name": "Subscription renewal reminder",
+      "category": "billing_subscriptions",
+      "purpose": "Subscription renewal reminder: a renewal is due within the reminder window.",
+      "family": "billing",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "a renewal is due within the reminder window",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "{organization} renews on {renews_at}",
+      "preview": "Your {plan_name} plan renews soon.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "plan_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "renews_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "expected_amount",
+          "type": "money",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "payment_method_summary",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-037",
+      "key": "billing.subscription_renewed",
+      "name": "Subscription renewed",
+      "category": "billing_subscriptions",
+      "purpose": "Subscription renewed: a renewal payment succeeds.",
+      "family": "billing",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "a renewal payment succeeds",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "Your {plan_name} plan renewed",
+      "preview": "Payment received. Your receipt is included.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "plan_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "amount_paid",
+          "type": "money",
+          "required": true
+        },
+        {
+          "name": "paid_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "invoice_number",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "next_renewal_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "tax_lines",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "credit_lines",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-038",
+      "key": "billing.subscription_cancellation",
+      "name": "Subscription cancellation",
+      "category": "billing_subscriptions",
+      "purpose": "Subscription cancellation: a cancellation is requested.",
+      "family": "billing",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "a cancellation is requested",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "Your {plan_name} plan is cancelled",
+      "preview": "Access continues until {ends_at}.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "plan_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "ends_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "reactivate_until",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-039",
+      "key": "billing.subscription_expired",
+      "name": "Subscription expired",
+      "category": "billing_subscriptions",
+      "purpose": "Subscription expired: a subscription ends without renewal.",
+      "family": "billing",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "a subscription ends without renewal",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "Your {plan_name} plan has ended",
+      "preview": "{organization} is now on {fallback_plan_name}.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "plan_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "ended_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "fallback_plan_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-040",
+      "key": "billing.free_trial_ending",
+      "name": "Free trial ending",
+      "category": "billing_subscriptions",
+      "purpose": "Free trial ending: a trial reaches its reminder point.",
+      "family": "billing",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "a trial reaches its reminder point",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, approved trial policy (owner gate)",
+      "subject": "Your trial ends on {trial_ends_at}",
+      "preview": "Choose a plan to keep your workspace running.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "trial_ends_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "usage_summary",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-041",
+      "key": "billing.payment_successful",
+      "name": "Payment successful",
+      "category": "billing_subscriptions",
+      "purpose": "Payment successful: a one-off or additional payment succeeds.",
+      "family": "billing",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "a one-off or additional payment succeeds",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "Payment received for {organization}",
+      "preview": "Your receipt, with the amount, is included.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "amount_paid",
+          "type": "money",
+          "required": true
+        },
+        {
+          "name": "paid_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "transaction_reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "invoice_number",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "payment_method_summary",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-042",
+      "key": "billing.payment_failed",
+      "name": "Payment failed",
+      "category": "billing_subscriptions",
+      "purpose": "Payment failed: a payment attempt fails.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "a payment attempt fails",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "Payment failed for {organization}",
+      "preview": "We couldn't take payment. Update your payment method to avoid interruption.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "amount_due",
+          "type": "money",
+          "required": true
+        },
+        {
+          "name": "failed_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "retry_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "payment_method_summary",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "grace_ends_at",
+          "type": "datetime",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-043",
+      "key": "billing.invoice_generated",
+      "name": "Invoice generated",
+      "category": "billing_subscriptions",
+      "purpose": "Invoice generated: an invoice is issued that is not paid at once (for example invoiced terms).",
+      "family": "billing",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "an invoice is issued that is not paid at once (for example invoiced terms)",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "Invoice {invoice_number} for {organization}",
+      "preview": "Due on {due_at}. The invoice shows the amount.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "invoice_number",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "amount_due",
+          "type": "money",
+          "required": true
+        },
+        {
+          "name": "issued_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "due_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "tax_lines",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "discount_lines",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "credit_lines",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-044",
+      "key": "billing.refund_processed",
+      "name": "Refund processed",
+      "category": "billing_subscriptions",
+      "purpose": "Refund processed: a refund is issued.",
+      "family": "billing",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "a refund is issued",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "Refund issued for {organization}",
+      "preview": "The refund is on its way. The message shows the amount.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "refund_amount",
+          "type": "money",
+          "required": true
+        },
+        {
+          "name": "refunded_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "transaction_reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "original_invoice_number",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "reason_summary",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-045",
+      "key": "billing.payment_method_updated",
+      "name": "Payment method updated",
+      "category": "billing_subscriptions",
+      "purpose": "Payment method updated: the default payment method changes.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "the default payment method changes",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "Your payment method was updated",
+      "preview": "{payment_method_summary} is now the default for {organization}.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "payment_method_summary",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "changed_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "changed_by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-046",
+      "key": "billing.payment_method_expiring",
+      "name": "Payment method expiring",
+      "category": "billing_subscriptions",
+      "purpose": "Payment method expiring: the default card expires within the reminder window.",
+      "family": "billing",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "the default card expires within the reminder window",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "Your payment method expires soon",
+      "preview": "{payment_method_summary} expires at the end of {expiry_month}.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "payment_method_summary",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "expiry_month",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-047",
+      "key": "billing.usage_threshold_reached",
+      "name": "Usage threshold reached",
+      "category": "billing_subscriptions",
+      "purpose": "Usage threshold reached: a metered entitlement crosses a configured threshold.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "a metered entitlement crosses a configured threshold",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "{organization} used {percent_used}% of {entitlement_name}",
+      "preview": "You're approaching this period's limit.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "entitlement_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "used",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "unit",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "period_ends_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "reading",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "limit_kind",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "percent_used",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-048",
+      "key": "billing.usage_limit_exceeded",
+      "name": "Usage limit exceeded",
+      "category": "billing_subscriptions",
+      "purpose": "Usage limit exceeded: a hard limit is reached and further use is blocked.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "a hard limit is reached and further use is blocked",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "{organization} reached its {entitlement_name} limit",
+      "preview": "New {entitlement_name} is paused until {period_ends_at} or a plan change.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "entitlement_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "limit",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "unit",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "period_ends_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "limit_kind",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-049",
+      "key": "billing.additional_usage",
+      "name": "Additional usage notification",
+      "category": "billing_subscriptions",
+      "purpose": "Additional usage notification: metered usage beyond the included amount is billed.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "metered usage beyond the included amount is billed",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "Additional usage for {organization}",
+      "preview": "{quantity} {unit} beyond your plan this period.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "entitlement_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "quantity",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "unit",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "period_ends_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "estimated_amount",
+          "type": "money",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-050",
+      "key": "billing.details_updated",
+      "name": "Billing details updated",
+      "category": "billing_subscriptions",
+      "purpose": "Billing details updated: billing contact, address or tax details change.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "organization owners and billing managers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "undecided",
+      "trigger": "billing contact, address or tax details change",
+      "status": "design_only",
+      "dependency": "Phase 14C billing module, payment provider (not chosen), approved prices (owner gate)",
+      "subject": "Billing details updated for {organization}",
+      "preview": "{changed_by} changed the billing details.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "changed_fields_summary",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "changed_by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "changed_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-051",
+      "key": "agent.created",
+      "name": "Agent task created",
+      "category": "agent_execution",
+      "purpose": "Agent task created: a task is created.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the task's requester and watchers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "agent-orchestrator",
+      "trigger": "a task is created",
+      "status": "design_only",
+      "dependency": "Phase 6 agent orchestrator",
+      "subject": "Task created: {task_title}",
+      "preview": "{agent_name} will start when it's ready.",
+      "variables": [
+        {
+          "name": "task_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "agent_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "created_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-052",
+      "key": "agent.queued",
+      "name": "Agent task queued",
+      "category": "agent_execution",
+      "purpose": "Agent task queued: a task waits for capacity.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the task's requester and watchers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "agent-orchestrator",
+      "trigger": "a task waits for capacity",
+      "status": "design_only",
+      "dependency": "Phase 6 agent orchestrator",
+      "subject": "Queued: {task_title}",
+      "preview": "Your task is waiting for capacity.",
+      "variables": [
+        {
+          "name": "task_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "queued_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "queue_position",
+          "type": "number",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-053",
+      "key": "agent.started",
+      "name": "Agent task started",
+      "category": "agent_execution",
+      "purpose": "Agent task started: a task starts running.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the task's requester and watchers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "agent-orchestrator",
+      "trigger": "a task starts running",
+      "status": "design_only",
+      "dependency": "Phase 6 agent orchestrator",
+      "subject": "Started: {task_title}",
+      "preview": "{agent_name} is working on {project_name}.",
+      "variables": [
+        {
+          "name": "task_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "agent_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "started_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-054",
+      "key": "agent.completed",
+      "name": "Agent task completed",
+      "category": "agent_execution",
+      "purpose": "Agent task completed: a task finishes and its checks complete.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the task's requester and watchers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "agent-orchestrator",
+      "trigger": "a task finishes and its checks complete",
+      "status": "design_only",
+      "dependency": "Phase 6 agent orchestrator",
+      "subject": "Completed: {task_title}",
+      "preview": "{agent_name} finished in {duration}. Review the results.",
+      "variables": [
+        {
+          "name": "task_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "agent_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "completed_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "duration",
+          "type": "duration",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "files_changed",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "tests_passed",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "tests_failed",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "deliverables_count",
+          "type": "number",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-055",
+      "key": "agent.failed",
+      "name": "Agent task failed",
+      "category": "agent_execution",
+      "purpose": "Agent task failed: a task ends in failure.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the task's requester and watchers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "agent-orchestrator",
+      "trigger": "a task ends in failure",
+      "status": "design_only",
+      "dependency": "Phase 6 agent orchestrator",
+      "subject": "Failed: {task_title}",
+      "preview": "The task stopped: {failure_summary}.",
+      "variables": [
+        {
+          "name": "task_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "failed_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "failure_summary",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "tests_failed",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "duration",
+          "type": "duration",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-056",
+      "key": "agent.cancelled",
+      "name": "Agent task cancelled",
+      "category": "agent_execution",
+      "purpose": "Agent task cancelled: a task is cancelled.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the task's requester and watchers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "agent-orchestrator",
+      "trigger": "a task is cancelled",
+      "status": "design_only",
+      "dependency": "Phase 6 agent orchestrator",
+      "subject": "Cancelled: {task_title}",
+      "preview": "{changed_by} cancelled the task.",
+      "variables": [
+        {
+          "name": "task_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "cancelled_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "changed_by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-057",
+      "key": "agent.paused",
+      "name": "Agent execution paused",
+      "category": "agent_execution",
+      "purpose": "Agent execution paused: a task pauses (by a person or a policy).",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the task's requester and watchers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "agent-orchestrator",
+      "trigger": "a task pauses (by a person or a policy)",
+      "status": "design_only",
+      "dependency": "Phase 6 agent orchestrator",
+      "subject": "Paused: {task_title}",
+      "preview": "The task is paused: {pause_reason_summary}.",
+      "variables": [
+        {
+          "name": "task_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "paused_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "pause_reason_summary",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-058",
+      "key": "agent.awaiting_input",
+      "name": "Agent awaiting human input",
+      "category": "agent_execution",
+      "purpose": "Agent awaiting human input: a task needs an answer from a person.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the task's requester and watchers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "agent-orchestrator",
+      "trigger": "a task needs an answer from a person",
+      "status": "design_only",
+      "dependency": "Phase 6 agent orchestrator",
+      "subject": "{agent_name} needs your input on {task_title}",
+      "preview": "Answer a question to continue.",
+      "variables": [
+        {
+          "name": "task_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "agent_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "asked_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "question_summary",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-059",
+      "key": "agent.approval_requested",
+      "name": "Agent requesting approval",
+      "category": "agent_execution",
+      "purpose": "Agent requesting approval: a plan or a consequential step waits for approval.",
+      "family": "approval_forensic",
+      "audience": "customer",
+      "recipient": "the task's requester and watchers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "agent-orchestrator",
+      "trigger": "a plan or a consequential step waits for approval",
+      "status": "design_only",
+      "dependency": "Phase 6 agent orchestrator",
+      "subject": "Approval needed: {task_title}",
+      "preview": "{agent_name} is waiting for your decision.",
+      "variables": [
+        {
+          "name": "task_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "agent_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "requested_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "approval_kind",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "expires_at",
+          "type": "datetime",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-060",
+      "key": "agent.timed_out",
+      "name": "Agent execution timeout",
+      "category": "agent_execution",
+      "purpose": "Agent execution timeout: a task reaches its time limit.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the task's requester and watchers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "agent-orchestrator",
+      "trigger": "a task reaches its time limit",
+      "status": "design_only",
+      "dependency": "Phase 6 agent orchestrator",
+      "subject": "Timed out: {task_title}",
+      "preview": "The task stopped when it reached its time limit.",
+      "variables": [
+        {
+          "name": "task_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "timed_out_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "time_limit",
+          "type": "duration",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-061",
+      "key": "agent.budget_reached",
+      "name": "Agent resource limit reached",
+      "category": "agent_execution",
+      "purpose": "Agent resource limit reached: a task reaches a token, cost or compute budget.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the task's requester and watchers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "agent-orchestrator",
+      "trigger": "a task reaches a token, cost or compute budget",
+      "status": "design_only",
+      "dependency": "Phase 6 agent orchestrator",
+      "subject": "Budget reached: {task_title}",
+      "preview": "The task stopped at its {budget_kind} budget.",
+      "variables": [
+        {
+          "name": "task_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "budget_kind",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "stopped_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "budget_used_summary",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-062",
+      "key": "agent.run_summary",
+      "name": "Agent execution summary",
+      "category": "agent_execution",
+      "purpose": "Agent execution summary: the daily or weekly digest includes agent runs.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the task's requester and watchers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "agent-orchestrator",
+      "trigger": "the daily or weekly digest includes agent runs",
+      "status": "design_only",
+      "dependency": "Phase 6 agent orchestrator",
+      "subject": "Agent activity in {organization}",
+      "preview": "{completed} completed · {failed} failed · {awaiting} awaiting you.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "period_label",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "completed",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "failed",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "awaiting",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "top_tasks",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-063",
+      "key": "agent.deliverables_ready",
+      "name": "Agent generated deliverables available",
+      "category": "agent_execution",
+      "purpose": "Agent generated deliverables available: a task publishes deliverables (artifacts, reports).",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the task's requester and watchers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "agent-orchestrator",
+      "trigger": "a task publishes deliverables (artifacts, reports)",
+      "status": "design_only",
+      "dependency": "Phase 6 agent orchestrator",
+      "subject": "Deliverables ready: {task_title}",
+      "preview": "{deliverables_count} deliverables are ready to review.",
+      "variables": [
+        {
+          "name": "task_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "deliverables_count",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-064",
+      "key": "agent.blocked_by_policy",
+      "name": "Agent execution policy violation",
+      "category": "agent_execution",
+      "purpose": "Agent execution policy violation: a policy blocks an agent's action.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the task's requester and watchers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "agent-orchestrator",
+      "trigger": "a policy blocks an agent's action",
+      "status": "design_only",
+      "dependency": "Phase 6 agent orchestrator",
+      "subject": "Blocked by policy: {task_title}",
+      "preview": "A {policy_name} policy stopped an action. The task is waiting.",
+      "variables": [
+        {
+          "name": "task_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "policy_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "blocked_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-065",
+      "key": "agent.reassigned",
+      "name": "Agent task reassigned",
+      "category": "agent_execution",
+      "purpose": "Agent task reassigned: a task moves to another agent or owner.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the task's requester and watchers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "agent-orchestrator",
+      "trigger": "a task moves to another agent or owner",
+      "status": "design_only",
+      "dependency": "Phase 6 agent orchestrator",
+      "subject": "Reassigned: {task_title}",
+      "preview": "{changed_by} reassigned the task to {assignee}.",
+      "variables": [
+        {
+          "name": "task_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "task_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "changed_by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "assignee",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-066",
+      "key": "git.repository_connected",
+      "name": "Repository connected",
+      "category": "development_git",
+      "purpose": "Repository connected: a repository is connected to a project.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "project members who watch the repository",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "mcp-gateway",
+      "trigger": "a repository is connected to a project",
+      "status": "design_only",
+      "dependency": "Phase 5 GitHub App integration",
+      "subject": "{repository_name} connected to {project_name}",
+      "preview": "{changed_by} connected the repository.",
+      "variables": [
+        {
+          "name": "repository_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "changed_by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "connected_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-067",
+      "key": "git.repository_disconnected",
+      "name": "Repository disconnected",
+      "category": "development_git",
+      "purpose": "Repository disconnected: a repository is disconnected.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "project members who watch the repository",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "mcp-gateway",
+      "trigger": "a repository is disconnected",
+      "status": "design_only",
+      "dependency": "Phase 5 GitHub App integration",
+      "subject": "{repository_name} disconnected from {project_name}",
+      "preview": "Agents can no longer use this repository.",
+      "variables": [
+        {
+          "name": "repository_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "changed_by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "disconnected_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-068",
+      "key": "git.repository_authorization_expired",
+      "name": "Repository authorization expired",
+      "category": "development_git",
+      "purpose": "Repository authorization expired: the Git provider authorization stops working.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "project administrators",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "mcp-gateway",
+      "trigger": "the Git provider authorization stops working",
+      "status": "design_only",
+      "dependency": "Phase 5 GitHub App integration",
+      "subject": "Reconnect {repository_name}",
+      "preview": "AgentForge lost access to {repository_name}. Reconnect to continue.",
+      "variables": [
+        {
+          "name": "repository_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "detected_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-069",
+      "key": "git.changes_ready_for_review",
+      "name": "Code changes ready for review",
+      "category": "development_git",
+      "purpose": "Code changes ready for review: an agent's changes are ready for a person to review.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the task's requester",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "mcp-gateway",
+      "trigger": "an agent's changes are ready for a person to review",
+      "status": "design_only",
+      "dependency": "Phase 5 GitHub App integration",
+      "subject": "Ready for review: {change_title}",
+      "preview": "{files_changed} files · +{additions} −{deletions}.",
+      "variables": [
+        {
+          "name": "change_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "review_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "files_changed",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "additions",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "deletions",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "tests_passed",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "tests_failed",
+          "type": "number",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-070",
+      "key": "git.pull_request_created",
+      "name": "Pull request created",
+      "category": "development_git",
+      "purpose": "Pull request created: a pull request is opened for a task.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "project members who watch the repository",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "mcp-gateway",
+      "trigger": "a pull request is opened for a task",
+      "status": "design_only",
+      "dependency": "Phase 5 GitHub App integration",
+      "subject": "Pull request opened: {pull_request_title}",
+      "preview": "#{pull_request_number} in {repository_name}.",
+      "variables": [
+        {
+          "name": "pull_request_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "pull_request_number",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "repository_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "pull_request_url",
+          "type": "url",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-071",
+      "key": "git.pull_request_approved",
+      "name": "Pull request approved",
+      "category": "development_git",
+      "purpose": "Pull request approved: a pull request is approved.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "project members who watch the repository",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "mcp-gateway",
+      "trigger": "a pull request is approved",
+      "status": "design_only",
+      "dependency": "Phase 5 GitHub App integration",
+      "subject": "Approved: {pull_request_title}",
+      "preview": "{reviewer} approved #{pull_request_number}.",
+      "variables": [
+        {
+          "name": "pull_request_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "pull_request_number",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "repository_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "reviewer",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-072",
+      "key": "git.pull_request_changes_requested",
+      "name": "Pull request changes requested",
+      "category": "development_git",
+      "purpose": "Pull request changes requested: a reviewer requests changes.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "project members who watch the repository",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "mcp-gateway",
+      "trigger": "a reviewer requests changes",
+      "status": "design_only",
+      "dependency": "Phase 5 GitHub App integration",
+      "subject": "Changes requested: {pull_request_title}",
+      "preview": "{reviewer} asked for changes to #{pull_request_number}.",
+      "variables": [
+        {
+          "name": "pull_request_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "pull_request_number",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "repository_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "reviewer",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "comment_count",
+          "type": "number",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-073",
+      "key": "git.pull_request_merged",
+      "name": "Pull request merged",
+      "category": "development_git",
+      "purpose": "Pull request merged: a pull request is merged.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "project members who watch the repository",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "mcp-gateway",
+      "trigger": "a pull request is merged",
+      "status": "design_only",
+      "dependency": "Phase 5 GitHub App integration",
+      "subject": "Merged: {pull_request_title}",
+      "preview": "#{pull_request_number} merged into {target_branch}.",
+      "variables": [
+        {
+          "name": "pull_request_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "pull_request_number",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "repository_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "target_branch",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "merged_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "commit_short_sha",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-074",
+      "key": "git.tests_passed",
+      "name": "Automated tests passed",
+      "category": "development_git",
+      "purpose": "Automated tests passed: a test run for a change passes.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "project members who watch the repository",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "mcp-gateway",
+      "trigger": "a test run for a change passes",
+      "status": "design_only",
+      "dependency": "Phase 5 GitHub App integration",
+      "subject": "Tests passed: {change_title}",
+      "preview": "{tests_passed} passed in {duration}.",
+      "variables": [
+        {
+          "name": "change_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "tests_passed",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "duration",
+          "type": "duration",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "run_id",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-075",
+      "key": "git.tests_failed",
+      "name": "Automated tests failed",
+      "category": "development_git",
+      "purpose": "Automated tests failed: a test run for a change fails.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "project members who watch the repository",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "mcp-gateway",
+      "trigger": "a test run for a change fails",
+      "status": "design_only",
+      "dependency": "Phase 5 GitHub App integration",
+      "subject": "Tests failed: {change_title}",
+      "preview": "{tests_failed} failed · {tests_passed} passed.",
+      "variables": [
+        {
+          "name": "change_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "tests_failed",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "tests_passed",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "duration",
+          "type": "duration",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "run_id",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "first_failure_name",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-076",
+      "key": "git.build_failed",
+      "name": "Build failed",
+      "category": "development_git",
+      "purpose": "Build failed: a build for a change fails.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "project members who watch the repository",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "mcp-gateway",
+      "trigger": "a build for a change fails",
+      "status": "design_only",
+      "dependency": "Phase 5 GitHub App integration",
+      "subject": "Build failed: {change_title}",
+      "preview": "The build stopped at {failed_step}.",
+      "variables": [
+        {
+          "name": "change_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "failed_step",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "failed_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "build_id",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-077",
+      "key": "git.review_requested",
+      "name": "Code review requested",
+      "category": "development_git",
+      "purpose": "Code review requested: a person is asked to review.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "the requested reviewer",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "mcp-gateway",
+      "trigger": "a person is asked to review",
+      "status": "design_only",
+      "dependency": "Phase 5 GitHub App integration",
+      "subject": "{requester} asked you to review {change_title}",
+      "preview": "{files_changed} files in {project_name}.",
+      "variables": [
+        {
+          "name": "change_title",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "review_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "requester",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "files_changed",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-078",
+      "key": "deployment.started",
+      "name": "Deployment started",
+      "category": "deployments_operations",
+      "purpose": "Deployment started: a deployment begins.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "project members who watch the environment",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "deployment",
+      "trigger": "a deployment begins",
+      "status": "design_only",
+      "dependency": "Phase 9 ForgeDeploy, Phase 10 ForgeObserve",
+      "subject": "Deploying {project_name} to {environment_name}",
+      "preview": "Version {version} is rolling out.",
+      "variables": [
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "environment_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "deployment_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "started_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "commit_short_sha",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-079",
+      "key": "deployment.succeeded",
+      "name": "Deployment successful",
+      "category": "deployments_operations",
+      "purpose": "Deployment successful: a deployment completes and its health checks pass.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "project members who watch the environment",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "deployment",
+      "trigger": "a deployment completes and its health checks pass",
+      "status": "design_only",
+      "dependency": "Phase 9 ForgeDeploy, Phase 10 ForgeObserve",
+      "subject": "Deployed {project_name} to {environment_name}",
+      "preview": "Version {version} is live. Health checks passed.",
+      "variables": [
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "environment_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "deployment_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "completed_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "duration",
+          "type": "duration",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "commit_short_sha",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-080",
+      "key": "deployment.failed",
+      "name": "Deployment failed",
+      "category": "deployments_operations",
+      "purpose": "Deployment failed: a deployment fails.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "project members who watch the environment",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "deployment",
+      "trigger": "a deployment fails",
+      "status": "design_only",
+      "dependency": "Phase 9 ForgeDeploy, Phase 10 ForgeObserve",
+      "subject": "Deployment failed: {project_name} on {environment_name}",
+      "preview": "Version {version} did not complete: {failure_summary}.",
+      "variables": [
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "environment_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "deployment_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "failed_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "failure_summary",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "rollback_status",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-081",
+      "key": "deployment.rollback_initiated",
+      "name": "Deployment rollback initiated",
+      "category": "deployments_operations",
+      "purpose": "Deployment rollback initiated: a rollback starts.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "project members who watch the environment",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "deployment",
+      "trigger": "a rollback starts",
+      "status": "design_only",
+      "dependency": "Phase 9 ForgeDeploy, Phase 10 ForgeObserve",
+      "subject": "Rolling back {project_name} on {environment_name}",
+      "preview": "Returning to version {target_version}.",
+      "variables": [
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "environment_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "deployment_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "target_version",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "initiated_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "changed_by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-082",
+      "key": "deployment.rollback_completed",
+      "name": "Deployment rollback completed",
+      "category": "deployments_operations",
+      "purpose": "Deployment rollback completed: a rollback completes.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "project members who watch the environment",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "deployment",
+      "trigger": "a rollback completes",
+      "status": "design_only",
+      "dependency": "Phase 9 ForgeDeploy, Phase 10 ForgeObserve",
+      "subject": "Rolled back {project_name} on {environment_name}",
+      "preview": "Version {target_version} is running again.",
+      "variables": [
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "environment_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "deployment_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "target_version",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "completed_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-083",
+      "key": "deployment.approval_requested",
+      "name": "Deployment approval requested",
+      "category": "deployments_operations",
+      "purpose": "Deployment approval requested: a deployment waits for environment approval.",
+      "family": "approval_forensic",
+      "audience": "customer",
+      "recipient": "environment approvers",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "deployment",
+      "trigger": "a deployment waits for environment approval",
+      "status": "design_only",
+      "dependency": "Phase 9 ForgeDeploy, Phase 10 ForgeObserve",
+      "subject": "Approval needed: deploy {project_name} to {environment_name}",
+      "preview": "{requester} asked to deploy version {version}.",
+      "variables": [
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "environment_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "deployment_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "requester",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "requested_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "risk_summary",
+          "type": "text",
+          "required": false
+        },
+        {
+          "name": "expires_at",
+          "type": "datetime",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-084",
+      "key": "environment.provisioned",
+      "name": "Environment provisioned",
+      "category": "deployments_operations",
+      "purpose": "Environment provisioned: an environment becomes ready.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "project members who watch the environment",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "deployment",
+      "trigger": "an environment becomes ready",
+      "status": "design_only",
+      "dependency": "Phase 9 ForgeDeploy, Phase 10 ForgeObserve",
+      "subject": "{environment_name} is ready",
+      "preview": "The {environment_name} environment for {project_name} is available.",
+      "variables": [
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "environment_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "ready_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-085",
+      "key": "environment.unavailable",
+      "name": "Environment unavailable",
+      "category": "deployments_operations",
+      "purpose": "Environment unavailable: an environment stops responding to health checks.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "project members who watch the environment",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "deployment",
+      "trigger": "an environment stops responding to health checks",
+      "status": "design_only",
+      "dependency": "Phase 9 ForgeDeploy, Phase 10 ForgeObserve",
+      "subject": "{environment_name} is unavailable",
+      "preview": "Health checks for {project_name} on {environment_name} are failing.",
+      "variables": [
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "environment_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "detected_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "impact_summary",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-086",
+      "key": "service.degraded",
+      "name": "Service degradation detected",
+      "category": "deployments_operations",
+      "purpose": "Service degradation detected: monitoring detects degraded service.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "project members who watch the environment",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "deployment",
+      "trigger": "monitoring detects degraded service",
+      "status": "design_only",
+      "dependency": "Phase 9 ForgeDeploy, Phase 10 ForgeObserve",
+      "subject": "Degraded: {service_name}",
+      "preview": "{service_name} is {degradation_summary}.",
+      "variables": [
+        {
+          "name": "service_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "degradation_summary",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "detected_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "environment_name",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-087",
+      "key": "service.restored",
+      "name": "Service restored",
+      "category": "deployments_operations",
+      "purpose": "Service restored: a degradation ends.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "project members who watch the environment",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "deployment",
+      "trigger": "a degradation ends",
+      "status": "design_only",
+      "dependency": "Phase 9 ForgeDeploy, Phase 10 ForgeObserve",
+      "subject": "Restored: {service_name}",
+      "preview": "{service_name} is operating normally again.",
+      "variables": [
+        {
+          "name": "service_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "restored_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "duration",
+          "type": "duration",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-088",
+      "key": "service.maintenance_scheduled",
+      "name": "Scheduled maintenance",
+      "category": "deployments_operations",
+      "purpose": "Scheduled maintenance: maintenance is scheduled.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "organization owners and administrators",
+      "sensitivity": "account",
+      "channels": ["email", "in_app"],
+      "owner": "deployment",
+      "trigger": "maintenance is scheduled",
+      "status": "design_only",
+      "dependency": "Phase 9 ForgeDeploy, Phase 10 ForgeObserve",
+      "subject": "Scheduled maintenance on {starts_at}",
+      "preview": "{service_name} may be unavailable for {window_duration}.",
+      "variables": [
+        {
+          "name": "service_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "starts_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "window_duration",
+          "type": "duration",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "impact_summary",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-089",
+      "key": "security.finding_detected",
+      "name": "Security finding detected",
+      "category": "security_forensics",
+      "purpose": "Security finding detected: a security finding at or above the organization's threshold is raised.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "the security team",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "investigation",
+      "trigger": "a security finding at or above the organization's threshold is raised",
+      "status": "design_only",
+      "dependency": "Phase 2B evidence vault, Phase 8 investigation service",
+      "subject": "{severity_label} security finding in {project_name}",
+      "preview": "A {severity_label} finding needs triage.",
+      "variables": [
+        {
+          "name": "severity",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "severity_label",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "project_name",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "finding_id",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "detected_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "finding_category_label",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-090",
+      "key": "security.critical_incident",
+      "name": "Critical security incident",
+      "category": "security_forensics",
+      "purpose": "Critical security incident: an incident is declared at critical severity.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "incident responders",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "investigation",
+      "trigger": "an incident is declared at critical severity",
+      "status": "design_only",
+      "dependency": "Phase 2B evidence vault, Phase 8 investigation service",
+      "subject": "Critical incident in {organization}",
+      "preview": "Declared at {declared_at}. Your response is needed.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "incident_reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "declared_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-091",
+      "key": "forensics.case_created",
+      "name": "Investigation created",
+      "category": "security_forensics",
+      "purpose": "Investigation created: a case is opened.",
+      "family": "approval_forensic",
+      "audience": "customer",
+      "recipient": "case members",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "investigation",
+      "trigger": "a case is opened",
+      "status": "design_only",
+      "dependency": "Phase 2B evidence vault, Phase 8 investigation service",
+      "subject": "A case was opened",
+      "preview": "You were added to a case.",
+      "variables": [
+        {
+          "name": "case_reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "opened_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-092",
+      "key": "forensics.investigator_assigned",
+      "name": "Investigator assigned",
+      "category": "security_forensics",
+      "purpose": "Investigator assigned: an investigator is assigned to a case.",
+      "family": "approval_forensic",
+      "audience": "customer",
+      "recipient": "the assigned investigator",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "investigation",
+      "trigger": "an investigator is assigned to a case",
+      "status": "design_only",
+      "dependency": "Phase 2B evidence vault, Phase 8 investigation service",
+      "subject": "You were assigned to a case",
+      "preview": "Case {case_reference} is assigned to you.",
+      "variables": [
+        {
+          "name": "case_reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "assigned_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "assigned_by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-093",
+      "key": "forensics.evidence_acquired",
+      "name": "Evidence acquired",
+      "category": "security_forensics",
+      "purpose": "Evidence acquired: evidence is acquired into a case.",
+      "family": "approval_forensic",
+      "audience": "customer",
+      "recipient": "case members",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "investigation",
+      "trigger": "evidence is acquired into a case",
+      "status": "design_only",
+      "dependency": "Phase 2B evidence vault, Phase 8 investigation service",
+      "subject": "New evidence in case {case_reference}",
+      "preview": "{item_count} items were acquired. Verification status is shown in the case.",
+      "variables": [
+        {
+          "name": "case_reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "item_count",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "acquired_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-094",
+      "key": "forensics.verification_failed",
+      "name": "Evidence verification failed",
+      "category": "security_forensics",
+      "purpose": "Evidence verification failed: an integrity verification fails.",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "case members",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "investigation",
+      "trigger": "an integrity verification fails",
+      "status": "design_only",
+      "dependency": "Phase 2B evidence vault, Phase 8 investigation service",
+      "subject": "Evidence verification failed in case {case_reference}",
+      "preview": "A verification check did not pass. Review it in the case.",
+      "variables": [
+        {
+          "name": "case_reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "failed_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "check_kind_label",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-095",
+      "key": "forensics.integrity_warning",
+      "name": "Evidence integrity warning",
+      "category": "security_forensics",
+      "purpose": "Evidence integrity warning: a gap or anomaly is detected (sequence gap, missing heartbeat, missing anchor).",
+      "family": "security_alert",
+      "audience": "customer",
+      "recipient": "case members",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "investigation",
+      "trigger": "a gap or anomaly is detected (sequence gap, missing heartbeat, missing anchor)",
+      "status": "design_only",
+      "dependency": "Phase 2B evidence vault, Phase 8 investigation service",
+      "subject": "Integrity warning in case {case_reference}",
+      "preview": "A possible gap was detected. It may not mean evidence is missing.",
+      "variables": [
+        {
+          "name": "case_reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "detected_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "warning_kind_label",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-096",
+      "key": "forensics.custody_activity",
+      "name": "Chain-of-custody activity",
+      "category": "security_forensics",
+      "purpose": "Chain-of-custody activity: a custody event occurs (transfer, export, hold, release).",
+      "family": "approval_forensic",
+      "audience": "customer",
+      "recipient": "case members",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "investigation",
+      "trigger": "a custody event occurs (transfer, export, hold, release)",
+      "status": "design_only",
+      "dependency": "Phase 2B evidence vault, Phase 8 investigation service",
+      "subject": "Custody update in case {case_reference}",
+      "preview": "{custody_event_label} recorded by {changed_by}.",
+      "variables": [
+        {
+          "name": "case_reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "custody_event_label",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "changed_by",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "recorded_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-097",
+      "key": "forensics.report_available",
+      "name": "Forensic report available",
+      "category": "security_forensics",
+      "purpose": "Forensic report available: a signed report is ready.",
+      "family": "approval_forensic",
+      "audience": "customer",
+      "recipient": "case members",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "investigation",
+      "trigger": "a signed report is ready",
+      "status": "design_only",
+      "dependency": "Phase 2B evidence vault, Phase 8 investigation service",
+      "subject": "A report is ready in case {case_reference}",
+      "preview": "The report is available in the case. It is not attached.",
+      "variables": [
+        {
+          "name": "case_reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "ready_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "EM-098",
+      "key": "forensics.export_approval_requested",
+      "name": "Evidence export approval requested",
+      "category": "security_forensics",
+      "purpose": "Evidence export approval requested: an evidence export waits for approval.",
+      "family": "approval_forensic",
+      "audience": "customer",
+      "recipient": "case approvers",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "investigation",
+      "trigger": "an evidence export waits for approval",
+      "status": "design_only",
+      "dependency": "Phase 2B evidence vault, Phase 8 investigation service",
+      "subject": "Export approval needed in case {case_reference}",
+      "preview": "{requester} asked to export evidence.",
+      "variables": [
+        {
+          "name": "case_reference",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "requester",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "requested_at",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "expires_at",
+          "type": "datetime",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-099",
+      "key": "summary.weekly_workspace",
+      "name": "Weekly workspace activity summary",
+      "category": "activity_summaries",
+      "purpose": "Weekly workspace activity summary: the weekly digest runs (preference notifications.me.digest = weekly).",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "members who chose a weekly digest",
+      "sensitivity": "account",
+      "channels": ["email"],
+      "owner": "undecided",
+      "trigger": "the weekly digest runs (preference notifications.me.digest = weekly)",
+      "status": "design_only",
+      "dependency": "Phase 10 summaries, notifications.me.digest preference",
+      "subject": "Your week in {organization}",
+      "preview": "{tasks_completed} tasks completed · {reviews_waiting} reviews waiting.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "period_label",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "tasks_completed",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "reviews_waiting",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "deployments_count",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "findings_open",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "top_items",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-100",
+      "key": "summary.monthly_organization",
+      "name": "Monthly organization activity summary",
+      "category": "activity_summaries",
+      "purpose": "Monthly organization activity summary: the monthly summary runs for organization owners.",
+      "family": "activity",
+      "audience": "customer",
+      "recipient": "organization owners and administrators",
+      "sensitivity": "account",
+      "channels": ["email"],
+      "owner": "undecided",
+      "trigger": "the monthly summary runs for organization owners",
+      "status": "design_only",
+      "dependency": "Phase 10 summaries, notifications.me.digest preference",
+      "subject": "{organization} in {month_label}",
+      "preview": "Activity, usage and security at a glance.",
+      "variables": [
+        {
+          "name": "organization",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "month_label",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": true
+        },
+        {
+          "name": "tasks_completed",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "deployments_count",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "findings_closed",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "usage_summary",
+          "type": "text",
+          "required": false
         }
       ]
     },
