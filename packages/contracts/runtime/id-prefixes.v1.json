@@ -1,0 +1,21 @@
+{
+  "description": "ID prefixes that ForgeRuntime adds, until they are in docs/api/conventions.md section 5.",
+  "version": "1.0",
+  "prefixes": [
+    {
+      "prefix": "prc",
+      "entity": "runtime process",
+      "note": "Given by the runtime. Never the PID of the system."
+    },
+    {
+      "prefix": "cln",
+      "entity": "cleanup report",
+      "note": ""
+    },
+    {
+      "prefix": "lwa",
+      "entity": "local workspace authorization",
+      "note": ""
+    }
+  ]
+}

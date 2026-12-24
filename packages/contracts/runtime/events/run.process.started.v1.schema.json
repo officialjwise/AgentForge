@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The process of an attempt started. process_id is the runtime's own. The PID and the boot ID were observed and identify nothing by themselves; boot_id is null where the system has none.",
+  "type": "object",
+  "required": [
+    "run_id",
+    "attempt_id",
+    "process_id",
+    "os_pid",
+    "boot_id"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "pattern": "^run_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "attempt_id": {
+      "type": "string",
+      "pattern": "^att_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "process_id": {
+      "type": "string",
+      "pattern": "^prc_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "os_pid": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "boot_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64
+    }
+  }
+}
