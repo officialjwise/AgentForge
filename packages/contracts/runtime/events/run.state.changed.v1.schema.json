@@ -2,14 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "A run changed its state. The first event of a run has no from_state.",
   "type": "object",
-  "required": [
-    "run_id",
-    "attempt_id",
-    "from_state",
-    "to_state",
-    "result",
-    "reason_code"
-  ],
+  "required": ["run_id", "attempt_id", "from_state", "to_state", "result", "reason_code"],
   "additionalProperties": false,
   "properties": {
     "run_id": {
@@ -54,20 +47,10 @@
       ]
     },
     "result": {
-      "enum": [
-        "succeeded",
-        "failed",
-        "cancelled",
-        "timed_out",
-        "killed",
-        null
-      ]
+      "enum": ["succeeded", "failed", "cancelled", "timed_out", "killed", null]
     },
     "reason_code": {
-      "type": [
-        "string",
-        "null"
-      ],
+      "type": ["string", "null"],
       "pattern": "^[a-z][a-z_]*(\\.[a-z][a-z_]*)+$"
     }
   }

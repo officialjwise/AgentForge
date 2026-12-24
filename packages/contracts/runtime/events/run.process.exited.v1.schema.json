@@ -2,12 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "The process of an attempt ended, with a code or by a signal.",
   "type": "object",
-  "required": [
-    "run_id",
-    "attempt_id",
-    "process_id",
-    "exit"
-  ],
+  "required": ["run_id", "attempt_id", "process_id", "exit"],
   "additionalProperties": false,
   "properties": {
     "run_id": {
@@ -24,26 +19,14 @@
     },
     "exit": {
       "type": "object",
-      "required": [
-        "exit_code",
-        "signal",
-        "duration_ms",
-        "output_truncated",
-        "cause"
-      ],
+      "required": ["exit_code", "signal", "duration_ms", "output_truncated", "cause"],
       "additionalProperties": false,
       "properties": {
         "exit_code": {
-          "type": [
-            "integer",
-            "null"
-          ]
+          "type": ["integer", "null"]
         },
         "signal": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "pattern": "^SIG[A-Z0-9]+$"
         },
         "duration_ms": {
@@ -54,12 +37,7 @@
           "type": "boolean"
         },
         "cause": {
-          "enum": [
-            "self",
-            "cancelled",
-            "timed_out",
-            "killed"
-          ]
+          "enum": ["self", "cancelled", "timed_out", "killed"]
         }
       },
       "oneOf": [

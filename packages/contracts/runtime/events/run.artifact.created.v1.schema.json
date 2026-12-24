@@ -2,12 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "An attempt left an artifact.",
   "type": "object",
-  "required": [
-    "run_id",
-    "attempt_id",
-    "artifact",
-    "kind"
-  ],
+  "required": ["run_id", "attempt_id", "artifact", "kind"],
   "additionalProperties": false,
   "properties": {
     "run_id": {
@@ -21,12 +16,7 @@
     "artifact": {
       "description": "Points to stored content. The content is never in an event.",
       "type": "object",
-      "required": [
-        "artifact_id",
-        "sha256",
-        "size_bytes",
-        "media_type"
-      ],
+      "required": ["artifact_id", "sha256", "size_bytes", "media_type"],
       "additionalProperties": false,
       "properties": {
         "artifact_id": {

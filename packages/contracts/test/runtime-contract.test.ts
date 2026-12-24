@@ -46,7 +46,10 @@ const ajv = new Ajv2020({ strict: false, validateFormats: false });
 const folder = "runtime/events/";
 const types = readdirSync(at(folder)).map((f) => f.replace(".v1.schema.json", ""));
 for (const t of types)
-  ajv.addSchema(read<object>(folder + t + ".v1.schema.json"), "runtime/events/" + t + ".v1.schema.json");
+  ajv.addSchema(
+    read<object>(folder + t + ".v1.schema.json"),
+    "runtime/events/" + t + ".v1.schema.json",
+  );
 const data = (type: string) => ajv.getSchema(folder + type + ".v1.schema.json")!;
 
 describe("events", () => {
@@ -74,7 +77,10 @@ describe("events", () => {
     expect(check({ ...d, exit: { ...exit, exit_code: null, signal: null } })).toBe(false);
   });
   it("describes the events of a run's stream", () => {
-    const check = ajv.compile({ ...read<object>("runtime/run-event.v1.schema.json"), $id: "runtime/run-event" });
+    const check = ajv.compile({
+      ...read<object>("runtime/run-event.v1.schema.json"),
+      $id: "runtime/run-event",
+    });
     expect(check(run_event), ajv.errorsText(check.errors)).toBe(true);
     expect(check({ ...run_event, seq: 0 })).toBe(false);
     expect(check({ ...run_event, payload: {} })).toBe(false);

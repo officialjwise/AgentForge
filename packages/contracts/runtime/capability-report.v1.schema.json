@@ -23,14 +23,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "key",
-          "status",
-          "enforcement",
-          "verified_at",
-          "evidence_ref",
-          "note"
-        ],
+        "required": ["key", "status", "enforcement", "verified_at", "evidence_ref", "note"],
         "additionalProperties": false,
         "properties": {
           "key": {
@@ -38,25 +31,13 @@
             "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$"
           },
           "status": {
-            "enum": [
-              "available",
-              "missing",
-              "unsupported",
-              "not_verified"
-            ]
+            "enum": ["available", "missing", "unsupported", "not_verified"]
           },
           "enforcement": {
-            "enum": [
-              "enforced",
-              "advisory",
-              "none"
-            ]
+            "enum": ["enforced", "advisory", "none"]
           },
           "verified_at": {
-            "type": [
-              "string",
-              "null"
-            ],
+            "type": ["string", "null"],
             "format": "date-time"
           },
           "evidence_ref": {
@@ -84,36 +65,17 @@
     },
     "isolation_level": {
       "type": "object",
-      "required": [
-        "value",
-        "status",
-        "verified_at",
-        "evidence_ref"
-      ],
+      "required": ["value", "status", "verified_at", "evidence_ref"],
       "additionalProperties": false,
       "properties": {
         "value": {
-          "enum": [
-            "trusted_local_none",
-            "container",
-            "container_gvisor",
-            "vm",
-            "microvm"
-          ]
+          "enum": ["trusted_local_none", "container", "container_gvisor", "vm", "microvm"]
         },
         "status": {
-          "enum": [
-            "available",
-            "missing",
-            "unsupported",
-            "not_verified"
-          ]
+          "enum": ["available", "missing", "unsupported", "not_verified"]
         },
         "verified_at": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "format": "date-time"
         },
         "evidence_ref": {
@@ -123,34 +85,17 @@
     },
     "tenancy": {
       "type": "object",
-      "required": [
-        "value",
-        "status",
-        "verified_at",
-        "evidence_ref"
-      ],
+      "required": ["value", "status", "verified_at", "evidence_ref"],
       "additionalProperties": false,
       "properties": {
         "value": {
-          "enum": [
-            "shared_host",
-            "single_tenant_host",
-            "dedicated_pool"
-          ]
+          "enum": ["shared_host", "single_tenant_host", "dedicated_pool"]
         },
         "status": {
-          "enum": [
-            "available",
-            "missing",
-            "unsupported",
-            "not_verified"
-          ]
+          "enum": ["available", "missing", "unsupported", "not_verified"]
         },
         "verified_at": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "format": "date-time"
         },
         "evidence_ref": {
@@ -160,12 +105,7 @@
     },
     "architecture": {
       "type": "object",
-      "required": [
-        "value",
-        "status",
-        "verified_at",
-        "evidence_ref"
-      ],
+      "required": ["value", "status", "verified_at", "evidence_ref"],
       "additionalProperties": false,
       "properties": {
         "value": {
@@ -173,18 +113,10 @@
           "minLength": 1
         },
         "status": {
-          "enum": [
-            "available",
-            "missing",
-            "unsupported",
-            "not_verified"
-          ]
+          "enum": ["available", "missing", "unsupported", "not_verified"]
         },
         "verified_at": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "format": "date-time"
         },
         "evidence_ref": {
@@ -206,16 +138,10 @@
       "maximum": 10000
     },
     "profiles": {
-      "type": [
-        "array",
-        "null"
-      ],
+      "type": ["array", "null"],
       "items": {
         "type": "object",
-        "required": [
-          "profile_id",
-          "catalogue_version"
-        ],
+        "required": ["profile_id", "catalogue_version"],
         "additionalProperties": false,
         "properties": {
           "profile_id": {

@@ -2,14 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "description": "A cleanup ended. The report itself is read through the API; failed counts what could not be removed.",
   "type": "object",
-  "required": [
-    "cleanup_id",
-    "scope_type",
-    "scope_id",
-    "removed",
-    "retained",
-    "failed"
-  ],
+  "required": ["cleanup_id", "scope_type", "scope_id", "removed", "retained", "failed"],
   "additionalProperties": false,
   "properties": {
     "cleanup_id": {
@@ -17,10 +10,7 @@
       "pattern": "^cln_[0-7][0-9a-hjkmnp-tv-z]{25}$"
     },
     "scope_type": {
-      "enum": [
-        "run",
-        "workspace"
-      ]
+      "enum": ["run", "workspace"]
     },
     "scope_id": {
       "type": "string",
