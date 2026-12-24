@@ -1,0 +1,918 @@
+package broker
+
+import (
+	"context"
+	"encoding/json"
+	"math/rand/v2"
+	"path/filepath"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/auth"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/fake"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/local"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/events"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/policy"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/statemachine"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/store"
+)
+
+// simple is a bench with one fake backend and one workspace.
+func simple(t *testing.T, change func(*Config)) (b *bench, a *fake.Adapter, c *cable, workspace string) {
+	t.Helper()
+	b = newBench(t, change)
+	a = scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone))
+	id, c := b.attach("one", a)
+	return b, a, c, b.workspace(id)
+}
+
+func TestRunToTheEnd(t *testing.T) {
+	b, a, _, w := simple(t, nil)
+	run := b.run(w, "echo", "hello")
+	r := b.closes(run, domain.Succeeded)
+	same(t, "states", b.states(run), "accepted provisioning ready running exited cleaning_up closed")
+	if r.Project != b.project || r.Principal != b.person || r.Mode != "agent" || r.Last.Exit == nil || r.Last.Started == nil {
+		t.Errorf("%+v", r)
+	}
+	var kinds []string
+	err := b.b.Events(t.Context(), b.tenant, run, 0, true, func(_ store.Run, some []store.Event) error {
+		for _, e := range some {
+			if e.Type != events.RunStateChanged {
+				kinds = append(kinds, string(e.Type))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, "events", kinds, "run.process.started run.output.recorded run.process.exited runtime.cleanup.completed")
+	err = b.b.Store.In(t.Context(), b.tenant, func(tx *store.Tx) error {
+		refs, err := tx.Artifacts(t.Context(), run, "", 10)
+		if len(refs) != 1 || refs[0].Size != 6 {
+			t.Errorf("artifacts: %+v", refs)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if space, _, err := b.b.Workspace(t.Context(), b.tenant, w); err != nil || space.State != statemachine.WorkspaceIdle {
+		t.Errorf("the workspace is %s, %v", space.State, err)
+	}
+	b.closes(b.run(w, "false"), domain.Failed)
+	missing := b.closes(b.run(w, "no-such-program"), "")
+	if missing.Reason != domain.NotFound || missing.Last.State != statemachine.AttemptNotStarted {
+		t.Errorf("a program that is not there: %s, %s", missing.Reason, missing.Last.State)
+	}
+	once(t, a)
+}
+
+// 4A-N01 and 4A-F04.
+func TestOneKeyOneRun(t *testing.T) {
+	b, a, _, w := simple(t, nil)
+	q := b.request(command(w, "true"))
+	ids := make([]string, 100)
+	var all sync.WaitGroup
+	for i := range ids {
+		all.Go(func() {
+			r, err := b.b.CreateRun(t.Context(), b.tenant, q)
+			if err != nil {
+				t.Error(err)
+			}
+			ids[i] = r.ID
+		})
+	}
+	all.Wait()
+	for _, id := range ids {
+		if id != ids[0] {
+			t.Fatalf("two runs: %s and %s", id, ids[0])
+		}
+	}
+	var rows int
+	if err := b.db.Owner.QueryRow(t.Context(), "SELECT count(*) FROM runtime.runs").Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("%d rows, %v", rows, err)
+	}
+	b.closes(ids[0], domain.Succeeded)
+	if n := len(a.Starts()); n != 1 {
+		t.Errorf("%d attempts were started", n)
+	}
+	once(t, a)
+
+	other := b.request(command(w, "false"))
+	other.Key = q.Key
+	_, err := b.b.CreateRun(t.Context(), b.tenant, other)
+	refuses(t, "the key with another spec", err, domain.KeyReused)
+	again := q
+	again.Key = newKey()
+	_, err = b.b.CreateRun(t.Context(), b.tenant, again)
+	refuses(t, "the decision for a second run", err, domain.DecisionRequired)
+	again.Key = "short"
+	_, err = b.b.CreateRun(t.Context(), b.tenant, again)
+	refuses(t, "a short key", err, domain.Invalid)
+}
+
+func TestOneKeyOneWorkspace(t *testing.T) {
+	b, _, _, _ := simple(t, nil)
+	q := b.workspaceRequest(b.backendID(), domain.Trusted)
+	ids := make([]string, 20)
+	var all sync.WaitGroup
+	for i := range ids {
+		all.Go(func() {
+			w, err := b.b.CreateWorkspace(t.Context(), b.tenant, q)
+			if err != nil {
+				t.Error(err)
+			}
+			ids[i] = w.ID
+		})
+	}
+	all.Wait()
+	for _, id := range ids {
+		if id != ids[0] {
+			t.Fatalf("two workspaces: %s and %s", id, ids[0])
+		}
+	}
+	other := b.workspaceRequest(b.backendID(), domain.Trusted)
+	other.Key, other.IdleTTL = q.Key, time.Minute
+	_, err := b.b.CreateWorkspace(t.Context(), b.tenant, other)
+	refuses(t, "the key with other properties", err, domain.KeyReused)
+	other.Key = newKey()
+	_, err = b.b.CreateWorkspace(t.Context(), b.tenant, other)
+	refuses(t, "a decision for another idle time", err, domain.DecisionRequired)
+}
+
+// backendID is the ID of the only backend.
+func (b *bench) backendID() string {
+	b.Helper()
+	var id string
+	err := b.b.Store.In(b.Context(), b.tenant, func(tx *store.Tx) error {
+		all, err := tx.Backends(b.Context(), "", 1)
+		if len(all) == 1 {
+			id = all[0].ID
+		}
+		return err
+	})
+	if err != nil || id == "" {
+		b.Fatal("no backend: ", err)
+	}
+	return id
+}
+
+// 4A-F05: nothing starts without a decision about exactly this.
+func TestDecisions(t *testing.T) {
+	b, a, _, w := simple(t, nil)
+	create := func(change func(*RunRequest)) error {
+		q := b.request(command(w, "true"))
+		change(&q)
+		_, err := b.b.CreateRun(t.Context(), b.tenant, q)
+		return err
+	}
+	refuses(t, "no decision", create(func(q *RunRequest) { q.Decision = "" }), domain.DecisionRequired)
+	refuses(t, "an unknown one", create(func(q *RunRequest) { q.Decision = domain.NewID(domain.Decision) }), domain.DecisionRequired)
+	refuses(t, "one for another command", create(func(q *RunRequest) { q.Spec.Command.Argv = []string{"false"} }), domain.DecisionRequired)
+	other := b.workspace(b.backendID())
+	refuses(t, "one for another workspace", create(func(q *RunRequest) { q.Spec.WorkspaceID = other }), domain.DecisionRequired)
+	change := func(f func(*policy.Grant)) func(*RunRequest) {
+		return func(q *RunRequest) {
+			for k, g := range b.desk.grants {
+				if k.Ref == q.Decision {
+					f(&g)
+					b.desk.grants[k] = g
+				}
+			}
+		}
+	}
+	refuses(t, "one for another project", create(change(func(g *policy.Grant) { g.Project = domain.NewID(domain.Project) })), domain.DecisionRequired)
+
+	// A grant that ends while the run waits for its backend.
+	soon := time.Now().Add(-time.Second)
+	q := b.request(command(w, "true"))
+	change(func(g *policy.Grant) { g.Ends = &soon })(&q)
+	r, err := b.b.CreateRun(t.Context(), b.tenant, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r = b.closes(r.ID, ""); r.Reason != domain.DecisionRequired {
+		t.Errorf("after the end of its grant: %s", r.Reason)
+	}
+	if n := len(a.Starts()); n != 0 {
+		t.Errorf("%d attempts were started", n)
+	}
+}
+
+func (b *bench) cancel(run string, mode domain.CancelMode) store.Run {
+	b.Helper()
+	r, err := b.b.CancelRun(b.Context(), b.tenant, run, mode, "svc_test")
+	if err != nil {
+		b.Fatal(err)
+	}
+	return r
+}
+
+// 4A-F10.
+func TestCancel(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	t.Run("graceful", func(t *testing.T) {
+		run := b.run(w, "sleep", "30")
+		b.reaches(run, statemachine.RunRunning)
+		if r := b.cancel(run, domain.Graceful); r.State != statemachine.RunStopping {
+			t.Errorf("the answer says %s", r.State)
+		}
+		b.cancel(run, domain.Graceful) // Twice is once.
+		b.closes(run, domain.Cancelled)
+		same(t, "states", b.states(run), "accepted provisioning ready running stopping exited cleaning_up closed")
+		if r := b.cancel(run, domain.Terminate); r.State != statemachine.RunClosed || r.Result != domain.Cancelled || r.CancelMode != domain.Graceful {
+			t.Errorf("a cancel after the end changed the run: %+v", r)
+		}
+	})
+	t.Run("terminate after graceful", func(t *testing.T) {
+		run := b.run(w, fake.Stubborn)
+		b.reaches(run, statemachine.RunRunning)
+		b.cancel(run, domain.Graceful)
+		time.Sleep(100 * time.Millisecond)
+		if r := b.look(run); r.State != statemachine.RunStopping {
+			t.Errorf("a stubborn run is %s", r.State)
+		}
+		b.cancel(run, domain.Terminate)
+		b.closes(run, domain.Killed)
+	})
+	t.Run("timeout", func(t *testing.T) {
+		s := command(w, "sleep", "30")
+		s.Limits.WallTimeoutMS = &domain.Limit{Value: 100, Required: true}
+		r, err := b.b.CreateRun(t.Context(), b.tenant, b.request(s))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.closes(r.ID, domain.TimedOut)
+	})
+	t.Run("at once", func(t *testing.T) {
+		// Wherever the cancel hits, the run ends and says why.
+		for range 20 {
+			run := b.run(w, "sleep", "30")
+			time.Sleep(rand.N(8 * time.Millisecond))
+			b.cancel(run, domain.Graceful)
+			b.closes(run, domain.Cancelled)
+		}
+	})
+	t.Run("while disconnected", func(t *testing.T) {
+		run := b.run(w, "sleep", "30")
+		b.reaches(run, statemachine.RunRunning)
+		c.cut()
+		b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+		waiting := b.run(w, "true")
+		b.cancel(waiting, domain.Graceful)
+		b.closes(waiting, domain.Cancelled)
+		same(t, "states without a backend", b.states(waiting), "accepted exited cleaning_up closed")
+		b.cancel(run, domain.Graceful)
+		b.attach("one", a)
+		b.closes(run, domain.Cancelled)
+	})
+	once(t, a)
+}
+
+// 4A-F06 and 4A-F07.
+func TestNoDowngrade(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	create := func(s domain.RunSpec) error {
+		_, err := b.b.CreateRun(t.Context(), b.tenant, b.request(s))
+		return err
+	}
+	s := command(w, "true")
+	s.Trust = domain.Untrusted
+	refuses(t, "an untrusted run on the plain backend", create(s), domain.IsolationRequired)
+	s = command(w, "true")
+	s.RequiredIsolation = domain.Container
+	refuses(t, "a run that asks for a container", create(s), domain.IsolationRequired)
+	s = command(w, "true")
+	s.Limits.MemoryBytes = &domain.Limit{Value: 1 << 20, Required: true}
+	refuses(t, "a limit that is not enforced", create(s), domain.CapabilityUnsatisfied)
+	s.Limits.MemoryBytes.Required = false
+	if err := create(s); err != nil {
+		t.Errorf("a limit that is not required: %v", err)
+	}
+	_, err := b.b.CreateWorkspace(t.Context(), b.tenant, b.workspaceRequest(b.backendID(), domain.Untrusted))
+	refuses(t, "an untrusted workspace on the plain backend", err, domain.IsolationRequired)
+	for _, trust := range []domain.Trust{domain.Trusted, domain.Untrusted} {
+		_, err = b.b.CreateWorkspace(t.Context(), b.tenant, b.workspaceRequest("", trust))
+		refuses(t, "a backend without isolation is chosen by nobody", err, domain.BackendUnavailable)
+	}
+
+	// The backend comes back with less than it had when the run was accepted.
+	isolated := scripted(t, t.TempDir(), fake.Report(domain.Container))
+	_, wire := b.attach("isolated", isolated)
+	q := b.workspaceRequest("", domain.Untrusted)
+	space, err := b.b.CreateWorkspace(t.Context(), b.tenant, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s = command(space.ID, "true")
+	refuses(t, "a trusted run in an untrusted workspace", create(s), domain.Invalid)
+	s.Trust = domain.Untrusted
+	r, err := b.b.CreateRun(t.Context(), b.tenant, b.request(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.closes(r.ID, domain.Succeeded)
+	wire.cut()
+	if r, err = b.b.CreateRun(t.Context(), b.tenant, b.request(s)); err != nil {
+		t.Fatal(err)
+	}
+	report := fake.Report(domain.Container)
+	report.Isolation.Status = domain.NotVerified
+	isolated.SetReport(report)
+	b.attach("isolated", isolated)
+	if r = b.closes(r.ID, ""); r.Reason != domain.IsolationRequired || r.Last.State != statemachine.AttemptNotStarted {
+		t.Errorf("without isolation the run ended as %s, %s", r.Reason, r.Last.State)
+	}
+	once(t, a)
+	c.cut()
+}
+
+func TestLostConnection(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	running := b.run(w, "sleep", "0.5")
+	chatty := b.run(w, fake.Chatty, "300")
+	b.reaches(running, statemachine.RunRunning)
+	// Both have to be with the worker: one that never arrived there ends as not started.
+	b.reaches(chatty, statemachine.RunRunning, statemachine.RunExited, statemachine.RunCleaningUp, statemachine.RunClosed)
+	c.cut()
+	b.reaches(running, statemachine.RunLost, statemachine.RunReconciling)
+	_, c = b.attach("one", a)
+	b.closes(running, domain.Succeeded)
+	b.closes(chatty, domain.Succeeded)
+	same(t, "states", b.states(running), "accepted provisioning ready running lost reconciling running exited cleaning_up closed")
+
+	// The answer to a start is lost. The start is not repeated.
+	c.loseStart.Store(true)
+	run := b.run(w, "echo", "once")
+	b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+	b.attach("one", a)
+	b.closes(run, domain.Succeeded)
+	once(t, a)
+
+	// A start that never arrived. The backend is sure of it, so the run failed without a process.
+	never := plug(a)
+	never.Adapter = deaf{a}
+	b.b.connected(b.backendID()).adapter.(*cable).cut()
+	b.until("the backend is gone", func() bool { return b.b.connected(b.backendID()) == nil })
+	b.attach("one", never)
+	run = b.run(w, "true")
+	if r := b.closes(run, ""); r.Reason != domain.BackendUnavailable || r.Last.State != statemachine.AttemptNotStarted {
+		t.Errorf("a start that never arrived: %s, %s", r.Reason, r.Last.State)
+	}
+	if a.Starts()[b.look(run).Last.ID] != 0 {
+		t.Error("it was started all the same")
+	}
+}
+
+// deaf loses every start on the way.
+type deaf struct{ backend.Adapter }
+
+func (d deaf) StartRun(context.Context, domain.StartRequest) (domain.AttemptStatus, error) {
+	return domain.AttemptStatus{}, domain.Errorf(domain.BackendUnavailable, "lost on the way")
+}
+
+// 4A-N04.
+func TestBrokerRestart(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	runs := []string{b.run(w, "sleep", "1"), b.run(w, "sleep", "0.1"), b.run(w, fake.Chatty, "500"), b.run(w, "sleep", "30")}
+	for _, run := range runs[:2] {
+		b.reaches(run, statemachine.RunRunning)
+	}
+	b.cancel(runs[3], domain.Graceful)
+	b.b.Close()
+	c.cut()
+	time.Sleep(300 * time.Millisecond) // Some of them end while nobody listens.
+	b.start()
+	waiting := b.run(w, "true")
+	began := time.Now()
+	b.attach("one", a)
+	for _, run := range runs[:3] {
+		b.closes(run, domain.Succeeded)
+	}
+	b.closes(runs[3], domain.Cancelled)
+	b.closes(waiting, domain.Succeeded)
+	if took := time.Since(began); took > 30*time.Second {
+		t.Errorf("it took %s", took)
+	} else {
+		t.Logf("4A-N04: %d runs reconciled and closed %s after the worker came back", len(runs), took.Round(time.Millisecond))
+	}
+	once(t, a)
+}
+
+func (b *bench) resume(run string, previous string) (store.Run, error) {
+	b.Helper()
+	return b.b.ResumeRun(b.Context(), b.tenant, run, previous, b.decide(policy.ResumeRun, run, b.look(run).SpecHash))
+}
+
+// An outcome that nobody can tell is said to be unknown, and nothing is repeated by itself.
+func TestUnknownOutcome(t *testing.T) {
+	b := newBench(t, nil)
+	dir := t.TempDir()
+	a := scripted(t, dir, fake.Report(domain.TrustedLocalNone))
+	id, c := b.attach("one", a)
+	w := b.workspace(id)
+	run := b.run(w, fake.Forgets)
+	first := b.reaches(run, statemachine.RunRunning).Last
+	crash := func() {
+		c.cut()
+		if err := a.Close(); err != nil {
+			t.Fatal(err)
+		}
+		a = scripted(t, dir, fake.Report(domain.TrustedLocalNone))
+		_, c = b.attach("one", a)
+	}
+	crash()
+	r := b.closes(run, "")
+	if r.Reason != domain.OutcomeUnknown || r.Last.State != statemachine.AttemptUnknownOutcome {
+		t.Errorf("%s, %s", r.Reason, r.Last.State)
+	}
+	same(t, "states", b.states(run), "accepted provisioning ready running lost reconciling unknown_outcome cleaning_up closed")
+	time.Sleep(200 * time.Millisecond)
+	if n := len(a.Starts()); n != 0 || b.look(run).State != statemachine.RunClosed {
+		t.Error("it was started again without a decision")
+	}
+
+	_, err := b.b.ResumeRun(t.Context(), b.tenant, run, first.ID, domain.NewID(domain.Decision))
+	refuses(t, "a resume without a decision", err, domain.DecisionRequired)
+	_, err = b.resume(run, domain.NewID(domain.Attempt))
+	refuses(t, "a resume of another attempt", err, domain.PreconditionFailed)
+	decision := b.decide(policy.ResumeRun, run, r.SpecHash)
+	for range 2 { // The same request again is the same resume.
+		if r, err = b.b.ResumeRun(t.Context(), b.tenant, run, first.ID, decision); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r.Last.No != 2 || r.Last.Parent != first.ID || r.Last.Token != 2 {
+		t.Errorf("%+v", r.Last)
+	}
+	b.reaches(run, statemachine.RunRunning)
+	_, err = b.resume(run, r.Last.ID)
+	refuses(t, "a resume while it runs", err, domain.InvalidTransition)
+	crash()
+	b.closes(run, "")
+
+	// The worker comes back without its journal, so its word about the past is worth nothing.
+	run = b.run(w, fake.Stubborn)
+	b.reaches(run, statemachine.RunRunning)
+	c.cut()
+	b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+	stranger := scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone))
+	b.attach("one", stranger)
+	if r := b.closes(run, ""); r.Reason != domain.OutcomeUnknown {
+		t.Errorf("with another journal: %s", r.Reason)
+	}
+}
+
+func TestWorkerNeverReturns(t *testing.T) {
+	b, a, c, w := simple(t, func(c *Config) { c.Patience, c.Reconcile = 200*time.Millisecond, 300*time.Millisecond })
+	run := b.run(w, "sleep", "30")
+	b.reaches(run, statemachine.RunRunning)
+	c.cut()
+	r := b.reaches(run, statemachine.RunCleaningUp)
+	if r.Reason != domain.OutcomeUnknown {
+		t.Errorf("%s", r.Reason)
+	}
+	late := b.closes(b.run(w, "true"), "")
+	if late.Reason != domain.BackendUnavailable {
+		t.Errorf("without a backend: %s", late.Reason)
+	}
+	// Afterwards the process is stopped by whoever cleans up. What was said about the run stays.
+	for _, at := range []domain.CancelRequest{{Run: run, Attempt: r.Last.ID, Token: 1, Mode: domain.Terminate}} {
+		if err := a.CancelRun(t.Context(), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.attach("one", a)
+	if r := b.closes(run, ""); r.Reason != domain.OutcomeUnknown {
+		t.Errorf("%s", r.Reason)
+	}
+}
+
+func (b *bench) hold(w string, hold bool) error {
+	_, _, err := b.b.Hold(b.Context(), b.tenant, w, hold, "a reason", "svc_test")
+	return err
+}
+
+// 4A-F08 and 4A-F15.
+func TestWorkspaceLife(t *testing.T) {
+	b, _, _, w := simple(t, nil)
+	run := b.run(w, "sleep", "0.3")
+	b.reaches(run, statemachine.RunRunning)
+	_, err := b.b.DestroyWorkspace(t.Context(), b.tenant, w, 0)
+	refuses(t, "destroying a workspace in use", err, domain.InvalidTransition)
+	if err := b.hold(w, true); err != nil {
+		t.Fatal(err)
+	}
+	refuses(t, "a second hold", b.hold(w, true), domain.InvalidTransition)
+	refuses(t, "a release with an active run", b.hold(w, false), domain.InvalidTransition)
+	_, err = b.b.CreateRun(t.Context(), b.tenant, b.request(command(w, "true")))
+	refuses(t, "a run on hold", err, domain.WorkspaceNotReady)
+	err = b.b.files(t.Context(), b.tenant, w, auth.Caller{}, func(context.Context, backend.Files) (*events.FileChange, error) {
+		t.Error("files of a held workspace were used")
+		return nil, nil
+	})
+	refuses(t, "files on hold", err, domain.WorkspaceNotReady)
+	b.reaches(run, statemachine.RunCleaningUp)
+	report, err := b.b.DestroyWorkspace(t.Context(), b.tenant, w, 0)
+	if err != nil || len(report.Retained) != 1 || report.Retained[0].Reason != "quarantined" || len(report.Removed) != 0 {
+		t.Errorf("destroying on hold: %+v, %v", report, err)
+	}
+	if err := b.hold(w, false); err != nil {
+		t.Fatal(err)
+	}
+	b.closes(run, domain.Succeeded)
+	space, _, err := b.b.Workspace(t.Context(), b.tenant, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = b.b.DestroyWorkspace(t.Context(), b.tenant, w, space.Version+7)
+	refuses(t, "destroying another version", err, domain.PreconditionFailed)
+	first, err := b.b.DestroyWorkspace(t.Context(), b.tenant, w, space.Version)
+	if err != nil || len(first.Removed) != 1 {
+		t.Fatalf("%+v, %v", first, err)
+	}
+	if again, err := b.b.DestroyWorkspace(t.Context(), b.tenant, w, 0); err != nil || again.ID != first.ID {
+		t.Errorf("destroying twice: %+v, %v", again, err)
+	}
+	refuses(t, "holding what is gone", b.hold(w, true), domain.InvalidTransition)
+	_, err = b.b.CreateRun(t.Context(), b.tenant, b.request(command(w, "true")))
+	refuses(t, "a run in what is gone", err, domain.WorkspaceNotReady)
+
+	q := b.workspaceRequest(b.backendID(), domain.Trusted)
+	q.IdleTTL = time.Second
+	hash, _ := q.Hash()
+	q.Decision = b.decide(policy.CreateWorkspace, b.project, hash)
+	short, err := b.b.CreateWorkspace(t.Context(), b.tenant, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.closes(b.run(short.ID, "true"), domain.Succeeded)
+	b.until("the idle workspace is gone", func() bool {
+		s, _, err := b.b.Workspace(t.Context(), b.tenant, short.ID)
+		return err == nil && s.State == statemachine.WorkspaceTerminated
+	})
+}
+
+func TestRoom(t *testing.T) {
+	b := newBench(t, func(c *Config) { c.PerTenant = 3 })
+	report := fake.Report(domain.TrustedLocalNone)
+	report.MaxConcurrentRuns = 2
+	id, _ := b.attach("one", scripted(t, t.TempDir(), report))
+	other, _ := b.attach("two", scripted(t, t.TempDir(), report))
+	spaces := []string{b.workspace(id), b.workspace(other)}
+	var runs []string
+	for i := range 10 {
+		runs = append(runs, b.run(spaces[i%2], "sleep", "0.1"))
+	}
+	most, mostOfOne := 0, 0
+	b.until("all are closed", func() bool {
+		var all, one, open int
+		err := b.db.Owner.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE a),coalesce(max(n) FILTER (WHERE a),0),count(*) FILTER (WHERE state<>'closed')
+ FROM (SELECT state,state IN ('provisioning','ready','running','stopping','lost','reconciling') a,
+  count(*) FILTER (WHERE state IN ('provisioning','ready','running','stopping','lost','reconciling')) OVER (PARTITION BY backend_id) n
+  FROM runtime.runs) x`).Scan(&all, &one, &open)
+		if err != nil {
+			t.Fatal(err)
+		}
+		most, mostOfOne = max(most, all), max(mostOfOne, one)
+		return open == 0
+	})
+	if most > 3 || mostOfOne > 2 {
+		t.Errorf("%d at the same time, %d of one backend", most, mostOfOne)
+	}
+	for _, run := range runs {
+		b.closes(run, domain.Succeeded)
+	}
+	t.Logf("at most %d at the same time, %d of one backend", most, mostOfOne)
+}
+
+// Another tenant learns nothing, not even that something exists.
+func TestOtherTenant(t *testing.T) {
+	b, _, _, w := simple(t, nil)
+	run := b.run(w, "true")
+	last := b.closes(run, domain.Succeeded).Last
+	stranger := domain.NewID(domain.Tenant)
+	ctx := t.Context()
+	_, _, err := b.b.Run(ctx, stranger, run)
+	refuses(t, "the run", err, domain.NotFound)
+	_, err = b.b.CancelRun(ctx, stranger, run, domain.Graceful, "svc_test")
+	refuses(t, "a cancel", err, domain.NotFound)
+	_, err = b.b.ResumeRun(ctx, stranger, run, last.ID, domain.NewID(domain.Decision))
+	refuses(t, "a resume", err, domain.NotFound)
+	err = b.b.Events(ctx, stranger, run, 0, true, func(store.Run, []store.Event) error { t.Error("events"); return nil })
+	refuses(t, "the events", err, domain.NotFound)
+	_, _, err = b.b.Workspace(ctx, stranger, w)
+	refuses(t, "the workspace", err, domain.NotFound)
+	_, err = b.b.DestroyWorkspace(ctx, stranger, w, 0)
+	refuses(t, "destroying the workspace", err, domain.NotFound)
+	_, _, err = b.b.Hold(ctx, stranger, w, true, "a reason", "svc_test")
+	refuses(t, "holding the workspace", err, domain.NotFound)
+	err = b.b.files(ctx, stranger, w, auth.Caller{}, func(context.Context, backend.Files) (*events.FileChange, error) { t.Error("files"); return nil, nil })
+	refuses(t, "the files", err, domain.NotFound)
+	q := b.request(command(w, "true"))
+	_, err = b.b.CreateRun(ctx, stranger, q)
+	refuses(t, "a run with the decision of another tenant", err, domain.DecisionRequired)
+	// Even a decision of its own opens nothing.
+	for k, g := range b.desk.grants {
+		if k.Ref == q.Decision {
+			k.Tenant, g.Tenant = stranger, stranger
+			b.desk.grants[k] = g
+		}
+	}
+	_, err = b.b.CreateRun(ctx, stranger, q)
+	refuses(t, "a run in the workspace of another tenant", err, domain.NotFound)
+}
+
+func TestAttach(t *testing.T) {
+	b, a, c, _ := simple(t, nil)
+	w := auth.Worker{Tenant: b.tenant, Name: "one", Kind: domain.Fake}
+	second := plug(a)
+	_, err := b.b.Attach(t.Context(), w, second, second.gone)
+	refuses(t, "a second worker for one backend", err, domain.Conflict)
+	id := b.backendID()
+	c.cut()
+	b.until("the backend is gone", func() bool { return b.b.connected(id) == nil })
+	b.until("it is stored", func() bool {
+		var state string
+		err := b.db.Owner.QueryRow(t.Context(), "SELECT status||':'||connected FROM runtime.backends").Scan(&state)
+		return err == nil && state == "unavailable:false"
+	})
+	if again, _ := b.attach("one", a); again != id {
+		t.Errorf("the same name is now %s and was %s", again, id)
+	}
+	claims := auth.Worker{Tenant: b.tenant, Name: "local", Kind: domain.Local}
+	isolated := plug(scripted(t, t.TempDir(), fake.Report(domain.VM)))
+	_, err = b.b.Attach(t.Context(), claims, isolated, isolated.gone)
+	refuses(t, "a local backend that claims isolation", err, domain.Invalid)
+	broken := scripted(t, t.TempDir(), domain.CapabilityReport{})
+	wire := plug(broken)
+	_, err = b.b.Attach(t.Context(), auth.Worker{Tenant: b.tenant, Name: "empty", Kind: domain.Fake}, wire, wire.gone)
+	refuses(t, "an empty report", err, domain.Invalid)
+
+	a.SetHealth(domain.Health{State: domain.Unavailable, ReasonCodes: []string{"test"}})
+	_, err = b.b.CreateWorkspace(t.Context(), b.tenant, b.workspaceRequest(id, domain.Trusted))
+	refuses(t, "a workspace on a backend that is not well", err, domain.BackendUnavailable)
+}
+
+// 4A-F16, with real processes.
+func TestLocalRoot(t *testing.T) {
+	b := newBench(t, nil)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := local.New(local.Config{State: t.TempDir(), Roots: []string{root}, Path: []string{"/bin", "/usr/bin"}, Build: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Close() })
+	c := plug(a)
+	t.Cleanup(c.cut)
+	id, err := b.b.Attach(t.Context(), auth.Worker{Tenant: b.tenant, Name: "mac", Kind: domain.Local}, c, c.gone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(authorization string) (store.Workspace, error) {
+		q := b.workspaceRequest(id, domain.Trusted)
+		q.Authorization = authorization
+		hash, _ := q.Hash()
+		q.Decision = b.decide(policy.CreateWorkspace, b.project, hash)
+		return b.b.CreateWorkspace(t.Context(), b.tenant, q)
+	}
+	_, err = create("")
+	refuses(t, "no permission", err, domain.LocalRootNotAuthorized)
+	_, err = create(domain.NewID(domain.LocalAuthorization))
+	refuses(t, "an unknown permission", err, domain.LocalRootNotAuthorized)
+	allow := func(root string) (store.Authorization, error) {
+		hash, err := RootHash(id, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.b.AuthorizeRoot(t.Context(), b.tenant, id, root, b.decide(policy.AuthorizeRoot, id, hash))
+	}
+	for _, bad := range []string{"/", "relative", "/a/../b", "/a/", ""} {
+		_, err = allow(bad)
+		refuses(t, "the root "+strconv.Quote(bad), err, domain.Invalid)
+	}
+	permission, err := allow(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if permission.Principal != b.person || permission.Root != root || permission.Created.IsZero() {
+		t.Errorf("%+v", permission)
+	}
+	space, err := create(permission.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.closes(b.run(space.ID, "/bin/echo", "real"), domain.Succeeded)
+	person := b.person
+	b.person = domain.NewID(domain.User)
+	_, err = create(permission.ID)
+	refuses(t, "the permission of somebody else", err, domain.LocalRootNotAuthorized)
+	b.person = person
+	if _, err := b.b.RevokeRoot(t.Context(), b.tenant, permission.ID, "svc_test"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = create(permission.ID)
+	refuses(t, "a permission that was taken back", err, domain.LocalRootNotAuthorized)
+	_, err = b.b.CreateRun(t.Context(), b.tenant, b.request(command(space.ID, "/bin/echo")))
+	refuses(t, "a run after that", err, domain.LocalRootNotAuthorized)
+	if r, err := b.b.DestroyWorkspace(t.Context(), b.tenant, space.ID, 0); err != nil || len(r.Failed) != 0 {
+		t.Errorf("destroying it after that: %+v, %v", r, err)
+	}
+}
+
+func TestFileEvents(t *testing.T) {
+	b, _, _, w := simple(t, nil)
+	by := auth.Caller{Service: domain.NewID(domain.Service)}
+	hash := "sha256:" + "ab"
+	err := b.b.files(t.Context(), b.tenant, w, by, func(ctx context.Context, f backend.Files) (*events.FileChange, error) {
+		_, err := f.Create(ctx, "a.txt", []byte("text"), false)
+		return &events.FileChange{Path: "a.txt", Operation: "created", New: &hash}, err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data []byte
+	err = b.db.Owner.QueryRow(t.Context(), "SELECT event->'data' FROM runtime.outbox_events WHERE event->>'event_type'='workspace.file.changed'").Scan(&data)
+	var change events.FileChange
+	if err != nil || json.Unmarshal(data, &change) != nil || change.Workspace != w || change.ChangedBy != by.Service || change.Path != "a.txt" {
+		t.Errorf("%s, %v", data, err)
+	}
+	err = b.b.files(t.Context(), b.tenant, w, by, func(ctx context.Context, f backend.Files) (*events.FileChange, error) {
+		_, err := f.Create(ctx, "a.txt", []byte("text"), false)
+		return &events.FileChange{Path: "a.txt", Operation: "created"}, err
+	})
+	refuses(t, "a file that is there", err, domain.PathConflict)
+	var n int
+	if err := b.db.Owner.QueryRow(t.Context(), "SELECT count(*) FROM runtime.outbox_events WHERE event->>'event_type'='workspace.file.changed'").Scan(&n); err != nil || n != 1 {
+		t.Errorf("%d events, %v", n, err)
+	}
+}
+
+// 4A-N03: 10,000 events, read again from 100 places while they are written and afterwards.
+func TestEventsFromAnywhere(t *testing.T) {
+	lines := 10000
+	if testing.Short() {
+		lines = 500
+	}
+	b, _, _, w := simple(t, nil)
+	run := b.run(w, fake.Chatty, strconv.Itoa(lines))
+	read := func(from uint64) (first, last int64) {
+		err := b.b.Events(t.Context(), b.tenant, run, from, true, func(_ store.Run, some []store.Event) error {
+			for _, e := range some {
+				if first == 0 {
+					first = e.Seq
+				} else if e.Seq != last+1 {
+					t.Errorf("from %d: %d came after %d", from, e.Seq, last)
+				}
+				last = e.Seq
+			}
+			return nil
+		})
+		if err != nil {
+			t.Error(err)
+		}
+		return first, last
+	}
+	var readers sync.WaitGroup
+	began := time.Now()
+	for range 4 {
+		readers.Go(func() { read(rand.Uint64N(uint64(lines)) + 1) })
+	}
+	first, last := read(0)
+	readers.Wait()
+	total := b.look(run).LastSeq
+	if first != 1 || last != total || total < int64(lines) {
+		t.Fatalf("%d to %d of %d", first, last, total)
+	}
+	t.Logf("%d events stored and read live in %s", total, time.Since(began).Round(time.Millisecond))
+	began = time.Now()
+	for range 100 {
+		from := rand.Uint64N(uint64(total)) + 1
+		if first, last := read(from); first != int64(from) || last != total {
+			t.Fatalf("from %d: %d to %d of %d", from, first, last, total)
+		}
+	}
+	t.Logf("4A-N03: read again from 100 places in %s", time.Since(began).Round(time.Millisecond))
+	b.closes(run, domain.Succeeded)
+}
+
+// 4A-N02: whatever happens in whatever order, the invariants hold, every run ends and no attempt is
+// started twice. The seed of a failure repeats its choices, though not its timing.
+func TestRandomLife(t *testing.T) {
+	seeds, steps := 8, 60
+	if testing.Short() {
+		seeds = 2
+	}
+	for range seeds {
+		seed := rand.Uint64()
+		t.Run(strconv.FormatUint(seed, 10), func(t *testing.T) { randomLife(t, rand.New(rand.NewPCG(seed, 1)), steps) })
+	}
+}
+
+func randomLife(t *testing.T, r *rand.Rand, steps int) {
+	b := newBench(t, nil)
+	dir := t.TempDir()
+	report := fake.Report(domain.TrustedLocalNone)
+	report.MaxConcurrentRuns = 4
+	a := scripted(t, dir, report)
+	id, c := b.attach("one", a)
+	w := b.workspace(id)
+	// A cut connection takes a moment to be gone.
+	reattach := func() {
+		c.cut()
+		b.until("the old connection is gone", func() bool { return b.b.connected(id) == nil })
+		_, c = b.attach("one", a)
+	}
+	programs := [][]string{{"true"}, {"false"}, {"nothing"}, {"echo", "x"}, {fake.Chatty, "30"}, {"sleep", "0.05"}, {"sleep", "30"}, {fake.Stubborn}, {fake.Forgets}}
+	var runs []string
+	for range steps {
+		switch n := r.IntN(100); {
+		case n < 45 || len(runs) == 0:
+			q := b.request(command(w, programs[r.IntN(len(programs))]...))
+			run, err := b.b.CreateRun(t.Context(), b.tenant, q)
+			if err != nil && !domain.Is(err, domain.WorkspaceNotReady) {
+				t.Fatal(err)
+			}
+			if err == nil {
+				runs = append(runs, run.ID)
+			}
+		case n < 65:
+			b.cancel(runs[r.IntN(len(runs))], []domain.CancelMode{domain.Graceful, domain.Terminate}[r.IntN(2)])
+		case n < 75:
+			run := b.look(runs[r.IntN(len(runs))])
+			if _, err := b.resume(run.ID, run.Last.ID); err != nil && !domain.Is(err, domain.InvalidTransition) &&
+				!domain.Is(err, domain.WorkspaceNotReady) && !domain.Is(err, domain.PreconditionFailed) {
+				t.Fatal(err)
+			}
+		case n < 82:
+			reattach()
+		case n < 86:
+			c.loseStart.Store(true)
+		case n < 90: // The worker crashes.
+			once(t, a)
+			c.cut()
+			if err := a.Close(); err != nil {
+				t.Fatal(err)
+			}
+			a = scripted(t, dir, report)
+			reattach()
+		case n < 93:
+			b.b.Close()
+			c.cut()
+			b.start()
+			_, c = b.attach("one", a)
+		case n < 97:
+			if err := b.hold(w, r.IntN(4) == 0); err != nil && !domain.Is(err, domain.InvalidTransition) {
+				t.Fatal(err)
+			}
+		default:
+			time.Sleep(time.Duration(r.IntN(30)) * time.Millisecond)
+		}
+		if c.broken() != nil {
+			reattach()
+		}
+	}
+	// Everything has to come to an end once the connection holds and nothing is held.
+	c.loseStart.Store(false)
+	reattach()
+	b.until("everything has ended", func() bool {
+		if err := b.hold(w, false); err != nil && !domain.Is(err, domain.InvalidTransition) {
+			t.Fatal(err)
+		}
+		if c.broken() != nil {
+			reattach()
+		}
+		open := 0
+		for _, run := range runs {
+			if s := b.look(run); s.State != statemachine.RunClosed {
+				open++
+				b.cancel(run, domain.Terminate)
+			}
+		}
+		if open > 0 {
+			// Only a crash ends a process that the backend forgot.
+			for _, run := range runs {
+				if s := b.look(run); s.State == statemachine.RunStopping && s.Spec.Command.Argv[0] == fake.Forgets {
+					once(t, a)
+					c.cut()
+					a.Close()
+					a = scripted(t, dir, report)
+					reattach()
+					break
+				}
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		return open == 0
+	})
+	once(t, a)
+	t.Logf("%d runs", len(runs))
+}

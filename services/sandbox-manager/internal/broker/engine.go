@@ -1,0 +1,557 @@
+package broker
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/events"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/statemachine"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/store"
+)
+
+// drive makes sure that somebody goes on with a run, and that they look at it again.
+func (b *Broker) drive(tenant, run string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return
+	}
+	wake := b.drivers[run]
+	if wake == nil {
+		wake = make(chan struct{}, 1)
+		b.drivers[run] = wake
+		d := &driver{b: b, tenant: tenant, run: run, wake: wake}
+		b.work.Go(d.loop)
+	}
+	select {
+	case wake <- struct{}{}:
+	default:
+	}
+}
+
+// driver goes on with one run until it is closed. It is the only one that talks to a backend about
+// it. What others want, a stop for example, they store, and then they wake it.
+type driver struct {
+	b           *Broker
+	tenant, run string
+	wake        chan struct{}
+	// conn is where the run was dispatched to by this driver. It is nil after a restart.
+	conn *connection
+	// sent is the stop that the backend has been told about.
+	sent domain.CancelMode
+	// losses counts how often the run was lost, so that a broken backend is not asked in a loop.
+	losses int
+}
+
+func (d *driver) loop() {
+	failures := 0
+	for d.b.ctx.Err() == nil {
+		closed, err := d.step()
+		if err != nil && d.b.ctx.Err() == nil {
+			failures++
+			d.b.Log.Warn("a step of a run failed and is tried again", "run_id", d.run, "code", domain.CodeOf(err), "failures", failures)
+			d.b.wait(backoff(failures))
+			continue
+		}
+		failures = 0
+		if closed && d.leave() {
+			return
+		}
+	}
+}
+
+func backoff(n int) time.Duration { return min(100*time.Millisecond<<min(n, 10), 30*time.Second) }
+
+// leave ends the driver unless somebody woke it in the meantime, for a resume for example.
+func (d *driver) leave() bool {
+	d.b.mu.Lock()
+	defer d.b.mu.Unlock()
+	select {
+	case <-d.wake:
+		return false
+	default:
+		delete(d.b.drivers, d.run)
+		return true
+	}
+}
+
+// change runs a transaction with the run locked, and tells the readers of its events.
+func (d *driver) change(f func(ctx context.Context, tx *store.Tx, r *store.Run) error) (r store.Run, err error) {
+	ctx, cancel := context.WithTimeout(d.b.ctx, callTime)
+	defer cancel()
+	err = d.b.Store.In(ctx, d.tenant, func(tx *store.Tx) error {
+		if r, err = tx.Run(ctx, d.run, true); err != nil {
+			return err
+		}
+		return f(ctx, tx, &r)
+	})
+	if err == nil {
+		d.b.tell(d.run)
+	}
+	return r, err
+}
+
+func (d *driver) look() (r store.Run, err error) {
+	ctx, cancel := context.WithTimeout(d.b.ctx, callTime)
+	defer cancel()
+	err = d.b.Store.In(ctx, d.tenant, func(tx *store.Tx) error {
+		r, err = tx.Run(ctx, d.run, false)
+		return err
+	})
+	return r, err
+}
+
+func (d *driver) move(rule string, o store.Outcome) error {
+	_, err := d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error { return tx.Move(ctx, r, rule, o) })
+	return err
+}
+
+// step does what the state of the run asks for. It returns true when nothing is left to do.
+func (d *driver) step() (closed bool, err error) {
+	r, err := d.look()
+	if err != nil {
+		return false, err
+	}
+	switch r.State {
+	case statemachine.RunAccepted:
+		return false, d.dispatch(r)
+	case statemachine.RunProvisioning, statemachine.RunReady, statemachine.RunRunning, statemachine.RunStopping:
+		if d.conn == nil || d.conn.ended() {
+			return false, d.lose()
+		}
+		return false, d.follow(r)
+	case statemachine.RunLost, statemachine.RunReconciling:
+		return false, d.reconcile(r)
+	case statemachine.RunExited, statemachine.RunFailed, statemachine.RunUnknownOutcome:
+		d.b.wakeAll() // Its place is free.
+		return false, d.move("R15", store.Outcome{})
+	case statemachine.RunCleaningUp:
+		return false, d.cleanUp(r)
+	}
+	return true, nil
+}
+
+// errFull is a run that waits for a place.
+var errFull = errors.New("no place")
+
+// dispatch gives an accepted run to its backend (R2), or finds that this is not possible (R3).
+func (d *driver) dispatch(r store.Run) error {
+	changes := d.b.changes()
+	conn, err := d.b.usable(d.b.ctx, r.Backend)
+	if err != nil {
+		if left := time.Until(r.Since.Add(d.b.Patience)); left > 0 {
+			d.b.wait(min(left, time.Second), d.wake, changes)
+			return nil
+		}
+	}
+	var request domain.StartRequest
+	r, err = d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error {
+		if r.State != statemachine.RunAccepted {
+			return nil // Cancelled in the meantime.
+		}
+		no := func(code domain.Code) error { return tx.Move(ctx, r, "R3", store.Outcome{Reason: code}) }
+		if conn == nil {
+			return no(domain.BackendUnavailable)
+		}
+		if ends := r.Last.GrantEnds; ends != nil && !time.Now().Before(*ends) {
+			return no(domain.DecisionRequired)
+		}
+		w, err := tx.Workspace(ctx, r.Workspace)
+		if err != nil {
+			return err
+		}
+		if err := ready(ctx, tx, w); err != nil {
+			return no(domain.CodeOf(err))
+		}
+		target, err := tx.Backend(ctx, r.Backend, false)
+		if err != nil {
+			return err
+		}
+		if err := target.Report.Satisfies(r.Spec); err != nil {
+			return no(domain.CodeOf(err))
+		}
+		free, err := tx.Room(ctx, target, d.b.PerTenant)
+		if err != nil {
+			return err
+		}
+		if !free {
+			return errFull
+		}
+		r.Last.Journal = conn.journal
+		if err := tx.Move(ctx, r, "R2", store.Outcome{}); err != nil {
+			return err
+		}
+		if w.State != statemachine.WorkspaceInUse {
+			if err := tx.MoveWorkspace(ctx, &w, "W5", ""); err != nil {
+				return err
+			}
+		}
+		request = domain.StartRequest{
+			Tenant: r.Tenant, Run: r.ID, Attempt: r.Last.ID, Previous: r.Last.Parent, Token: r.Last.Token, Spec: r.Spec, SpecHash: r.SpecHash,
+		}
+		return nil
+	})
+	if errors.Is(err, errFull) {
+		d.b.wait(time.Second, d.wake, changes)
+		return nil
+	}
+	if err != nil || request.Run == "" {
+		return err
+	}
+	// The dispatch is stored. From here on the backend may have the run, whatever happens to us.
+	d.conn, d.sent = conn, ""
+	ctx, cancel := context.WithTimeout(d.b.ctx, callTime)
+	defer cancel()
+	if request.Previous == "" {
+		_, err = conn.adapter.StartRun(ctx, request)
+	} else {
+		_, err = conn.adapter.ResumeRun(ctx, request)
+	}
+	switch {
+	case err == nil || d.b.ctx.Err() != nil:
+		return nil
+	case unclear(err):
+		return d.lose()
+	}
+	return d.refused(domain.CodeOf(err))
+}
+
+// ready says whether a run may start in a workspace and files may be used.
+func ready(ctx context.Context, tx *store.Tx, w store.Workspace) error {
+	if !w.State.Usable() {
+		return domain.Errorf(domain.WorkspaceNotReady, "the workspace is %s", w.State)
+	}
+	if w.Authorization != "" {
+		a, err := tx.Authorization(ctx, w.Authorization)
+		if err != nil {
+			return err
+		}
+		if a.Revoked != nil {
+			return domain.Errorf(domain.LocalRootNotAuthorized, "the permission to use this directory was revoked")
+		}
+	}
+	return nil
+}
+
+// refused ends an attempt that never started (R5, or R9 if a stop was asked for).
+func (d *driver) refused(code domain.Code) error {
+	_, err := d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error { return notStarted(ctx, tx, r, code) })
+	return err
+}
+
+func notStarted(ctx context.Context, tx *store.Tx, r *store.Run, code domain.Code) error {
+	if r.State == statemachine.RunStopping {
+		return tx.Move(ctx, r, "R9", store.Outcome{Result: domain.Cancelled})
+	}
+	if code == "" {
+		code = domain.Internal
+	}
+	return tx.Move(ctx, r, "R5", store.Outcome{Reason: code})
+}
+
+// lose records that nobody knows what the run does now (R10).
+func (d *driver) lose() error {
+	d.conn, d.sent = nil, ""
+	d.losses++
+	_, err := d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error {
+		if !statemachine.Run.Allows("R10", r.State) {
+			return nil
+		}
+		return tx.Move(ctx, r, "R10", store.Outcome{})
+	})
+	return err
+}
+
+// follow stores what the backend reports until the attempt ends or the connection does.
+func (d *driver) follow(r store.Run) error {
+	ctx, cancel := context.WithCancel(d.b.ctx)
+	defer cancel()
+	reports, err := d.conn.adapter.Events(ctx, r.ID, r.Last.ID, r.Last.Source+1)
+	if err != nil {
+		return d.lose()
+	}
+	for {
+		if err := d.pass(r); err != nil {
+			return d.lose()
+		}
+		select {
+		case <-d.b.ctx.Done():
+			return nil
+		case <-d.wake:
+			if r, err = d.look(); err != nil {
+				return err
+			}
+		case e, open := <-reports:
+			if !open {
+				if d.b.ctx.Err() != nil {
+					return nil
+				}
+				return d.lose()
+			}
+			r, err = d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error { return apply(ctx, tx, r, e) })
+			if err != nil {
+				if unclear(err) || domain.Is(err, domain.PreconditionFailed) {
+					return err // The database. The event is read again.
+				}
+				d.b.Log.Error("a backend reported something impossible", "run_id", d.run, "kind", e.Kind, "source_seq", e.Source)
+				return d.lose()
+			}
+			if e.Kind.Last() {
+				return nil
+			}
+		}
+	}
+}
+
+// pass tells the backend about a stop that is stored.
+func (d *driver) pass(r store.Run) error {
+	if r.CancelMode == "" || r.CancelMode == d.sent {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(d.b.ctx, callTime)
+	defer cancel()
+	err := d.conn.adapter.CancelRun(ctx, domain.CancelRequest{Run: r.ID, Attempt: r.Last.ID, Token: r.Last.Token, Mode: r.CancelMode})
+	if err == nil {
+		d.sent = r.CancelMode
+	}
+	return err
+}
+
+// apply stores one report and what follows from it. Each is stored once: a repeated one is skipped,
+// and one with a gap before it is refused.
+func apply(ctx context.Context, tx *store.Tx, r *store.Run, e domain.AttemptEvent) error {
+	if e.Source <= r.Last.Source {
+		return nil
+	}
+	if e.Source != r.Last.Source+1 {
+		return domain.Errorf(domain.Conflict, "report %d came after %d", e.Source, r.Last.Source)
+	}
+	r.Last.Source = e.Source
+	o := store.Outcome{At: e.OccurredAt}
+	move := func(rule string) error { return tx.Move(ctx, r, rule, o) }
+	switch e.Kind {
+	case domain.Prepared:
+		if r.State == statemachine.RunProvisioning {
+			return move("R4")
+		}
+	case domain.ProcessStarted:
+		r.Last.Started = &e.OccurredAt
+		data := events.Started{Run: r.ID, Attempt: r.Last.ID, Process: e.Process, PID: e.PID, BootID: events.Text(e.BootID)}
+		if err := tx.Record(ctx, r, e.OccurredAt, data); err != nil {
+			return err
+		}
+		if r.State == statemachine.RunReady {
+			return move("R6")
+		}
+		if r.Last.State == statemachine.AttemptDispatched {
+			// A stop was asked for before the process was there.
+			return tx.SetAttempt(ctx, r, statemachine.AttemptStarted, o)
+		}
+	case domain.OutputRecorded:
+		if err := tx.Record(ctx, r, e.OccurredAt, events.Output{
+			Run: r.ID, Attempt: r.Last.ID, Process: e.Process, Stream: e.Stream, Offset: e.Offset, Length: e.Length,
+			Artifact: e.Artifact, Truncated: e.Truncated,
+		}); err != nil {
+			return err
+		}
+		if e.Artifact != nil {
+			if err := tx.AddArtifact(ctx, r, "output."+e.Stream, *e.Artifact); err != nil {
+				return err
+			}
+		}
+	case domain.ArtifactCreated:
+		if err := tx.AddArtifact(ctx, r, e.Artifacts, *e.Artifact); err != nil {
+			return err
+		}
+		if err := tx.Record(ctx, r, e.OccurredAt, events.Artifact{Run: r.ID, Attempt: r.Last.ID, Artifact: *e.Artifact, Kind: e.Artifacts}); err != nil {
+			return err
+		}
+	case domain.Stopping:
+		if statemachine.Run.Allows("R7", r.State) {
+			return move("R7")
+		}
+	case domain.ProcessExited:
+		data := events.Exited{Run: r.ID, Attempt: r.Last.ID, Process: e.Process, Exit: events.NewExit(*e.Exit)}
+		if err := tx.Record(ctx, r, e.OccurredAt, data); err != nil {
+			return err
+		}
+		return exited(ctx, tx, r, o, *e.Exit)
+	case domain.NotStarted:
+		if e.Cancelled && r.State != statemachine.RunStopping {
+			if err := move("R7"); err != nil {
+				return err
+			}
+		}
+		return notStarted(ctx, tx, r, e.ReasonCode)
+	default:
+		return domain.Errorf(domain.Invalid, "a report of an unknown kind")
+	}
+	return tx.SetAttempt(ctx, r, r.Last.State, o)
+}
+
+func exited(ctx context.Context, tx *store.Tx, r *store.Run, o store.Outcome, exit domain.Exit) error {
+	o.Exit, o.Result = &exit, exit.Result()
+	switch r.State {
+	case statemachine.RunReconciling:
+		return tx.Move(ctx, r, "R12", o)
+	case statemachine.RunStopping:
+		return tx.Move(ctx, r, "R9", o)
+	case statemachine.RunRunning:
+		if o.Result == domain.Succeeded || o.Result == domain.Failed {
+			return tx.Move(ctx, r, "R8", o)
+		}
+		// The backend stopped it and did not say so before.
+		if err := tx.Move(ctx, r, "R7", store.Outcome{At: o.At}); err != nil {
+			return err
+		}
+		return tx.Move(ctx, r, "R9", o)
+	}
+	return domain.Errorf(domain.InvalidTransition, "a process ended that was never reported as started")
+}
+
+// reconcile asks the worker what became of a lost run (R11 to R14, R19 to R21).
+func (d *driver) reconcile(r store.Run) error {
+	left := time.Until(r.Since.Add(d.b.Reconcile))
+	changes := d.b.changes()
+	conn := d.b.connected(r.Backend)
+	if conn == nil && left > 0 {
+		d.b.wait(min(left, time.Second), changes)
+		return nil
+	}
+	if d.losses > 1 && !d.b.wait(backoff(d.losses)) {
+		return nil
+	}
+	if r.State == statemachine.RunLost {
+		if err := d.move("R11", store.Outcome{}); err != nil {
+			return err
+		}
+	}
+	if conn == nil {
+		return d.unknown()
+	}
+	ctx, cancel := context.WithTimeout(d.b.ctx, callTime)
+	defer cancel()
+	status, err := conn.adapter.Attempt(ctx, r.ID, r.Last.ID)
+	if err != nil {
+		if conn.ended() || d.b.ctx.Err() != nil {
+			return nil // It stays in reconciliation, and the next worker is asked.
+		}
+		return err
+	}
+	resume := func(rule string) error {
+		_, err := d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error {
+			if err := tx.Move(ctx, r, rule, store.Outcome{}); err != nil {
+				return err
+			}
+			if rule == "R21" && r.CancelMode != "" {
+				return tx.Move(ctx, r, "R7", store.Outcome{})
+			}
+			return nil
+		})
+		if err == nil {
+			d.conn, d.sent = conn, ""
+		}
+		return err
+	}
+	switch status.Phase {
+	case domain.PhasePrepared, domain.PhaseNotStarted:
+		// What came of it is among the reports that are read next.
+		return resume("R21")
+	case domain.PhaseRunning:
+		if r.CancelMode != "" {
+			return resume("R20")
+		}
+		return resume("R13")
+	case domain.PhaseFinished:
+		d.losses++ // If the reports do not come to their end now, the next try waits.
+		return d.replay(conn, r)
+	case domain.PhaseUnknown:
+		if conn.journal == r.Last.Journal {
+			return d.move("R19", store.Outcome{Reason: domain.BackendUnavailable})
+		}
+	}
+	if err := d.replay(conn, r); err != nil {
+		return err
+	}
+	return d.unknown()
+}
+
+// unknown ends a run whose outcome nobody can tell. It is never started again without a new decision.
+func (d *driver) unknown() error {
+	_, err := d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error {
+		if r.State != statemachine.RunReconciling {
+			return nil
+		}
+		return tx.Move(ctx, r, "R14", store.Outcome{Reason: domain.OutcomeUnknown})
+	})
+	return err
+}
+
+// replay stores the reports that were missed. The last one ends the run (R12).
+func (d *driver) replay(conn *connection, r store.Run) error {
+	ctx, cancel := context.WithTimeout(d.b.ctx, callTime)
+	defer cancel()
+	reports, err := conn.adapter.Events(ctx, r.ID, r.Last.ID, r.Last.Source+1)
+	if err != nil {
+		return nil // Nothing to read. The state decides what follows.
+	}
+	for e := range reports {
+		if _, err := d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error { return apply(ctx, tx, r, e) }); err != nil {
+			return err
+		}
+		if e.Kind.Last() {
+			break
+		}
+	}
+	return nil
+}
+
+// cleanUp lets the backend remove what the attempts left, and closes the run (R16).
+func (d *driver) cleanUp(r store.Run) error {
+	changes := d.b.changes()
+	var report *domain.CleanupReport
+	if r.Last.Journal != "" {
+		held := false
+		err := d.b.Store.In(d.b.ctx, d.tenant, func(tx *store.Tx) error {
+			w, err := tx.Workspace(d.b.ctx, r.Workspace)
+			held = w.State == statemachine.WorkspaceQuarantined
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		conn := d.b.connected(r.Backend)
+		if conn == nil || held {
+			// What a held workspace had to do with is kept as well, until it is released.
+			d.b.wait(time.Second, changes)
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(d.b.ctx, workspaceTime)
+		defer cancel()
+		done, err := conn.adapter.Cleanup(ctx, r.ID)
+		if err != nil {
+			if conn.ended() {
+				return nil
+			}
+			return err
+		}
+		report = &done
+	}
+	_, err := d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error {
+		if err := tx.Closed(ctx, r, report); err != nil {
+			return err
+		}
+		w, err := tx.Workspace(ctx, r.Workspace)
+		if err != nil || w.State != statemachine.WorkspaceInUse {
+			return err
+		}
+		others, err := tx.OtherRuns(ctx, w.ID, r.ID)
+		if err != nil || others > 0 {
+			return err
+		}
+		return tx.MoveWorkspace(ctx, &w, "W6", "")
+	})
+	return err
+}
