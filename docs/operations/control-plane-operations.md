@@ -162,7 +162,7 @@ Work that cannot succeed is given up. The audit trail has an entry with the outc
 
 An approval whose work failed stays approved and is never carried out later by itself. Decide again when the cause is gone.
 
-A link lets in a passkey, so nobody has two that work at the same time. The audit trail says what became of a link that did not go out at once:
+A link lets in a passkey, so a second one waits until the first is over. The audit trail says what became of a link that did not go out at once:
 
 | Outcome and code | What it means |
 |---|---|

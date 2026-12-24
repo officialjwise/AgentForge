@@ -284,8 +284,9 @@ export class Jobs {
     if (!other) throw new Final("taken");
     return other;
   }
-  // A link lets in a passkey. So nobody has two that work, and whoever has a passkey gets none: with it
-  // they add another one in the console.
+  // A link lets in a passkey. So a second one waits until the first is over, and whoever has a passkey gets
+  // none: with it they add another one in the console. After an answer that got lost another link goes out,
+  // because the first may never have left. Only one of the two is written down, so a second passkey is found.
   private async link(job: Claimed, subject: string | null, at: Hands): Promise<Done | Date> {
     const there = subject && (await at.credentials(subject));
     if (!subject || !there) throw new Final("absent");

@@ -13,8 +13,8 @@ An independent review of Phase 3C named fourteen points. They and what became of
 
 - Staff: only a link adds a first passkey, and without a passkey a password opens nothing. Keycloak's
   own applications are switched off for them, and they cannot change the name that a customer sees.
-  Nobody has two links that work, and a passkey that no link and no visit from the console explains
-  is reported.
+  A second link waits until the first one is over, and a passkey that no link and no visit from the
+  console explains is reported.
 - First owner: the setup token is for one named person (`pnpm admin:bootstrap prepare --person`).
 - Recovery: one contact at least is somebody outside of the staff. Another key or other contacts are
   written down, and the staff and the former contacts get an email.

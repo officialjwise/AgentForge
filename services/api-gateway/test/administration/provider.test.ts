@@ -159,7 +159,7 @@ async function office(t: TestContext) {
       )
     ).rows.map((r) => r.id);
   // Somebody signed in, or registered a factor from the console, so their factors are read.
-  const reading = (who: Colleague, parameters: object = {}) =>
+  const reading = (who: Pick<Colleague, "id">, parameters: object = {}) =>
     f.beyond(
       `INSERT INTO platform.provider_jobs (id,realm,kind,subject_id,parameters,correlation_id,created_at,
  available_at) VALUES ($1,'staff','read_factors',$2,$3,'req_test',now(),now())`,
@@ -351,6 +351,7 @@ test("nobody has two links that work, and none keeps back what is decided meanwh
 });
 test("a lost connection never makes a second account and never loses the link", async (t) => {
   const o = await office(t);
+  let both = 0;
   const tried = await o.everywhere(o.invited, async ({ email, approval, target }, broken) => {
     const accounts = o.staff.directory.at(email);
     assert.equal(accounts.length, 1, broken);
@@ -375,9 +376,25 @@ test("a lost connection never makes a second account and never loses the link", 
       ],
       broken,
     );
+    if (accounts[0]!.links.length === 1) return;
+    // The first link had gone out before the connection broke, so two of them work, and only one is known.
+    // When both are used, one passkey has its reason and the other one is found.
+    both++;
+    accounts[0]!.ways.push(way("password"), way("webauthn", "Laptop"), way("webauthn", "Stranger"));
+    await o.reading({ id: internal("stf", target)! });
+    await o.work();
+    assert.deepEqual(
+      (await o.said(target)).slice(2),
+      [
+        ["authenticator.added", "allowed", "expected"],
+        ["authenticator.added", "allowed", "unexpected"],
+      ],
+      broken,
+    );
   });
   // Two pieces of work: neither of them has only a few moments.
   assert.ok(tried.database >= 40 && tried.provider >= 6, JSON.stringify(tried));
+  assert.ok(both >= 2, "It breaks after the link at the provider and at the database");
   await o.f.trail();
 });
 test("an account that is there already is only taken when nobody can use it", async (t) => {

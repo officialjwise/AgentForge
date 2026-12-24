@@ -11,7 +11,7 @@
 -- taken over, because the administration's role may write the approvals on which they rest.
 -- One new table. Three constraints are replaced, each under a short lock. Forward fix: later migration.
 
--- A second link waits until the first one is over, so that nobody has two of them.
+-- A second link waits until the first one is over.
 ALTER TABLE platform.provider_jobs ADD COLUMN sent_at timestamptz,ADD COLUMN held_until timestamptz;
 ALTER TABLE platform.provider_jobs ADD CONSTRAINT only_a_link_is_sent
  CHECK (kind='set_up' OR (sent_at IS NULL AND held_until IS NULL));
