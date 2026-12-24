@@ -136,9 +136,9 @@ export function SignedIn({
     <SessionGate>
       {(session) => (
         <SettingsNavProvider linkLocation={sameScreenSettingsLocation}>
-          <SignedInPage panel={panel} session={session}>
+          <SignedInPanel panel={panel} session={session}>
             {children}
-          </SignedInPage>
+          </SignedInPanel>
           {settings === "personal" ? <LiveSettingsDialog /> : null}
         </SettingsNavProvider>
       )}
@@ -146,7 +146,8 @@ export function SignedIn({
   );
 }
 
-function SignedInPage({
+/** The brand-panel page for somebody signed in: the content, then Settings and Sign out. */
+export function SignedInPanel({
   panel,
   session,
   children,

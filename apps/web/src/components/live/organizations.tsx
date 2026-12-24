@@ -1,10 +1,10 @@
 "use client";
 
-import { Building2, ChevronRight, PauseCircle, UserRound } from "lucide-react";
+import { Building2, ChevronRight, PauseCircle, Plus, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent, type MouseEvent } from "react";
-import { Alert, Button, TextField } from "@agentforge/ui/react";
+import { Alert, Badge, Button, Panel, PanelBody, TextField } from "@agentforge/ui/react";
 import {
   getMe,
   listMyInvitations,
@@ -18,16 +18,17 @@ import { apiClient, newIdempotencyKey } from "@/api/client";
 import {
   createOrganization,
   ensurePersonalWorkspace,
-  findMembership,
   getOrganization,
   listNotices,
   SELECT_ORGANIZATION,
   type Notice,
   type Organization,
 } from "@/api/organizations";
+import { listProjects } from "@/api/projects";
 import { Time } from "@/components/Time";
 import { InlineConfirm } from "@/components/settings/InlineConfirm";
 import { SettingsLink } from "@/components/settings/links";
+import { ListRow } from "@/components/workspace/page-parts";
 import {
   destinationFor,
   suggestOrgSlug,
@@ -41,7 +42,7 @@ import { describeProblem, type Problem } from "@/lib/problems";
 import { safeReturn, withReturn } from "@/lib/return-path";
 import { ORG_ROLE_LABELS } from "@/lib/roles";
 import { BackTo, Heading } from "./layout";
-import { LiveSettingsDialog } from "./settings/LiveSettingsDialog";
+import { useLiveOrganization } from "./settings/organization";
 import { SignedIn } from "./signed-in";
 import {
   LiveProblem,
@@ -501,48 +502,11 @@ function CreateOrganization() {
 
 /* An organization's start page ------------------------------------------------------------------ */
 
-/** `/{org}` in the live app: the organization at this address, if the person belongs to it. */
-export function LiveOrganizationHome({ slug }: { slug: string }) {
-  return (
-    <SignedIn panel="organization" settings="page">
-      <OrganizationHome slug={slug} />
-    </SignedIn>
-  );
-}
-
-/**
- * The organization's page. Settings sits in the organization only once the membership is read and
- * the organization is active; before that, and for one that is closed or not found, it has the
- * person's own sections.
- */
-function OrganizationHome({ slug }: { slug: string }) {
-  const [found, reload] = useRead(() => findMembership(apiClient(), slug));
-  const scope = found.state === "done" && found.data?.status === "active" ? found.data : null;
-  return (
-    <>
-      {found.state === "loading" ? (
-        <p className="auth-note" role="status">
-          Loading the organization…
-        </p>
-      ) : found.state === "failed" ? (
-        <LiveProblem problem={found.problem} retryAfter={found.retryAfter} onRetry={reload} />
-      ) : found.data === null ? (
-        <OrganizationNotFound />
-      ) : found.data.status !== "active" ? (
-        <OrganizationClosed membership={found.data} />
-      ) : (
-        <OrganizationView membership={found.data} />
-      )}
-      <LiveSettingsDialog organization={scope} />
-    </>
-  );
-}
-
 /**
  * The same state for an organization that does not exist and one the person does not belong to, so
  * the page says nothing about other people's organizations.
  */
-function OrganizationNotFound() {
+export function OrganizationNotFound() {
   return (
     <>
       <Heading icon={<Building2 size={18} />} title="Organization not found">
@@ -564,7 +528,7 @@ const NOTICE_TONE: Record<Notice["kind"], "info" | "warning" | "danger"> = {
 };
 
 /** State S3: the API refuses everything in a suspended organization, so nothing in it is read. */
-function OrganizationClosed({ membership: m }: { membership: Membership }) {
+export function OrganizationClosed({ membership: m }: { membership: Membership }) {
   return (
     <>
       <Heading
@@ -588,17 +552,35 @@ function OrganizationClosed({ membership: m }: { membership: Membership }) {
   );
 }
 
-function OrganizationView({ membership: m }: { membership: Membership }) {
+/** How many active projects the start page lists. */
+export const START_PROJECTS = 5;
+
+/**
+ * `/{org}` in the live app: the organization's start page, inside the workspace
+ * (`LiveWorkspaceLayout` has read the membership). The approved Home, on the server's answers:
+ * the organization's status and the platform's notices, then its projects, or the first steps when
+ * it has none. Describing a task needs the agent runtime and is marked as planned.
+ */
+export function LiveOrganizationStart() {
+  const m = useLiveOrganization();
   const [org, reloadOrg] = useRead(() => getOrganization(apiClient(), m.id));
   const [notices, reloadNotices] = useRead(() => listNotices(apiClient()));
+  const [projects, reloadProjects] = useRead(() =>
+    listProjects(apiClient(), m.id, { status: "active", limit: START_PROJECTS }),
+  );
   const personal = m.governance === "personal";
+  const mayCreate = allows(m, "project.create");
+  const newProject = `/${m.slug}/projects/new`;
   return (
-    <>
-      <Heading title={m.name}>
-        {personal
-          ? "Your personal workspace. Only you work here."
-          : `Your role: ${ORG_ROLE_LABELS[m.role]}.`}
-      </Heading>
+    <div className="home">
+      <div className="home-hero">
+        <h1 className="page-title home-title">{m.name}</h1>
+        <p className="home-lede">
+          {personal
+            ? "Your personal workspace. Only you work here."
+            : `Your role: ${ORG_ROLE_LABELS[m.role]}.`}
+        </p>
+      </div>
       {org.state === "failed" ? (
         <LiveProblem problem={org.problem} retryAfter={org.retryAfter} onRetry={reloadOrg} />
       ) : org.state === "done" && org.data.status !== "active" ? (
@@ -626,20 +608,91 @@ function OrganizationView({ membership: m }: { membership: Membership }) {
           ))}
         </>
       ) : null}
+      {projects.state === "loading" ? (
+        <p className="auth-note" role="status">
+          Loading projects…
+        </p>
+      ) : projects.state === "failed" ? (
+        <LiveProblem
+          problem={projects.problem}
+          retryAfter={projects.retryAfter}
+          onRetry={reloadProjects}
+        />
+      ) : projects.data.data.length === 0 ? (
+        <ol className="first-steps">
+          <li>
+            <span className="first-step-n">1</span>
+            <div>
+              <p className="font-medium">Create a project</p>
+              <p className="muted text-sm">A name and an address. Takes a minute.</p>
+            </div>
+            {mayCreate ? (
+              <Link href={newProject} className="af-btn" data-variant="primary">
+                <Plus size={16} aria-hidden="true" /> New project
+              </Link>
+            ) : (
+              <span className="text-sm subtle">Ask an owner or admin</span>
+            )}
+          </li>
+          <li>
+            <span className="first-step-n">2</span>
+            <div>
+              <p className="font-medium">
+                Connect a repository <Badge tone="neutral">Planned</Badge>
+              </p>
+              <p className="muted text-sm">
+                A new repository, one you already have, or none for now. Only the repositories you
+                choose are read.
+              </p>
+            </div>
+          </li>
+          <li>
+            <span className="first-step-n">3</span>
+            <div>
+              <p className="font-medium">
+                Describe your first task <Badge tone="neutral">Planned</Badge>
+              </p>
+              <p className="muted text-sm">You approve the plan before anything is edited.</p>
+            </div>
+          </li>
+        </ol>
+      ) : (
+        <Panel>
+          <PanelBody>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-medium">Projects</h2>
+              <Link href={`/${m.slug}/projects`} className="text-sm">
+                All projects
+              </Link>
+            </div>
+          </PanelBody>
+          <ul className="row-list">
+            {projects.data.data.map((p) => (
+              <ListRow
+                key={p.id}
+                href={`/${m.slug}/projects/${p.slug}`}
+                title={p.name}
+                meta={<span className="af-mono break-anywhere">{p.slug}</span>}
+              >
+                {p.description ? (
+                  <span className="clamp-2 muted text-sm">{p.description}</span>
+                ) : null}
+              </ListRow>
+            ))}
+          </ul>
+        </Panel>
+      )}
       <Alert tone="info" title="Planned">
-        Projects and the organization’s other settings will open from this page. People, and your
-        own account, sign-in and appearance, are in Settings.
+        Describing a task, and the rest of the workspace, open here as their services arrive.
+        People, and your own account, sign-in and appearance, are in Settings.
       </Alert>
-      <div className="auth-actions">
-        {allows(m, "member.read") ? (
-          <SettingsLink to="people" className="af-btn" data-variant="primary">
+      {allows(m, "member.read") ? (
+        <div className="auth-actions">
+          <SettingsLink to="people" className="af-btn" data-variant="secondary">
             People
           </SettingsLink>
-        ) : null}
-        <Link href={SELECT_ORGANIZATION} className="af-btn" data-variant="secondary">
-          Switch organization
-        </Link>
-      </div>
-    </>
+        </div>
+      ) : null}
+    </div>
   );
 }
