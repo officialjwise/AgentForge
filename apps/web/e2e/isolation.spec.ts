@@ -69,6 +69,9 @@ test("without a backend the root says the service is unavailable and shows no sa
     await expect(
       page.getByText(/Sample data|Northwind|Preview controls|You’re signed in as/),
     ).toHaveCount(0);
+    // The approved brand panel beside the page carries the product line; the page itself must not
+    // show the preview's workflow content.
+    await expect(page.locator("#main").getByText(/From task to reviewed code/)).toHaveCount(0);
   }
   expect(watch.external).toEqual([]);
 });
