@@ -6,6 +6,13 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4: dot segments in a return address
+
+- A return address after sign-in is refused when a segment of its path is `.` or `..`, with `%2e`
+  counted as a dot in any letter case, as a browser reads them. A browser resolves such a path
+  before it asks for the page, so `/x/../auth/sign-in` was the sign-in page and could loop sign-in.
+  Dots inside a segment, and in the query, are not affected.
+
 ### Phase 3D-4, fifth slice: choosing and creating an organization in the live app
 
 - `/auth/select-organization` lists the person's organizations from `GET /api/v1/me/organizations`

@@ -355,6 +355,10 @@ describe("sign-in return address", () => {
     expect(safeReturn("/northwind/logs?env=env-staging")).toBe("/northwind/logs?env=env-staging");
     // Only the /auth segment is refused, not a longer one.
     expect(safeReturn("/authors")).toBe("/authors");
+    // Dots inside a segment, or in the query, are not dot segments.
+    expect(safeReturn("/northwind/releases/v1.2")).toBe("/northwind/releases/v1.2");
+    expect(safeReturn("/a..b/.well")).toBe("/a..b/.well");
+    expect(safeReturn("/northwind/logs?q=..")).toBe("/northwind/logs?q=..");
   });
 
   it("rejects other sites, protocol-relative links, scripts and auth loops", () => {
@@ -366,6 +370,16 @@ describe("sign-in return address", () => {
       "/auth/sign-in",
       "/AUTH/sign-in",
       "/auth",
+      "/./auth/sign-in",
+      "/x/../auth/sign-in",
+      "/%2e/auth",
+      "/%2E/auth",
+      "/x/%2E%2e/auth",
+      "/x/.%2e/auth",
+      "/x/.%2E/auth",
+      "/x/%2E./auth",
+      "/northwind/..",
+      "/.",
       "northwind",
       "",
       null,
