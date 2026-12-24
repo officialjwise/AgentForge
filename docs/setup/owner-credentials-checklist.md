@@ -102,7 +102,7 @@ Before Phase 3C goes into production:
 | Who keeps the recovery key, who hears of every recovery, and how long one waits. Decided for development: the wait | OD-18 |
 | The longest emergency access, and when a customer may be told later. Decided for development: the longest time | OD-19 |
 | From which amount a second person has to approve | OD-21 |
-| Accepting the remaining risks R-14 and R-18, which are presented at the Phase 3 gate | [Threat model](../security/threat-model.md) |
+| Accepting the remaining risks R-14, R-18 and R-21, which are presented at the Phase 3 gate | [Threat model](../security/threat-model.md) |
 
 ### Values each server needs
 
@@ -134,4 +134,8 @@ None of these exists in the code yet. Do not create accounts for them now.
 
 ### Other decisions waiting for you
 
-They are not about credentials and are listed so that nothing is forgotten: the formal acceptance of Phase 2A, the adoption of ADR-0040, and the open points of version 1.1 of the evidence transport.
+They are not about credentials and are listed so that nothing is forgotten:
+
+- The formal acceptance of Phases 2A and 3
+- The acceptance of ADR-0018, ADR-0035, ADR-0042 to ADR-0048, and of ADR-0040 for production
+- The open points of version 1.1 of the evidence transport

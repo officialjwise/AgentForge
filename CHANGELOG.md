@@ -17,6 +17,17 @@ releasable artifacts exist; until then entries are grouped by phase.
 - `apps/web` depends on `@agentforge/sdk-typescript`; nothing uses it yet. No screen, session,
   CSRF or Content-Security-Policy change is part of this slice.
 
+### Notification catalogue: EM-033 to EM-100 in the registry, as designs (not sent)
+
+- The e-mail registry (`packages/email/src/catalogue.v1.json`, version 1.1.0) now lists the 68 designed
+  messages for billing, agent runs, code and tests, deployments, security and forensics, and summaries
+  with status `design_only`. Nothing sends them, queues them or renders them: no template or example
+  was added, and the runtime ignores the status.
+- Where no approved document names the sending service, the owner is `undecided` (billing and
+  summaries). Previews name no amount and no time limit. Each entry says which phase it waits for.
+- `packages/notification-design/catalogue.v1.json` keeps the design fields; a test keeps its shared
+  fields equal to the registry's.
+
 ### Phase 3D design work on preview data (2026-12-23; PR #42, merge `d2fb32c`)
 
 Merged, not formally accepted. The owner gave visual acceptance of the design that the review gallery
