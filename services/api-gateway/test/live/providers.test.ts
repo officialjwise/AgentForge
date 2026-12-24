@@ -341,7 +341,7 @@ test("signing in with Google and GitHub", async (t) => {
     assert.deepEqual(await ways(), ["github"]);
   });
 
-  // Two members of staff agree to reset a customer, and the relay carries it out here.
+  // Two members of staff decide about a customer, and the relay carries it out here.
   async function administration(t: TestContext) {
     const office = await bureau();
     const relayDb = pool(worker);
@@ -354,9 +354,11 @@ test("signing in with Google and GitHub", async (t) => {
     const guard = await office.colleague(["super_administrator"], "Sam Super"),
       owner = await office.colleague(["platform_owner"], "Petra Owner");
     return {
-      async decide(user: string) {
+      async decide(user: string, what = "mfa/reset") {
         const body = { reason: "Somebody else got into this account" };
-        const asked = await guard.as("POST", `/admin/v1/users/${user}/mfa/reset`, { body });
+        const asked = await guard.as("POST", `/admin/v1/users/${user}/${what}`, { body });
+        // Closing an account takes one person.
+        if (asked.json.outcome === "executed") return;
         const agreed = await owner.as(
           "POST",
           `/admin/v1/approvals/${asked.json.approval_id}/approve`,
@@ -589,9 +591,8 @@ test("signing in with Google and GitHub", async (t) => {
     const next = await begin();
     await next.page.submit("kc-form-login", { username: theirs, password: kofi.password });
     assert.equal(next.page.left, undefined);
-    // The address is right again, and the reset is decided again.
-    const right = { username: kofi.email, email: kofi.email, emailVerified: true };
-    await people.kc.put(kofi.path, right);
+    // Somebody puts the address from before back in Keycloak, and the reset is decided again.
+    await people.kc.put(kofi.path, { email: kofi.email });
     await decide(user.id);
     assert.deepEqual(await work(), { done: 1, failed: 0 });
     const path = await people.registered(kofi.email, { realm });
@@ -600,5 +601,41 @@ test("signing in with Google and GitHub", async (t) => {
       [(await people.kc.get(path)).enabled, await people.factors({ path })],
       [true, []],
     );
+  });
+  // The steps are those of docs/operations/control-plane-operations.md, "A customer's account".
+  await t.test("an account with somebody else's address goes back to its person", async (t) => {
+    const { decide, work } = await administration(t);
+    const esi = await account("esi");
+    const theirs = people.address("another.owner");
+    const at = await begin();
+    await password(esi, at);
+    const { user } = (await arrive(at)).session;
+    await begin("?action=update_email&return=/settings/security", at.b, at.page);
+    await at.page.submit("kc-update-email-form", { email: theirs });
+    await new Page().open(await people.linkSentTo(theirs));
+    // They sign in again, and from then on AgentForge knows only the address that they have chosen.
+    const thief = await begin();
+    await password({ ...esi, email: theirs }, thief);
+    const taken = (await arrive(thief)).session.user;
+    assert.deepEqual([taken.id, taken.email, taken.email_verified], [user.id, theirs, true]);
+
+    await decide(user.id, "disable");
+    await decide(user.id);
+    await work();
+    // The new account has their address as well, but nobody can use it yet.
+    const path = await people.registered(theirs, { realm });
+    assert.notEqual(path, esi.path);
+    assert.equal((await people.kc.get(path)).enabled, false);
+    await people.kc.put(path, { email: esi.email });
+    await decide(user.id, "reinstate");
+    assert.deepEqual(await work(), { done: 1, failed: 0 });
+    const { username, email, enabled } = await people.kc.get(path);
+    assert.deepEqual([username, email, enabled], [esi.email, esi.email, true]);
+
+    const back = await forgot(esi.email);
+    await back.page.open(await people.linkSentTo(esi.email));
+    await back.page.submit("kc-passwd-update-form", chosen(esi.password));
+    const hers = (await arrive(back)).session.user;
+    assert.deepEqual([hers.id, hers.email, hers.email_verified], [user.id, esi.email, true]);
   });
 });
