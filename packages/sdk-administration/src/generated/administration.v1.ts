@@ -1096,7 +1096,7 @@ export interface paths {
     };
     /**
      * List what does not fit together
-     * @description The relay process compares every minute: the newest entry of the trail and a stretch of the older ones with their copies outside, what was decided about customers with what stands in their trails, and every hour the second factors of staff with what was asked for. What was only late closes by itself once it is done.
+     * @description The relay process compares every minute: the newest entry of the trail and a stretch of the older ones with their copies outside, what was decided about customers with what stands in their trails, and every hour the second factors of staff with what was asked for. What was only late closes by itself once it is done, and so does customer_not_told as soon as somebody of the organization was told.
      */
     get: operations["listPlatformFindings"];
     put?: never;
@@ -1118,7 +1118,7 @@ export interface paths {
     put?: never;
     /**
      * Close a finding after looking into it
-     * @description Something that was changed or lost is not reported again after that, unless it changes once more. What is only late is reported again as long as it waits.
+     * @description Something that was changed or lost is not reported again after that, unless it changes once more. What is only late is reported again as long as it waits. Closing what was found about yourself is refused with policy.separation_of_duties.
      */
     post: operations["closePlatformFinding"];
     delete?: never;
@@ -2428,7 +2428,8 @@ export interface components {
         | "record_missing"
         | "record_overdue"
         | "factor_unknown"
-        | "provider_work_failed";
+        | "provider_work_failed"
+        | "customer_not_told";
       target_id: string;
       /** Format: date-time */
       found_at: string;

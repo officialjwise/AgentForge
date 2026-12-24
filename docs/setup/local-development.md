@@ -96,17 +96,23 @@ AgentForge's own staff use it. It has a realm, a session and a database user of 
 
 The example staff have accounts and no roles, because a role is always given by somebody. There are two ways to change that, and each database can go only one of them:
 
-- `pnpm db:seed staff` gives all eleven their roles. The two owners and the super administrator get theirs directly in your local database, which no program of the platform can do. The others are appointed as in real life: the super administrator asks and an owner agrees.
+- `pnpm db:seed staff` gives all eleven their roles. The two owners and the super administrator get theirs directly in your local database, which no program of the platform can do. The others are appointed as in real life: the super administrator asks and an owner agrees. It writes only into a database that `pnpm services:start` has marked as a local one.
 - You make the first owner yourself, like the first owner of a real platform. From then on everything takes a role that somebody has.
 
-For the second way there are two commands:
+For the second way the owner needs a passkey, and only a link adds somebody's first one. This sends it:
 
 ```bash
-pnpm admin:bootstrap prepare --reason "Owner of my development machine" --roles super_administrator
+pnpm identity:setup-link petra.owner@staff.agentforge.test
+```
+
+Open the link in the [local inbox](http://localhost:58025) with a browser that can keep a passkey, and add one. Then there are two commands:
+
+```bash
+pnpm admin:bootstrap prepare --person petra.owner@staff.agentforge.test --reason "Owner of my development machine" --roles super_administrator
 pnpm admin:bootstrap complete
 ```
 
-The second one asks for the token that the first one printed. Then it shows an address and a code. Open the address in a browser that can keep a passkey, and sign in as `petra.owner@staff.agentforge.test`. Keycloak asks for the password, for an authenticator code and then for a new passkey. A new passkey counts once it has been used, so the command refuses this first attempt. Wait a minute, run it again with the same token and use the passkey. All of this works once for each database. Add `--dry-run` to try it and change nothing. [Running the control plane](../operations/control-plane-operations.md#the-first-owner) explains what happens.
+The second one asks for the token that the first one printed. Then it shows an address and a code. Open the address in the same browser and sign in as `petra.owner@staff.agentforge.test`, with the password, an authenticator code and the passkey. All of this works once for each database. Add `--dry-run` to try it and change nothing. [Running the control plane](../operations/control-plane-operations.md#the-first-owner) explains what happens.
 
 To look at the API in a browser, let it receive the browser itself:
 
@@ -119,7 +125,7 @@ ADMIN_ORIGIN=http://127.0.0.1:3002 pnpm backend:dev
 
 Use `127.0.0.1` and not `localhost`. A browser sends the cookies of a host to all of its ports, so staff and customers never share one, and the API refuses to start if they do.
 
-On a developer's machine an authenticator app is enough to sign in (`STAFF_FACTOR=second_factor`). Everywhere else staff need a passkey or a security key. The commands above always do.
+On a developer's machine an authenticator app is enough to sign in: for the API because of `STAFF_FACTOR=second_factor`, and for Keycloak because setup applies the staff realm with that exception. Everywhere else both ask for a passkey or a security key. The commands above always do.
 
 ## Keycloak
 
@@ -136,9 +142,10 @@ The settings of both realms come from `infrastructure/identity/customer-realm.js
 | Command | What it does |
 |---|---|
 | `pnpm identity:provision` | Applies the files if they changed. Accounts and sessions stay |
-| `pnpm identity:check` | Lists every setting in Keycloak that differs from the files |
+| `pnpm identity:check` | Lists every setting in Keycloak that differs from the files, and every application that they do not name |
 | `pnpm identity:verify-restart` | Restarts Keycloak, then replaces its container, and checks that settings, pages and sign-ins are the same. Then it lets a start fail and checks that the next one works. Keycloak is away for some seconds, and the inbox is empty afterwards |
-| `pnpm identity:provision --force` | Applies the files even if they did not change, which undoes changes made in the console |
+| `pnpm identity:provision --force` | Applies the files even if they did not change, which undoes changes made in the console. An application that somebody added stays until they remove it |
+| `pnpm identity:setup-link <address>` | Sends an example member of staff the link that adds a passkey |
 | `pnpm identity:start`, `identity:stop`, `identity:restart`, `identity:status` | Control Keycloak, its database and the mail catcher alone |
 
 The look of the sign-in pages is described in the [theme guide](../../infrastructure/identity/themes/README.md).

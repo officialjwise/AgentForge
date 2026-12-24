@@ -76,7 +76,7 @@ The owner's instruction for the customer application is binding here: no passwor
 - After somebody disconnects AgentForge in their Google or GitHub account, existing sessions go on until they end for another reason. Disconnecting is possible on Keycloak's account page only, because our tokens are not valid there.
 - The page that connects a Google or GitHub account tells that an account with this address exists. Whoever controls such an address at the provider can start the connection, but the account's owner has to confirm it.
 - A compromised identity provider can sign in as anybody. Separate realms, audit entries and the rule that roles never come from tokens limit what follows from that. They do not prevent it.
-- Google and GitHub are tested with simulated providers in the suites. The owner tried both with real credentials on 2026-12-23; not every step has a result yet ([evidence](../evidence/phase-3b/README.md)).
+- Google and GitHub are tested with simulated providers in the suites. The owner tried both with real credentials on 2026-12-23 and 2026-12-24; not every step has a result yet ([evidence](../evidence/phase-3b/README.md)).
 
 ## Follow-ups
 
