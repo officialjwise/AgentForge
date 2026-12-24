@@ -87,7 +87,7 @@ States: `requested`, `provisioning`, `ready`, `in_use`, `idle`, `terminating`, `
 | W7 | `idle` | `terminating` | Idle TTL passed (default 30 min) or `DestroyWorkspace` | No hold, no legal hold, no run active |
 | W8 | `ready` | `terminating` | `DestroyWorkspace` | As W7 |
 | W9 | `terminating` | `terminated` | Cleanup report received | Report persisted |
-| W10 | any except `terminated` | `quarantined` | Security hold by an authorized role, with a reason | None; no new runs from now on |
+| W10 | any except `terminated`, `quarantined` | `quarantined` | Security hold by an authorized role, with a reason | None; no new runs from now on |
 | W11 | `quarantined` | `idle` | Release by an authorized role, with a reason | No active run |
 | W12 | `failed` | `terminating` | `DestroyWorkspace` | As W7 |
 | W13 | `requested` | `failed` | The backend refuses, or is not there | None |
