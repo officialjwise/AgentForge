@@ -30,7 +30,8 @@ releasable artifacts exist; until then entries are grouped by phase.
 - `/auth/create-organization` creates one with `POST /api/v1/orgs` and an `Idempotency-Key` that is
   kept while the same name and address are sent again. A taken address is shown at its field; the
   addresses `auth`, `api` and `account` are refused before sending, because the app's own routes
-  use them and the API does not refuse them yet.
+  use them and the API does not refuse them yet
+  ([DC-WEB-007](apps/web/docs/reserved-org-addresses.md)).
 - `/{org}` is a first start page for an organization the person belongs to: its name, their role,
   the platform's notices (`GET /api/v1/notices`), "changes are paused", and a suspended or
   scheduled deletion state. An organization that does not exist and one of somebody else's show
