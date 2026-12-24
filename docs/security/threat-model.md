@@ -777,7 +777,7 @@ All of it runs on development machines and in CI only: loopback addresses, synth
 - **Evidence access is tested against a synthetic store.** The signed request to the vault, its confirmation of the scope and the reconciliation after a crash follow with Phase 2B.
 - **Two accounts are not proof of two people.** Every approval by a second person can be faked by somebody who controls two accounts with two addresses. The record shows both accounts and not who is behind them.
 - **Late records are judged by times that their source states.** A source whose clock was ahead can date a record from the personal time after the change of a workspace, and an ordinary case then shows it ([ADR-0048](../adr/ADR-0048-personal-workspaces.md)). Where the source states how far its times may be off, that is taken into account.
-- **Google and GitHub** were tried by hand once, on 2026-12-23. [What passed and what is open](../evidence/phase-3b/README.md#trying-google-and-github-for-real).
+- **Google and GitHub** were tried by hand on 2026-12-23 and 2026-12-24. [What passed and what is open](../evidence/phase-3b/README.md#trying-google-and-github-for-real).
 - **Not tried:** real mailboxes, Safari.
 
 ## 10H. Phase 3C: platform administration

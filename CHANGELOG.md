@@ -32,6 +32,8 @@ An independent review of Phase 3C named fourteen points. They and what became of
 
 Beyond the review: Keycloak's account page says what to do when somebody disconnects their only way
 to sign in, and Keycloak's applications for administrators are off in the customers' realm as well.
+The results of the owner's second try with Google and GitHub are in the
+[record of Phase 3B](docs/evidence/phase-3b/README.md#trying-google-and-github-for-real).
 
 ### Phase 3D-4, fifth slice: choosing and creating an organization in the live app
 
