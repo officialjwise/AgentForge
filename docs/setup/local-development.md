@@ -36,6 +36,7 @@ The first run downloads the container images, so it takes a few minutes. You can
 | `pnpm backend:dev` | Builds and runs both APIs and the relay. Start it again after changing code |
 | `pnpm db:migrate` | Applies new database migrations |
 | `pnpm db:seed` | Adds the example organizations. Existing data stays |
+| `pnpm db:seed staff` | Gives the example staff their roles, see [The administration API](#the-administration-api) |
 | `pnpm env:check` | Says which settings are missing or wrong, and which optional parts are ready |
 | `pnpm backend:test` | Runs all backend tests on a database of their own |
 
@@ -91,7 +92,12 @@ This was tested in Chromium. Safari may refuse the session cookie, because it is
 
 AgentForge's own staff use it. It has a realm, a session and a database user of its own, and `pnpm backend:dev` starts it as well. The staff console does not use it yet.
 
-The example staff have accounts and no roles, because a role is always given by somebody. The first owner is made with two commands:
+The example staff have accounts and no roles, because a role is always given by somebody. There are two ways to change that, and each database can go only one of them:
+
+- `pnpm db:seed staff` gives all eleven their roles. The two owners and the super administrator get theirs directly in your local database, which no program of the platform can do. The others are appointed as in real life: the super administrator asks and an owner agrees.
+- You make the first owner yourself, like the first owner of a real platform. From then on everything takes a role that somebody has.
+
+For the second way there are two commands:
 
 ```bash
 pnpm admin:bootstrap prepare --reason "Owner of my development machine" --roles super_administrator

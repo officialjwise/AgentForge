@@ -301,18 +301,15 @@ const commands = {
     build();
     prepare(values(".env"));
   },
-  seed() {
+  // `pnpm db:seed` for customers, `pnpm db:seed staff` for the platform's own staff.
+  seed([who = "customers", ...more]) {
+    const scripts = { customers: "seed.mjs", staff: "seed-staff.mjs" };
+    if (more.length || !Object.hasOwn(scripts, who))
+      throw new Stop("Usage: pnpm db:seed, or pnpm db:seed staff");
     build();
-    const env = values(".env");
-    run(
-      "Adding the example data",
-      process.execPath,
-      [root + "infrastructure/environment/seed.mjs"],
-      {
-        cwd: gateway,
-        env,
-      },
-    );
+    const script = root + "infrastructure/environment/" + scripts[who];
+    const options = { cwd: gateway, env: values(".env") };
+    run("Adding the example data", process.execPath, [script], options);
   },
   dev,
   bootstrap: (args) => ceremony("bootstrap", args),
