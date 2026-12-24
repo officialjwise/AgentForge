@@ -78,7 +78,9 @@ TEST(FileRoles, AreTheOnesOfTheRegistry) {
 
 TEST(ExportManifests, RoundTripIsExact) {
   for (const std::string name :
-       {"full", "redacted", "full-without-records", "redacted-with-an-unknown-role"}) {
+       {"full", "redacted", "full-with-counts-only", "full-without-records",
+        "redacted-with-an-unknown-role", "full-naming-what-is-not-redacted",
+        "redacted-naming-what-is-not-redacted"}) {
     const auto document = golden(name);
     const auto json = signed_export_manifest_to_json(document);
     const auto again = decode_signed_export_manifest(json);
@@ -213,6 +215,61 @@ TEST(ExportManifests, WithheldBatchesAreNamedCompletelyOrNotAtAll) {
   EXPECT_FALSE(with_ids({first}, {first, second})) << "under two reasons";
   EXPECT_FALSE(with_ids({first}, {second, "bat_3"})) << "not a batch ID";
   EXPECT_FALSE(with_ids({"evd_01j0000000e008000000000001"}, {second, third}));
+}
+
+// Schema 1.2 lets a manifest say which parts of the bundle no redaction touched. A manifest of
+// schema 1.0 or 1.1 does not say, and is read as before.
+TEST(ExportManifests, WhatNoRedactionTouchedIsNamedInOrderOrNotAtAll) {
+  using Parts = std::vector<std::string>;
+  const auto with_parts = [](const std::string& vector, const Parts& parts) {
+    return accepted(vector, [&](ExportManifest& m) { m.not_redacted = parts; });
+  };
+  for (const std::string vector : {"full", "redacted"}) {
+    EXPECT_TRUE(with_parts(vector, {})) << "as schemas 1.0 and 1.1 have it";
+    EXPECT_TRUE(with_parts(vector, {"custody_records", "manifest_names"}));
+    EXPECT_TRUE(with_parts(vector, {"custody_records"}));
+    EXPECT_TRUE(with_parts(vector, {"manifest_names"}));
+    EXPECT_FALSE(with_parts(vector, {"manifest_names", "custody_records"})) << "not sorted";
+    EXPECT_FALSE(with_parts(vector, {"custody_records", "custody_records"})) << "twice";
+    EXPECT_FALSE(with_parts(vector, {"custody_records", "envelopes"})) << "not of the contract";
+  }
+}
+
+TEST(ExportManifests, AMinorVersionIsOneThatThisReaderKnows) {
+  const auto with_minor = [](std::optional<std::uint64_t> minor) {
+    return accepted("redacted", [&](ExportManifest& m) { m.schema_minor = minor; });
+  };
+  EXPECT_TRUE(with_minor(std::nullopt)) << "as schemas 1.0 and 1.1 have it";
+  EXPECT_TRUE(with_minor(kExportManifestMinor));
+  EXPECT_FALSE(with_minor(1)) << "the member came with minor version 2";
+  EXPECT_FALSE(with_minor(kExportManifestMinor + 1))
+      << "written to a schema this reader does not know";
+}
+
+TEST(ExportManifests, AManifestOfSchema11IsReadAsBeforeAndSaysNothingAboutRedaction) {
+  for (const std::string name : {"full", "redacted", "full-with-counts-only"}) {
+    const auto file = read_contract("fixtures/evidence-export/manifests/" + name + ".json");
+    const auto before = golden(name);
+    // It has no such member, it is read, and it has the bytes and the hash it always had.
+    EXPECT_TRUE(before.manifest.not_redacted.empty()) << name;
+    EXPECT_FALSE(before.manifest.schema_minor.has_value()) << name;
+    EXPECT_EQ(export_manifest_to_json(before.manifest).find("not_redacted"), nullptr) << name;
+    const auto hash = export_manifest_hash(before.manifest);
+    ASSERT_TRUE(hash.has_value()) << name;
+    EXPECT_EQ(JsonValue(hash.value().to_string()), *file.find("manifest_hash")) << name;
+  }
+  // The vectors of schema 1.2 are the same exports with the one member more.
+  const std::vector<std::pair<std::string, std::string>> pairs{
+      {"full", "full-naming-what-is-not-redacted"},
+      {"redacted", "redacted-naming-what-is-not-redacted"}};
+  for (const auto& [as_it_was, with_the_member] : pairs) {
+    auto named = golden(with_the_member).manifest;
+    EXPECT_EQ(named.not_redacted, (std::vector<std::string>{"custody_records", "manifest_names"}));
+    EXPECT_EQ(named.schema_minor, kExportManifestMinor);
+    named.not_redacted.clear();
+    named.schema_minor.reset();
+    EXPECT_EQ(export_manifest_to_json(named), export_manifest_to_json(golden(as_it_was).manifest));
+  }
 }
 
 TEST(ExportSignatures, NeedATrustedExportKey) {

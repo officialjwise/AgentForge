@@ -344,6 +344,22 @@ void add_manifests(Files& files, const ExportManifest& full, const ExportManifes
   add_manifest(files, "full-with-counts-only",
                "The same export as schema 1.0 has it: withheld batches are counted, not named.",
                counted);
+  // Schema 1.2. The vectors above are as schema 1.1 has them and keep their bytes.
+  const auto parts = agentforge::evidence::exports::parts_not_redacted();
+  auto marked = redacted;
+  marked.not_redacted.assign(parts.begin(), parts.end());
+  marked.schema_minor = kExportManifestMinor;
+  add_manifest(files, "redacted-naming-what-is-not-redacted",
+               "The same redacted export as schema 1.2 has it: the manifest names the parts that "
+               "no redaction touched.",
+               marked);
+  marked = full;
+  marked.not_redacted.assign(parts.begin(), parts.end());
+  marked.schema_minor = kExportManifestMinor;
+  add_manifest(files, "full-naming-what-is-not-redacted",
+               "The same full export as schema 1.2 has it. The parts are as they were written in "
+               "either mode.",
+               marked);
   auto empty = base;
   empty.mode = ExportMode::full;
   empty.selection = ExportSelection::whole_case;
@@ -538,6 +554,22 @@ std::vector<Refusal> statement_refusals(const ExportManifest& full,
        [](JsonValue& m) {
          name_withheld(m, {}, {"bat_01j0000000e008000000000003", "bat_01j0000000e008000000000004"});
        }},
+      {"not-redacted-part-unknown", "A part that the contract does not name.", true, &redacted,
+       [](JsonValue& m) { m.set("not_redacted", JsonArray{"custody_records", "envelopes"}); }},
+      {"not-redacted-parts-not-sorted", "The parts are in the wrong order.", false, &redacted,
+       [](JsonValue& m) { m.set("not_redacted", JsonArray{"manifest_names", "custody_records"}); }},
+      {"not-redacted-part-twice", "One part is named twice.", true, &redacted,
+       [](JsonValue& m) {
+         m.set("not_redacted", JsonArray{"custody_records", "custody_records"});
+       }},
+      {"not-redacted-with-an-empty-list", "A list that names no part.", true, &redacted,
+       [](JsonValue& m) { m.set("not_redacted", JsonArray{}); }},
+      {"not-redacted-not-a-list", "A text where the list belongs.", true, &redacted,
+       [](JsonValue& m) { m.set("not_redacted", "custody_records"); }},
+      {"schema-minor-later-than-known", "A minor version that this reader does not know yet.",
+       false, &redacted, [](JsonValue& m) { m.set("schema_minor", std::int64_t{3}); }},
+      {"schema-minor-before-the-member", "A minor version from before the member existed.", true,
+       &redacted, [](JsonValue& m) { m.set("schema_minor", std::int64_t{1}); }},
       {"excerpt-of-another-vault", "The evidence ledger is another vault's.", false, &full,
        [id = other_vault](JsonValue& m) { set_excerpt(m, "evidence", "ledger_id", id); }},
       {"excerpt-of-another-tenant", "The custody ledger is another tenant's.", false, &full,
@@ -583,6 +615,11 @@ constexpr auto kReasons = std::to_array<RefusalReason>({
     {"manifest-lists-itself", "an unknown role at a reserved path"},
     {"more-batches-than-stated", "an invalid reason or count"},
     {"more-elided-entries-than-entries", ".elided_count"},
+    {"not-redacted-not-a-list", ".not_redacted"},
+    {"not-redacted-part-twice", "not sorted names of the contract"},
+    {"not-redacted-part-unknown", "not sorted names of the contract"},
+    {"not-redacted-parts-not-sorted", "not sorted names of the contract"},
+    {"not-redacted-with-an-empty-list", ".not_redacted"},
     {"original-envelopes-in-a-redacted-export", "a role that this mode does not allow"},
     {"path-leaves-the-bundle", "invalid path or role"},
     {"path-too-deep", "invalid path or role"},
@@ -591,6 +628,8 @@ constexpr auto kReasons = std::to_array<RefusalReason>({
     {"redacted-without-a-policy", "set exactly for a redacted export"},
     {"required-role-missing", "a required role is missing"},
     {"role-at-another-path", "not the path of its role"},
+    {"schema-minor-before-the-member", "not a minor version that this reader knows"},
+    {"schema-minor-later-than-known", "not a minor version that this reader knows"},
     {"scope-version-too-large", ".scope_version"},
     {"source-material-in-a-redacted-export", "a role that this mode does not allow"},
     {"unknown-member", "export_manifest: unknown member"},

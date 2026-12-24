@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agentforge:contracts:evidence:export-manifest:v1",
   "title": "AgentForge export manifest v1 (draft)",
-  "description": "export-manifest.json of an export bundle: what a vault exported for one case, for whom and why, and the hash of every file. The signature covers canonical(manifest) (agentforge-jcs-1) under agentforge/evidence/v1/sig/export-manifest, by a key with the purpose export_signing; manifest_hash = H(agentforge/evidence/v1/export-manifest, canonical(manifest)). It shows that the holder of the vault's export key made this statement. It does not show that the export holds everything the case covers: that a left-out ledger entry lies outside the case or the selection, or would let a reader confirm guesses about content the bundle leaves out, is the vault's statement too. A reader takes trusted keys from elsewhere, never from the bundle. Readers also enforce what a schema cannot: decimal strings at most 18446744073709551615; files sorted by path, unique, each at the path of its role, allowed in the mode, and every required role present; an acquired object at the path of its own hash; the excerpts' logs those of vault_id and tenant_id, with last_position after after_position, no more elided entries than entries, and the log's genesis hash at position 0; redaction_policy set exactly for a redacted export; records and batches both zero or records at least as many as batches; for a full export, acquired objects and withheld batches together as many as the batches; batch_ids, where present, sorted, exactly batch_count of them, and no batch under two reasons; the signature's key_id and alg equal the manifest's.",
+  "description": "export-manifest.json of an export bundle: what a vault exported for one case, for whom and why, and the hash of every file. The signature covers canonical(manifest) (agentforge-jcs-1) under agentforge/evidence/v1/sig/export-manifest, by a key with the purpose export_signing; manifest_hash = H(agentforge/evidence/v1/export-manifest, canonical(manifest)). It shows that the holder of the vault's export key made this statement. It does not show that the export holds everything the case covers: that a left-out ledger entry lies outside the case or the selection, or would let a reader confirm guesses about content the bundle leaves out, is the vault's statement too. A reader takes trusted keys from elsewhere, never from the bundle. Readers also enforce what a schema cannot: decimal strings at most 18446744073709551615; files sorted by path, unique, each at the path of its role, allowed in the mode, and every required role present; an acquired object at the path of its own hash; the excerpts' logs those of vault_id and tenant_id, with last_position after after_position, no more elided entries than entries, and the log's genesis hash at position 0; redaction_policy set exactly for a redacted export; records and batches both zero or records at least as many as batches; for a full export, acquired objects and withheld batches together as many as the batches; batch_ids, where present, sorted, exactly batch_count of them, and no batch under two reasons; not_redacted, where present, sorted; schema_minor, where present, no later than the reader knows; the signature's key_id and alg equal the manifest's.",
   "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/. A new file role or reason is an additive change: a new line in export-contents.json.",
   "type": "object",
   "required": ["manifest", "signature"],
@@ -332,6 +332,23 @@
         },
         "alg": {
           "const": "ed25519"
+        },
+        "not_redacted": {
+          "description": "The parts of the bundle that are as they were written whatever the mode, sorted. custody_records: every custody record in the bundle, with the actors, reasons, purposes and identifiers it names. manifest_names: this manifest's own actor, purpose, reason and approval_id. A redacted export redacts the evidence records alone. Absent in manifests made before schema 1.2, which do not say; that the member is absent does not mean that these parts were redacted.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["custody_records", "manifest_names"]
+          }
+        },
+        "schema_minor": {
+          "description": "The minor version of schema v1 that this manifest was written to. Absent in manifests made before schema 1.2. A reader refuses a manifest of a later minor version than it knows.",
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 9007199254740991
         }
       }
     },

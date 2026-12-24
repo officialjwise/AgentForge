@@ -67,6 +67,15 @@ struct ExportFile {
   Sha256Digest file_hash;  // H(raw-object, bytes).
 };
 
+/// What a manifest of schema 1.2 can name in not_redacted, sorted: the parts of a bundle that are
+/// as they were written whatever the mode. custody_records: every custody record of the bundle,
+/// with the actors, reasons and identifiers it names. manifest_names: the manifest's own actor,
+/// purpose, reason and approval_id.
+[[nodiscard]] std::span<const std::string_view> parts_not_redacted() noexcept;
+
+/// The newest minor version of schema v1 that this library writes and reads.
+inline constexpr std::uint64_t kExportManifestMinor = 2;
+
 inline constexpr std::size_t kMaxExportFiles = 4096;
 inline constexpr std::size_t kMaxWithheldBatchIds = 16'384;  // For each reason.
 
@@ -97,6 +106,14 @@ struct ExportManifest {
   std::vector<ExportFile> files;
   std::string key_id;
   std::string alg;
+  /// Schema 1.2: the parts that no redaction touched, from parts_not_redacted(), sorted. Empty in a
+  /// manifest of schema 1.0 or 1.1, which does not say. An empty list here does not mean that
+  /// everything was redacted.
+  std::vector<std::string> not_redacted;
+  /// Schema 1.2: the minor version of schema v1 that the manifest was written to, 2 or later. Unset
+  /// in a manifest of schema 1.0 or 1.1, which has no such member. A reader refuses a later minor
+  /// than it knows, and says so.
+  std::optional<std::uint64_t> schema_minor;
 };
 
 /// Everything a schema can and cannot express, on a manifest in memory (invalid_record, with the

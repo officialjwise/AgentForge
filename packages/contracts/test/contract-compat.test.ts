@@ -41,6 +41,8 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
     "f22f15db45e31517be478da06ba883f0a37d734e5b7a21415f374d4678fb9d59",
   "evidence/released/export-manifest.v1.1.schema.json":
     "c7d813d31c1261ed6ddce7ccc5982491f0228203d4825458eba05f37eedd2918",
+  "evidence/released/export-manifest.v1.2.schema.json":
+    "9c17327eb277eb35ec37650bd9df28f3d30419b8d708a8e3a14674de06dd3174",
   "evidence/released/export-proof.v1.0.schema.json":
     "94f2b45fa7f8cb1bf02e5d3eac369639b1de7289ab4b91492b680660ed6b617f",
   "evidence/released/inclusion-proof.v1.0.schema.json":
