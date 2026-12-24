@@ -1046,10 +1046,21 @@ test("an account that the provider has lost stops the work that needs it", async
   assert.deepEqual(await o.work(), { done: 2, retried: 0, failed: 0 });
   await o.agreed(`/staff/${rene.wire}/reinstate`);
   assert.deepEqual(await o.work(), { done: 0, retried: 0, failed: 1 });
+  const reset = `/staff/${rene.wire}/authenticators/reset`;
+  await o.agreed(reset);
+  assert.deepEqual(await o.work(), { done: 0, retried: 0, failed: 1 });
+  // Work that was given up does not come back by itself. Once the cause is gone, the same is decided again.
+  o.staff.directory.put(rene.account);
+  const again = await o.agreed(reset);
+  assert.deepEqual(await o.work(), { done: 2, retried: 0, failed: 0 });
+  assert.equal(await o.stateOf(again.approval), "executed");
   assert.deepEqual(await o.said(rene.wire), [
     ["provider.sessions_ended", "allowed", "absent"],
     ["provider.account_disabled", "allowed", "absent"],
     ["provider.account_enabled", "failed", "absent"],
+    ["provider.factors_reset", "failed", "absent"],
+    ["provider.factors_reset", "allowed", "removed"],
+    ["provider.link_sent", "allowed", "sent"],
   ]);
 });
 test("a worker for another realm touches nobody", async (t) => {
