@@ -16,6 +16,17 @@ releasable artifacts exist; until then entries are grouped by phase.
 - An answer that is not a problem document, such as the proxy's plain-text 500, or no answer at all,
   shows the usual error state with no code. A bare 429 shows "wait".
 
+### Status lines in CLAUDE.md, the evidence items of the Phase 3 gate, and the status matrix (2026-12-24)
+
+- `CLAUDE.md`: the header status now says implementation is in progress and points to
+  `docs/planning/implementation-status.md` and `docs/planning/current.md` for what is merged. The
+  note in section 9A now says what has merged since the amendment (the 3C foundation, API only, and
+  the first console screens as a preview on example data; neither accepted). No rule changed.
+- Prompts 03 and 04: evidence timelines and verification reports belong to the 2C gate. They
+  neither pass nor block the Phase 3 gate; its evidence part still needs 2B.
+- `docs/planning/current.md`: the status matrix records the owner's decisions of 2026-12-24: 4A
+  started, the review commit of the vault PR named, the 5A.1 entry exception approved, the 3D-4 order.
+
 ### Both APIs in Postman, example staff, and a guide for each web application (2026-12-24; PR #51, merge `c4b5c58`)
 
 - Two generated Postman collections, one for customers and one for the platform's staff: a request
