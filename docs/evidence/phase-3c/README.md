@@ -122,7 +122,7 @@ Why the first two failed. All five causes were in tests and rehearsals, and noth
 | Second | `journeys`: a member of staff cannot delete their account | Keycloak asks for a new sign-in first, as soon as the last one is a second old. The test expected the refusal at once, which only a fast run gives | It always signs in again and then expects the same refusal |
 | Second | `live`: signing out after Keycloak was stopped and started | Keycloak did not confirm the first sign-out within the two seconds that the API waits. The API then sends the browser to Keycloak's own page, as its contract says. The computer was short of memory, with about 10 GB swapped out. That is the likely reason and not a proven one: a delay made on purpose gives the same answer, but the slow answer itself did not come back | The test lets Keycloak do each of these requests once before it counts. That a slow sign-out has no test of its own is in the register (DC-ADM-014) |
 
-After `dcce6c83` came documents only, and a merge of `main` that changes nothing but `apps/web` and the changelog. Hosted CI checks the result.
+After `dcce6c83` came documents only, and merges of `main` that change nothing but `apps/web` and the changelog. Hosted CI checks the result.
 
 The early check says nothing about NATS, and nothing about how PostgreSQL 17 finds the rows of one older query of the email queue: both were left out there. The complete run covers them.
 
