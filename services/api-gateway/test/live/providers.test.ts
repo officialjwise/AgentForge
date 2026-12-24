@@ -484,15 +484,11 @@ test("signing in with Google and GitHub", async (t) => {
     await decide(user.id);
     await nextSecond();
     // Keycloak knows nothing of it yet, and AgentForge does not wait for that.
-    assert.deepEqual(
-      {
-        token: await byToken(held.access_token),
-        session: await bySession(at.b),
-        github: await byGitHub(),
-      },
-      { token: false, session: false, github: false },
-      "between the decision and the work at the provider",
-    );
+    const early = {
+      "the connected account": await byGitHub(),
+      "the session here": await bySession(at.b),
+      "a token": await byToken(held.access_token),
+    };
     assert.deepEqual(await work(), { done: 1, failed: 0 });
     await nextSecond();
 
@@ -515,37 +511,23 @@ test("signing in with Google and GitHub", async (t) => {
     });
     const named = encodeURIComponent(theirs.email);
     const moved = await people.kc.get(`/${realm}/users?exact=true&email=${named}`);
-    assert.deepEqual(
-      {
-        "the connected account": await byGitHub(),
-        "the session here": await bySession(at.b),
-        "the session at the provider": await byPage(again),
-        "a page to connect another account": await byPage(google),
-        "a page for a new password": await byPage(pages.password),
-        "a page for an app": await byPage(pages.app),
-        "a page for the second factor": await byPage(pages.factor),
-        "a link to a new password": await byPage(forgotten),
-        "a link to another address": moved.length > 0,
-        "a token": await byToken(held.access_token),
-        "a new token": refreshed.status === 200 && (await byToken(refreshed.body.access_token)),
-        "the account page of the provider": (await accountOfKeycloak("GET", "credentials")).ok,
-      },
-      {
-        "the connected account": false,
-        "the session here": false,
-        "the session at the provider": false,
-        "a page to connect another account": false,
-        "a page for a new password": false,
-        "a page for an app": false,
-        "a page for the second factor": false,
-        "a link to a new password": false,
-        "a link to another address": false,
-        "a token": false,
-        "a new token": false,
-        "the account page of the provider": false,
-      },
-      "after the work at the provider",
-    );
+    // Everything is tried before anything is judged, so that a failure names every way in.
+    const later = {
+      "the connected account": await byGitHub(),
+      "the session here": await bySession(at.b),
+      "the session at the provider": await byPage(again),
+      "a page to connect another account": await byPage(google),
+      "a page for a new password": await byPage(pages.password),
+      "a page for an app": await byPage(pages.app),
+      "a page for the second factor": await byPage(pages.factor),
+      "a link to a new password": await byPage(forgotten),
+      "a link to another address": moved.length > 0,
+      "a token": await byToken(held.access_token),
+      "a new token": refreshed.status === 200 && (await byToken(refreshed.body.access_token)),
+      "the account page of the provider": (await accountOfKeycloak("GET", "credentials")).ok,
+    };
+    const shut = (ways: object) => Object.fromEntries(Object.keys(ways).map((x) => [x, false]));
+    assert.deepEqual({ early, later }, { early: shut(early), later: shut(later) });
 
     // She has a new account there, with her name and her address and nothing else.
     assert.equal(await people.kc.call("GET", ama.path, undefined, [404]), undefined);
