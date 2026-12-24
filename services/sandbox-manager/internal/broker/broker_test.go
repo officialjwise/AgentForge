@@ -404,6 +404,52 @@ func TestBrokerRestart(t *testing.T) {
 	once(t, a)
 }
 
+// 4A-N04 for a connection that breaks again and again: each new one is asked at once.
+func TestManyReconnects(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	run := b.run(w, "sleep", "30")
+	b.reaches(run, statemachine.RunRunning)
+	for i := range 12 {
+		c.cut()
+		b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+		began := time.Now()
+		_, c = b.attach("one", a)
+		b.reaches(run, statemachine.RunRunning)
+		if took := time.Since(began); took > 5*time.Second {
+			t.Fatalf("after connection %d was lost, it took %s", i+1, took)
+		}
+	}
+	b.cancel(run, domain.Terminate)
+	b.closes(run, domain.Killed)
+	once(t, a)
+}
+
+// asked calls a function while the broker asks about an attempt.
+type asked struct {
+	backend.Adapter
+	meanwhile func()
+}
+
+func (a asked) Attempt(ctx context.Context, run, attempt string) (domain.AttemptStatus, error) {
+	s, err := a.Adapter.Attempt(ctx, run, attempt)
+	a.meanwhile()
+	return s, err
+}
+
+// A stop that is asked for while the broker finds out about the run is not forgotten (R20).
+func TestCancelWhileAsking(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	run := b.run(w, fake.Forgets)
+	b.reaches(run, statemachine.RunRunning)
+	c.cut()
+	b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+	again := plug(a)
+	again.Adapter = asked{a, func() { b.cancel(run, domain.Terminate) }}
+	b.attach("one", again)
+	b.reaches(run, statemachine.RunStopping)
+	same(t, "states", b.states(run), "accepted provisioning ready running lost reconciling stopping")
+}
+
 func (b *bench) resume(run string, previous string) (store.Run, error) {
 	b.Helper()
 	return b.b.ResumeRun(b.Context(), b.tenant, run, previous, b.decide(policy.ResumeRun, run, b.look(run).SpecHash))
@@ -923,6 +969,16 @@ func randomLife(t *testing.T, r *rand.Rand, steps int) {
 	// Everything has to come to an end once the connection holds and nothing is held.
 	c.loseStart.Store(false)
 	reattach()
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		for _, run := range runs {
+			if s, _, err := b.b.Run(context.Background(), b.tenant, run); err == nil && s.State != statemachine.RunClosed {
+				t.Logf("open: %v is %s since %s, attempt %s, stop %q", s.Spec.Command.Argv, s.State, time.Since(s.Since), s.Last.State, s.CancelMode)
+			}
+		}
+	})
 	b.until("everything has ended", func() bool {
 		if err := b.hold(w, false); err != nil && !domain.Is(err, domain.InvalidTransition) {
 			t.Fatal(err)

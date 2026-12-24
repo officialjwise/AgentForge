@@ -41,18 +41,28 @@ type driver struct {
 	conn *connection
 	// sent is the stop that the backend has been told about.
 	sent domain.CancelMode
-	// losses counts how often the run was lost, so that a broken backend is not asked in a loop.
-	losses int
+	// losses counts how often the run was lost on the connection doubted while that held, so that a
+	// broken backend is not asked in a loop. A new connection is asked at once.
+	losses  int
+	doubted *connection
+}
+
+func (d *driver) doubt(c *connection) {
+	if c != d.doubted {
+		d.doubted, d.losses = c, 0
+	}
+	d.losses++
 }
 
 func (d *driver) loop() {
 	failures := 0
 	for d.b.ctx.Err() == nil {
+		changes := d.b.changes()
 		closed, err := d.step()
 		if err != nil && d.b.ctx.Err() == nil {
 			failures++
 			d.b.Log.Warn("a step of a run failed and is tried again", "run_id", d.run, "code", domain.CodeOf(err), "failures", failures)
-			d.b.wait(backoff(failures))
+			d.b.wait(backoff(failures), changes)
 			continue
 		}
 		failures = 0
@@ -253,8 +263,10 @@ func notStarted(ctx context.Context, tx *store.Tx, r *store.Run, code domain.Cod
 
 // lose records that nobody knows what the run does now (R10).
 func (d *driver) lose() error {
+	if d.conn != nil {
+		d.doubt(d.conn)
+	}
 	d.conn, d.sent = nil, ""
-	d.losses++
 	_, err := d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error {
 		if !statemachine.Run.Allows("R10", r.State) {
 			return nil
@@ -420,8 +432,11 @@ func (d *driver) reconcile(r store.Run) error {
 		d.b.wait(min(left, time.Second), changes)
 		return nil
 	}
-	if d.losses > 1 && !d.b.wait(backoff(d.losses)) {
-		return nil
+	if conn != nil && conn == d.doubted && d.losses > 1 {
+		d.b.wait(backoff(d.losses), changes)
+		if conn.ended() || d.b.ctx.Err() != nil {
+			return nil
+		}
 	}
 	if r.State == statemachine.RunLost {
 		if err := d.move("R11", store.Outcome{}); err != nil {
@@ -442,6 +457,10 @@ func (d *driver) reconcile(r store.Run) error {
 	}
 	resume := func(rule string) error {
 		_, err := d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error {
+			// Decided here, since a stop may have been asked for while the worker was asked.
+			if rule == "R13" && r.CancelMode != "" {
+				rule = "R20"
+			}
 			if err := tx.Move(ctx, r, rule, store.Outcome{}); err != nil {
 				return err
 			}
@@ -460,12 +479,9 @@ func (d *driver) reconcile(r store.Run) error {
 		// What came of it is among the reports that are read next.
 		return resume("R21")
 	case domain.PhaseRunning:
-		if r.CancelMode != "" {
-			return resume("R20")
-		}
-		return resume("R13")
+		return resume("R13") // Or R20.
 	case domain.PhaseFinished:
-		d.losses++ // If the reports do not come to their end now, the next try waits.
+		d.doubt(conn) // If the reports do not come to their end now, the next try waits.
 		return d.replay(conn, r)
 	case domain.PhaseUnknown:
 		if conn.journal == r.Last.Journal {
