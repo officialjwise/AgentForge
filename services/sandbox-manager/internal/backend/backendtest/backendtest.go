@@ -633,6 +633,19 @@ func Cases() []Case {
 				refused("a path outside", outside, domain.PathOutside), refused("an absolute path", absolute, domain.PathOutside),
 				refused("a second create", exists, domain.PathConflict))
 		}},
+		{"what was said to be unknown never starts", func(ctx context.Context, b *Bench) error {
+			w, err := b.workspace(ctx)
+			if err != nil {
+				return err
+			}
+			req := b.request(w, nil, "true")
+			status, err := b.Adapter.Attempt(ctx, req.Run, req.Attempt)
+			// The start was under way all the time, and the broker has given the attempt up.
+			_, late := b.Adapter.StartRun(ctx, req)
+			after, again := b.Adapter.Attempt(ctx, req.Run, req.Attempt)
+			return errors.Join(err, again, equal("phase", status.Phase, domain.PhaseUnknown),
+				refused("the late start", late, domain.AttemptSuperseded), equal("phase after it", after.Phase, domain.PhaseUnknown))
+		}},
 		{"an unknown attempt is said to be unknown", func(ctx context.Context, b *Bench) error {
 			run, attempt := domain.NewID(domain.Run), domain.NewID(domain.Attempt)
 			status, err := b.Adapter.Attempt(ctx, run, attempt)

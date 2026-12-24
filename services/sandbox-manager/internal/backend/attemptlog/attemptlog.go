@@ -91,6 +91,9 @@ type Log struct {
 	tokens     map[string]uint64
 	attempts   map[string]*Attempt
 	workspaces map[string]domain.WorkspaceSpec
+	// denied has the attempts that somebody was told are unknown. A restart ends every command that
+	// is under way, so it need not be stored.
+	denied map[string]bool
 }
 
 // Open reads the journal of a folder or starts one. A last line that a crash cut off is dropped,
@@ -117,6 +120,7 @@ func start(dir string, durable bool) (*Log, error) {
 		durable: durable,
 		id:      domain.FormatID("jnl", domain.NewUUID()), tokens: map[string]uint64{},
 		attempts: map[string]*Attempt{}, workspaces: map[string]domain.WorkspaceSpec{},
+		denied: map[string]bool{},
 	}
 	if err := l.load(path); err != nil {
 		lock.Close()
@@ -316,6 +320,9 @@ func (l *Log) Begin(req domain.StartRequest, limit int) (status domain.AttemptSt
 		}
 		return a.status(), false, nil
 	}
+	if l.denied[req.Attempt] {
+		return status, false, domain.Errorf(domain.AttemptSuperseded, "this attempt was said to be unknown")
+	}
 	if highest, known := l.tokens[req.Run]; known && req.Token <= highest {
 		return status, false, domain.Errorf(domain.AttemptSuperseded, "a newer attempt of this run is known")
 	}
@@ -377,13 +384,16 @@ func (l *Log) Append(attempt string, event domain.AttemptEvent) (domain.AttemptE
 	return event, l.store(record{Type: "event", Run: a.Run, Attempt: attempt, Event: &event})
 }
 
-// Status answers with PhaseUnknown for an attempt that the journal does not have.
+// Status answers with PhaseUnknown for an attempt that the journal does not have. From then on that
+// attempt cannot begin: whoever asked concludes that it never started, and a start command that is
+// still under way must not make this wrong.
 func (l *Log) Status(run, attempt string) domain.AttemptStatus {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if a := l.attempts[attempt]; a != nil && a.Run == run {
 		return a.status()
 	}
+	l.denied[attempt] = true
 	return domain.AttemptStatus{Run: run, Attempt: attempt, Phase: domain.PhaseUnknown}
 }
 
