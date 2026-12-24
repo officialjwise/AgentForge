@@ -54,6 +54,7 @@ import {
 } from "@/api/members";
 import type { Organization } from "@/api/organizations";
 import { LiveOrganizationHome } from "@/components/live/organizations";
+import { liveSearchIndex } from "@/components/live/settings/LiveSettingsDialog";
 import { LiveOrganizationProvider } from "@/components/live/settings/organization";
 import { appendMembers, LivePeoplePanel, roleBlocked } from "@/components/live/settings/people";
 import { LiveSessionProvider } from "@/components/live/settings/shared";
@@ -195,6 +196,21 @@ describe("which Settings sections the live app opens", () => {
       expect(liveSectionAccess(s, all)).toBe("planned");
   });
 
+  it("searches People's teams and invitations except in a personal workspace", () => {
+    const groups = (m: Membership) =>
+      liveSearchIndex(m)
+        .filter((e) => e.sectionId === "people")
+        .map((e) => e.target);
+    expect(groups(membership())).toEqual(
+      expect.arrayContaining(["section-teams", "section-invitations"]),
+    );
+    const personal = groups(membership({ governance: "personal" }));
+    expect(personal).not.toContain("section-teams");
+    expect(personal).not.toContain("section-invitations");
+    expect(personal).toContain(null);
+    expect(liveSearchIndex(null).some((e) => e.sectionId === "people")).toBe(false);
+  });
+
   it("reads a permission from the list only, never from the role", () => {
     expect(allows(membership({ role: "org_owner", permissions: [] }), "member.manage")).toBe(false);
     expect(
@@ -329,6 +345,16 @@ describe("the live People panel", () => {
     expect(host.textContent).toContain("Invitations");
     expect((host.textContent ?? "").match(/Planned/g)).toHaveLength(2);
     expect(host.textContent).not.toMatch(/Sample|simulat|Preview|Northwind/i);
+  });
+
+  it("shows no teams or invitations in a personal workspace, which has nobody to add", async () => {
+    net.route = () => page([member(1, { name: "Ada Example", is_you: true, role: "org_owner" })]);
+    await render([], membership({ governance: "personal", role: "org_owner" }));
+    expect(host.textContent).toContain("A personal workspace has you alone");
+    expect(host.textContent).toContain("Ada Example (you)");
+    expect(host.querySelector("#section-teams")).toBeNull();
+    expect(host.querySelector("#section-invitations")).toBeNull();
+    expect(host.textContent).not.toContain("Planned");
   });
 
   it("shows a failed read as the API's refusal, never as an empty list", async () => {

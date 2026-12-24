@@ -16,6 +16,22 @@ import { useLiveSession } from "./shared";
 
 const ALL_ENTRIES = sectionSearchEntries();
 
+/** People's groups that a personal workspace leaves out, having nobody to group or invite. */
+const NOT_IN_PERSONAL = new Set(["section-teams", "section-invitations"]);
+
+/**
+ * What Settings search offers: the entries whose section opens here, less the groups a personal
+ * workspace does not show.
+ */
+export function liveSearchIndex(organization: Membership | null) {
+  const personal = organization?.governance === "personal";
+  return ALL_ENTRIES.filter(
+    (e) =>
+      liveSectionAccess(e.sectionId, organization) === "open" &&
+      !(personal && e.target !== null && NOT_IN_PERSONAL.has(e.target)),
+  );
+}
+
 function Panel({ id, item }: { id: SettingsSectionId; item: readonly string[] }) {
   switch (id) {
     case "account":
@@ -49,7 +65,7 @@ export function LiveSettingsDialog({ organization = null }: { organization?: Mem
   const frame = (
     <SettingsFrame
       canOpen={canOpen}
-      searchIndex={ALL_ENTRIES.filter((e) => canOpen(e.sectionId))}
+      searchIndex={liveSearchIndex(organization)}
       searchHint={
         organization
           ? "Try “members”, “theme”, “password” or “time zone”."
