@@ -1,0 +1,190 @@
+package outbox
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nats-io/nats.go/jetstream"
+
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/fake"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/events"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/pgtest"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/store"
+)
+
+// fill makes a workspace and lets it go through n more events.
+func fill(t *testing.T, db pgtest.Database, n int) {
+	t.Helper()
+	ctx := t.Context()
+	s := store.New(db.Runtime, "test")
+	var w store.Workspace
+	err := s.In(ctx, domain.NewID(domain.Tenant), func(tx *store.Tx) error {
+		b, err := tx.Register(ctx, "one", domain.Fake, "worker:one", domain.Registration{Build: "test", JournalID: "jnl", Capabilities: fake.Report(domain.TrustedLocalNone)})
+		if err != nil {
+			return err
+		}
+		w = store.Workspace{
+			ID: domain.NewID(domain.Workspace), Project: domain.NewID(domain.Project), Backend: b.ID, Trust: domain.Trusted, IdleTTL: time.Minute,
+			CreatedBy: "usr", Key: "sixteen characters", RequestHash: "sha256:" + strings.Repeat("ab", 32), Correlation: "req_1", Traceparent: "00-1",
+		}
+		if err := tx.AddWorkspace(ctx, &w); err != nil {
+			return err
+		}
+		for range n {
+			if err := tx.Touch(ctx, &w, &events.FileChange{Workspace: w.ID, Path: "a", Operation: "created", ChangedBy: "svc"}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func relay(db pgtest.Database, js jetstream.JetStream) *Relay {
+	return &Relay{DB: db.Relay, JS: js, Env: "test", Log: slog.New(slog.DiscardHandler), Attempts: 3, Pause: 50 * time.Millisecond}
+}
+
+func waiting(t *testing.T, db pgtest.Database) (open, dead int) {
+	t.Helper()
+	err := db.Owner.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE published_at IS NULL AND dead_lettered_at IS NULL),
+ count(*) FILTER (WHERE dead_lettered_at IS NOT NULL) FROM runtime.outbox_events`).Scan(&open, &dead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return open, dead
+}
+
+func TestRelay(t *testing.T) {
+	db := pgtest.New(t)
+	_, js := queue(t)
+	if err := Setup(t.Context(), js, "test"); err != nil {
+		t.Fatal(err)
+	}
+	const more = 249
+	fill(t, db, more)
+	r := relay(db, js)
+	// Two relays share the work.
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{}, 2)
+	for range 2 {
+		go func() { r.Run(ctx); done <- struct{}{} }()
+	}
+	for limit := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if open, _ := waiting(t, db); open == 0 {
+			break
+		}
+		if time.Now().After(limit) {
+			t.Fatal("events are left")
+		}
+	}
+	stop()
+	<-done
+	<-done
+
+	stream, err := js.Stream(t.Context(), Stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := stream.Info(t.Context())
+	if err != nil || info.State.Msgs != more+1 {
+		t.Fatalf("%d messages, %v", info.State.Msgs, err)
+	}
+	seen := map[string]bool{}
+	for i := range info.State.Msgs {
+		m, err := stream.GetMsg(t.Context(), i+1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var e events.Envelope
+		if err := json.Unmarshal(m.Data, &e); err != nil {
+			t.Fatal(err)
+		}
+		if seen[e.ID] || e.PublishedAt == "" || m.Subject != "af.test.runtime."+string(e.Type)+".v1" || m.Header.Get("Nats-Msg-Id") != e.ID {
+			t.Errorf("%s: %+v", m.Subject, e)
+		}
+		seen[e.ID] = true
+	}
+
+	// A crash after the acknowledgement and before the mark: the event goes out again, and the stream
+	// keeps one.
+	if _, err := db.Owner.Exec(t.Context(), "UPDATE runtime.outbox_events SET published_at=NULL WHERE id IN (SELECT id FROM runtime.outbox_events LIMIT 10)"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := r.Step(t.Context()); n != 10 || err != nil {
+		t.Errorf("%d again, %v", n, err)
+	}
+	if info, err = stream.Info(t.Context()); err != nil || info.State.Msgs != more+1 {
+		t.Errorf("%d messages after a repetition, %v", info.State.Msgs, err)
+	}
+}
+
+// Without a stream nothing is lost: events wait, and after the last attempt they are set aside where
+// somebody can see them.
+func TestRelayWithoutStream(t *testing.T) {
+	db := pgtest.New(t)
+	_, js := queue(t)
+	fill(t, db, 1)
+	r := relay(db, js)
+	for attempt := 1; attempt <= 3; attempt++ {
+		for {
+			n, err := r.Step(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n > 0 {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if attempt == 1 {
+			if n, err := r.Step(t.Context()); n != 0 || err != nil {
+				t.Errorf("tried again without a pause: %d, %v", n, err)
+			}
+		}
+	}
+	for limit := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if open, dead := waiting(t, db); open == 0 && dead == 2 {
+			break
+		} else if time.Now().After(limit) {
+			t.Fatalf("%d wait and %d are set aside", open, dead)
+		}
+	}
+	var codes int
+	if err := db.Owner.QueryRow(t.Context(), "SELECT count(*) FROM runtime.outbox_events WHERE last_error_code='PUBLISH_FAILED' AND attempts=3").Scan(&codes); err != nil || codes != 2 {
+		t.Errorf("%d with a code, %v", codes, err)
+	}
+}
+
+// An event that is not the one of its row goes nowhere, and does not hold up the others.
+func TestRelayRefusesWrongEvent(t *testing.T) {
+	db := pgtest.New(t)
+	_, js := queue(t)
+	if err := Setup(t.Context(), js, "test"); err != nil {
+		t.Fatal(err)
+	}
+	fill(t, db, 2)
+	other, _ := json.Marshal(domain.NewID(domain.Tenant))
+	if _, err := db.Owner.Exec(t.Context(), `UPDATE runtime.outbox_events SET event=jsonb_set(event,'{tenant_id}',$1)
+ WHERE id=(SELECT id FROM runtime.outbox_events ORDER BY id LIMIT 1)`, other); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := relay(db, js).Step(t.Context()); n != 3 || err != nil {
+		t.Fatalf("%d, %v", n, err)
+	}
+	var good, bad int
+	err := db.Owner.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE published_at IS NOT NULL),count(*) FILTER (WHERE last_error_code='EVENT_INVALID')
+ FROM runtime.outbox_events`).Scan(&good, &bad)
+	if err != nil || good != 2 || bad != 1 {
+		t.Errorf("%d published and %d refused, %v", good, bad, err)
+	}
+}
