@@ -1,6 +1,7 @@
 "use client";
 
 import { Building2, UserRound } from "lucide-react";
+import { useCallback, useMemo } from "react";
 import { Alert } from "@agentforge/ui/react";
 import type { Membership } from "@/api/account";
 import { SettingsFrame } from "@/components/settings/SettingsFrame";
@@ -15,6 +16,22 @@ import { LivePeoplePanel } from "./people";
 import { useLiveSession } from "./shared";
 
 const ALL_ENTRIES = sectionSearchEntries();
+
+/** People's groups that a personal workspace leaves out, having nobody to group or invite. */
+const NOT_IN_PERSONAL = new Set(["section-teams", "section-invitations"]);
+
+/**
+ * What Settings search offers: the entries whose section opens here, less the groups a personal
+ * workspace does not show.
+ */
+export function liveSearchIndex(organization: Membership | null) {
+  const personal = organization?.governance === "personal";
+  return ALL_ENTRIES.filter(
+    (e) =>
+      liveSectionAccess(e.sectionId, organization) === "open" &&
+      !(personal && e.target !== null && NOT_IN_PERSONAL.has(e.target)),
+  );
+}
 
 function Panel({ id, item }: { id: SettingsSectionId; item: readonly string[] }) {
   switch (id) {
@@ -45,11 +62,17 @@ function Panel({ id, item }: { id: SettingsSectionId; item: readonly string[] })
 export function LiveSettingsDialog({ organization = null }: { organization?: Membership | null }) {
   const session = useLiveSession();
   const who = session.user.display_name || session.user.name || session.user.email;
-  const canOpen = (id: SettingsSectionId) => liveSectionAccess(id, organization) === "open";
+  // Kept the same while the organization is, so the frame's search results are not recomputed on
+  // every render.
+  const canOpen = useCallback(
+    (id: SettingsSectionId) => liveSectionAccess(id, organization) === "open",
+    [organization],
+  );
+  const searchIndex = useMemo(() => liveSearchIndex(organization), [organization]);
   const frame = (
     <SettingsFrame
       canOpen={canOpen}
-      searchIndex={ALL_ENTRIES.filter((e) => canOpen(e.sectionId))}
+      searchIndex={searchIndex}
       searchHint={
         organization
           ? "Try “members”, “theme”, “password” or “time zone”."

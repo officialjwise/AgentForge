@@ -49,12 +49,17 @@ export function LivePeoplePanel({ item }: { item: readonly string[] }) {
         </p>
       ) : null}
       <MembersGroup />
-      <SettingsGroup id="teams" title="Teams">
-        <Alert tone="info" title="Planned">
-          Teams group members for projects and reviews. They give no rights of their own.
-        </Alert>
-      </SettingsGroup>
-      <LiveInvitationsGroup />
+      {/* A personal workspace has nobody else to group or invite, so it shows neither. */}
+      {org.governance === "personal" ? null : (
+        <>
+          <SettingsGroup id="teams" title="Teams">
+            <Alert tone="info" title="Planned">
+              Teams group members for projects and reviews. They give no rights of their own.
+            </Alert>
+          </SettingsGroup>
+          <LiveInvitationsGroup />
+        </>
+      )}
     </>
   );
 }
