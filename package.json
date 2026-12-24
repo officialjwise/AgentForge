@@ -50,6 +50,10 @@
     "identity:test": "node --test infrastructure/identity/identity.test.mjs",
     "identity:journeys": "node --test --test-concurrency=2 'infrastructure/identity/test/*.test.mjs'",
     "identity:verify-restart": "node --test infrastructure/identity/test/restart.mjs",
+    "postman:build": "node postman/build.mjs",
+    "postman:check": "node postman/build.mjs --check",
+    "postman:sign-in": "node postman/sign-in.mjs",
+    "postman:test": "pnpm -s environment test administration live postman",
     "mail:gallery": "node packages/email/src/cli.ts gallery",
     "mail:preview": "node packages/email/src/cli.ts preview",
     "mail:themes": "node packages/email/src/cli.ts themes"

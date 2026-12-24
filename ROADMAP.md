@@ -1,8 +1,8 @@
 # AgentForge roadmap
 
-**Current phase:** 3, identity and control plane. Phases 0A and 0B and subphases 1A to 1D, 2A, 3A and 3B are merged on `main`, as are previews of the customer web application and the staff console on example data (3D and 3E). Merged is not accepted: Daniel accepts each phase. The current state is kept in [docs/planning/current.md](docs/planning/current.md).
-**Gate to the next phase:** the Phase 3 gate needs 3C and has not run. Nothing advances automatically.
-**Last updated:** 2026-12-22 (status of the merged subphases). Before it, 2026-12-08 (planning amendment for platform administration and managed cloud execution, DEC-PAM-01 to DEC-PAM-36: subphases 3C and 11C, the separately gated extension 9C and milestone DF-1 added as Planned; the status lines above corrected to the recorded state)
+**Current phase:** 3, identity and control plane. Phases 0A and 0B and subphases 1A to 1D, 2A, 3A, 3B and 3C are merged on `main`, as are previews of the customer web application and the staff console on example data (3D and 3E). Merged is not accepted: Daniel accepts each phase. The current state is kept in [docs/planning/current.md](docs/planning/current.md).
+**Gate to the next phase:** the Phase 3 exit gate was run again on `67097ab`: items 1 to 5 and 7 Passed, 6 and 8 Blocked (evidence part, until 2B), 9 partly done. It is not passed as a whole. Nothing advances automatically.
+**Last updated:** 2026-12-24 (3C merged, second run of the Phase 3 gate). Before it, 2026-12-22 (status of the merged subphases) and 2026-12-08 (planning amendment for platform administration and managed cloud execution, DEC-PAM-01 to DEC-PAM-36: subphases 3C and 11C, the separately gated extension 9C and milestone DF-1 added as Planned; the status lines above corrected to the recorded state)
 
 This roadmap restates the build order and exit gates from [CLAUDE.md](CLAUDE.md) section 11 and adds the subphase split used by the implementation prompts. The detailed planning record, with concrete acceptance criteria and blocked items, is [docs/planning/roadmap.md](docs/planning/roadmap.md). The prompt for every phase and subphase is listed in [prompts/PHASE-INDEX.md](prompts/PHASE-INDEX.md).
 
@@ -113,7 +113,7 @@ The status of each subphase, separating local, published, merged and accepted wo
 | 0B | Engineering foundation | [prompts/00-engineering-foundation.md](prompts/00-engineering-foundation.md) | **Implemented** |
 | 1 | ForgeSensor | [prompts/01-forgesensor.md](prompts/01-forgesensor.md) | 1A, 1B, 1C and 1D merged. Baseline gate **Verified** within the demonstrated ARM64 laboratory scope (2026-12-21), with items 8 and 10 Blocked. 1D-P In progress (slice 1D-P.0, draft PR #35). 1E Planned; the 1E-2 design is accepted and not yet published |
 | 2 | ForgeForensics foundation | [prompts/02-forgeforensics.md](prompts/02-forgeforensics.md) | In progress: 2A **Implemented**, not accepted; 2B contracts and pure rules merged (PR #34), the vault in draft PR #39; 2C Planned |
-| 3 | Identity and control plane | [prompts/03-identity-control-plane.md](prompts/03-identity-control-plane.md) | In progress: 3A, 3B, 3D and 3E **Implemented**, not accepted; 3C In progress, not merged; exit gate not run, its evidence part Blocked |
+| 3 | Identity and control plane | [prompts/03-identity-control-plane.md](prompts/03-identity-control-plane.md) | In progress: 3A, 3B and 3C **Implemented** (merged, not formally accepted); previews of 3D and 3E merged; exit gate run again on `67097ab`: items 1 to 5 and 7 Passed, 6 and 8 Blocked (evidence part, until 2B), 9 partly done; not passed as a whole |
 | 4 | ForgeRuntime | [prompts/04-forgeruntime.md](prompts/04-forgeruntime.md) | Planned; 4A may start under the entry exception of its section 2.1 |
 | 5 | ForgeMCP and Git | [prompts/05-forgemcp-git-infrastructure.md](prompts/05-forgemcp-git-infrastructure.md) | Planned |
 | 6 | ForgeCore and initial AI coding agent | [prompts/06-forgecore-ai-agents.md](prompts/06-forgecore-ai-agents.md) | Planned |
@@ -167,7 +167,7 @@ The constitution and master prompt require Phases 4, 6 and 7 to be split into in
 | 2C | Provenance graph, timeline, offline verifier, sensor end to end | [prompts/02c-provenance-timeline-verifier.md](prompts/02c-provenance-timeline-verifier.md) | Planned |
 | 3A | TypeScript API foundation, PostgreSQL, contracts, outbox | [prompts/03a-api-foundation-persistence.md](prompts/03a-api-foundation-persistence.md) | Implemented ([PR #18](https://github.com/officialjwise/AgentForge/pull/18), [PR #19](https://github.com/officialjwise/AgentForge/pull/19); not formally accepted) |
 | 3B | OIDC identity, tenancy, authorization, evidence API | [prompts/03b-identity-authorization-evidence-api.md](prompts/03b-identity-authorization-evidence-api.md) | Implemented (not formally accepted). Reading evidence waits for the vault of 2B |
-| 3C | Platform administration foundation (API only) | [prompts/03c-platform-administration-foundation.md](prompts/03c-platform-administration-foundation.md) | Planned |
+| 3C | Platform administration foundation (API only) | [prompts/03c-platform-administration-foundation.md](prompts/03c-platform-administration-foundation.md) | Implemented ([PR #45](https://github.com/officialjwise/AgentForge/pull/45), corrections [PR #48](https://github.com/officialjwise/AgentForge/pull/48); not formally accepted) |
 | 4A | BackendAdapter contract, workspace and run lifecycle | [prompts/04a-backend-contract-workspace-lifecycle.md](prompts/04a-backend-contract-workspace-lifecycle.md) | Planned |
 | 4B | ForgeTerminal: real processes, PTYs, streaming | [prompts/04b-forgeterminal-execution.md](prompts/04b-forgeterminal-execution.md) | Planned |
 | 4C | Docker isolation, egress, credentials, quotas | [prompts/04c-container-isolation-egress.md](prompts/04c-container-isolation-egress.md) | Planned |

@@ -46,7 +46,34 @@ releasable artifacts exist; until then entries are grouped by phase.
 - The sensor's TLS layer can name the key of a peer's certificate, which the vault compares with the
   enrolled one.
 
-### Notification catalogue: EM-033 to EM-100 in the registry, as designs (not sent)
+### Both APIs in Postman, example staff, and a guide for each web application (2026-12-24; PR #51, merge `c4b5c58`)
+
+- Two generated Postman collections, one for customers and one for the platform's staff: a request
+  for each of the 184 registered operations (178 endpoints and three health checks at each of the
+  two APIs) and 32 workflows. The environment templates for local work, tests, staging and
+  production hold no secret, and the production templates send nothing.
+- `pnpm postman:test` runs both against an empty database and the running programs, then compares
+  the registered routes with the contracts and the collections. 173 operations succeed there, 7 only
+  with the synthetic evidence store, and 4 can only be refused. The Postman app and Newman were not
+  run; a program of ours sends the requests. Hosted CI runs `pnpm postman:check` and the suite.
+- `pnpm db:seed staff` gives the synthetic staff their roles in a local database.
+- Guides for connecting [Forge Web](docs/api/customer-web-integration.md) and the
+  [staff console](docs/api/staff-console-integration.md). No screen is connected by this change.
+- The preview line of the e-mail about a recovery was reworded, and GitHub's sign-in button has the
+  same border as Google's.
+
+### Phase 3D-4, first slice: the same-origin API proxy, no screen connected yet (2026-12-24; PR #49, merge `51afb16`)
+
+- `apps/web` can pass every request under `/api` on to the control-plane API named by the
+  server-side `AF_WEB_API_ORIGIN`. The proxy exists only in a build without the sample preview;
+  a preview build ignores the variable. Only an origin is accepted (plain http only for a loopback
+  host), and an invalid value stops the build.
+- `pnpm --filter @agentforge/web dev:integrated` runs the development server as the live app, with no
+  preview route, on port 3200. `dev` stays the sample preview.
+- `apps/web` depends on `@agentforge/sdk-typescript`; nothing uses it yet. No screen, session,
+  CSRF or Content-Security-Policy change is part of this slice.
+
+### Notification catalogue: EM-033 to EM-100 in the registry, as designs, not sent (2026-12-24; PR #47, merge `fddf3a1`)
 
 - The e-mail registry (`packages/email/src/catalogue.v1.json`, version 1.1.0) now lists the 68 designed
   messages for billing, agent runs, code and tests, deployments, security and forensics, and summaries
@@ -56,6 +83,33 @@ releasable artifacts exist; until then entries are grouped by phase.
   summaries). Previews name no amount and no time limit. Each entry says which phase it waits for.
 - `packages/notification-design/catalogue.v1.json` keeps the design fields; a test keeps its shared
   fields equal to the registry's.
+
+### Three tests that failed now and then (2026-12-24; PR #50, merge `095fe42`)
+
+- Two mistakes in tests: a helper collided with PostgreSQL's automatic statistics job (deadlock
+  40P01), and a deliberate change to an audit digest could write the digit already there. The
+  audit trail's own check had no gap.
+- One weakness of Keycloak: it created a client of its own on the first sign-out in a new realm, and
+  concurrent first sign-outs failed. The staff realm now brings that client, with every way of
+  signing in to it switched off.
+- New tests, with simulated providers, for signing out after Google or GitHub and for a sign-in that
+  began on Keycloak's own account page.
+
+### Corrections after the merge of Phase 3C (2026-12-23; PR #48, merge `67097ab`)
+
+- Four minor findings of the security review: a change that names no required rights never runs on a
+  right to look (no published operation was affected); a second open request for the same thing is
+  refused, for an invitation of staff, an export of the audit trail, a notice or an emergency access;
+  the staff session list shows only sessions that are still valid; and the database also checks the
+  approvals for emergency access and role grants (migration `0022`).
+- Two findings of the first start in a new clone: the very first staff sign-in on a new realm is no
+  longer refused, and Ctrl+C ends the local programs without a false error.
+- The cross-tenant check reads every customer-facing contract, so the five operations of the support
+  contract are covered: 110 operations, 567 cross-tenant attempts, none without a test.
+- **Phase 3 exit gate, run again on `67097ab`:** local complete run 26 of 26 steps and first start in
+  a new clone 22 of 22, no test failed or skipped. Items 1 to 5 and 7 passed; items 6 and 8 stay
+  Blocked by the evidence part (2B), and item 9 is partly done. The gate as a whole is not passed,
+  and Phase 3 is not accepted.
 
 ### Phase 3D design work on preview data (2026-12-23; PR #42, merge `d2fb32c`)
 
@@ -85,6 +139,7 @@ database role and contract, with no graphical interface.
 - **Phase 3 exit gate** run on `8bb78c7`: hosted CI 17 of 17, local complete run 26 of 26 steps
   exit 0. Not passed: the five operations of the support contract have no per-operation
   cross-tenant test yet, and the evidence part is Blocked until the evidence vault (2B) is merged.
+  The support operations are covered since PR #48; see the entry above.
 
 ### Phase 2B foundation: contracts and pure rules of the evidence vault (not a completed phase)
 

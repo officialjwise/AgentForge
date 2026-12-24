@@ -143,6 +143,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@agentforge/sdk-typescript':
+        specifier: workspace:*
+        version: link:../../packages/sdk-typescript
       '@agentforge/ui':
         specifier: workspace:*
         version: link:../../packages/ui

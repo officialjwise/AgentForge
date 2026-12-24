@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { API_ORIGIN_VARIABLE, apiProxyRewrites, parseApiOrigin } from "./config/api-proxy";
 
 const isDev = process.env.NODE_ENV !== "production";
 
@@ -10,12 +11,23 @@ const isDev = process.env.NODE_ENV !== "production";
  * preview control at all: the files are not part of the build, so no URL or `?as=` / `?state=`
  * parameter can reach them. The flag is inlined at build time; it cannot be switched on at runtime.
  */
-const fixturePreview = isDev || process.env.AF_WEB_FIXTURE_PREVIEW === "1";
-if (fixturePreview && !isDev && (process.env.VERCEL || process.env.AF_WEB_INTEGRATED === "1")) {
-  throw new Error(
-    "The fixture preview cannot be built for a deployment (VERCEL or AF_WEB_INTEGRATED is set).",
-  );
+const integrated = process.env.AF_WEB_INTEGRATED === "1";
+if (process.env.AF_WEB_FIXTURE_PREVIEW === "1" && integrated) {
+  throw new Error("AF_WEB_FIXTURE_PREVIEW and AF_WEB_INTEGRATED cannot both be set.");
 }
+// `dev:integrated` runs the development server as the live app (AF_WEB_INTEGRATED=1): no preview.
+const fixturePreview = (isDev && !integrated) || process.env.AF_WEB_FIXTURE_PREVIEW === "1";
+if (fixturePreview && !isDev && process.env.VERCEL) {
+  throw new Error("The fixture preview cannot be built for a deployment (VERCEL is set).");
+}
+
+/**
+ * The same-origin /api proxy to the control-plane API (config/api-proxy.ts). It exists only in a
+ * build without the fixture preview and only when AF_WEB_API_ORIGIN names a valid origin; a preview
+ * build ignores the variable, so the sample preview cannot reach a backend. An invalid value stops
+ * the build. A production build fixes the target at build time.
+ */
+const apiOrigin = fixturePreview ? null : parseApiOrigin(process.env[API_ORIGIN_VARIABLE]);
 
 /**
  * The customer workspace is an authenticated product surface that is never indexed. Until the 3D-4
@@ -66,10 +78,13 @@ const nextConfig: NextConfig = {
   // Bottom right, clear of the sidebar toggle and the account area (bottom left).
   devIndicators: { position: "bottom-right" },
   poweredByHeader: false,
-  transpilePackages: ["@agentforge/ui"],
+  transpilePackages: ["@agentforge/ui", "@agentforge/sdk-typescript"],
   // Guidance for this app lives in apps/web/CLAUDE.md; do not auto-generate AGENTS.md.
   agentRules: false,
   experimental: { agentUpgrade: false },
+  async rewrites() {
+    return apiProxyRewrites(apiOrigin);
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

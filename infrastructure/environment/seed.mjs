@@ -8,7 +8,7 @@ import { base } from "../identity/cli.mjs";
 import { realms } from "../identity/provision.mjs";
 import { users } from "../identity/store.mjs";
 import { root } from "./local.mjs";
-import { Visitor } from "./visitor.mjs";
+import { browsers, inside } from "./visitor.mjs";
 
 const require = createRequire(root + "services/api-gateway/package.json");
 const gateway = (file) => require(`./dist/${file}.js`);
@@ -93,25 +93,11 @@ export async function open(env) {
     { log: quiet },
   );
   await app.init();
-  const send = async ({ body, ...request }) => {
-    const answer = await app.inject({ ...request, ...(body && { payload: body }) });
-    return {
-      status: answer.statusCode,
-      location: answer.headers.location,
-      cookies: [answer.headers["set-cookie"] ?? []].flat(),
-      json: answer.body ? answer.json() : undefined,
-    };
-  };
-  const accounts = users(realms())[realm.realm];
-  const here = new Map();
+  const { visit, signOut } = browsers(inside(app), id.webOrigin, users(realms())[realm.realm]);
   return {
-    async visit(email) {
-      if (!here.has(email))
-        here.set(email, await new Visitor(send, id.webOrigin).signIn(email, accounts[email]));
-      return here.get(email);
-    },
+    visit,
     async close() {
-      await Promise.all([...here.values()].map((v) => v.signOut().catch(() => {})));
+      await signOut();
       await app.close();
     },
   };
