@@ -218,8 +218,9 @@ async function clients(kc, at, spec, scopeId, secrets) {
         await kc.post(to + owner.id, list);
       }
   }
-  // Keycloak brings pages of its own on which somebody changes how they sign in. Where the rules for
-  // that are kept in AgentForge, those pages would be a way around them.
+  // Keycloak brings applications of its own. On some of them somebody changes how they sign in: where the
+  // rules for that are kept in AgentForge, those would be a way around them. The ones for administrators
+  // have no use in these realms, and the one for a command line takes a password without any page.
   for (const clientId of spec.disabledClients) {
     const live = await find(clientId);
     if (live.enabled) await kc.put(at + "/clients/" + live.id, { ...live, enabled: false });

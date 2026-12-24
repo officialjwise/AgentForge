@@ -263,8 +263,8 @@
       "optionalScopes": []
     }
   ],
-  "builtInClients": ["account", "account-console", "admin-cli", "security-admin-console"],
-  "disabledClients": [],
+  "builtInClients": ["account", "account-console"],
+  "disabledClients": ["admin-cli", "security-admin-console"],
   "registeredClients": "^svc_[0-9a-z]{26}$",
   "flows": [
     {

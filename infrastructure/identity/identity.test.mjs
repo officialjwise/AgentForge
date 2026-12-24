@@ -112,6 +112,8 @@ test("each of Keycloak's own clients is kept on purpose or switched off, for sta
   const [customer, staff] = realms();
   for (const { realm, builtInClients, disabledClients } of [customer, staff])
     assert.deepEqual([...builtInClients, ...disabledClients].sort(), own, realm);
+  // On the account page customers see and end what is connected to their account.
+  assert.deepEqual(customer.builtInClients, ["account", "account-console"]);
   assert.deepEqual(staff.builtInClients, []);
 });
 test("a client that no realm file names is found, and a program's client is known by its name", () => {
