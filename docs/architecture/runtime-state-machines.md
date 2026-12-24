@@ -1,0 +1,159 @@
+# Runtime state machines (Phase 4A)
+
+Status: the tables that `services/sandbox-manager/internal/statemachine` implements ([ADR-0051](../adr/ADR-0051-runtime-rpc-and-module-layout.md)). A unit test compares its tables with sections 1 to 3 of this file, so neither can change alone. The property tests of 4A-N02 check section 5.
+
+Sources: [prompt 04](../../prompts/04-forgeruntime.md) sections 8 and 13; [prompt 04a](../../prompts/04a-backend-contract-workspace-lifecycle.md) sections 8, 9 and 13; [ADR-0020](../adr/ADR-0020-compute-profiles-admission-and-execution-authority.md) decision 10; the contracts in `packages/protobuf/forge/runtime/v1/`.
+
+## 0. Rules common to every machine
+
+- **Exhaustive tables.** A transition not listed is illegal and fails with `run.invalid_state_transition`, without any change.
+- **Persist first.** A transition row and its event commit in one transaction **before** the adapter is called. The adapter's answer is applied as a second transition (04a section 13).
+- **Optimistic versioning.** Every transition is `UPDATE … WHERE id = $1 AND version = $2`; a lost race re-reads and re-evaluates the guard. It never overwrites.
+- **One event per transition.** Each committed transition appends one event with the next per-run `seq` and one outbox row in the same transaction.
+- **Disconnect is not cancel.** Neither a caller's nor a worker's disconnect cancels a run. Only `CancelRun` from an authorized caller, or a timeout, does.
+- **Never replay blindly.** An attempt that was dispatched and whose outcome cannot be established ends in `unknown_outcome`. No automatic retry follows (prompt 04 section 13).
+
+## 1. Run
+
+States: `accepted`, `provisioning`, `ready`, `running`, `stopping`, `exited` (with result), `lost`, `reconciling`, `unknown_outcome`, `failed`, `cleaning_up`, `closed`.
+
+| # | From | To | Trigger | Guard | Effect and event |
+|---|---|---|---|---|---|
+| R1 | (none) | `accepted` | `CreateRun` | Decision verified, bound to `spec_hash` and not used before; idempotency key new for the tenant; workspace `ready`, `in_use` or `idle`; R-G1 and R-G2 hold now | Row with tenant, project, principal and mode from the decision; attempt 1 `created` with fencing token 1; `run.state.changed` |
+| R2 | `accepted` | `provisioning` | The engine takes the run | Backend connected and not `unavailable`; R-G1 and R-G2 hold again; active runs of the backend and of the tenant below their limits, counted under a row lock | The current attempt `dispatched`; then the adapter is called |
+| R3 | `accepted` | `failed` | No longer possible | Guard of R2 fails with a registry code. A full backend is no failure: the run stays `accepted` | `reason_code` = `backend.capability_unsatisfied`, `run.isolation_required`, `backend.unavailable` or `workspace.not_ready`; attempt `not_started` |
+| R4 | `provisioning` | `ready` | Adapter event `prepared` | Current attempt | The attempt stays `dispatched` until the process starts |
+| R5 | `provisioning`, `ready` | `failed` | Adapter event `not_started`, or a definite refusal of the start | Current attempt | Attempt `not_started` |
+| R6 | `ready` | `running` | Adapter event `process_started` | Current attempt | Attempt `started`; `run.process.started` |
+| R7 | `provisioning`, `ready`, `running` | `stopping` | `CancelRun`, or adapter event `stopping` at the wall timeout | Caller authorized for the run, or timeout fired | Stored first, then the cancel command with its mode; grace default 10 s |
+| R8 | `running` | `exited` | Adapter event `process_exited` | Current attempt | `result` = `succeeded` (exit 0) or `failed`; attempt `finished`; `run.process.exited` |
+| R9 | `stopping` | `exited` | Adapter event `process_exited` or `not_started` | Current attempt | `result` = `cancelled`, `timed_out` or `killed`. If the process had ended by itself before the stop reached it, the result says so: `succeeded` or `failed` |
+| R10 | `provisioning`, `ready`, `running`, `stopping` | `lost` | Worker stream closed, or no heartbeat for 30 s, or the broker restarted | None | Attempt `lost` |
+| R11 | `lost` | `reconciling` | Worker reconnects, or the reconciliation bound passes | None | `QueryAttempt` sent if a worker is there |
+| R12 | `reconciling` | `exited` | Adapter event `process_exited`, read again from the journal | Current attempt | As R8 or R9 |
+| R13 | `reconciling` | `running` | Worker reports the attempt running and no stop was requested | Current attempt | Attempt `started` |
+| R14 | `reconciling` | `unknown_outcome` | Worker cannot say, or did not return within the reconciliation bound | None | Attempt `unknown_outcome`; `reason_code` = `run.outcome_unknown` |
+| R15 | `exited`, `failed`, `unknown_outcome` | `cleaning_up` | Automatically after the terminal transition | None | Cleanup command; idempotent |
+| R16 | `cleaning_up` | `closed` | Cleanup report received, or nothing was ever dispatched | Report stored | `runtime.cleanup.completed` |
+| R17 | `closed` | `accepted` | `ResumeRun` | The newest attempt is `unknown_outcome`, `not_started`, or `finished` without success; a new decision verified; the workspace still usable | New attempt `created` with `attempt_no + 1`, `parent_attempt_id` and fencing token + 1; result and reason cleared (4A-F11) |
+| R18 | `accepted` | `exited` | `CancelRun` before anything was dispatched | Caller authorized for the run | `result` = `cancelled`; attempt `not_started` |
+| R19 | `reconciling` | `failed` | Worker confirms that it never started the attempt | Same journal as at dispatch | `reason_code` = `backend.unavailable`; attempt `not_started` |
+| R20 | `reconciling` | `stopping` | Worker reports the attempt running and a stop was requested | Current attempt | Attempt `started`; the cancel command is sent again |
+| R21 | `reconciling` | `ready` | Worker reports the attempt prepared and not started yet | Current attempt; no stop requested | Attempt `dispatched` |
+
+Notes:
+
+- **A resume instead of a retry loop.** A resume is a new consequential action with its own decision. There is no automatic resume, and none before the earlier attempt is reconciled and cleaned up.
+- **What the diagram of prompt 04 does not show.** R7 from `provisioning` and `ready`, and R18, exist because 4A-F10 lets a caller cancel at any time. R19 to R21 complete the ways out of `reconciling`. R17 leaves `closed` because cleanup follows an end at once.
+- **A lost cancel is not lost.** The request is stored with the run, so R20 repeats it after a reconnect.
+- **A run whose outcome is unknown stays marked.** `reason_code` and the attempt's state keep it after `closed`.
+
+Guards:
+
+- **R-G1, isolation.** `trust = untrusted` requires a backend with `isolation_level` of `container` or stronger, and that value `available` (verified). `trusted_local_none` never satisfies it (4A-F07, FR-RUN-009).
+- **R-G2, limits.** For every limit with `required = true`, the backend reports that capability `available` with `enforcement = enforced`. `advisory` or `none` fails the run (4A-F06). There is no downgrade.
+
+## 2. Attempt
+
+| # | From | To | Trigger |
+|---|---|---|---|
+| A1 | (none) | `created` | R1, R17 |
+| A2 | `created` | `dispatched` | R2 (persisted before the adapter call) |
+| A3 | `dispatched` | `started` | R6 with the current token |
+| A4 | `created`, `dispatched`, `lost` | `not_started` | R3, R5, R9 before a start, R18, R19 |
+| A5 | `started` | `finished` | R8, R9 |
+| A6 | `dispatched`, `started` | `lost` | R10 |
+| A7 | `lost` | `started` | R13, R20 |
+| A8 | `lost` | `finished` | R12 |
+| A9 | `lost` | `unknown_outcome` | R14 |
+| A10 | `lost` | `dispatched` | R21: the worker still holds the prepared attempt. Nothing is sent again |
+
+- **Fencing.** Each attempt holds the run's fencing token at its creation. The broker applies an event only while its attempt is the run's current one, and a worker refuses a command with a lower token than it has seen for the run (`run.attempt_superseded`).
+- **Idempotent start.** `StartAttempt` is idempotent per `attempt_id`: a worker that already started the attempt answers with its state. `StartRun` is retried only when the adapter confirms the attempt was not started (04a section 13).
+- Terminal attempt states: `finished`, `not_started`, `unknown_outcome`. The contract also has `superseded` for 9C, where a lease can move an attempt to another worker. 4A never sets it, because R17 needs a terminal attempt first.
+
+## 3. Workspace
+
+States: `requested`, `provisioning`, `ready`, `in_use`, `idle`, `terminating`, `terminated`, `failed`, `quarantined` (4A-F08).
+
+| # | From | To | Trigger | Guard |
+|---|---|---|---|---|
+| W1 | (none) | `requested` | `CreateWorkspace` | Decision verified and not used before; idempotency key new; local backend: an active `lwa_` authorization of the same principal |
+| W2 | `requested` | `provisioning` | Command sent to the worker | Backend healthy |
+| W3 | `provisioning` | `ready` | Worker confirms | None |
+| W4 | `provisioning` | `failed` | Worker reports failure | None |
+| W5 | `ready`, `idle` | `in_use` | A run enters `provisioning` on it | Not held |
+| W6 | `in_use` | `idle` | Its last active run is `closed` | None |
+| W7 | `idle` | `terminating` | Idle TTL passed (default 30 min) or `DestroyWorkspace` | No hold, no legal hold, no run active |
+| W8 | `ready` | `terminating` | `DestroyWorkspace` | As W7 |
+| W9 | `terminating` | `terminated` | Cleanup report received | Report persisted |
+| W10 | any except `terminated` | `quarantined` | Security hold by an authorized role, with a reason | None; no new runs from now on |
+| W11 | `quarantined` | `idle` | Release by an authorized role, with a reason | No active run |
+| W12 | `failed` | `terminating` | `DestroyWorkspace` | As W7 |
+| W13 | `requested` | `failed` | The backend refuses, or is not there | None |
+
+Illegal workspace transitions fail with `run.invalid_state_transition` as well (one code for all three machines, so the registry stays small; the message says which machine). Contents of a `quarantined` workspace are preserved; cleanup reports retained items with the reason `quarantined`.
+
+## 4. Backend health
+
+`healthy`, `degraded`, `unavailable` (4A-F03). A heartbeat every 10 seconds; after 30 seconds without one the backend is `unavailable` for scheduling and its active attempts move to `lost` (R10). The broker closes such a stream, so a worker comes back only with a new stream and a new `Hello`, and its active attempts are reconciled.
+
+## 5. Invariants the property tests check (4A-N02)
+
+1. No sequence of transitions reaches a state not in the tables.
+2. At most one attempt per run is non-terminal.
+3. The fencing token of a run never decreases, and only the newest attempt holds the current one.
+4. A run leaves `closed` only by R17, with a new attempt.
+5. `seq` per run is strictly increasing with no gap among committed events.
+6. A run with `trust = untrusted` is never dispatched to a backend whose verified `isolation_level` is below `container`.
+7. No attempt returns to `created`, and none is dispatched twice (no blind replay). R21 records what a worker still holds.
+8. Tenant, project and principal of a run never change after R1.
+
+## 6. Canonical projection of the run spec (for `spec_hash`)
+
+`spec_hash = H("agentforge/runtime/run-spec/v1", agentforge_jcs_1(projection))`, with `H` and the profile from [ADR-0024](../adr/ADR-0024-evidence-canonicalization-hashing-and-merkle.md). The projection is built from the domain type, field by field, not from `protojson`:
+
+```json
+{
+  "workspace_id": "wsp_…",
+  "trust": "trusted | untrusted",
+  "command": {
+    "argv": ["…"],
+    "working_directory": "relative/path or empty string",
+    "environment": { "NAME": "value" }
+  },
+  "limits": {
+    "cpu_millis":   { "value": "decimal string", "required": true },
+    "memory_bytes": { "value": "decimal string", "required": false },
+    "pids":         { "…": "…" },
+    "disk_bytes":   { "…": "…" },
+    "open_files":   { "…": "…" },
+    "output_bytes": { "…": "…" },
+    "wall_timeout_ms": { "value": "decimal string", "required": true }
+  },
+  "profile": { "profile_id": "…", "catalogue_version": "…" },
+  "required_isolation": "trusted_local_none | container | container_gvisor | vm | microvm"
+}
+```
+
+Rules:
+
+- A limit that is not requested is **absent**, not `null` and not zero, so that "no limit" and "limit 0" hash differently.
+- `limits` is always present, as an empty object if nothing is limited. `profile` is absent when no profile is named.
+- `environment` is always present, `working_directory` is an empty string for the workspace root, and `required_isolation` is `container` for untrusted runs that name nothing, `trusted_local_none` for trusted ones.
+- A value that is not in this projection does not exist for a run: the broker refuses request fields it does not know.
+- Enum values are lower-case names without the Protobuf prefix; an unknown or `UNSPECIFIED` value makes the spec invalid (`request.validation_failed`) before any hash is computed.
+- Object member order is the profile's (UTF-16 code units). `environment` is an object, so its keys are ordered the same way.
+- Values that could exceed 2^53 − 1 are decimal strings (`^(0|[1-9][0-9]{0,19})$`), as ADR-0024 requires.
+- Tenant, project, principal and the decision are not in the projection: they come from the decision that binds the hash.
+
+Test vectors for this projection are in `packages/contracts/fixtures/runtime/run-spec/`, each with its canonical form and hash. Go and an independent TypeScript test compute the same.
+
+## 7. Ordering at the broker for one transition
+
+1. Read the run and its current attempt with `version`.
+2. Evaluate the guard. On failure: answer with the registry code; nothing is written.
+3. In one transaction: update the run (and attempt) with `version + 1`, insert the event with the next `seq`, insert the outbox row. Commit.
+4. Only then send the command to the worker, carrying the attempt's fencing token and a `command_id`.
+5. Apply the worker's answer as the next transition (back to step 1).
+6. If the broker crashes between 3 and 5, every run that was with a worker is `lost` when it starts again. The worker reconnects and is asked about each of them (R11 to R14 and R19 to R21). Within 30 seconds of the worker reconnecting, every such run is reconciled (4A-N04).

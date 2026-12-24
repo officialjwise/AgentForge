@@ -1,0 +1,56 @@
+# Developer commands of ForgeRuntime. The tools are pinned in tools/go.mod and tools/buf/go.mod and
+# are built into .bin/ from the Go module proxy, checked against the go.sum files.
+# No target deletes anything.
+export GOFLAGS ?= -p=2
+BIN := $(CURDIR)/.bin
+PROTO := ../../packages/protobuf
+
+.PHONY: tools generate generate-check lint-proto breaking fmt-check vet staticcheck test race fuzz check
+
+tools: $(BIN)/buf $(BIN)/protoc-gen-go $(BIN)/protoc-gen-connect-go $(BIN)/staticcheck
+
+$(BIN)/buf: tools/buf/go.mod tools/buf/go.sum
+	cd tools/buf && go build -o $@ github.com/bufbuild/buf/cmd/buf
+$(BIN)/protoc-gen-go: tools/go.mod tools/go.sum
+	cd tools && go build -o $@ google.golang.org/protobuf/cmd/protoc-gen-go
+$(BIN)/protoc-gen-connect-go: tools/go.mod tools/go.sum
+	cd tools && go build -o $@ connectrpc.com/connect/cmd/protoc-gen-connect-go
+$(BIN)/staticcheck: tools/go.mod tools/go.sum
+	cd tools && go build -o $@ honnef.co/go/tools/cmd/staticcheck
+
+generate: tools
+	cd $(PROTO) && PATH="$(BIN):$$PATH" buf generate -o ../../services/sandbox-manager/internal/gen
+
+# Fails when the committed code differs from what the contracts generate, or holds a file too many.
+generate-check: tools
+	fresh=$$(mktemp -d) && (cd $(PROTO) && PATH="$(BIN):$$PATH" buf generate -o "$$fresh") && \
+	diff -r "$$fresh" internal/gen
+
+lint-proto: tools
+	cd $(PROTO) && $(BIN)/buf lint && $(BIN)/buf format --diff --exit-code
+
+# AGAINST is a Git reference of this repository, for example a commit or branch.
+AGAINST ?= origin/main
+breaking: tools
+	@if git cat-file -e "$(AGAINST):packages/protobuf/buf.yaml" 2>/dev/null; then \
+	  gitdir=$$(cd "$$(git rev-parse --git-common-dir)" && pwd) && commit=$$(git rev-parse "$(AGAINST)") && \
+	  cd $(PROTO) && $(BIN)/buf breaking --against "$$gitdir#format=git,ref=$$commit,subdir=packages/protobuf"; \
+	else echo "No Protobuf contracts at $(AGAINST): nothing to compare"; fi
+
+fmt-check:
+	@test -z "$$(gofmt -l cmd internal test)" || { gofmt -l cmd internal test; exit 1; }
+vet:
+	go vet ./...
+staticcheck: $(BIN)/staticcheck
+	$(BIN)/staticcheck ./...
+test:
+	go test -count=1 ./...
+race:
+	go test -race -count=1 ./...
+FUZZTIME ?= 30s
+fuzz:
+	go test -run '^$$' -fuzz FuzzNormalizePath -fuzztime $(FUZZTIME) ./internal/workspacefs
+	go test -run '^$$' -fuzz FuzzParse -fuzztime $(FUZZTIME) ./internal/canon
+	go test -run '^$$' -fuzz FuzzRunSpecDecoding -fuzztime $(FUZZTIME) ./internal/wire
+
+check: fmt-check vet staticcheck lint-proto test

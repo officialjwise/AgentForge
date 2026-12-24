@@ -1,0 +1,128 @@
+// CallerService: what ForgeHarness (6), the MCP gateway (5) and runtimectl call. Callers
+// authenticate with service-identity tokens (4A-F17); a worker credential is refused here, and a
+// caller token is refused on WorkerService. Tenant, project, principal and mode come from the
+// verified decision or the authenticated identity, never from request fields.
+syntax = "proto3";
+
+package forge.runtime.v1;
+
+import "forge/runtime/v1/backend.proto";
+import "forge/runtime/v1/common.proto";
+import "forge/runtime/v1/events.proto";
+import "forge/runtime/v1/files.proto";
+import "forge/runtime/v1/run.proto";
+import "forge/runtime/v1/workspace.proto";
+
+option go_package = "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1;runtimev1";
+
+service CallerService {
+  // Backends
+  rpc ListBackends(ListBackendsRequest) returns (ListBackendsResponse);
+  rpc GetBackend(GetBackendRequest) returns (Backend);
+
+  // Trusted local execution: explicit permission for one directory (4A-F16)
+  rpc AuthorizeLocalRoot(AuthorizeLocalRootRequest) returns (LocalAuthorization);
+  rpc RevokeLocalAuthorization(RevokeLocalAuthorizationRequest) returns (LocalAuthorization);
+
+  // Workspaces
+  rpc CreateWorkspace(CreateWorkspaceRequest) returns (Workspace);
+  rpc GetWorkspace(GetWorkspaceRequest) returns (Workspace);
+  rpc DestroyWorkspace(DestroyWorkspaceRequest) returns (CleanupReport);
+  rpc QuarantineWorkspace(QuarantineWorkspaceRequest) returns (Workspace);
+  rpc ReleaseWorkspace(ReleaseWorkspaceRequest) returns (Workspace);
+
+  // Runs
+  rpc CreateRun(CreateRunRequest) returns (Run); // 4A-F04, 4A-F05
+  rpc GetRun(GetRunRequest) returns (Run);
+  rpc CancelRun(CancelRunRequest) returns (Run); // 4A-F10; disconnect never cancels
+  rpc ResumeRun(ResumeRunRequest) returns (Run); // 4A-F11; only after reconciliation and cleanup
+  rpc StreamRunEvents(StreamRunEventsRequest) returns (stream RunEvent); // 4A-F12
+  rpc ListArtifacts(ListArtifactsRequest) returns (ListArtifactsResponse);
+
+  // Workspace files (4A-F13)
+  rpc ReadFile(ReadFileRequest) returns (ReadFileResponse);
+  rpc ListFiles(ListFilesRequest) returns (ListFilesResponse);
+  rpc StatFile(StatFileRequest) returns (StatFileResponse);
+  rpc CreateFile(CreateFileRequest) returns (CreateFileResponse);
+  rpc EditFile(EditFileRequest) returns (EditFileResponse);
+  rpc DeleteFile(DeleteFileRequest) returns (DeleteFileResponse);
+}
+
+message ListBackendsRequest {
+  string page_token = 1;
+  uint32 page_size = 2;
+}
+message ListBackendsResponse {
+  repeated Backend backends = 1;
+  string next_page_token = 2;
+}
+message GetBackendRequest {
+  string backend_id = 1;
+}
+
+message AuthorizeLocalRootRequest {
+  string backend_id = 1;
+  string root_path = 2; // absolute; never the home directory or a directory above it
+  string decision_ref = 3; // pdc_; the principal of the decision is the one who authorizes
+}
+message RevokeLocalAuthorizationRequest {
+  string local_authorization_id = 1;
+}
+
+message CreateWorkspaceRequest {
+  string idempotency_key = 1;
+  WorkspaceSpec spec = 2;
+  string decision_ref = 3; // pdc_; required, like runs
+  TraceContext trace_context = 4;
+}
+message GetWorkspaceRequest {
+  string workspace_id = 1;
+}
+message DestroyWorkspaceRequest {
+  string workspace_id = 1;
+  uint64 expected_version = 2; // 0 skips the comparison
+  DestroyOptions options = 3;
+}
+message QuarantineWorkspaceRequest {
+  string workspace_id = 1;
+  string reason = 2;
+}
+message ReleaseWorkspaceRequest {
+  string workspace_id = 1;
+  string reason = 2;
+}
+
+message CreateRunRequest {
+  // Unique per tenant. Same key and same spec_hash returns the same run; same key with another
+  // spec fails with idempotency.key_reused (4A-F04).
+  string idempotency_key = 1;
+  RunSpec spec = 2;
+  // Verified by the DecisionVerifier; the decision binds spec_hash. Missing or unverifiable:
+  // policy.decision_required (4A-F05). One decision starts one attempt.
+  string decision_ref = 3;
+  TraceContext trace_context = 4;
+}
+message GetRunRequest {
+  string run_id = 1;
+}
+message CancelRunRequest {
+  string run_id = 1;
+  CancelMode mode = 2;
+  string reason = 3;
+}
+message ResumeRunRequest {
+  string run_id = 1;
+  string previous_attempt_id = 2; // the newest attempt; its run must be closed
+  string decision_ref = 3; // a resume is a new consequential action and needs its own
+}
+message StreamRunEventsRequest {
+  string run_id = 1;
+  uint64 from_seq = 2; // first seq to return; 0 means from the beginning
+  // Close the stream at the last event stored now, instead of following the run to its end.
+  bool no_follow = 3;
+}
+message ListArtifactsRequest {
+  string run_id = 1;
+  string page_token = 2;
+  uint32 page_size = 3;
+}

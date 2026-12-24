@@ -1,0 +1,87 @@
+// Workspace lifecycle (4A-F08, 4A-F16, FR-RUN-002, FR-RUN-003).
+// Transition table: docs/architecture/runtime-state-machines.md section 3.
+syntax = "proto3";
+
+package forge.runtime.v1;
+
+import "forge/runtime/v1/common.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1;runtimev1";
+
+enum WorkspaceState {
+  WORKSPACE_STATE_UNSPECIFIED = 0;
+  WORKSPACE_STATE_REQUESTED = 1;
+  WORKSPACE_STATE_PROVISIONING = 2;
+  WORKSPACE_STATE_READY = 3;
+  WORKSPACE_STATE_IN_USE = 4;
+  WORKSPACE_STATE_IDLE = 5;
+  WORKSPACE_STATE_TERMINATING = 6;
+  WORKSPACE_STATE_TERMINATED = 7;
+  WORKSPACE_STATE_FAILED = 8;
+  // Security hold: no new runs, contents preserved pending review. Left only by an authorized
+  // release with a reason.
+  WORKSPACE_STATE_QUARANTINED = 9;
+}
+
+message WorkspaceSpec {
+  string project_id = 1; // prj_; checked against the verified decision, never trusted alone
+  // bke_. Empty lets the broker choose, which never chooses a backend without isolation: trusted
+  // local execution has to be named (FR-RUN-003).
+  string backend_id = 2;
+  Trust trust = 3;
+  google.protobuf.Duration idle_ttl = 4; // default 30 minutes when unset
+  // Local backend only: the authorization that names the workspace root (4A-F16). The path
+  // itself is never sent by a caller.
+  string local_authorization_id = 5; // lwa_
+}
+
+message Workspace {
+  string workspace_id = 1; // wsp_
+  string tenant_id = 2;
+  string project_id = 3;
+  string backend_id = 4;
+  WorkspaceState state = 5;
+  Trust trust = 6;
+  google.protobuf.Duration idle_ttl = 7;
+  google.protobuf.Timestamp last_activity_at = 8;
+  string hold_reason = 9; // set while quarantined or held
+  google.protobuf.Timestamp created_at = 10;
+  uint64 version = 11;
+  IsolationLevel isolation_level = 12; // of the backend, repeated so that no client has to infer it
+}
+
+// A principal's explicit permission to use one directory of the worker's machine as the root of
+// local workspaces (4A-F16). It is not enough by itself: the worker also has to be started with the
+// same root. There is no default root.
+message LocalAuthorization {
+  string local_authorization_id = 1; // lwa_
+  string backend_id = 2;
+  string principal_id = 3;
+  string root_path = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp revoked_at = 6;
+}
+
+message DestroyOptions {
+  // Destroy even if idle TTL has not passed. Never overrides a hold or quarantine.
+  bool force = 1;
+  string reason = 2;
+}
+
+// Cleanup is idempotent and always reports what it did (4A-F15).
+message CleanupReport {
+  string cleanup_id = 1; // cln_
+  string scope_type = 2; // "workspace" or "run"
+  string scope_id = 3;
+  message Item {
+    string kind = 1; // for example "process", "file_tree", "artifact_temp"
+    string ref = 2;
+    string reason = 3; // for retained or failed items, for example "quarantined", "legal_hold"
+  }
+  repeated Item removed = 4;
+  repeated Item retained = 5;
+  repeated Item failed = 6;
+  google.protobuf.Timestamp completed_at = 7;
+}

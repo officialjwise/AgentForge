@@ -11,7 +11,7 @@ This folder holds AgentForge's architecture decision records (ADRs): short, numb
 
 ## Next free number
 
-**ADR-0049** onward. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0037 and ADR-0038 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
+**ADR-0052** onward. ADR-0049 and ADR-0050 are reserved for Phase 5A.1. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0037 and ADR-0038 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
 
 Prompts tell future sessions to take the next free number from this line (for example [prompt 03a](../../prompts/03a-api-foundation-persistence.md), [prompt 07a](../../prompts/07a-forgeartifacts.md), [prompt 10a](../../prompts/10a-observability.md) and [prompt 11a](../../prompts/11a-design-system-forge-web.md)). Keep it accurate:
 
@@ -71,6 +71,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0046](ADR-0046-transactional-email-and-operational-retention.md) | Transactional email and how long operational records stay | Proposed (Phase 3B) | 2026-12-22 | Phase 3B gate review; retention with OD-08 |
 | [ADR-0047](ADR-0047-administration-entry-point.md) | The administration entry point and its governance | Proposed (Phase 3C; local development only) | 2026-12-23 | Phase 3 gate review; Phase 3E-4 and Phase 11C for the console |
 | [ADR-0048](ADR-0048-personal-workspaces.md) | Personal workspaces | Proposed (Phase 3B; the owner set its limits on 2026-12-22, acceptance pending; no evidence store is connected yet) | 2026-12-23 | Phase 3B gate review; when Phase 2B is connected |
+| [ADR-0051](ADR-0051-runtime-rpc-and-module-layout.md) | Runtime RPC, module layout, run-spec hashing and local backend guarantees | Proposed (Phase 4A) | 2026-12-24 | The review of the Phase 4A pull request |
 
 ADR-0003 and ADR-0034 are superseded in part, by ADR-0013 and ADR-0035. No ADR is Deprecated or Rejected.
 
