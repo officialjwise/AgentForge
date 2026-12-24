@@ -3,26 +3,13 @@
 import { Building2, Clock, LogOut, Mail, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Alert, Button, EmptyState } from "@agentforge/ui/react";
-import {
-  apiReturn,
-  readSession,
-  readSignInMethods,
-  signInError,
-  signInHref,
-  signOut,
-  SIGN_IN_ERRORS,
-  type Session,
-} from "@/api/auth";
+import { useCallback, useEffect, useState } from "react";
+import { Alert, Button } from "@agentforge/ui/react";
+import { apiReturn, readSignInMethods, signInError, signInHref, SIGN_IN_ERRORS } from "@/api/auth";
 import { apiClient } from "@/api/client";
+import { openFirst } from "@/api/organizations";
 import { ProviderMark } from "@/components/auth/ProviderMark";
-import { Standalone, type BrandPanel } from "@/components/workspace/standalone";
-import { SettingsLink } from "@/components/settings/links";
-import { SettingsNavProvider } from "@/components/settings/settings-context";
-import { LiveSettingsDialog } from "@/components/live/settings/LiveSettingsDialog";
-import { LiveSessionProvider } from "@/components/live/settings/shared";
-import { sameScreenSettingsLocation } from "@/lib/settings-sections";
+import { LiveProblem, useRead } from "@/components/live/settings/shared";
 import {
   offersSignUp,
   signInOptions,
@@ -30,50 +17,15 @@ import {
   type ProviderDiscovery,
 } from "@/lib/auth-providers";
 import { PROVIDER_BRANDS } from "@/lib/identity-providers";
-import { describeProblem, type Problem } from "@/lib/problems";
 import { withReturn } from "@/lib/return-path";
+import { Heading, Page } from "./layout";
+import { SignedIn } from "./signed-in";
 
 /**
  * The live signed-out pages (3D-4): the approved design of the sign-in screens, on the server's
  * answers. Every way in is a link to `/api/v1/auth/login` (src/api/auth.ts); the identity provider
  * collects every credential. Nothing here is sample data and nothing is simulated.
  */
-
-function Heading({
-  icon,
-  title,
-  children,
-}: {
-  icon?: ReactNode;
-  title: string;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="auth-heading">
-      {icon ? (
-        <span className="auth-icon" aria-hidden="true">
-          {icon}
-        </span>
-      ) : null}
-      <h1 className="auth-title">{title}</h1>
-      {children ? <p className="auth-lede">{children}</p> : null}
-    </div>
-  );
-}
-
-function Page({ panel, children }: { panel: BrandPanel; children: ReactNode }) {
-  return <Standalone panel={panel}>{children}</Standalone>;
-}
-
-/** The reference of a refusal, so support can find the request. Never a secret. */
-function Reference({ problem }: { problem: Problem }) {
-  const ref = describeProblem(problem).reference;
-  return ref ? (
-    <p className="auth-note">
-      Reference: <span className="af-mono break-anywhere">{ref}</span>
-    </p>
-  ) : null;
-}
 
 type Load<T> = { state: "loading" } | { state: "done"; value: T };
 
@@ -314,112 +266,30 @@ export function LiveAccessDenied() {
   );
 }
 
-type HomeState =
-  | { state: "loading" }
-  | { state: "signed-in"; session: Session }
-  | { state: "signed-out" }
-  | { state: "failed"; problem: Problem };
-
 /**
- * The live app's root until the workspace screens are connected: who is signed in, the person's own
- * Settings (account, sign-in and sessions, appearance) and signing out. Signed out, it sends the
- * browser to the sign-in page. It shows no organization or project data, because none is connected
- * yet.
+ * The live app's root: signed in, it opens the organization chosen last, or the page for choosing
+ * one. Signed out, the frame opens the sign-in page. It shows no organization data itself.
  */
 export function LiveHome() {
-  const router = useRouter();
-  const [home, setHome] = useState<HomeState>({ state: "loading" });
-  const [signingOut, setSigningOut] = useState<Problem | "busy" | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let live = true;
-    readSession(apiClient()).then((result) => {
-      if (!live) return;
-      if (result.ok) setHome({ state: "signed-in", session: result.data });
-      else if (describeProblem(result.problem).state === "sign_in")
-        setHome({ state: "signed-out" });
-      else setHome({ state: "failed", problem: result.problem });
-    });
-    return () => {
-      live = false;
-    };
-  }, [attempt]);
-  useEffect(() => {
-    if (home.state === "signed-out") router.replace("/auth/sign-in");
-  }, [home.state, router]);
-
-  const onSignOut = async () => {
-    setSigningOut("busy");
-    const outcome = await signOut(apiClient());
-    if (outcome.ok) window.location.assign(outcome.next);
-    else setSigningOut(outcome.result.ok ? null : outcome.result.problem);
-  };
-
-  if (home.state === "loading" || home.state === "signed-out") {
-    return (
-      <Page panel="quiet">
-        <p className="auth-note" role="status">
-          {home.state === "loading" ? "Checking your sign-in…" : "Opening the sign-in page…"}
-        </p>
-      </Page>
-    );
-  }
-  if (home.state === "failed") {
-    const view = describeProblem(home.problem);
-    return (
-      <Page panel="quiet">
-        <Heading title={view.title}>{view.message}</Heading>
-        <div className="auth-actions">
-          <Button
-            variant="primary"
-            onClick={() => {
-              setHome({ state: "loading" });
-              setAttempt((n) => n + 1);
-            }}
-          >
-            Try again
-          </Button>
-        </div>
-        <Reference problem={home.problem} />
-      </Page>
-    );
-  }
-  const { user } = home.session;
-  const name = user.display_name || user.name || user.email || "your account";
-  const failed = signingOut !== null && signingOut !== "busy" ? signingOut : null;
   return (
-    <LiveSessionProvider session={home.session}>
-      <SettingsNavProvider linkLocation={sameScreenSettingsLocation}>
-        <Page panel="quiet">
-          <EmptyState
-            headingLevel={1}
-            title="AgentForge workspace"
-            actions={
-              <>
-                <SettingsLink to="account" className="af-btn" data-variant="primary">
-                  Settings
-                </SettingsLink>
-                <Button variant="secondary" onClick={onSignOut} disabled={signingOut === "busy"}>
-                  {signingOut === "busy" ? "Signing out…" : "Sign out"}
-                </Button>
-              </>
-            }
-          >
-            You’re signed in as <span className="break-anywhere">{name}</span>. Your account,
-            sign-in and appearance are in Settings. The workspace screens are being connected;
-            nothing from your organizations is shown here yet.
-          </EmptyState>
-          {failed ? (
-            <>
-              <Alert tone="warning" title={describeProblem(failed).title}>
-                {describeProblem(failed).message}
-              </Alert>
-              <Reference problem={failed} />
-            </>
-          ) : null}
-        </Page>
-        <LiveSettingsDialog />
-      </SettingsNavProvider>
-    </LiveSessionProvider>
+    <SignedIn panel="quiet">
+      <OpenFirst />
+    </SignedIn>
+  );
+}
+
+function OpenFirst() {
+  const router = useRouter();
+  const [first, reload] = useRead(() => openFirst(apiClient()));
+  const next = first.state === "done" ? first.data : null;
+  useEffect(() => {
+    if (next) router.replace(next);
+  }, [next, router]);
+  if (first.state === "failed")
+    return <LiveProblem problem={first.problem} retryAfter={first.retryAfter} onRetry={reload} />;
+  return (
+    <p className="auth-note" role="status">
+      Opening your workspace…
+    </p>
   );
 }
