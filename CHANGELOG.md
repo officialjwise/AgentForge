@@ -27,7 +27,16 @@ releasable artifacts exist; until then entries are grouped by phase.
   The defaults are approved for controlled development only. The custody records in a bundle are not
   redacted.
 - **Contract.** `export-manifest` 1.1: a full export names each batch whose original it withholds
-  (`batch_ids`, optional). Version 1.0 only counted them, and its snapshot is unchanged.
+  (`batch_ids`, optional). Version 1.0 only counted them, and its snapshot is unchanged. A manifest
+  that names withheld batches needs a 1.1 reader: the released 1.0 schema does not pass it.
+- **After the independent review (2026-12-24).** The ingestion service no longer waits 5 seconds for
+  the lock of a tenant that another program holds: a batch or a HELLO waits a quarter of a second
+  and is then told to come back, and the upkeep between batches tries once. Before, one held lock
+  kept the collectors of every tenant waiting. A tenant whose lock is held while the service starts
+  is no longer blocked until the next start: it is opened by its next batch or the next round of
+  upkeep. ADR-0040 was corrected in three places: what a late access call leaves on record, which
+  reader a 1.1 manifest needs, and that registering a new case reads the custody ledger of every
+  tenant.
 - **Tools.** `forge-evidence` with 22 commands, a synthetic test client, a benchmark and a fuzz harness.
 - **Kill test.** `native/forge-forensics/tests/kill/kill_points.py` ends the real ingestion service with
   SIGKILL at seeded random points and follows every answered batch in the ledger file. It shows what
