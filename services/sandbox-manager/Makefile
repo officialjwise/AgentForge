@@ -38,7 +38,7 @@ breaking: tools
 	else echo "No Protobuf contracts at $(AGAINST): nothing to compare"; fi
 
 fmt-check:
-	@test -z "$$(gofmt -l cmd internal test)" || { gofmt -l cmd internal test; exit 1; }
+	@test -z "$$(gofmt -l cmd internal migrations)" || { gofmt -l cmd internal migrations; exit 1; }
 vet:
 	go vet ./...
 staticcheck: $(BIN)/staticcheck
