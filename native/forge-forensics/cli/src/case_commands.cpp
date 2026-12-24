@@ -283,7 +283,11 @@ constexpr std::string_view kNoBound = "none";
                                    {"custody_id", text_or_null(result.custody_id)}}),
                 result.refusal == "limit_exceeded" ? ToolStatus::vault : ToolStatus::refused);
   }
+  // "Redacted" speaks of the evidence records alone. Whoever passes the bundle on is told here
+  // that the custody records in it name actors and reasons as they were given.
   return done(JsonValue::object({{"exported", true},
+                                 {"mode", std::string(evidence::exports::to_string(*mode))},
+                                 {"custody_records", "not_redacted"},
                                  {"export_id", result.export_id},
                                  {"custody_id", result.custody_id},
                                  {"directory", result.directory},

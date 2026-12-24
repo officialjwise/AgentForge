@@ -553,10 +553,16 @@ TEST_F(EvidenceToolTest, AnExportIsWrittenToANewDirectory) {
                                    scratch_.at("redacted"), "--reason", "a test"});
   EXPECT_EQ(text(redacted, "records"), "6");
   EXPECT_EQ(text(redacted, "directory"), scratch_.at("redacted"));
+  // "Redacted" speaks of the evidence records alone, and the answer says so to whoever passes
+  // the bundle on.
+  EXPECT_EQ(text(redacted, "mode"), "redacted");
+  EXPECT_EQ(text(redacted, "custody_records"), "not_redacted");
   EXPECT_TRUE(fs::exists(scratch_.at("redacted/export-manifest.json")));
   EXPECT_FALSE(fs::exists(scratch_.at("redacted/envelopes.jsonl")));
-  static_cast<void>(expect_ok({"export", "--tenant", tenant, "--case", case_id, "--output",
-                               scratch_.at("full"), "--mode", "full", "--reason", "a test"}));
+  const auto full = expect_ok({"export", "--tenant", tenant, "--case", case_id, "--output",
+                               scratch_.at("full"), "--mode", "full", "--reason", "a test"});
+  EXPECT_EQ(text(full, "mode"), "full");
+  EXPECT_EQ(text(full, "custody_records"), "not_redacted");
   EXPECT_TRUE(fs::exists(scratch_.at("full/envelopes.jsonl")));
 
   expect_status({"export", "--tenant", tenant, "--case", case_id, "--output", scratch_.at("full"),

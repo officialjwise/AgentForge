@@ -158,7 +158,8 @@ ToolStatus serve_to(EvidenceAccess& access, const AccessCall& call, evidence::Cl
   const auto text = encode_access_response(call.context, answer);
   const bool late = answer.release_until.has_value() && clock.now_utc() >= *answer.release_until;
   if (!text || late) {
-    // Nothing has left yet, so this is a refusal and not a failed release.
+    // Nothing has left yet, so the caller gets a refusal. The custody ledger already holds
+    // release_attempted, so what follows it there is release_failed and not release_refused.
     static_cast<void>(access.finish(call.context, answer, late ? kDeadlineExceeded : kWriteFailed));
     answer.refusal = AccessRefusal{
         .code = late ? AccessErrorCode::limit_exceeded : AccessErrorCode::internal_error,
