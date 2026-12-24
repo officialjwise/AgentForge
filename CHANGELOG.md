@@ -6,6 +6,12 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4: the auth check of the return rule
+
+- A return address after sign-in is refused when it is an auth page in any letter case, as
+  `/api` already was, and no longer when it only starts with those letters: `/authors` is an
+  organization's address and now comes back after sign-in.
+
 ### Phase 3D-4, third slice: sign-in and session in the live app
 
 - The live app (a build without the sample preview) has its own sign-in, create account, signed-out,
