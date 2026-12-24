@@ -1,8 +1,7 @@
 "use client";
 
-import { ArrowLeft, Building2, Check, Copy, Lock, UserRound } from "lucide-react";
-import { usePathname, useSearchParams } from "next/navigation";
-import { useState, type AnchorHTMLAttributes, type ReactNode } from "react";
+import { Building2, Check, Copy, Lock } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Alert, Button, Switch } from "@agentforge/ui/react";
 import { useStepUp } from "@/components/workspace/StepUpDialog";
 import { settingRegistry } from "@/data/preview";
@@ -10,147 +9,24 @@ import type { Persistence, SettingDef, SettingSection } from "@/fixtures/setting
 import type { SettingValue } from "@/lib/settings";
 import { ROLE_LABELS } from "@/preview/capabilities";
 import { useOrgContext, type OrgContext } from "@/preview/context";
-import { withSettings } from "@/preview/settings-nav";
 import { usePreviewState, useStore } from "@/preview/store";
-import { useSettingsNav, useUnsavedChanges } from "./settings-context";
+import { PersonalScopeLine, Row, SettingsGroup } from "./layout";
+import { BackLink, SettingsLink } from "./links";
+import { useUnsavedChanges } from "./settings-context";
 
-/* Navigation inside the dialog ------------------------------------------------------------- */
-
-/** A link to another place in the Settings dialog. A real URL, so it also works in a new tab. */
-export function SettingsLink({
-  to,
-  target,
-  children,
-  ...rest
-}: { to: string; target?: string; children: ReactNode } & Omit<
-  AnchorHTMLAttributes<HTMLAnchorElement>,
-  "href" | "target" | "onClick"
->) {
-  const pathname = usePathname();
-  const search = useSearchParams();
-  const nav = useSettingsNav();
-  return (
-    <a
-      {...rest}
-      href={withSettings(pathname, search.toString(), to)}
-      data-settings-link=""
-      onClick={(e) => {
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-        e.preventDefault();
-        e.stopPropagation();
-        nav.open(to, target ?? null);
-      }}
-    >
-      {children}
-    </a>
-  );
-}
-
-export function BackLink({ to, children }: { to: string; children: ReactNode }) {
-  return (
-    <SettingsLink to={to} className="sd-back-link">
-      <ArrowLeft size={14} aria-hidden="true" /> {children}
-    </SettingsLink>
-  );
-}
+export { BackLink, Row, SettingsGroup, SettingsLink };
 
 /* Layout ------------------------------------------------------------------------------------- */
-
-/** One titled group of rows inside a settings section. Its id is the anchor search jumps to. */
-export function SettingsGroup({
-  id,
-  title,
-  description,
-  actions,
-  children,
-}: {
-  id: string;
-  title: string;
-  description?: ReactNode;
-  actions?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section
-      className="sd-group"
-      aria-labelledby={`section-${id}-title`}
-      id={`section-${id}`}
-      tabIndex={-1}
-    >
-      <div className="sd-group-head">
-        <div className="min-w-0">
-          <h4 id={`section-${id}-title`} className="sd-group-title">
-            {title}
-          </h4>
-          {description ? <p className="sd-group-description">{description}</p> : null}
-        </div>
-        {actions ? <div className="sd-group-actions">{actions}</div> : null}
-      </div>
-      {children}
-    </section>
-  );
-}
 
 /** States who a change affects. Shown wherever a change reaches other people. */
 export function ScopeLine({ scope }: { scope: "personal" | "organization" }) {
   const ctx = useOrgContext();
-  if (scope === "personal") {
-    return (
-      <p className="sd-scope">
-        <UserRound size={14} aria-hidden="true" /> Only you. These choices follow your account in
-        every organization.
-      </p>
-    );
-  }
+  if (scope === "personal") return <PersonalScopeLine />;
   return (
     <p className="sd-scope" data-scope="organization">
       <Building2 size={14} aria-hidden="true" /> Applies to everyone in{" "}
       <strong className="font-medium">{ctx.org?.name}</strong> · you are {ROLE_LABELS[ctx.role]}
     </p>
-  );
-}
-
-/** A flat settings row: label and explanation on the left, the control on the right. */
-export function Row({
-  id,
-  label,
-  labelFor,
-  hint,
-  status,
-  details,
-  error,
-  children,
-}: {
-  id?: string;
-  label: ReactNode;
-  labelFor?: string;
-  hint?: ReactNode;
-  status?: ReactNode;
-  details?: ReactNode;
-  error?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="sd-row" id={id}>
-      <div className="sd-row-text">
-        {labelFor ? (
-          <label htmlFor={labelFor} className="sd-row-label">
-            {label}
-          </label>
-        ) : (
-          <span className="sd-row-label">{label}</span>
-        )}
-        {hint ? <p className="sd-row-hint">{hint}</p> : null}
-        {status ? <p className="sd-row-status">{status}</p> : null}
-        {error ? (
-          <p className="af-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        {details}
-      </div>
-      <div className="sd-row-control">{children}</div>
-    </div>
   );
 }
 

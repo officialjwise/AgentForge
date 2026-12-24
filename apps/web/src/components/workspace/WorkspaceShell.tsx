@@ -12,6 +12,7 @@ import { ENTRIES, MORE_GROUPS, orgHref, type EntryDef, type GroupId } from "@/pr
 import { usePreviewState, useStore } from "@/preview/store";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { SettingsNavProvider, useSettingsNav } from "@/components/settings/settings-context";
+import { linkSettingsLocation } from "@/preview/settings-links";
 import { CommandPalette } from "./CommandPalette";
 import { InboxButton, InboxProvider } from "./Inbox";
 import { Notice } from "./Notice";
@@ -278,7 +279,9 @@ function Shell({ children }: { children: ReactNode }) {
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const ctx = useOrgContext();
   return (
-    <SettingsNavProvider orgSlug={ctx.slug}>
+    <SettingsNavProvider
+      linkLocation={(url, currentPath) => linkSettingsLocation(url, currentPath, ctx.slug)}
+    >
       <InboxProvider>
         <Shell>{children}</Shell>
       </InboxProvider>

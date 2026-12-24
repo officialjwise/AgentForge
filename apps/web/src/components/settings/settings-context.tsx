@@ -13,14 +13,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { matchOrgRoute } from "@/preview/routes";
-import {
-  LEGACY_ACCOUNT_LOCATIONS,
-  legacyOrgLocation,
-  parseLocation,
-  withSettings,
-  type SettingsLocation,
-} from "@/preview/settings-nav";
+import { parseLocation, withSettings, type SettingsLocation } from "@/lib/settings-sections";
 
 /**
  * Settings opens as a dialog over the current page. Its section is part of the URL (`?settings=`),
@@ -37,8 +30,11 @@ import {
 export interface DirtyForm {
   /** What has unsaved edits, for the question, e.g. "General". */
   label: string;
-  /** Validates and saves; returns false (and shows the errors) when it cannot. */
-  save: () => boolean;
+  /**
+   * Validates and saves; returns false (and shows the errors) when it cannot. A save that has to ask
+   * the server returns a promise; the question stays open until it settles.
+   */
+  save: () => boolean | Promise<boolean>;
   discard: () => void;
 }
 
@@ -82,27 +78,18 @@ function push(location: string | null) {
   );
 }
 
-/** The dialog location a same-origin link means, or null when the link is an ordinary page. */
-export function linkSettingsLocation(
-  url: URL,
-  currentPath: string,
-  orgSlug: string,
-): string | null {
-  const segments = url.pathname.split("/").filter(Boolean);
-  if (segments[0] === "account" && segments.length === 2)
-    return LEGACY_ACCOUNT_LOCATIONS[segments[1]!] ?? null;
-  if (url.pathname === currentPath && url.searchParams.has("settings"))
-    return url.searchParams.get("settings") ?? "";
-  if (segments[0] !== orgSlug) return null;
-  const match = matchOrgRoute(segments.slice(1));
-  return match ? legacyOrgLocation(match) : null;
-}
+/**
+ * Says which Settings location a same-origin link means, or null when the link is an ordinary page.
+ * The preview also maps its former settings pages (src/preview/settings-links.ts); the live app only
+ * links within the page (`sameScreenSettingsLocation`).
+ */
+export type LinkSettingsLocation = (url: URL, currentPath: string) => string | null;
 
 export function SettingsNavProvider({
-  orgSlug,
+  linkLocation,
   children,
 }: {
-  orgSlug: string;
+  linkLocation: LinkSettingsLocation;
   children: ReactNode;
 }) {
   const search = useSearchParams();
@@ -131,13 +118,18 @@ export function SettingsNavProvider({
     setGuard({
       label: pending.map(([, f]) => f.label).join(", "),
       save: () => {
-        let ok = true;
-        for (const [id, f] of pending) {
-          if (f.save()) forms.current.delete(id);
-          else ok = false;
-        }
-        setGuard(null);
-        if (ok) proceed();
+        const finish = (saved: readonly boolean[]) => {
+          pending.forEach(([id], i) => {
+            if (saved[i]) forms.current.delete(id);
+          });
+          setGuard(null);
+          if (saved.every(Boolean)) proceed();
+        };
+        const results = pending.map(([, f]) => f.save());
+        // Saves that answer at once finish at once, as before; one that asks the server is awaited.
+        if (results.every((r): r is boolean => typeof r === "boolean")) finish(results);
+        else
+          void Promise.all(results.map((r) => Promise.resolve(r).catch(() => false))).then(finish);
       },
       discard: () => {
         for (const [id, f] of pending) {
@@ -232,7 +224,7 @@ export function SettingsNavProvider({
     const url = new URL(anchor.href, window.location.href);
     if (url.origin !== window.location.origin) return;
     if (url.hash && url.pathname === pathname && !url.searchParams.has("settings")) return;
-    const location = linkSettingsLocation(url, pathname, orgSlug);
+    const location = linkLocation(url, pathname);
     if (location !== null) {
       event.preventDefault();
       event.stopPropagation();
