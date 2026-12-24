@@ -1,18 +1,30 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { AUTH_PATHS, DETAIL_PATHS, ORG, PAGE_ENTRIES, entryUrl } from "./helpers";
+import { AUTH_PATHS, DETAIL_PATHS, ORG, PAGE_ENTRIES, entryUrl, watchPage } from "./helpers";
 
 /**
  * Runs against an INTEGRATED build (`pnpm build:integrated`, served by `start:integrated`), which is
- * what any deployment uses. The fixture preview must be absent: every preview URL, with or without
- * ?as= and ?state=, is not found; no preview control or sample record reaches the browser; and the
- * built client code contains no fixture.
+ * what any deployment uses. Build it with AF_WEB_API_ORIGIN set to an address where nothing listens
+ * (README), so this run never reaches a backend. The fixture preview must be absent: every preview
+ * URL, with or without ?as= and ?state=, is not found; no preview control or sample record reaches
+ * the browser; and the built client code contains no fixture.
+ *
+ * The live app has its own pages at five of the preview's auth addresses (`*.live.tsx`). They must
+ * answer, and must hold no sample text either; every other preview address stays not found.
  */
+const LIVE_AUTH_PATHS = [
+  "/auth/sign-in",
+  "/auth/sign-up",
+  "/auth/signed-out",
+  "/auth/session-expired",
+  "/auth/access-denied",
+];
+const SAMPLE_TEXT = /Northwind|example\.test|Preview · Sample data|Sample data|synthetic data/;
 const PREVIEW_PATHS = [
   ...PAGE_ENTRIES.map((e) => entryUrl(e)),
   ...DETAIL_PATHS.map((p) => `/${ORG}/${p}`),
-  ...AUTH_PATHS,
+  ...AUTH_PATHS.filter((p) => !LIVE_AUTH_PATHS.includes(p)),
   "/orbit",
   "/harbor/projects",
 ];
@@ -24,22 +36,55 @@ test("every preview URL is not found, with and without ?as= and ?state=", async 
       const res = await request.get(path + suffix, { maxRedirects: 0 });
       expect(res.status(), path + suffix).toBe(404);
       const body = await res.text();
-      expect(body, path + suffix).not.toMatch(
-        /Northwind|example\.test|Preview · Sample data|Sample data|synthetic data/,
-      );
+      expect(body, path + suffix).not.toMatch(SAMPLE_TEXT);
     }
   }
 });
 
-test("the root states that sign-in is not connected and shows no sample data", async ({ page }) => {
+test("the live auth pages answer and hold no sample, with and without ?as= and ?state=", async ({
+  request,
+}) => {
+  expect(AUTH_PATHS.filter((p) => LIVE_AUTH_PATHS.includes(p))).toEqual(LIVE_AUTH_PATHS);
+  for (const path of LIVE_AUTH_PATHS) {
+    for (const suffix of ["", "?as=owner", "?state=populated", "?providers=all"]) {
+      const res = await request.get(path + suffix, { maxRedirects: 0 });
+      expect(res.status(), path + suffix).toBe(200);
+      const body = await res.text();
+      expect(body, path + suffix).not.toMatch(SAMPLE_TEXT);
+      expect(body, path + suffix).not.toMatch(/Approve sign-in \(sample\)|simulat/i);
+    }
+  }
+});
+
+test("without a backend the root says the service is unavailable and shows no sample data", async ({
+  page,
+  baseURL,
+}) => {
+  const watch = watchPage(page, baseURL!);
   for (const path of ["/", "/?as=owner", "/?state=stress"]) {
     await page.goto(path);
-    await expect(page.getByRole("heading", { name: "AgentForge workspace" })).toBeVisible();
-    await expect(page.getByText(/Sign-in is not connected in this build/)).toBeVisible();
+    // The session read goes through the /api proxy to an address where nothing listens.
+    await expect(page.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
     await expect(
-      page.getByText(/Sample data|Northwind|Preview controls|From task to reviewed code/),
+      page.getByText(/Sample data|Northwind|Preview controls|You’re signed in as/),
     ).toHaveCount(0);
   }
+  expect(watch.external).toEqual([]);
+});
+
+test("the live sign-in page offers no method it could not read, and calls only this origin", async ({
+  page,
+  baseURL,
+}) => {
+  const watch = watchPage(page, baseURL!);
+  await page.goto("/auth/sign-in?error=cancelled");
+  await expect(page.getByRole("heading", { name: "Sign in to AgentForge" })).toBeVisible();
+  await expect(page.getByText("Sign-in was cancelled")).toBeVisible();
+  await expect(page.getByText("Sign-in options can’t be loaded")).toBeVisible();
+  await expect(page.locator(".provider-btn")).toHaveCount(0);
+  await expect(page.getByText(/Sample|Preview/)).toHaveCount(0);
+  expect(watch.external).toEqual([]);
 });
 
 test("the built client code contains no fixture or preview control", () => {
