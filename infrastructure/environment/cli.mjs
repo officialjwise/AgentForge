@@ -203,7 +203,8 @@ function ceremony(name, args) {
 }
 
 // Every suite of the backend, on a database and a broker of their own that are gone afterwards.
-// journeys, live and seed also use the local identity stack. live stops Keycloak once and starts it again.
+// journeys, live, seed and postman also use the local identity stack. live stops Keycloak once and
+// starts it again. It also takes every role of staff away, so it comes before seed and postman.
 const testFile = ".env.test";
 const suite = (...args) => [process.execPath, args, gateway];
 const suites = {
@@ -213,6 +214,7 @@ const suites = {
       "--test",
       "infrastructure/environment/environment.test.mjs",
       "infrastructure/docker/nats-config.test.mjs",
+      "postman/postman.test.mjs",
     ],
   ],
   unit: ["pnpm", ["-s", "--filter", "@agentforge/api-gateway", "test"]],
@@ -228,6 +230,7 @@ const suites = {
   journeys: ["pnpm", ["-s", "identity:journeys"]],
   live: suite("--test", "--test-concurrency=1", "coverage/test/live/*.test.js"),
   seed: suite("--test", root + "infrastructure/environment/seed.test.mjs"),
+  postman: suite(root + "postman/test.mjs"),
   // Last, because it deletes the database and brings it back from a backup.
   restore: suite("coverage/test/integration/restore.js"),
 };
@@ -266,9 +269,10 @@ function test(args) {
     // Each suite runs even if one before it failed, so one run shows everything that is broken.
     for (const name of chosen.length ? chosen : Object.keys(suites)) {
       const [command, given, cwd = root] = suites[name];
+      const more = name === "postman" ? flags.filter((f) => f !== "--keep") : [];
       say("== " + name);
       const from = Date.now();
-      const { status } = spawnSync(command, given, {
+      const { status } = spawnSync(command, [...given, ...more], {
         cwd,
         stdio: "inherit",
         env: testing,

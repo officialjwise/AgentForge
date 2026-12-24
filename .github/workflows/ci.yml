@@ -674,6 +674,8 @@ jobs:
         env:
           CONTRACT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: pnpm contracts:check
+      - name: The Postman collections match the contracts
+        run: pnpm postman:check
       - name: Gateway and client checks
         run: |
           pnpm --filter @agentforge/api-gateway lint
@@ -704,7 +706,7 @@ jobs:
         run: |
           pnpm identity:start
           pnpm identity:check
-      - name: Sign-in, recovery, service identities and email against them
-        run: pnpm backend:test identity journeys live seed
+      - name: Sign-in, recovery, service identities, email and the Postman collections against them
+        run: pnpm backend:test identity journeys live seed postman
       - name: The same settings, themes and sign-ins after a restart and in a new container
         run: pnpm identity:verify-restart

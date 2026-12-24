@@ -39,6 +39,8 @@ The first run downloads the container images, so it takes a few minutes. You can
 | `pnpm db:seed staff` | Gives the example staff their roles, see [The administration API](#the-administration-api) |
 | `pnpm env:check` | Says which settings are missing or wrong, and which optional parts are ready |
 | `pnpm backend:test` | Runs all backend tests on a database of their own |
+| `pnpm postman:sign-in` | Prepares the [Postman collection](../../postman/README.md) for customers: signs the example accounts in and writes a private environment file. `pnpm postman:sign-in staff` does the same for the staff |
+| `pnpm postman:test` | Runs both Postman collections against a backend of its own, and the tests that go with them |
 
 The next sections introduce the commands that start with `identity:` and `mail:`.
 
@@ -156,11 +158,11 @@ pnpm backend:test                     # everything
 pnpm backend:test unit integration    # only some suites
 ```
 
-The suites are `environment`, `unit`, `integration`, `administration`, `audited`, `isolation`, `crash`, `outages`, `identity`, `journeys`, `live`, `seed` and `restore`. The command creates its own PostgreSQL and NATS and removes them at the end, so your data is never touched. `--keep` leaves them running for a closer look.
+The suites are `environment`, `unit`, `integration`, `administration`, `audited`, `isolation`, `crash`, `outages`, `identity`, `journeys`, `live`, `seed`, `postman` and `restore`. The command creates its own PostgreSQL and NATS and removes them at the end, so your data is never touched. `--keep` leaves them running for a closer look.
 
 `audited` runs after `administration`. It fails when a staff operation was never seen to leave an entry in the audit trail.
 
-`journeys`, `live` and `seed` also use the local Keycloak. For `live`, the ports 3001 and 3002 have to be free, so stop `pnpm backend:dev` first. It also stops Keycloak for about half a minute, to see what the APIs do without it.
+`journeys`, `live`, `seed` and `postman` also use the local Keycloak. For `live`, the ports 3001 and 3002 have to be free, so stop `pnpm backend:dev` first. It also stops Keycloak for about half a minute, to see what the APIs do without it.
 
 ## Your data
 

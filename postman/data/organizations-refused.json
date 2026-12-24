@@ -1,0 +1,30 @@
+[
+  { "case": "no name", "name": "", "slug": "valid-address", "pointer": "/name" },
+  {
+    "case": "a name that starts with a space",
+    "name": " Acme",
+    "slug": "valid-address",
+    "pointer": "/name"
+  },
+  {
+    "case": "a name with a line break",
+    "name": "Acme\\nRobotics",
+    "slug": "valid-address",
+    "pointer": "/name"
+  },
+  { "case": "an address that is too short", "name": "Acme", "slug": "a", "pointer": "/slug" },
+  { "case": "an address with capitals", "name": "Acme", "slug": "Acme", "pointer": "/slug" },
+  {
+    "case": "an address with a space",
+    "name": "Acme",
+    "slug": "acme robotics",
+    "pointer": "/slug"
+  },
+  {
+    "case": "an address that starts with a hyphen",
+    "name": "Acme",
+    "slug": "-acme",
+    "pointer": "/slug"
+  },
+  { "case": "an address with a path in it", "name": "Acme", "slug": "../admin", "pointer": "/slug" }
+]

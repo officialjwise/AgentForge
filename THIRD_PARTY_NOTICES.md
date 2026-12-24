@@ -130,6 +130,12 @@ header and `vmlinux.h`; it is a build tool and nothing of it is linked.
 | Google Sans Medium, Latin part (from Google Fonts) | 77 | SIL OFL 1.1 | `google-sans-latin-500.woff2`, unmodified, licence text beside it. Only the label of Google's sign-in button uses it |
 | Lucide icon shapes | 1.88.0 | ISC (some shapes derive from Feather, MIT) | Icons in `icons.ftl` and `resources/css/icons.css`; the ISC and MIT texts are in `themes/NOTICE.md` |
 
+## Postman collection format (postman/format, not part of the product)
+
+| Component | Version | License | Use |
+|---|---|---|---|
+| JSON Schema of the Postman collection format, from [postmanlabs/schemas](https://github.com/postmanlabs/schemas) | 2.1.0 | Apache-2.0 | `collection-2.1.0.json`, unmodified. A test checks our collections against it. The licence text is in `infrastructure/identity/themes/LICENSE-keycloak-apache-2.0.txt` |
+
 ## Container images for local development (Phases 3A and 3B, not distributed)
 
 Pulled from their publishers by digest and run unchanged on a developer's machine and in CI.

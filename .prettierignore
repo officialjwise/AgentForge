@@ -15,6 +15,12 @@ docs/evidence/**
 # Contract fixtures are byte-exact test data shared with the C++ loader.
 packages/contracts/fixtures/**
 
+# Postman's schema of the collection format, unchanged
+postman/format/
+# Written by pnpm postman:sign-in and pnpm postman:test, and ignored by Git
+postman/private/
+postman/results/
+
 # Generated fuzz seed corpus: exact bytes, some deliberately invalid (fuzz/corpus_generator.cpp).
 native/forge-sensor/fuzz/corpus/
 
