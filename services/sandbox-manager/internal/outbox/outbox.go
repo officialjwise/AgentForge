@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -65,6 +66,18 @@ type Relay struct {
 	// Attempts is how often an event is tried before it is set aside. Pause is the longest pause.
 	Attempts int
 	Pause    time.Duration
+	// Count is how often the counters are logged, if they have changed. 0 is once a minute.
+	Count time.Duration
+
+	published, retried, aside atomic.Int64
+}
+
+// Counts are plain numbers of what this process did: events published, tries that failed and will be
+// repeated, and events set aside after the last one.
+type Counts struct{ Published, Retried, SetAside int64 }
+
+func (r *Relay) Counts() Counts {
+	return Counts{r.published.Load(), r.retried.Load(), r.aside.Load()}
 }
 
 const (
@@ -75,7 +88,23 @@ const (
 
 // Run publishes until ctx ends.
 func (r *Relay) Run(ctx context.Context) {
+	every := r.Count
+	if every <= 0 {
+		every = time.Minute
+	}
+	last, next := r.Counts(), time.Now().Add(every)
+	tell := func() {
+		if now := r.Counts(); now != last {
+			r.Log.Info("relay counters", "published", now.Published, "retried", now.Retried, "set_aside", now.SetAside)
+			last = now
+		}
+	}
+	defer tell()
 	for ctx.Err() == nil {
+		if time.Now().After(next) {
+			tell()
+			next = time.Now().Add(every)
+		}
 		n, err := r.Step(ctx)
 		if err != nil && ctx.Err() == nil {
 			r.Log.Warn("the outbox was not read", "cause", err)
@@ -99,6 +128,7 @@ type row struct {
 
 // Step handles one batch and returns how many rows it had.
 func (r *Relay) Step(ctx context.Context) (n int, err error) {
+	var done Counts
 	err = pgx.BeginFunc(ctx, r.DB, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id,tenant_id,event,attempts FROM runtime.outbox_events
  WHERE published_at IS NULL AND dead_lettered_at IS NULL AND available_at<=now()
@@ -139,13 +169,25 @@ func (r *Relay) Step(ctx context.Context) (n int, err error) {
 				}
 				codes[i] = "PUBLISH_FAILED"
 			}
-			if err := r.failed(ctx, tx, e, codes[i]); err != nil {
+			dead, err := r.failed(ctx, tx, e, codes[i])
+			if err != nil {
 				return err
 			}
+			if dead {
+				done.SetAside++
+			} else {
+				done.Retried++
+			}
 		}
+		done.Published = int64(len(published))
 		_, err = tx.Exec(ctx, "UPDATE runtime.outbox_events SET published_at=clock_timestamp(),last_error_code=NULL WHERE id=ANY($1)", published)
 		return err
 	})
+	if err == nil { // What was rolled back is done again, and counted then.
+		r.published.Add(done.Published)
+		r.retried.Add(done.Retried)
+		r.aside.Add(done.SetAside)
+	}
 	return n, err
 }
 
@@ -175,12 +217,13 @@ func (r *Relay) message(e row) (*nats.Msg, error) {
 	return m, nil
 }
 
-func (r *Relay) failed(ctx context.Context, tx pgx.Tx, e row, code string) error {
+// failed stores a failed try and says whether it was the last one.
+func (r *Relay) failed(ctx context.Context, tx pgx.Tx, e row, code string) (dead bool, err error) {
 	attempts := e.Attempts + 1
 	pause := min(time.Second<<min(attempts, 20), r.Pause)
 	pause = pause*3/4 + rand.N(pause/4+1)
-	dead := attempts >= r.Attempts
-	_, err := tx.Exec(ctx, `UPDATE runtime.outbox_events SET attempts=$2,last_error_code=$3,
+	dead = attempts >= r.Attempts
+	_, err = tx.Exec(ctx, `UPDATE runtime.outbox_events SET attempts=$2,last_error_code=$3,
  available_at=clock_timestamp()+$4*interval '1 second',dead_lettered_at=CASE WHEN $5 THEN clock_timestamp() END WHERE id=$1`,
 		e.ID, attempts, code, pause.Seconds(), dead)
 	level := slog.LevelWarn
@@ -188,5 +231,5 @@ func (r *Relay) failed(ctx context.Context, tx pgx.Tx, e row, code string) error
 		level = slog.LevelError
 	}
 	r.Log.Log(ctx, level, "an event was not published", "event_id", domain.FormatID(domain.Event, e.ID), "code", code, "attempts", attempts, "set_aside", dead)
-	return err
+	return dead, err
 }

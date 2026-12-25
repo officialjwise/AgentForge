@@ -211,6 +211,7 @@ func (tx *Tx) AddRun(ctx context.Context, r *Run) (bool, error) {
 	if err := tx.addAttempt(ctx, r); err != nil {
 		return false, err
 	}
+	tx.Count(RunsAccepted)
 	return true, tx.runEvent(ctx, r, time.Now(), events.StateChange{Run: r.ID, Attempt: r.Last.ID, To: string(r.State)})
 }
 
@@ -249,6 +250,7 @@ func (tx *Tx) Resume(ctx context.Context, r *Run, next Attempt) error {
 		return err
 	}
 	r.State, r.Result, r.Reason, r.CancelMode, r.CancelledBy, r.Since = to, "", "", "", "", time.Now()
+	tx.Count(RunsResumed)
 	return tx.runEvent(ctx, r, r.Since, events.StateChange{Run: r.ID, Attempt: next.ID, From: text(from), To: string(to)})
 }
 
@@ -274,6 +276,12 @@ func (tx *Tx) Move(ctx context.Context, r *Run, rule string, o Outcome) error {
 		return err
 	}
 	r.State, r.Since = to, time.Now()
+	switch to {
+	case statemachine.RunClosed:
+		tx.Count(RunsClosed)
+	case statemachine.RunUnknownOutcome:
+		tx.Count(RunsUnknown)
+	}
 	if o.Result != "" {
 		r.Result = o.Result
 	}

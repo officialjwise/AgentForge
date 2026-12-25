@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -24,6 +25,7 @@ import (
 type Store struct {
 	db       *pgxpool.Pool
 	producer events.Producer
+	counts   [counters]atomic.Int64
 }
 
 // New takes a pool of the role af_runtime.
@@ -41,6 +43,7 @@ type Tx struct {
 	pgx.Tx
 	store  *Store
 	Tenant string
+	counts [counters]int64
 }
 
 // raw is the form of an ID in the database. A wrong ID is a refusal, which every caller expects.
@@ -95,12 +98,21 @@ func (s *Store) In(ctx context.Context, tenant string, f func(*Tx) error) error 
 	if err != nil {
 		return err
 	}
-	return known(pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	scoped := &Tx{store: s, Tenant: tenant}
+	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id',$1::uuid::text,true)", id); err != nil {
 			return err
 		}
-		return f(&Tx{Tx: tx, store: s, Tenant: tenant})
-	}))
+		scoped.Tx = tx
+		return f(scoped)
+	})
+	if err != nil {
+		return known(err)
+	}
+	for c, n := range scoped.counts {
+		s.counts[c].Add(n)
+	}
+	return nil
 }
 
 // known gives errors of the database a code, and hides their text.
@@ -585,6 +597,10 @@ func (tx *Tx) AddCleanup(ctx context.Context, r domain.CleanupReport) error {
 	}
 	_, err := tx.Exec(ctx, "INSERT INTO runtime.cleanup_reports(id,tenant_id,scope_type,scope_id,report) VALUES($1,$2,$3,$4,$5)",
 		id, tenant, r.ScopeType, scope, body)
+	tx.Count(Cleanups)
+	if len(r.Failed) > 0 {
+		tx.Count(CleanupsFailed)
+	}
 	return err
 }
 

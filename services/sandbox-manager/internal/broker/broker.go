@@ -32,6 +32,8 @@ type Config struct {
 	// Health is how often the health of backends is stored, and Sweep how often workspaces are
 	// looked through.
 	Health, Sweep time.Duration
+	// Count is how often the counters are logged, if they have changed.
+	Count time.Duration
 }
 
 const (
@@ -90,6 +92,7 @@ func Start(ctx context.Context, c Config) (*Broker, error) {
 	def(&c.Reconcile, 15*time.Minute)
 	def(&c.Health, 10*time.Second)
 	def(&c.Sweep, 15*time.Second)
+	def(&c.Count, time.Minute)
 	if c.PerTenant <= 0 {
 		c.PerTenant = 20
 	}
@@ -122,7 +125,26 @@ func Start(ctx context.Context, c Config) (*Broker, error) {
 		}
 	}
 	b.work.Go(b.sweepForever)
+	b.work.Go(b.countForever)
 	return b, nil
+}
+
+// countForever logs the counters while they change, and once more when the broker stops.
+func (b *Broker) countForever() {
+	last := b.Store.Counts()
+	for more := true; more; {
+		more = b.wait(b.Count)
+		now := b.Store.Counts()
+		if now == last {
+			continue
+		}
+		last = now
+		var numbers []any
+		for c, n := range now {
+			numbers = append(numbers, store.Counter(c).String(), n)
+		}
+		b.Log.Info("counters", numbers...)
+	}
 }
 
 // Close stops the engine and leaves every run in the state that is stored.

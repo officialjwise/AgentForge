@@ -124,6 +124,9 @@ func (b *Broker) CancelRun(ctx context.Context, tenant, id string, mode domain.C
 		if !news || r.State != statemachine.RunAccepted && !r.State.Active() {
 			return nil
 		}
+		if r.CancelMode == "" {
+			tx.Count(store.Cancellations) // A termination after a graceful stop is the same one.
+		}
 		r.CancelMode, r.CancelledBy = mode, by
 		switch {
 		case r.State == statemachine.RunAccepted:
