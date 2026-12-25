@@ -66,7 +66,7 @@ import { SettingsNavProvider } from "@/components/settings/settings-context";
 import { allows, liveSectionAccess } from "@/lib/live-sections";
 import { ORG_ROLE_SUMMARIES } from "@/lib/role-summaries";
 import { ORG_ROLES } from "@/lib/roles";
-import { sameScreenSettingsLocation } from "@/lib/settings-sections";
+import { parseLocation, sameScreenSettingsLocation } from "@/lib/settings-sections";
 
 const ORIGIN = "http://localhost:3200";
 /** An ID in the contract's form: prefix, then 26 Crockford base-32 characters. */
@@ -348,6 +348,11 @@ describe("the live People panel", () => {
       decodeURIComponent(a.getAttribute("href") ?? "").includes(`people/member/${id("usr", 2)}`),
     );
     expect(link?.textContent).toContain("Person 2");
+    // The place in the link opens that member, not the section list.
+    const place = new URL(link!.getAttribute("href")!, "http://web.test").searchParams.get(
+      "settings",
+    );
+    expect(parseLocation(place)?.item).toEqual(["member", id("usr", 2)]);
     expect(host.textContent).toContain("Teams");
     expect(host.textContent).toContain("Invitations");
     // Teams is the one group still planned.
