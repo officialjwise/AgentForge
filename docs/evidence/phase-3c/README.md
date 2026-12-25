@@ -219,7 +219,7 @@ Each way beside its own control. The answers were the same in all 12 rounds:
 
 After each reset it is still the same member of staff with the same roles from the same origin. Keycloak has one account for them, and a ceremony knows the person who comes back under that account. A second bootstrap is refused (`bootstrap_done`), and the owner whom the recovery replaced stays out.
 
-**The only owner.** Suspending them is refused (`last_owner`). A reset is not refused: a super administrator asks for it and a security administrator agrees. The owner's role stays all the time, which the test counts before the decision, between the decision and the work at Keycloak, and after it. But until they have followed the new link, nobody can act as owner. The [operations page](../../operations/control-plane-operations.md#when-an-account-or-a-link-is-in-the-wrong-hands) says what to do about that.
+**The only owner.** Suspending them is refused (`last_owner`). A reset is not refused. In the test a super administrator asks for it and a security administrator agrees. The owner's role stays all the time, which the test counts before the decision, between the decision and the work at Keycloak, and after it. But until they have followed the new link, nobody can act as owner. The [operations page](../../operations/control-plane-operations.md#when-an-account-or-a-link-is-in-the-wrong-hands) says what to do about that.
 
 Local runs on 25 December 2026, on the computer described [above](#results), with software passkeys and synthetic people:
 
