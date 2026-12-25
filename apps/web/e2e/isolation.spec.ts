@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { PLANNED_SECTIONS } from "../src/lib/planned-sections";
 import { AUTH_PATHS, DETAIL_PATHS, ORG, PAGE_ENTRIES, entryUrl, watchPage } from "./helpers";
 
 /**
@@ -12,8 +13,9 @@ import { AUTH_PATHS, DETAIL_PATHS, ORG, PAGE_ENTRIES, entryUrl, watchPage } from
  *
  * The live app has its own pages at seven of the preview's auth addresses (`*.live.tsx`), the
  * invitation page at `/auth/invitation`, an organization's start page at `/{org}`, its project
- * pages under `/{org}/projects` and its Recent activity at `/{org}/activity`. They must answer, and
- * must hold no sample text either; every other preview address stays not found.
+ * pages under `/{org}/projects`, its Recent activity at `/{org}/activity`, and a "Not available yet"
+ * page at each workspace address no service provides yet (`src/lib/planned-sections.ts`). They must
+ * answer, and must hold no sample text either; every other preview address stays not found.
  */
 /** In the order of the preview's steps (`AUTH_STEPS`), which the test below compares with. */
 const LIVE_AUTH_PATHS = [
@@ -30,13 +32,15 @@ const SAMPLE_TEXT = /Northwind|example\.test|Preview · Sample data|Sample data|
  * The live app answers any address an organization could have (one path segment, the contract's
  * pattern, not a route of its own) with its organization page, and the same organization's
  * `/projects`, `/projects/new` and `/projects/{project}` with its project pages and `/activity` with
- * its Recent activity. Each asks the API in the browser whether the person may open it. Other
- * deeper preview addresses have no live page.
+ * its Recent activity, and a planned address such as `/tasks` with its "Not available yet" page.
+ * Each asks the API in the browser whether the person may open it. Other deeper preview addresses,
+ * such as a task's, have no live page.
  */
+const PLANNED = PLANNED_SECTIONS.map((s) => s.slug).join("|");
 const isLiveOrgPage = (url: string) => {
   const path = new URL(url, "http://localhost").pathname;
   const segment = "[a-z0-9][a-z0-9-]+";
-  const live = new RegExp(`^/${segment}(/projects(/${segment})?|/activity)?$`);
+  const live = new RegExp(`^/${segment}(/projects(/${segment})?|/activity|/(${PLANNED}))?$`);
   const first = path.split("/")[1] ?? "";
   return live.test(path) && !["auth", "api", "account"].includes(first);
 };
@@ -78,10 +82,19 @@ test("a preview organization address opens the live organization page, which hol
       `/${ORG}/projects/new`,
       `/${ORG}/projects/inventory-sync`,
       `/${ORG}/activity`,
+      `/${ORG}/tasks`,
+      `/${ORG}/repositories`,
+      `/${ORG}/evidence`,
+      `/${ORG}/artifacts`,
     ]),
   );
   expect(PREVIEW_PATHS).toEqual(
-    expect.arrayContaining([`/${ORG}/tasks/t-142`, `/${ORG}/repositories/r-inv`]),
+    expect.arrayContaining([
+      `/${ORG}/tasks/t-142`,
+      `/${ORG}/tasks/new`,
+      `/${ORG}/repositories/r-inv`,
+      `/${ORG}/evidence/ev-1001`,
+    ]),
   );
   for (const path of ORG_PAGE_PATHS) {
     for (const suffix of ["", "?as=owner", "?state=populated"]) {
