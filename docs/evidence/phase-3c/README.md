@@ -91,11 +91,11 @@ On 2026-12-24 a separate Claude Code session, which had written none of this cod
 | New | Found | What becomes of it |
 |---|---|---|
 | 1, low | A reset does not end a setup link that is still open. The new link waits for it, and for that time another reset is refused | [DC-ADM-012](../../planning/deferred-capabilities.md#33-platform-administration-dc-adm). The [operations page](../../operations/control-plane-operations.md#when-an-account-or-a-link-is-in-the-wrong-hands) says what to do until then |
-| 2, low | The operations page said to suspend somebody first and then to reset their ways to sign in. That reset is refused for whoever is suspended, for staff and for customers. This is older than the corrections | DC-ADM-013. The operations page is corrected |
+| 2, low | The operations page said to suspend somebody first and then to reset their ways to sign in. That reset is refused for whoever is suspended, for staff and for customers. This is older than the corrections | DC-ADM-013. The operations page is corrected. Since then a disabled customer can be reset; for staff nothing has changed |
 | 3, remark | The check of the customers' realm lets a client pass that is named like a program and has four ways to sign in switched off. It does not look at two more: device codes and CIBA | DC-ADM-015. Nothing on the platform makes such a client |
 | 4, remark | When Keycloak cannot be reached and its address is not known either, the answer to a sign-out looks as if Keycloak had confirmed it | DC-ADM-014. AgentForge's own session is over in that case too |
 | 5, remark | The check of the realms does not report a client that uses a sign-in flow of its own, for example the former one of the staff, which stays for a rollback | DC-ADM-015. Only somebody who may manage the realm's clients can point one at it |
-| 6, low | A reset leaves a customer's connected Google and GitHub accounts, and the operations page did not say to remove them. Such an account signs in without a password, and nothing else is asked once the second factor is gone. This is older than the corrections | DC-ADM-013. The operations page says it now |
+| 6, low | A reset leaves a customer's connected Google and GitHub accounts, and the operations page did not say to remove them. Such an account signs in without a password, and nothing else is asked once the second factor is gone. This is older than the corrections | DC-ADM-013. Changed on the same day in a pull request of its own: [a customer's reset](#a-customers-reset) |
 
 **Runs on 2026-12-24 with the corrections.** The first three covered a part each. The complete run passed at the third attempt, and a clean first start followed at the same commit. The computer was the one described [above](#results).
 
@@ -172,6 +172,49 @@ In the runs with the change, the page behind the opened link and the link itself
 - `restore` had been called together with `live`, which leaves a setting in the database that the rehearsal wants to write itself. The complete run calls them separately, and so do the runs after it.
 
 **Not run for this change:** the complete run and the clean first start. They follow on `main`, together with the change for customers. Not tested separately: a setup link that nobody had opened before the reset, resetting the first owner or a recovered owner, and a sign-in with a device code. Reinstating somebody without a reset gives them back the account as it was, and so does a reset that failed ([DC-ADM-016](../../planning/deferred-capabilities.md#33-platform-administration-dc-adm)).
+
+## A customer's reset
+
+After the review the owner decided that a reset also removes connected Google and GitHub accounts, ends every session and tells the customer, and that a test has to show that somebody else's connected account does not get back in (the owner's written decision, 24 December 2026, DEC-1D-301, recorded in coordination records not yet published). The customer now gets a new account at Keycloak ([ADR-0047](../../adr/ADR-0047-administration-entry-point.md), decision 14).
+
+`live/providers.test.ts` plays it through with Keycloak and a simulated GitHub. Somebody has a customer's password and one code and has read their email once. They connect a GitHub account of their own and prepare everything else that Keycloak offers: open pages for a password, an authenticator app, a passkey, another address, a second factor and a Google account, links to a new password, one of them already open, a session, tokens of the command line and Keycloak's own account page. Then two members of staff agree to the reset. The test tries all of it right after the work at Keycloak, and a second set once the rightful person is back. For each way the log says whether it led in, or where it ended.
+
+The owner also asked to compare two designs, cleaning the account and replacing it, and to take the smallest one that passes every attack. So the same test, from commit `642a050e9f9b31d95c6b49fb30f83b1b1ca47b5a`, ran unchanged on three states. Local runs on 25 December 2026, between 05:51 and 06:04 UTC, on macOS with Keycloak 26.8.4 and PostgreSQL in Docker, on synthetic accounts:
+
+| State | Ways that led into the account | Result |
+|---|---|---|
+| `main` at `7f76992d0bb12a48044e54838a60dd2730121df1`, which has the reset of staff | Right after the reset six: the connected GitHub account, a page after it that asked for the app, both links to a new password, a Google account that waited to be connected, and the password that somebody had set by then. Once the person was back still one: the page behind the link that was already open. Also, a link to another address moved the account there, and an address that waited for its confirmation was offered to the rightful person, already filled in | Fails |
+| Cleaning: the account stays and is closed while everything is removed from it, until a look finds nothing | Right after the reset the page behind the link that was already open took a new password, and the Google account that waited connected itself. Once the person was back, that page led in. The same for a disabled customer. The link to another address moved nothing, and the waiting address was gone | Fails |
+| Replacement, the state of this pull request | None, for an active and for a disabled customer | Passes |
+
+**The choice is replacement, because cleaning does not close the gap.** The page behind an opened link to a new password belongs to the account. Switching the account off, ending its sessions and emptying it did not end that page, and we know of no request for one account that does. When the account is deleted, the page has nothing left to act on. So replacement needs more than cleaning, but only what closes the gap: the new account, a placeholder for its address until the old one is gone, and a record of former accounts, so that a token of one never makes a new person.
+
+What the numbers do not say by themselves:
+
+- What this change closes: both links to a new password, the connected account and the page behind it, the Google account that waited, the link to another address and the address that waited. The open pages of a session, for a password, an app, a passkey, another account and another address, did not lead in on `main` either, because a reset already ended the sessions there. They stay closed.
+- `main` refuses the reset of a disabled customer (`account_disabled`), so no attack ran there for one. The runs say nothing about `main` in that case. The other two states were tried with one. Three more subtests check things that only the replacement does, and they fail on the other two states for that reason: "a reset leaves a new account, and what happened with the former one", "another address in the last moment does not take the account over" and "an account with somebody else's address goes back to its person".
+- Every way that did not lead in on `main` was ended by Keycloak or refused by AgentForge, and none by a fault of the test. One of them, a link to a new password in the second round, ended at the page that asks for the rightful person's app.
+- On the replaced account the page behind the opened link ends at an error of Keycloak itself (500, "Something went wrong on our side"). Its log says why: the account of that page no longer exists, so Keycloak refuses the password and then fails while it draws the page that says so. No password was taken. A clearer page can follow later (DC-ADM-018).
+- For this test the realm accepts codes of an app long before their time and has no wait between two links to a new password. Both make it easier to get in. A run uses at most 21 codes, and 40 are accepted ahead.
+- The preparation runs before them count for nothing. The first one, on `main`, stopped at faults of the test and is kept as such. One of them, on this branch, found that the new account took over an address that was waiting for its confirmation. It now takes over the name and the address and nothing else.
+
+After a reset the customer gets two messages from Keycloak when they choose "Forgot password?". The link in the first one leads to a page that asks them to confirm their address, because nobody has shown yet that it is theirs. The link in the second one confirms it and leads to the new password.
+
+Then all suites ran, with the same Keycloak and a database of their own. The first call failed, and it is kept as it is:
+
+| Commit, time (UTC) | Suites | Result |
+|---|---|---|
+| `642a050e9f9b31d95c6b49fb30f83b1b1ca47b5a`, 06:08 to 06:12 | environment, unit, integration, administration, audited, isolation, crash, outages, restore | **Failed, exit 1.** 4 of 189 administration tests failed. The other eight suites passed |
+| `800356e4bd271ab4179654a14be513050bbf0a6b`, 06:17 to 06:21 | The same nine | Passed, exit 0. Environment 22, unit 9 and 89, integration 323, administration 189, no test failed or skipped. 62 governed operations with no trail entry missing. 110 operations with 567 cross-tenant cases. A backup restored, 61 tables |
+| `800356e4bd271ab4179654a14be513050bbf0a6b`, 06:26 to 06:30 | identity, journeys, live, seed, postman | Passed, exit 0. Identity 24, journeys 53, live 47, seed 12, no test failed or skipped. Postman: 575 requests and 1,542 checks, none failed |
+
+The four failures were faults of the tests, which had never run with a database before. Three read the customer's messages with the wrong key. The fourth asks for statements that a role may not run, and the check of query plans at the end was refused for the same ones. Commit `800356e4bd271ab4179654a14be513050bbf0a6b` corrects these four tests. It changes no expectation and nothing under `src/`.
+
+The live suite repeats the attack test on `800356e4bd271ab4179654a14be513050bbf0a6b`, with the same test file as in the three runs above: no way led in and no password was taken, for an active and for a disabled customer.
+
+After that commit there are only a merge of `main`, with conflicts in three documents, and documents. The merge leaves the gateway, the identity setup, the lockfile and the contracts of the control plane as they were tested, so these suites did not run again on it. Hosted CI runs on the last commit.
+
+Not shown by this: real Google and GitHub accounts, other providers, and anything outside local development.
 
 ## Requirements
 

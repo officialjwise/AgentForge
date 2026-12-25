@@ -1,0 +1,5 @@
+{
+  "schema_version": "1.0",
+  "organization": ["account", "api", "auth"],
+  "project": ["new"]
+}

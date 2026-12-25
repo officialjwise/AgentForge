@@ -23,6 +23,7 @@ import type {
   updateEnvironment,
   updateProject,
 } from "./operations";
+import { refuseReserved } from "./reserved";
 type EnvironmentClass = "development" | "test" | "staging" | "production";
 interface Environment {
   id: string;
@@ -109,6 +110,7 @@ export class Projects {
     return this.access.run(call, async (s) => {
       const id = uuid(),
         { name, slug, description = "", visibility = "organization" } = call.body;
+      refuseReserved("project", slug);
       await this.room(s);
       const { rows } = await s.tx.query<Project>(
         `INSERT INTO control.projects (id,tenant_id,organization_id,slug,name,description,visibility,created_by)
@@ -157,6 +159,7 @@ export class Projects {
     return this.access.run(call, async (s) => {
       writable(s);
       const { name, slug, description, visibility } = call.body;
+      refuseReserved("project", slug, s.project.slug);
       const { rows } = await s.tx.query<Project>(
         `UPDATE control.projects SET name=coalesce($3,name),slug=coalesce($4,slug),
  description=coalesce($5,description),visibility=coalesce($6,visibility),

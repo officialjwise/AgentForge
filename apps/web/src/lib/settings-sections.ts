@@ -267,7 +267,12 @@ export interface SettingsLocation {
   item: readonly string[];
 }
 
-const LOCATION = /^[a-z][a-z-]*(\.[a-z][a-z0-9-]*)?(\/[a-z0-9][a-z0-9-]{0,80}){0,3}$/;
+/**
+ * An item segment may hold an underscore, because the API's ids do (`usr_…`, `team_…`). Dots,
+ * slashes, `%` and anything else outside these letters are refused, so a malformed value opens the
+ * section list instead of another place.
+ */
+const LOCATION = /^[a-z][a-z-]*(\.[a-z][a-z0-9-]*)?(\/[a-z0-9][a-z0-9_-]{0,80}){0,3}$/;
 
 /** Parses `?settings=`. Unknown or malformed values open the section list instead of guessing. */
 export function parseLocation(value: string | null): SettingsLocation | null {

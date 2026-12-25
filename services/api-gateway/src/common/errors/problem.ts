@@ -8,6 +8,7 @@ export type Code = keyof typeof registry;
 // Machine-readable detail for a refusal. Screens branch on the code and use this for the wording.
 export const reasons = [
   "account_disabled",
+  "address_reserved",
   "already_decided",
   "already_invited",
   "already_member",
