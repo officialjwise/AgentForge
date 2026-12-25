@@ -322,6 +322,46 @@ test("staff sign in", async (t) => {
       await f.empty();
     },
   );
+  await t.test("nobody signs in between a reset and the work at the provider", async () => {
+    const acting = async (role: Role) => {
+      const b = new Console(f, idp),
+        { page } = await b.signIn(account());
+      await f.appoint(internal("stf", page.json.staff.id)!, role);
+      return b;
+    };
+    const chief = await acting("super_administrator"),
+      owner = await acting("platform_owner");
+    const esi = account(),
+      { page } = await new Console(f, idp).signIn(esi);
+    const url = `/admin/v1/staff/${page.json.staff.id}/authenticators/reset`;
+    const body = { reason: "Their passkey is in the hands of somebody else" };
+    const asked = await chief.ask("POST", url, { body });
+    assert.equal(asked.json.outcome, "proposed", JSON.stringify(asked.json));
+    // Asking for it changes nothing yet.
+    clock.pass(2);
+    assert.equal((await new Console(f, idp).signIn(esi)).page.status, 200);
+    const approve = `/admin/v1/approvals/${asked.json.approval_id}/approve`;
+    assert.equal((await owner.ask("POST", approve, { body: {} })).status, 200);
+    clock.pass(2);
+    const meanwhile = new Console(f, idp);
+    const { to } = await meanwhile.signIn(esi);
+    assert.match(to, /\/auth\/sign-in\?error=failed&/);
+    assert.equal(meanwhile.jar.has(cookie), false);
+    const person = internal("stf", page.json.staff.id);
+    const { rows } = await f.root.query(
+      "SELECT 1 FROM platform.auth_sessions WHERE user_id=$1 AND revoked_at IS NULL",
+      [person],
+    );
+    assert.equal(rows.length, 0);
+    // The relay has done it.
+    await f.beyond(
+      `UPDATE platform.provider_jobs SET state='done',finished_at=now()
+ WHERE subject_id=$1 AND kind='reset_factors' AND state='queued'`,
+      [person],
+    );
+    assert.equal((await new Console(f, idp).signIn(esi)).page.status, 200);
+    await f.empty();
+  });
   await t.test("a role that has run out is gone, and nothing had to be done for it", async () => {
     const b = new Console(f, idp),
       ada = account();

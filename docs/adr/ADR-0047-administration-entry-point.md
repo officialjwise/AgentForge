@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Proposed |
-| Date | 2026-12-23. Decisions 3, 7, 13, 15, 16, 18 and 19 changed on 2026-12-24, after an independent security review and the owner's written decision of that day (DEC-1D-296, recorded in coordination records not yet published). Decision 14 changed on the same day after a further one about resets (DEC-1D-301, recorded in the same place) |
+| Date | 2026-12-23. Decisions 3, 7, 13, 15, 16, 18 and 19 changed on 2026-12-24, after an independent security review and the owner's written decision of that day (DEC-1D-296, recorded in coordination records not yet published). Decision 14 changed after further written decisions of the owner about resets, of the same day, first for staff and then for customers (for customers DEC-1D-301, recorded in the same place) |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 3C Claude Code session |
 | Finalize in | Phase 3 gate review. Phase 3E-4 connects the first screens of the console to it, Phase 11C the rest |
 | Related | [ADR-0016](ADR-0016-administration-surface-and-api-boundary.md) (two entry points), [ADR-0017](ADR-0017-platform-identity-roles-and-privileged-access.md) (roles, classes, recovery) and [ADR-0018](ADR-0018-platform-configuration-and-versioned-activation.md) (configuration): this record says how they are built; [ADR-0035](ADR-0035-sessions-sign-in-and-online-checks.md) (sessions); [ADR-0043](ADR-0043-one-registry-for-operations.md) (operations); [ADR-0046](ADR-0046-transactional-email-and-operational-retention.md) (e-mail); [platform administration](../security/platform-administration.md); [prompt 03c](../../prompts/03c-platform-administration-foundation.md); FR-IDN-009, FR-ADM-001 to FR-ADM-030, NFR-ADM-001 to NFR-ADM-006 |
@@ -54,7 +54,7 @@ Three questions decided most of the design:
 
 ### Acting on others
 
-14. **Only the relay process uses the identity provider's administration.** The API stores the work in the transaction of the decision. The relay carries it out with one client per realm that may manage people and nothing else, and repeats it until it works. A suspension does not wait for that: our database refuses the person from the next request on. If the provider refuses for good, a finding says so. A customer who is reset gets a new account at the provider, and the one from before is deleted. Removing what somebody could sign in with one by one is not enough: a page of the provider that is already open belongs to the account, and it can add a password or connect another account again. The person in our database stays the same. It remembers every account that a reset replaced, so a token of one is refused as ended and never makes a new person.
+14. **Only the relay process uses the identity provider's administration.** The API stores the work in the transaction of the decision. The relay carries it out with one client per realm that may manage people and nothing else, and repeats it until it works. A suspension does not wait for that: our database refuses the person from the next request on. If the provider refuses for good, a finding says so. Whoever is reset, staff or customer, gets a new account at the provider, and the one from before is deleted. Until that is done nobody can sign in as this person. The person here stays the same, with their roles and their history. For customers our database also remembers every account that a reset replaced, so a token of one is refused as ended and never makes a new person.
 
 15. **Support reads through the customers' API, with a ticket.** The administration has no right to read what belongs to customers, so it cannot show it either. It issues a ticket for one access, and five read-only operations under `/support/v1` of the customers' process accept it. Each request asks the database what the ticket is worth, reads inside that one organization and writes down that it did, in one transaction. The ticket ends with the access, with the role under which it was issued, when the person is suspended or with the staff session, also when nobody used that for too long. Cases, evidence, people and secrets have no such operation.
 
@@ -86,7 +86,7 @@ Three questions decided most of the design:
 | Reading customers' content in the administration API | Its database role would need the right to read every customer |
 | Anchors in the same database | Whoever can rewrite the trail could rewrite them too |
 | Recovery through the console | It would depend on the session, the roles and the process that may just have been lost |
-| Removing a customer's passwords, factors and connected accounts one by one, then waiting until no open page can count any more | No period is long enough for sure, and the customer would stay locked out for all of it |
+| Removing everything from the account of somebody who is reset, and keeping the account | It was built that way at first. A page of the provider that is already open belongs to the account, and it can add something again after the removal, for a customer also a connected Google or GitHub account. Waiting until such pages are over would keep the person out as well |
 | A workflow engine for approvals | A table and a timer are enough here. ADR-0006 plans Temporal for long workflows of agents |
 
 ## Consequences

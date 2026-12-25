@@ -10,9 +10,9 @@ import { AUTH_PATHS, DETAIL_PATHS, ORG, PAGE_ENTRIES, entryUrl, watchPage } from
  * URL, with or without ?as= and ?state=, is not found; no preview control or sample record reaches
  * the browser; and the built client code contains no fixture.
  *
- * The live app has its own pages at seven of the preview's auth addresses (`*.live.tsx`), and an
- * organization's start page at `/{org}`. They must answer, and must hold no sample text either;
- * every other preview address stays not found.
+ * The live app has its own pages at seven of the preview's auth addresses (`*.live.tsx`), the
+ * invitation page at `/auth/invitation`, and an organization's start page at `/{org}`. They must
+ * answer, and must hold no sample text either; every other preview address stays not found.
  */
 /** In the order of the preview's steps (`AUTH_STEPS`), which the test below compares with. */
 const LIVE_AUTH_PATHS = [
@@ -84,7 +84,10 @@ test("the live auth pages answer and hold no sample, with and without ?as= and ?
   request,
 }) => {
   expect(AUTH_PATHS.filter((p) => LIVE_AUTH_PATHS.includes(p))).toEqual(LIVE_AUTH_PATHS);
-  for (const path of LIVE_AUTH_PATHS) {
+  // The invitation page reads its token from the fragment; the preview's token addresses below it
+  // stay with the not-found test.
+  expect(PREVIEW_PATHS.filter((p) => p.startsWith("/auth/invitation/")).length).toBeGreaterThan(0);
+  for (const path of [...LIVE_AUTH_PATHS, "/auth/invitation"]) {
     for (const suffix of ["", "?as=owner", "?state=populated", "?providers=all"]) {
       const res = await request.get(path + suffix, { maxRedirects: 0 });
       expect(res.status(), path + suffix).toBe(200);

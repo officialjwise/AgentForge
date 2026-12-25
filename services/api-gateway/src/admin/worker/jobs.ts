@@ -58,8 +58,12 @@ interface Done {
   // That link went out.
   readonly sent?: boolean;
   readonly factors?: readonly Factor[];
+  // Somebody has followed the last link that went to their address.
+  readonly proven?: boolean;
   readonly gone?: "all" | { readonly id: string };
-  // The account from before, which is deleted, and the one that took its place.
+  // A member of staff: the account from before, which is deleted.
+  readonly former?: string;
+  // A customer: the same, and the one that took its place.
   readonly replaced?: Former & { readonly by: string };
 }
 interface Former {
@@ -249,10 +253,9 @@ export class Jobs {
         return { result: there ? "ended" : "absent" };
       }
       case "reset_factors":
-        if (!staff) return this.replace(job, p, at);
+        if (!staff) return this.replaceCustomer(job, p, at);
         if (!subject) return active ? this.create(p, at) : superseded;
-        await this.strip(subject, at);
-        return { result: "removed", link: staff && active, gone: "all" };
+        return this.replaceStaff(p, subject, at);
       case "set_up":
         return active ? this.link(job, subject, at) : superseded;
       case "remove_factor": {
@@ -266,8 +269,12 @@ export class Jobs {
         if (subject) await at.remove(subject, rows[0].provider_ref);
         return { result: "removed", gone: { id } };
       }
-      case "read_factors":
-        return { result: "read", factors: (subject && (await at.credentials(subject))) || [] };
+      case "read_factors": {
+        const factors = (subject && (await at.credentials(subject))) || [];
+        // Asked last: a passkey from the link is only there once the link was followed.
+        const proven = !!subject && !!(await at.account(subject))?.emailVerified;
+        return { result: "read", factors, proven };
+      }
     }
   }
   // An account without a password and without a factor. Nobody can use it before the link was used.
@@ -299,6 +306,34 @@ export class Jobs {
     if (!other) throw new Final("taken");
     return other;
   }
+  // A member of staff gets a new account at the provider, and the one from before is deleted. Removing
+  // everything from that one is not enough. A page of the provider that is still open belongs to the
+  // account, and whoever has it in front of them can add a passkey afterwards. An attempt that was
+  // interrupted goes on with the new account that it finds.
+  private async replaceStaff(
+    { email, name, status }: Person,
+    former: string,
+    at: Hands,
+  ): Promise<Done> {
+    const active = status === "active";
+    if (await at.enable(former, false)) {
+      await at.endSessions(former);
+      const known = (await at.account(former))?.email?.toLowerCase();
+      // Two people have agreed about somebody with the address that stands here. The next link goes there.
+      if (!known || known !== email?.toLowerCase()) throw new Final("address_changed");
+      await at.drop(former);
+    }
+    const newcomer = { email: email!, name: name ?? email! };
+    const there = await at.byAddress(newcomer.email);
+    if (there) {
+      if ((await at.credentials(there.id))?.length) throw new Final("account_in_use");
+      // Somebody may have suspended them or let them back in since the attempt before.
+      await at.enable(there.id, active);
+    }
+    const subject = there?.id ?? (await at.create(newcomer, active));
+    if (!subject) throw new Final("taken");
+    return { result: "replaced", subject, former, link: active, gone: "all" };
+  }
   // A link lets in a passkey. So a second one waits until the first is over, and whoever has a passkey gets
   // none: with it they add another one in the console. After an answer that got lost another link goes out,
   // because the first may never have left. Only one of the two is written down, so a second passkey is found.
@@ -320,24 +355,10 @@ export class Jobs {
     if (!(await at.setUp(subject, this.sides.staff.console))) throw new Final("absent");
     return { result: "sent", sent: true };
   }
-  // Everything with which somebody could sign in, the password as well, and every session with it. What
-  // was registered in a session that was still open is why the last look comes after they were ended.
-  private async strip(subject: string, at: Hands) {
-    for (let round = 0; round < 4; round++) {
-      const all = await at.credentials(subject);
-      if (!all) throw new Final("absent");
-      if (round && !all.length) return;
-      for (const { id } of all) await at.remove(subject, id);
-      await at.endSessions(subject);
-    }
-    // New ones appear as fast as they go.
-    throw new Problem("dependency.unavailable");
-  }
   // A customer gets a new account at the provider, with the same name and address and nothing else, and the
-  // one from before is deleted. Whoever has a page of the provider open can keep it open for as long as they
-  // like, but it belongs to an account, and so does every link, session, factor and connected account. With
-  // the account all of them are gone.
-  private async replace(
+  // one from before is deleted. A page of the provider that is still open belongs to an account, and so does
+  // every link, session, factor and connected account. With the account all of them are gone.
+  private async replaceCustomer(
     job: Claimed,
     { issuer, subject, email, status }: Person,
     at: Hands,
@@ -452,7 +473,7 @@ export class Jobs {
           job.claimed_at,
         );
       const changes = [
-        ...(done.factors ? await this.compare(tx, job, done.factors) : []),
+        ...(done.factors ? await this.compare(tx, job, done.factors, !!done.proven) : []),
         ...(done.gone && staff ? await this.gone(tx, subject_id, done.gone) : []),
       ];
       if (approval_id)
@@ -491,6 +512,7 @@ export class Jobs {
                   connected_accounts: done.replaced.connected,
                 }
               : {}),
+            ...(done.former ? { former_account: done.former, new_account: done.subject } : {}),
           },
         });
       for (const c of each)
@@ -520,7 +542,7 @@ export class Jobs {
     } as const;
   }
   // The copy of somebody's second factors follows the provider.
-  private async compare(tx: PoolClient, job: Claimed, factors: readonly Factor[]) {
+  private async compare(tx: PoolClient, job: Claimed, factors: readonly Factor[], proven: boolean) {
     const { subject_id: person } = job;
     const changes: Change[] = [];
     // Another piece of work removed factors after this reading had begun, so it is out of date.
@@ -573,7 +595,7 @@ export class Jobs {
         const brought = !!arrival && (createdDate === undefined || added <= arrival);
         // An app has no such reason: nobody is asked to add one.
         const cause =
-          kind === "passkey" && !brought ? await this.cause(tx, person, added) : undefined;
+          kind === "passkey" && !brought ? await this.cause(tx, person, added, proven) : undefined;
         expected = brought || !!cause;
         await tx.query(
           `INSERT INTO platform.authenticators (id,user_id,provider_ref,kind,label,added_at,explained_by,
@@ -609,19 +631,20 @@ export class Jobs {
     );
     return rows[0]?.until;
   }
-  // What a new passkey came from: a visit from the console by somebody who had one already, or a link.
-  // Each of these is the reason for one passkey.
-  private async cause(tx: PoolClient, person: string, added: Date) {
+  // What a new passkey came from: a visit from the console by somebody who had one already, or a link that
+  // somebody has followed. Each of these is the reason for one passkey.
+  private async cause(tx: PoolClient, person: string, added: Date, proven: boolean) {
     const { rows } = await tx.query<{ id: string }>(
       `SELECT j.id FROM platform.provider_jobs j WHERE j.subject_id=$1
  AND ((j.kind='read_factors' AND j.parameters ? 'enrolled'
    AND j.created_at BETWEEN $2::timestamptz-interval '${apart}' AND $2::timestamptz+interval '15 minutes'
    AND EXISTS (SELECT 1 FROM platform.authenticators a WHERE a.user_id=$1 AND a.kind='passkey'
     AND a.added_at<$2 AND (a.removed_at IS NULL OR a.removed_at>$2)))
-  OR j.sent_at BETWEEN $2::timestamptz-$3*interval '1 minute' AND $2::timestamptz+interval '${apart}')
+  OR ($4 AND j.sent_at BETWEEN $2::timestamptz-$3*interval '1 minute'
+   AND $2::timestamptz+interval '${apart}'))
  AND NOT EXISTS (SELECT 1 FROM platform.authenticators a WHERE a.explained_by=j.id)
  ORDER BY j.kind='set_up',j.id LIMIT 1`,
-      [person, added, works],
+      [person, added, works, proven],
     );
     return rows[0]?.id;
   }

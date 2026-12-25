@@ -17,6 +17,7 @@ export interface Account {
   readonly firstName?: string;
   readonly lastName?: string;
   readonly attributes?: Readonly<Record<string, readonly string[]>>;
+  readonly emailVerified?: boolean;
   readonly enabled?: boolean;
 }
 // Something with which somebody signs in: a password, a passkey, an authenticator app and so on.
@@ -134,9 +135,9 @@ export class Operator extends Connection {
       account,
       byAddress,
       // Nothing comes back when the address or the name is taken.
-      async create({ email, name }: Newcomer) {
+      async create({ email, name }: Newcomer, enabled = true) {
         const [firstName, ...rest] = name.trim().split(/\s+/);
-        return make(email, { firstName, lastName: rest.join(" "), enabled: true });
+        return make(email, { firstName, lastName: rest.join(" "), enabled });
       },
       // An account with the same name that is switched off, and with a placeholder for the address. After
       // an answer that got lost, the same work finds the one that it made.
@@ -161,8 +162,10 @@ export class Operator extends Connection {
       enable: async (id: string, enabled: boolean) => !!(await send("PUT", at(id), { enabled })),
       endSessions: async (id: string) => !!(await send("POST", at(id, "logout"))),
       // A link by email, with which somebody chooses a password and registers a passkey. Following it
-      // proves that the address is theirs. The page at the end leads to the client named here.
+      // proves that the address is theirs, and until then it counts as unproven, whatever was so before.
+      // The page at the end leads to the client named here.
       async setUp(id: string, client: string) {
+        await send("PUT", at(id), { emailVerified: false });
         const lifespan = String(linkMinutes * 60);
         const query = new URLSearchParams({ client_id: client, lifespan });
         return !!(await send("PUT", at(id, "execute-actions-email") + "?" + query, [

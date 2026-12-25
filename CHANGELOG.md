@@ -16,12 +16,35 @@ releasable artifacts exist; until then entries are grouped by phase.
   so (`address_changed`).
 - The customer gets an email that says what was removed and how to come back.
 - A disabled customer can be reset and stays disabled. Before, that was refused
-  (`account_disabled`). For a member of staff who is suspended it still is.
-- When the work about an account failed, the same can be decided again. Before, the failed request
-  counted as open.
+  (`account_disabled`).
 - Migration 0024. The contracts have no new operation, field or error code.
 - The [operations page](docs/operations/control-plane-operations.md#a-customers-account) says what to
   do when the address on the account is not the customer's any more.
+
+### A reset of a member of staff (2026-12-24)
+
+- Whoever is reset gets a new account at Keycloak, and the one from before is deleted. Before, the
+  account stayed, and a page of Keycloak that was still open could add something to it afterwards.
+  Roles and history stay with the person, and the audit trail names both accounts.
+- Nobody can sign in as this person between the decision and the work at Keycloak.
+- It works for somebody who is suspended as well. They get their link when they are reinstated.
+- A setup link explains a new passkey only once somebody has followed it. Any other new passkey is
+  reported, and the person gets an email.
+- Work at Keycloak that failed can be decided again. The console refused that before.
+- No migration, and no change to a request or an answer.
+
+### Phase 3D-4, sixth slice: the invitation link in the live app
+
+- `/auth/invitation` is the page an invitation's email links to (`#token=…`). The token is read
+  from the fragment, removed from the address bar at once, kept in memory for the page load and
+  sent once, in the body of `POST /api/v1/invitations/lookup`. Every link that can't be used shows
+  the same state, without a reason.
+- Signed out, the page offers "Sign in to accept" and creating an account. The API remembers the
+  invitation in a short-lived cookie, and the root opens `/auth/invitation` again when
+  `GET /api/v1/invitations/pending` finds it, so the person returns to it after signing in.
+- Signed in, it says when the invitation is for another address or the person is already a
+  member, asks for a confirmed address, and accepts or declines by the invitation's ID. Accepting
+  remembers the organization and opens it.
 
 ### Corrections after the security review of the platform administration (2026-12-24)
 
@@ -67,7 +90,8 @@ The results of the owner's second try with Google and GitHub are in the
 - `/auth/create-organization` creates one with `POST /api/v1/orgs` and an `Idempotency-Key` that is
   kept while the same name and address are sent again. A taken address is shown at its field; the
   addresses `auth`, `api` and `account` are refused before sending, because the app's own routes
-  use them and the API does not refuse them yet.
+  use them and the API does not refuse them yet
+  ([DC-WEB-007](apps/web/docs/reserved-org-addresses.md)).
 - `/{org}` is a first start page for an organization the person belongs to: its name, their role,
   the platform's notices (`GET /api/v1/notices`), "changes are paused", and a suspended or
   scheduled deletion state. An organization that does not exist and one of somebody else's show

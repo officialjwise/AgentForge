@@ -205,11 +205,14 @@ describe("the organization API", () => {
     expect(firstDestination(last, [membership(1), membership(2)])).toBe("/team-2");
     expect(firstDestination(last, [membership(1)])).toBe("/auth/select-organization");
     expect(firstDestination(ME, [membership(1)])).toBe("/auth/select-organization");
-    net.route = () => json(200, ME);
+    net.route = (r) =>
+      path(r) === "/api/v1/invitations/pending"
+        ? problem(404, "resource.not_found")
+        : json(200, ME);
     const result = await openFirst(client);
     expect(result.ok && result.data).toBe("/auth/select-organization");
-    // Without a last organization there is nothing to look up.
-    expect(net.seen.map(path)).toEqual(["/api/v1/me"]);
+    // Without a last organization there is no list to read.
+    expect(net.seen.map(path)).toEqual(["/api/v1/invitations/pending", "/api/v1/me"]);
   });
 });
 
@@ -309,6 +312,7 @@ describe("the live organization pages", () => {
       if (key === "GET /api/v1/me/organizations") return page([]);
       if (key === "GET /api/v1/me/invitations") return page([]);
       if (key === "GET /api/v1/notices") return json(200, { changes_paused: false, notices: [] });
+      if (key === "GET /api/v1/invitations/pending") return problem(404, "resource.not_found");
       throw new Error(`unexpected ${key}`);
     };
   }
