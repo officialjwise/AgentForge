@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-24 (section 2.5: Phase 3C merged). Earlier: 2026-12-19 (priority sequence after Phase 1D, DEC-1D-84, section 1). Earlier: 2026-12-18 (standing product engineering principles, DEC-1D-60, section 5; Phase 1D-P planning decisions, DEC-1D-58, section 2.3a). Earlier: 2026-12-08 (platform administration and managed cloud execution planning amendment: subphases 3C and 11C, separately gated extension 9C, milestone DF-1, DEC-PAM-01 to DEC-PAM-36; earlier the same day: Phase 1C accepted as Verified within the lab scope, DEC-1C-30; Phase 1 gate after 1D, DEC-1C-32; closeout: DC-SEN-023 recorded; Phase 1E scheduled after 1D, DEC-1C-27; temporary public visibility exception, DEC-OPS-06) |
+| Last updated | 2026-12-25 (section 2.5: Phase 3C accepted for development only). Earlier: 2026-12-24 (section 2.5: Phase 3C merged). Earlier: 2026-12-19 (priority sequence after Phase 1D, DEC-1D-84, section 1). Earlier: 2026-12-18 (standing product engineering principles, DEC-1D-60, section 5; Phase 1D-P planning decisions, DEC-1D-58, section 2.3a). Earlier: 2026-12-08 (platform administration and managed cloud execution planning amendment: subphases 3C and 11C, separately gated extension 9C, milestone DF-1, DEC-PAM-01 to DEC-PAM-36; earlier the same day: Phase 1C accepted as Verified within the lab scope, DEC-1C-30; Phase 1 gate after 1D, DEC-1C-32; closeout: DC-SEN-023 recorded; Phase 1E scheduled after 1D, DEC-1C-27; temporary public visibility exception, DEC-OPS-06) |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Summary view | [ROADMAP.md](../../ROADMAP.md) (phases, gates, subphases, environments) |
 | Prompt index | [prompts/PHASE-INDEX.md](../../prompts/PHASE-INDEX.md) |
@@ -93,7 +93,7 @@ From [01e-extended-file-network-telemetry.md](../../prompts/01e-extended-file-ne
 
 ### 2.5 Phase 3C, Phase 11C and Phase 9C (planned 2026-12-08; 3C merged 2026-12-23)
 
-**3C** is merged and not formally accepted ([PR #45](https://github.com/officialjwise/AgentForge/pull/45), corrections [PR #48](https://github.com/officialjwise/AgentForge/pull/48)). What was checked, and what was not, is in its [evidence](../evidence/phase-3c/README.md). A preview of the staff console on example data was merged as Phase 3E ([PR #26](https://github.com/officialjwise/AgentForge/pull/26)); Phase 11C has not started.
+**3C** is merged ([PR #45](https://github.com/officialjwise/AgentForge/pull/45), corrections [PR #48](https://github.com/officialjwise/AgentForge/pull/48) and [PR #62](https://github.com/officialjwise/AgentForge/pull/62)) and was accepted by the owner for development only on 2026-12-25, after the staff reset tests of [PR #71](https://github.com/officialjwise/AgentForge/pull/71) merged with all checks green and the independent security reviewer confirmed the merged tree. The acceptance covers no staging or production; DC-ADM-011 to DC-ADM-018 keep their due dates. What was checked, and what was not, is in its [evidence](../evidence/phase-3c/README.md). A preview of the staff console on example data was merged as Phase 3E ([PR #26](https://github.com/officialjwise/AgentForge/pull/26)); Phase 11C has not started.
 
 For 11C, 9C and DF-1 this is still planning only (DEC-PAM-01): no implementation, purchase or provisioning is authorized. In short, from the prompts:
 
