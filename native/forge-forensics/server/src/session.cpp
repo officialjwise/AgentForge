@@ -493,18 +493,20 @@ VaultResult<Ingestor::Admission> Session::admit(const std::string& hello, bool e
   const auto unavailable = [] {
     return vault_fail<Ingestor::Admission>(VaultErrorCode::internal_error, "no answer");
   };
-  const auto promise = std::make_shared<std::promise<Answer>>();
+  auto promise = std::make_shared<std::promise<Answer>>();
   auto answer = promise->get_future();
-  const bool posted =
-      writer_->post([promise, shared = shared_, nonce = stream_.stream_nonce.to_hex(),
-                     hello = hello, expected](Ingestor& vault) {
-        auto admission = vault.admit(shared->submitter, shared->stream, nonce, hello);
-        if (expected && admission && !admission.value().refused.has_value()) {
-          shared->held = admission.value().held;
-          shared->heard(vault);
-        }
-        promise->set_value(std::move(admission));
-      });
+  // The job is the only owner of the promise. When it ends by an exception, the promise goes with
+  // it and the wait below ends with an error. With a second owner here that wait would never end.
+  const bool posted = writer_->post([promise = std::move(promise), shared = shared_,
+                                     nonce = stream_.stream_nonce.to_hex(), hello = hello,
+                                     expected](Ingestor& vault) {
+    auto admission = vault.admit(shared->submitter, shared->stream, nonce, hello);
+    if (expected && admission && !admission.value().refused.has_value()) {
+      shared->held = admission.value().held;
+      shared->heard(vault);
+    }
+    promise->set_value(std::move(admission));
+  });
   if (!posted) {
     return unavailable();
   }
