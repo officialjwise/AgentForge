@@ -6,6 +6,21 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 5A.1: the policy engine, a library that nothing calls yet (2026-12-25)
+
+- `@agentforge/policy-engine` judges one exact call of an agent by reviewed rules: it may happen, somebody
+  has to agree first, or it is denied. It reads no database, no network and no clock. **It enforces nothing
+  yet**: storing decisions, asking people and carrying calls out come with 5A.2 to 5A.4.
+- `packages/contracts/policy`: the format of a bundle of rules, the format of a decision and the
+  platform's 21 default rules, all drafts. No rule means no, a denial always wins, and an organization can
+  only make things stricter.
+- Each call gets a fingerprint (SHA-256 over canonical JSON) to which an approval will be bound. Test
+  vectors stand beside the contract.
+- Who may agree to what, and the lists of protected files and of files with secrets, are provisional until
+  the owner decides. For a push, an installation or a protected file, a person may agree alone, which is less
+  than the approved documents ask for ([ADR-0049](docs/adr/ADR-0049-policy-rules-and-evaluation.md)). New dependency for
+  tests only: fast-check 5.0.1 (MIT).
+
 ### Addresses that AgentForge uses itself (2026-12-24)
 
 - The API refuses `account`, `api` and `auth` as the address of an organization and `new` as the

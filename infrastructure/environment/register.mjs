@@ -303,6 +303,12 @@ export const groups = [
         about: "The revision that API contracts are compared with. CI sets it.",
       },
       CI: { source: "script", needed: "CI", value: "true", about: "Set by GitHub Actions." },
+      THOROUGH: {
+        ...test,
+        value: "10",
+        default: "1",
+        about: "How many times as many made-up cases the tests of the policy engine try.",
+      },
       AF_E2E_TARGET: {
         ...test,
         value: "integrated or unset",
