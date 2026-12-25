@@ -110,6 +110,27 @@ The cause was the check, not the engine. The made-up calls lead to "allow" in 5.
 
 Now an ordinary run always tries the same calls, and each outcome has to come up at least half as often as measured. That is stricter than before for three of the five and looser for two. With `THOROUGH` above 1 the calls are new each time, and a failure names the seed that repeats it. To see that the check still works, "allow" and the change of the outcome were made rare in a copy of the test: it failed for both, with 63 and 2 of 4,000. The price is that hosted CI no longer tries new calls by itself. The thorough run does, and it belongs before a change of the engine or of the rules.
 
+### A speed test that failed on a busy computer
+
+On 2026-12-25 hosted CI failed twice in "decides by the default rules in less than 5 ms", in the job "Website and tokens": on a pull request that changes documents only ([run 51785959331, first attempt](https://github.com/officialjwise/AgentForge/actions/runs/51785959331/attempts/1)), and on `main` ([run 51793659111, first attempt](https://github.com/officialjwise/AgentForge/actions/runs/51793659111/attempts/1)). For the call with 500 files and long paths, half of the decisions took at least 6.75 and 6.78 ms. On the MacBook they take 0.9 ms. Both runs passed at the second attempt, with nothing changed.
+
+The test went by the clock while tests of other packages ran on the same computer. In six runs that passed, with the same engine, it needed 2.6 to 3.8 s for all six calls. In the two that failed it needed 5.2 and 5.4 s for the first three.
+
+Now both speed tests count the time in which a processor worked for the test, including the collection of memory. This time stands still while other programs have their turn. The limits (5 ms and 2 s), the calls, how often each is judged and the use of the middle value are the same as before. `pnpm measure`, which stands for 5A-N01, still goes by the clock.
+
+To see that the tests still find a slow engine, `evaluate()` was made slower on purpose. This ran on the MacBook on 2026-12-25 from 14:51 to 14:53 UTC, at commit `4a51fce1e1ccd3e2a8857b21294b8f7a26c546fc`; what was committed after that changes documents only.
+
+| Engine | Limit of 5 ms | Limit of 2 s for what is made to be slow |
+|---|---|---|
+| As it is, twice, with all 73 tests | Passed: 1.00 and 0.98 ms for the long paths | Passed |
+| 8 times slower | **Failed**: 7.54 ms for the long paths | Passed |
+| 30 times slower | **Failed**: 8.71 ms, already for 500 files with short paths | **Failed**: 2,535 ms for the long names |
+| Waits 6 ms in every decision | Passed: 2.62 ms, but 9.86 ms by the clock | Passed |
+
+- **A wait is not found.** An engine that waits for something would pass both tests. Only `pnpm measure` would show it. The engine has nothing to wait for: `purity.test.ts` searches its source for files, the network and clocks.
+- **Four times slower is not found on this computer** (3.97 ms), and was not found by the clock either (3.99 ms). It takes about five times.
+- **The failure itself could not be repeated here.** With 16 busy programs on the 8 processors of the MacBook, half of the decisions still took 1.00 ms at most, by the clock too. Only with the engine 8 times slower did the two differ: 7.84 ms of work, 20.22 ms by the clock. Whether the change is enough on hosted CI, its own runs have to show. The log of every run now names both times for each call.
+
 ## Review
 
 On 2026-12-25 a session that did not write the library compared the default rules at commit `c2f41f4bb4850d4a61602529ed605f8453f2c945` with the phase prompts. It also read the evaluator, the paths, the canonical form and the fingerprint. It read neither the tests nor the code that checks tools, and only skimmed the code that loads bundles and prepares calls. It found nothing critical or high, two points of medium weight and two small ones:
