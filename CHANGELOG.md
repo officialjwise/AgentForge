@@ -22,6 +22,9 @@ releasable artifacts exist; until then entries are grouped by phase.
   An archived project is read-only. Environment health, address and region say "not available
   yet", never sample values. Repositories, tasks, changes, tests and deployments are marked Planned.
 - Project addresses are in the links, as in the server's e-mails; `new` is reserved for the form.
+- The reserved addresses are the contract's list, the same one the API checks. The account menu's
+  "Switch organization" leaves out an organization at such an address, which can't open here; the
+  page for choosing one lists it with a note.
 
 ### Addresses that AgentForge uses itself (2026-12-24)
 

@@ -12,6 +12,7 @@ import { NavItem, SidebarHeader } from "@/components/shell/sidebar-parts";
 import { useSettingsNav } from "@/components/settings/settings-context";
 import { MenuButton, type MenuItem } from "@/components/workspace/Menu";
 import { allows } from "@/lib/live-sections";
+import { isReservedOrgSlug } from "@/lib/org-address";
 import { orgStatusNote } from "@/lib/org-status";
 import { ORG_ROLE_LABELS } from "@/lib/roles";
 import { useLiveSession, useRead } from "../settings/shared";
@@ -190,15 +191,19 @@ function AccountArea({
   const name = signedInName(session);
   const roleOf = (o: Membership) =>
     o.governance === "personal" ? "Personal · only you" : ORG_ROLE_LABELS[o.role];
+  // An organization at an address the app uses itself can't open here, so the menu leaves it out;
+  // the page for choosing one lists it with a note.
   const others: MenuItem[] =
     orgs.state === "done"
-      ? orgs.data.data.map((o): MenuItem => ({
-          type: "link",
-          href: `/${o.slug}`,
-          label: o.name,
-          detail: `${roleOf(o)}${orgStatusNote(o.status)}`,
-          current: o.id === m.id,
-        }))
+      ? orgs.data.data
+          .filter((o) => !isReservedOrgSlug(o.slug))
+          .map((o): MenuItem => ({
+            type: "link",
+            href: `/${o.slug}`,
+            label: o.name,
+            detail: `${roleOf(o)}${orgStatusNote(o.status)}`,
+            current: o.id === m.id,
+          }))
       : [{ type: "link", href: "/auth/select-organization", label: "Your organizations" }];
   const items: MenuItem[] = [
     {
