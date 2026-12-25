@@ -4,16 +4,23 @@
 import { createHash, createPublicKey, randomUUID, type KeyObject } from "node:crypto";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
+import type { TestContext } from "node:test";
 import { exportJWK, generateKeyPair, importJWK, jwtVerify, SignJWT, type JWK } from "jose";
 import { Directory, type Answer } from "./directory";
 export class Clock {
   private ahead = 0;
-  readonly now = () => Date.now() + this.ahead;
+  private stopped: number | undefined;
+  readonly now = () => (this.stopped ?? Date.now()) + this.ahead;
   get seconds() {
     return Math.floor(this.now() / 1000);
   }
   pass(seconds: number) {
     this.ahead += seconds * 1000;
+  }
+  // For a check at the very edge of a period: however long the test takes, no second passes in between.
+  stop(t: TestContext) {
+    this.stopped = Date.now();
+    t.after(() => (this.stopped = undefined));
   }
 }
 export interface Account {

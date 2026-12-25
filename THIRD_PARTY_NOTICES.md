@@ -111,6 +111,13 @@ header and `vmlinux.h`; it is a build tool and nothing of it is linked.
 | Vitest | 5.1.2 | MIT | Contract test runner |
 | TypeScript, @types/node | 6.0.3, 22.20.7 | Apache-2.0, MIT | Type checking of the contract package |
 
+## Policy engine (packages/policy-engine, Phase 5A.1, a library that nothing ships yet)
+
+| Component | Version | License | Use |
+|---|---|---|---|
+| Ajv and its dependencies (as above) | 8.20.0 | MIT; fast-uri BSD-3-Clause | Checks facts, bundles and the arguments of tools against their schemas |
+| fast-check, pure-rand | 5.0.1, 8.4.2 | MIT | Made-up calls and rules in the tests; not shipped |
+
 ## CI actions (Phase 0B, pinned by commit SHA)
 
 | Action | Version | License |

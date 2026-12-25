@@ -72,7 +72,7 @@ export function prover(
     if (claims.client !== id.client) throw new Unproven("The provider named another client");
     if (claims.acr !== "phr" || !claims.mfaAt || claims.mfaAt < begun - before)
       throw new Unproven(
-        "This takes a passkey or a security key, used just now. If you have only just added one, wait a minute, run the command again and use it.",
+        "This takes a passkey or a security key, used just now. Run the command again and use it.",
       );
     if (!claims.email || !claims.emailVerified)
       throw new Unproven("The account has no confirmed address");

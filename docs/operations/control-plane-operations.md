@@ -2,7 +2,7 @@
 
 For whoever runs the customer API, the administration API and the relay. It says how the first owner is made, how a lost owner is replaced, and what to do when something was given up or does not fit. [Backing up and restoring](control-plane-restore.md) has a page of its own.
 
-**Status, 2026-12-23:** everything here runs and is tested on a developer's machine. There is no staging or production environment. Three things stay open until an owner decides them: where the anchors of the audit trail are kept ([OD-07](../srs/SRS-AF-001.md#14-open-owner-decisions)), who holds the recovery key and who is told about a recovery (OD-18), and the production values of the three periods (OD-17 to OD-19).
+**Status, 2026-12-24:** everything here runs and is tested on a developer's machine. There is no staging or production environment. Three things stay open until an owner decides them: where the anchors of the audit trail are kept ([OD-07](../srs/SRS-AF-001.md#14-open-owner-decisions)), who holds the recovery key and who is told about a recovery (OD-18), and the production values of the three periods (OD-17 to OD-19).
 
 ## What runs
 
@@ -22,19 +22,21 @@ For whoever runs the customer API, the administration API and the relay. It says
 
 It works once in the life of a platform. There is no such page in the console, and no request can do it.
 
-1. A realm administrator creates the owner's account in the staff realm of Keycloak: address confirmed, required actions "Update password" and "Webauthn register". The owner follows the link and registers a passkey.
-2. Somebody with access to the deployment prepares a token:
+1. An administrator of Keycloak creates the owner's account in the staff realm, with the address and the name and without a password. Then they send the owner a link: **Credential Reset** on the account's **Credentials** tab, with the steps "Verify Email", "Update Password" and "Webauthn Register", good for the four hours that Keycloak proposes. The owner opens it in that time, chooses a password and adds a passkey. An account without a passkey opens nothing, whoever knows its password.
+2. Somebody with access to the deployment prepares a token for this one person. `--person` is the address of the account from step 1:
 
    ```bash
-   pnpm admin:bootstrap prepare --reason "First owner of the platform"
+   pnpm admin:bootstrap prepare --person <address of the owner> --reason "First owner of the platform"
    ```
 
    `--roles` adds roles that a sole founder needs, for example `--roles super_administrator`. In a deployment the command is `node dist/admin/ceremony.main.js bootstrap prepare …`.
-3. The owner completes it before the token expires. The command asks for the token, then shows an address and a code. The owner opens the address in any browser and uses the passkey.
+3. The owner completes it before the token expires. The command asks for the token, then shows an address and a code. The owner opens the address in any browser and uses the passkey. Whoever signs in with another address is refused (`person_mismatch`), and the token still works for the owner.
 
    ```bash
    pnpm admin:bootstrap complete
    ```
+
+**The code belongs to the command in front of you.** Never enter one that somebody sends you: they would get your proof of who you are. It opens nothing at the administration API. Together with access to the deployment it could finish a ceremony in your name. The same goes for the codes of a recovery.
 
 `--dry-run` tries either step and changes nothing. Preparing a second token makes the first one worthless. The result stays on the list of what another person has to review. A sole founder cannot review it, so it waits for the next owner.
 
@@ -56,6 +58,15 @@ pnpm admin:recovery key <file>
 
 It prints the public half as `RECOVERY_ANCHOR=…`. That line, the addresses of the people who are told (`RECOVERY_CONTACTS`) and the waiting period (`RECOVERY_WAIT_MINUTES`) are settings of the ceremonies. While one of them is missing, every recovery is refused. Who keeps the key is written down outside this repository.
 
+- **The contacts.** At least one has to be somebody who does not belong to the staff and never did. Otherwise a recovery is refused (`contacts_are_staff`), because whoever has taken over the accounts of the staff could keep it from everybody else.
+- **After every change of the key or the contacts** run this command once:
+
+  ```bash
+  pnpm admin:recovery status
+  ```
+
+  The platform remembers the last key and the last contacts that a command was given. When they differ, the audit trail gets an entry (`owner_decision.adopt`, without any address), and the staff and the former contacts get an email. New contacts get none, so tell them yourself. Every other command of a recovery compares as well. Running this one right away means that the email comes when you expect it, and that one which nobody expects is a warning.
+
 **When you need it.**
 
 1. The holder of the key signs a request, away from the platform. `--issuer` is the address of the staff realm.
@@ -65,11 +76,13 @@ It prints the public half as `RECOVERY_ANCHOR=…`. That line, the addresses of 
      --person <address of the new owner> --reason "<what happened>" > request.txt
    ```
 
-2. The person named in it begins the recovery. They sign in with a passkey, as for the first owner.
+2. The person named in it begins the recovery. They sign in with a passkey. Somebody who has none yet gets an account and a link in the same way as the first owner.
 
    ```bash
    pnpm admin:recovery request request.txt
    ```
+
+   If the platform knows this person already, their new passkey is reported as `factor_unknown`, because the link did not come from the platform. Somebody else closes that finding with a note about the link.
 
 3. All staff who have ever signed in and every registered contact get an email. An owner can stop the recovery in the console, and anybody with access to the deployment with `pnpm admin:recovery cancel --reason "<why>"`. `pnpm admin:recovery status` says how far it is.
 4. After the waiting period, the same person completes it. If nobody does so in time, it lapses and needs a new signature.
@@ -79,6 +92,14 @@ It prints the public half as `RECOVERY_ANCHOR=…`. That line, the addresses of 
    ```
 
 **What it does not do.** It gives no access to customers' data. It never gives two roles at once. If the account that `--replaces` suspends had support access, that ends and stands in the customer's audit trail, but the customer gets no email about it. The super administrator whom it appoints cannot approve their own proposals, also not as an owner, and actions of class C still take a second person. A request for `operations` counts only when it was signed after the last recovery of an owner was completed, so two signatures made together do not work. The date in a request is the signer's own statement: whoever holds the key could write a later one.
+
+**When the account of an owner is in the wrong hands.** Whoever has it can stop every recovery, and can keep one from beginning by suspending the person it is for. If there is another owner, suspend the account in the console, and no recovery is needed. [These steps](#when-an-account-or-a-link-is-in-the-wrong-hands) let the person back in. The console never suspends the last owner. In that case, take the account away at the identity provider first:
+
+1. In Keycloak, in the staff realm, switch the account off.
+2. Wait for six minutes. An access token lives for five minutes, and an answer about it is kept for half a minute, so after that the account can change nothing here any more. A support access that it has open can still read until the staff session counts as idle, 15 minutes at most.
+3. Begin the recovery with `--replaces` and the address of the account. If the person it is for was suspended meanwhile, the command says so (`account_disabled`). Name somebody else, for example somebody who is new to the platform.
+
+**What still depends on email.** A recovery takes effect at the end of its waiting period even if no message about it was delivered. The audit trail and the console show it from the beginning, but then nobody was told. So look for `mail.retried` and `mail.failed` with the template `staff.recovery` in the log of the relay during every waiting period, and call at least one contact. This has to change before staging: [DC-ADM-011](../planning/deferred-capabilities.md#33-platform-administration-dc-adm).
 
 **When it is refused**, the command says why and names a code, and the attempt is in the audit trail. After a new key was put in place, a recovery that the former key began can no longer be completed: cancel it and start again.
 
@@ -101,14 +122,20 @@ It answers `WHOLE` with exit code 0, or names every entry that does not fit, wit
 
 ## Findings
 
-The relay compares the trails, the anchors and the accounts, and reports what does not fit. A finding is an error line `platform.finding` in its log, and it is on the list of findings in the console. Four kinds stay open until somebody has looked at them and closed them with a note:
+The relay compares the trails, the anchors and the accounts, and reports what does not fit. A finding is an error line `platform.finding` in its log, and it is on the list of findings in the console. Four kinds stay open until somebody has looked at them and closed them with a note. That is always somebody else than the person whom the finding is about (`own_action`):
 
 | Finding | What it means | What to do |
 |---|---|---|
 | `chain_broken` | An entry of the platform's audit trail was changed or is gone | Treat it as an attack on the database until you know better. Save the database and the file with the anchors, then compare with an earlier backup |
 | `anchor_differs` | The file says something else than the trail (`other_digest`, `entry_gone`), or lines of the file are missing (`lines_lost`) | The same. After a restore from a backup it is expected, see below |
 | `record_missing` | A customer's audit trail lacks what the platform did to that customer: it was never written there, or it is gone | Look the entry up in the platform's trail and tell the customer. Nothing adds it later |
-| `factor_unknown` | A member of staff has a passkey or an authenticator app that nobody asked for | Ask the person, by phone. If it is not theirs, suspend them at once and then reset their ways to sign in |
+| `factor_unknown` | A member of staff has an authenticator app, or a passkey that nothing explains: no link from the platform, and no visit from the console by somebody who had a passkey already. Each link and each visit explains one passkey | Ask the person, by phone. If it is not theirs, suspend them at once and [follow these steps](#when-an-account-or-a-link-is-in-the-wrong-hands). A link that an administrator sent from Keycloak also leads here |
+
+One kind closes by itself or with a note:
+
+| Finding | What it means | What to do |
+|---|---|---|
+| `customer_not_told` | There was an emergency access to a customer's content, and nobody who answers for that organization could be told: none of them has a confirmed address, or each got too many messages within the hour | Call the customer, then close it with a note. The platform tries again every ten minutes, and closes the finding once a message is on its way |
 
 Three kinds close by themselves when the work is done:
 
@@ -126,22 +153,72 @@ Work that cannot succeed is given up. The audit trail has an entry with the outc
 
 | Code | What it means | What to do |
 |---|---|---|
-| `account_in_use` | The invited address belongs to an account that can already sign in | Find out whose it is. If it belongs to the person, they sign in to the console once and get the role there. Otherwise invite another address. Take the role away from the invitation in both cases |
+| `account_in_use` | The invited address belongs to an account that can already sign in | Find out whose it is. If it belongs to the person, they sign in to the console once and get the role there. Otherwise invite another address. Take the role away from the invitation in both cases. After a reset it means that somebody else has an account with the person's address. Look at it in Keycloak and delete it if it is not theirs, then decide again |
 | `account_off` | Somebody switched the account off in Keycloak by hand | Find out why. Switch it on there, then decide again in the console |
-| `absent` | The account is gone in Keycloak | Find out who deleted it. The person needs a new account, and that is a new invitation |
+| `absent` | The account is gone in Keycloak | Find out who deleted it. A member of staff gets a new one when their ways to sign in are reset. A customer has no way back to their former person yet: whoever registers again is somebody new |
+| `address_changed` | Somebody who is reset has another address in Keycloak than in AgentForge. The account stays closed there | For a customer, [make sure of the address](#a-customers-account), then decide again. For a member of staff, find out who changed it and put the address that the console shows back on the account in Keycloak, then decide again. If they really have a new address, suspend them and invite the new one |
 | `approval_void` | The approval behind it does not cover this work | Look at the approval. Nothing in the product leads here, so somebody may have changed the database |
-| `taken` | Keycloak refuses the address, and nobody has it there. Or the account belongs to another member of staff here | Look at both accounts in Keycloak |
+| `taken` | Keycloak refuses the address, and nobody has it there. Or the account belongs to another member of staff here. Or somebody registered with the address of a customer while they were reset | Look at both accounts in Keycloak. For a customer, [go on here](#a-customers-account) |
 | `declined_…` | Keycloak refused the request with this status | Look at the log of the relay and of Keycloak, then decide again |
 
-An approval whose work failed stays approved and is never carried out later by itself. Decide again when the cause is gone.
+An approval whose work failed stays approved and is never carried out later by itself. Decide again when the cause is gone. If it fails again, look at the newest entry in the audit trail: the finding keeps the code of the first failure until the work has succeeded.
+
+A link lets in a passkey, so a second one waits until the first is over. The audit trail says what became of a link that did not go out at once:
+
+| Outcome and code | What it means |
+|---|---|
+| `held`, `link_open` | An earlier link to this person can still be open. The new one goes out by itself when that is over, at the latest four hours and a quarter after the earlier one went out. Until then the approval that asked for it stays `approved`. If somebody else may have the earlier link, [do not wait for this](#when-an-account-or-a-link-is-in-the-wrong-hands) |
+| `cancelled`, `link_waiting` | An earlier decision asked for a link as well, and that one goes out |
+| `cancelled`, `has_passkey` | The person has a passkey. They add another one in the console |
+| `cancelled`, `superseded` | Somebody was suspended or came back since. The later decision has work of its own |
 
 Good to know:
 
-- After a timeout an invited person can get the same email twice. There is one account all the same. The newer link is the one to use.
-- A link to set up an account sets a password first and then registers a passkey. Somebody who stops in between has an account with a password and no second factor, and whoever knows that password can register the first one. Ask the person to finish it, or reset their ways to sign in.
-- Resetting the ways to sign in also removes the password. A customer then chooses "Forgot password?" on the sign-in page. Connected Google and GitHub accounts stay connected.
+- After a timeout, or when the relay stops right after a link went out, an invited person can get the same email twice. There is one account all the same. Whichever link they use, a second passkey would be reported as `factor_unknown`.
+- A link to set up an account sets a password first and then adds a passkey. Somebody who stops in between has an account that opens nothing yet. The same link works again until it is four hours old, and asks for a password once more. After that they need a new one: reset their ways to sign in.
+- Whoever lost the email with the link has to wait for the next one: reset their ways to sign in, and it goes out when the first one is over.
+- Send links from the console and not from Keycloak. The platform does not know of the others, so it reports the passkey that comes from them. The first owner is the exception: with their first sign-in the platform takes over what the account has already.
+- Whoever signs in without a passkey reads that they have to add one first, and nothing on the way offers to do it. After three attempts Keycloak takes no more of them for five minutes, also with the right password. The link works all the same, and the first sign-in after it waits until the five minutes are over.
+- From the decision about a reset until the relay has done its work, nobody can sign in to the console as that person. If the work fails, that ends, and what is still open at Keycloak works again. Suspend the person before you look for the cause. A customer's account stays closed in that case.
+- A member of staff who is reset gets a new account at Keycloak, and the one from before is deleted. The audit trail names both (`former_account`, `new_account`), because Keycloak's own events know only the account.
+- Resetting the ways to sign in also removes the password. A member of staff gets a link by email. [A customer](#a-customers-account) gets a new account at Keycloak as well and chooses "Forgot password?" on the sign-in page.
 - A passkey that somebody removes in the console works at Keycloak until the relay has done its work.
 - The two clients for this work (`OIDC_OPERATOR_KEY`, `STAFF_OIDC_OPERATOR_KEY`) can manage accounts in their realm. Only the relay holds their keys.
+
+### When an account or a link is in the wrong hands
+
+Somebody of the staff has a passkey that is not theirs, or somebody else may have read the email with their link. Take these steps:
+
+1. Suspend the person in the console. That counts at once.
+2. Reset their ways to sign in while they are suspended. A second person has to agree. The person gets a new account at Keycloak, which stays closed, and the one from before is deleted. Every password, passkey, session and link of it ends with it, and so does a page of Keycloak that somebody still has open.
+3. Make sure that nobody else can read the person's email, because the next link goes there. Then reinstate them. The platform sends the link by itself.
+
+Reinstating somebody without the reset gives them back the account as it was, with whatever somebody else has added to it. The same is true when the reset failed: look at the code in the audit trail and decide it again first ([DC-ADM-016](../planning/deferred-capabilities.md#33-platform-administration-dc-adm)).
+
+If an earlier link went out in the last four hours and a quarter, the new one waits until that time is over, although the earlier one opens nothing any more. Meanwhile another reset is refused (`already_requested`).
+
+What would make the wait for the new link shorter is in the register: [DC-ADM-012](../planning/deferred-capabilities.md#33-platform-administration-dc-adm).
+
+### A customer's account
+
+The reset ends every way to sign in as this person, also for somebody else who was in their account. They get a new account at Keycloak, with their name and address and nothing else. The one from before is deleted, and with it the password, the second factors, the connected Google and GitHub accounts, every session and every page or link that was still open. In AgentForge they stay the same person with the same organizations. From the decision until this work is done, nobody can sign in to the account.
+
+The reset undoes nothing that somebody else did as this person before it, such as new service identities, invitations and roles. The organization's own audit trail shows that, and the console does not. Ask somebody who answers for the organization to go through it and to undo what is not theirs.
+
+The customer gets an email. They choose "Forgot password?" on the sign-in page and connect their accounts again afterwards. Keycloak sends them two messages for that: the first link leads to a page that asks them to confirm their address, and the link in the second one leads to the new password. Both go to the address on their account, so look at the address in the console before you ask for the reset:
+
+- **It is theirs, and nobody else reads their email.** Reset them. A disabled account can be reset too, and it stays disabled.
+- **Somebody has changed it.** Disable the account, then reset it. When the request is `executed`, put the right email address on the account in Keycloak, in the customers' realm, and check it there again. Then enable the account in the console. The new address stands in the console once the customer has signed in.
+- **It is theirs, but somebody else reads their email.** Disable the account, reset it, and enable it only when that is over.
+
+If the reset fails, the account stays closed, also when somebody enables it in the console. Decide again when the cause is gone:
+
+- `address_changed`: somebody put another address on the account in Keycloak, and nobody has signed in with it since. Put the address that the console shows back on the account in Keycloak, then decide again. If the address in the console is wrong as well, disable the account first and go on as above.
+- `taken`: somebody registered with the customer's address while the reset was carried out. Look at that account in Keycloak. If it is not the customer's, delete it there, then decide again.
+
+What happened before can still be looked up. The audit trail names both accounts at Keycloak (`former_account`, `new_account`) and what was connected (`connected_accounts`). Keycloak keeps the events of the deleted account for seven days, in the customers' realm under the ID of the former account. They say, for example, which GitHub account was connected and when.
+
+Disable customers in the console and not in Keycloak. A reset switches the new account on unless the console says that the customer is disabled.
 
 ## Events and emails that were given up
 
@@ -160,6 +237,23 @@ An event that went out in the meantime is not released again. Write down who rel
 
 **Emails.** An email is tried up to 100 times until it is too late for it. Then it is marked as failed and its content is deleted, so nobody can send it later. The log line `mail.failed` names the kind of message and the reason. Repeat what caused it, for example send the invitation again.
 
+`mail.staff_limit` says that a member of staff already got 30 messages of the same kind within an hour, so another one was not sent. Messages about requests that wait for their own requester, about roles and ways to sign in, and about recoveries are always sent.
+
+## Addresses that AgentForge uses itself
+
+The web app has pages of its own under `/account`, `/api` and `/auth`, and under `projects/new` in every organization. So no organization and no project can take these addresses. [One file](../../packages/contracts/addresses/reserved.v1.json) lists them for the API and for the web app. A request for one gets 409 `resource.conflict` with the reason `address_reserved`.
+
+An organization or project from before this rule keeps its address. Nothing renames or locks it. Its people can use the API as before, but the web app cannot open it, because its own page is there. This shows whether there are any, and changes nothing:
+
+```sql
+SELECT 'organization' AS kind, id, slug FROM control.organizations
+ WHERE slug IN ('account', 'api', 'auth')
+UNION ALL
+SELECT 'project', id, slug FROM control.projects WHERE slug = 'new';
+```
+
+Somebody who may change it gives it another address with `updateOrganization` or `updateProject`. After that the old address is refused for them too. Run the statement again before an address is added to the list.
+
 ## After a restore
 
 The page about [restoring](control-plane-restore.md#after-restoring-an-older-state) says what else to do. For the administration:
@@ -171,10 +265,12 @@ The page about [restoring](control-plane-restore.md#after-restoring-an-older-sta
 
 ## What is tested
 
-- The bootstrap with a software passkey against the real Keycloak, and staff sign-in with it, a change that asks for the passkey again, signing out and an invitation (`test/live/staff.test.ts`).
+- The bootstrap and a recovery with software passkeys against the real Keycloak, each for somebody who begins with nothing but a link, and an invitation. Then staff sign-in, a change that asks for the passkey again, and signing out (`test/live/staff.test.ts`).
+- What a staff password opens without a passkey, alone or with a code from an app, against the realm as its file says: nothing (`infrastructure/identity/test/staff.test.mjs`).
 - Both APIs while Keycloak is stopped and after it is back (`test/live/outage.test.ts`).
-- Both ceremonies with a software passkey against a test provider, with every refusal, two at the same time, a second attempt with the same request, and a crash in between (`test/administration/ceremonies.test.ts`).
-- The work at the identity provider against a test provider: order, timeouts, two relays, lost answers, a provider that is away or was restored, and approvals that were withdrawn (`provider.test.ts`).
+- Both ceremonies with a software passkey against a test provider, with every refusal, two at the same time, a second attempt with the same request, a crash in between, another key and other contacts (`test/administration/ceremonies.test.ts`).
+- The work at the identity provider against a test provider: order, timeouts, two relays, lost answers, a provider that is away or was restored, approvals that were withdrawn, a second link that waits, and which passkeys count as explained (`provider.test.ts`).
+- An emergency access of which nobody could be told, and the message that follows later (`support.test.ts`).
 - Changed, removed and cut entries, a file that was changed, shortened or cannot be written, and a crash at every step of copying a record (`worker.test.ts`).
 - Verification of an export without the database (`programs.test.ts`).
 - An event that is set aside while the event stream is stopped, and released with the statement above (`test/integration/failure.ts`).

@@ -937,9 +937,25 @@ export const workflows = [
         op: "approve",
         session: "otto",
         body: { comment: "Welcome back." },
-        ...hook("settled"),
+        ...hook("held"),
       },
-      done("otto"),
+      {
+        name: "The account works again, and its new link has to wait",
+        op: "listPlatformAuditEntries",
+        session: "pavel",
+        query: { authority: "{{run_approval_id}}", outcome: "held" },
+        check: {
+          "The first one can still be open": [`=pm.response.json().data[0]?.code === "link_open"`],
+        },
+        note: "The relay does it within seconds. Send this request again until the entry is there.",
+      },
+      {
+        name: "So the request is not done yet",
+        op: "getApproval",
+        session: "otto",
+        check: { "Agreed, and waiting for the link": state("approved") },
+        note: "A link lets in a passkey, so the new one waits until the first is over, about four hours after it was sent. Then it goes out by itself, and the state is `executed`.",
+      },
       {
         name: "Selma ends every session of the account",
         op: "revokeStaffSessions",
@@ -961,7 +977,7 @@ export const workflows = [
         body: {},
         ...hook("settled"),
       },
-      done("petra", "Another link was sent"),
+      done("petra", "One link waits already, and it is enough"),
       looked("The last review"),
     ],
   },
@@ -1330,10 +1346,10 @@ export const workflows = [
   {
     name: "Protect a customer's account",
     about:
-      "Ending sessions, disabling an account and giving somebody new second factors. The account at the identity provider follows within seconds, but nothing waits for it: the platform refuses the account at once.",
+      "Ending sessions, disabling an account and removing every way in which somebody signs in. The account at the identity provider follows within seconds, but nothing waits for it: the platform refuses the account at once.",
     who: "sunny, sam, selma, simon and petra, and a customer who registered for this",
     needs:
-      "`customer_email`, the address of an account that nobody else uses. It loses its password.",
+      "`customer_email`, the address of an account that nobody else uses. It loses its password and everything else that opens it.",
     leaves: "the account, enabled and without a password. The automated run deletes it.",
     manual:
       "Register somebody with workflow 1 of the customer collection and put the address into `customer_email`. Do not use an example account: it could not sign in any more.",
@@ -1382,11 +1398,26 @@ export const workflows = [
           ...acts,
         },
         {
-          name: "A disabled account gets no new factors",
+          name: "Selma asks to remove every way in",
           op: "resetUserMfa",
           session: "selma",
-          body: { reason: "The person has a new phone." },
-          expect: conflict("account_disabled"),
+          body: { reason: "Whoever had the laptop may have connected an account of their own." },
+          ...asks,
+        },
+        {
+          name: "Once is enough",
+          op: "resetUserMfa",
+          session: "simon",
+          body: { reason: "Whoever had the laptop may have connected an account of their own." },
+          expect: conflict("already_requested"),
+        },
+        { name: "Petra agrees", op: "approve", session: "petra", body: {}, ...hook("settled") },
+        done("petra", "The identity provider has given the person a new account"),
+        {
+          name: "It is still disabled",
+          op: "getCustomerUser",
+          session: "sunny",
+          check: { "Nobody gets in yet": ["status", "disabled"] },
         },
         {
           name: "Selma asks to enable it",
@@ -1404,14 +1435,14 @@ export const workflows = [
         },
         done("simon"),
         {
-          name: "Selma asks for new factors",
+          name: "Selma asks for a reset once more",
           op: "resetUserMfa",
           session: "selma",
-          body: { reason: "The person has a new phone." },
+          body: { reason: "The person set everything up again and lost the phone." },
           ...asks,
         },
         { name: "Petra agrees", op: "approve", session: "petra", body: {}, ...hook("settled") },
-        done("petra", "The person gets a link for a new password"),
+        done("petra", "The way back is “Forgot password?” on the sign-in page"),
         {
           name: "The account is there",
           op: "getCustomerUser",

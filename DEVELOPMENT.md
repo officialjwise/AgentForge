@@ -176,7 +176,7 @@ pnpm backend:dev     # both APIs (customers 3001, staff 3002) and the relay, unt
 | `pnpm db:migrate` | Brings the database to the present version |
 | `pnpm backend:test` | Every backend suite, on a database and a broker of its own that are deleted afterwards. Name suites to run only those, for example `pnpm backend:test unit integration` |
 | `pnpm identity:info` | The addresses of Keycloak, its two realms and the inbox |
-| `pnpm admin:bootstrap prepare --reason "<why>" --dry-run` | Tries how the first owner of the platform is made, and changes nothing. Without `--dry-run` it is real, for this database |
+| `pnpm admin:bootstrap prepare --person <address> --reason "<why>" --dry-run` | Tries how the first owner of the platform is made, and changes nothing. Without `--dry-run` it is real, for this database |
 | `pnpm contracts:check` | Whether the published API description matches the code and breaks no client |
 
 [docs/setup/local-development.md](docs/setup/local-development.md) explains each step, the example accounts and what to do when something fails. The containers use about 1 GB of memory, so do not run them next to the Linux VM or an end-to-end run of the website.

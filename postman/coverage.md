@@ -5,7 +5,7 @@ Written by `pnpm postman:build`. It compares the published contracts with the co
 | Contract | Operations | In the reference | Missing | Twice | Not in the contract | Other uses of an operation | Workflow steps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Customer API | 105 | 105 | 0 | 0 | 0 | 14 | 255 |
-| Administration API | 74 | 74 | 0 | 0 | 0 | 11 | 193 |
+| Administration API | 74 | 74 | 0 | 0 | 0 | 11 | 198 |
 | Support access | 5 | 5 | 0 | 0 | 0 | 0 | 12 |
 
 Together 184 of 184 operations. They have 181 different combinations of method and path, because each program has health checks of its own.
@@ -91,11 +91,11 @@ Requests that do not go to an API of AgentForge: 5.18 The letter in the local in
 | 1. Sign in to the console and sign out | 11 |
 | 2. Prove the second factor again | 9 |
 | 3. What each role can see | 12 |
-| 4. Appoint a member of staff | 29 |
+| 4. Appoint a member of staff | 30 |
 | 5. Ask, decide and take back | 14 |
 | 6. Change the configuration | 23 |
 | 7. Close an organization and open it again | 13 |
-| 8. Protect a customer's account | 15 |
+| 8. Protect a customer's account | 19 |
 | 9. Look at a customer's content with their agreement | 20 |
 | 10. Emergency access | 11 |
 | 11. Tell customers something, and pause their changes | 10 |

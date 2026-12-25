@@ -11,8 +11,15 @@ import { transaction } from "../../db/transaction";
 import { append } from "../audit";
 import type { Messages } from "../mail";
 import { ask, type JobKind } from "../work";
-import { found } from "./findings";
-import { Declined, type Factor, type Hands, type Operator } from "./operator";
+import { found } from "../findings";
+import {
+  addressOf,
+  Declined,
+  linkMinutes,
+  type Factor,
+  type Hands,
+  type Operator,
+} from "./operator";
 export interface Side {
   readonly issuer: string;
   readonly operator: Operator;
@@ -42,12 +49,27 @@ interface Person {
 }
 interface Done {
   readonly result: string;
+  // Nothing was left to do, and the result says why.
+  readonly cancelled?: boolean;
   // The account at the provider, where it was not known before.
   readonly subject?: string;
   // The person needs a link with which they set up how they sign in.
   readonly link?: boolean;
+  // That link went out.
+  readonly sent?: boolean;
   readonly factors?: readonly Factor[];
+  // Somebody has followed the last link that went to their address.
+  readonly proven?: boolean;
   readonly gone?: "all" | { readonly id: string };
+  // A member of staff: the account from before, which is deleted.
+  readonly former?: string;
+  // A customer: the same, and the one that took its place.
+  readonly replaced?: Former & { readonly by: string };
+}
+interface Former {
+  readonly subject: string;
+  // The providers at which the person had connected an account.
+  readonly connected: readonly string[];
 }
 interface Known {
   readonly id: string;
@@ -62,7 +84,7 @@ interface Change {
   readonly kind: Kind;
   readonly label: string | null;
   readonly what: "added" | "removed";
-  // The person or the administration asked for it.
+  // The person or the administration asked for it, or it was there before the person came here.
   readonly expected: boolean;
 }
 type Kind = "passkey" | "authenticator_app";
@@ -86,6 +108,7 @@ const kinds: Readonly<Record<string, Kind>> = {
   "webauthn-passwordless": "passkey",
   otp: "authenticator_app",
 };
+const passkey = (f: Factor) => kinds[f.type] === "passkey";
 const names: Readonly<Record<Kind, string>> = {
   passkey: "Passkey",
   authenticator_app: "Authenticator app",
@@ -101,8 +124,14 @@ const behind: Partial<Record<JobKind, readonly string[]>> = {
 const turn = 30,
   lease = turn + 15;
 const late = "10 minutes";
+// How far the clocks of the provider and of the database may differ.
+const apart = "5 minutes";
+// How long a link can lead to a passkey, in minutes. Whoever opens it at the last moment still has the
+// page in front of them, for ten minutes at most.
+const works = linkMinutes + 15;
+const needless = (result: string): Done => ({ result, cancelled: true });
 // Somebody was suspended or came back since. The later decision has work of its own.
-const superseded: Done = { result: "superseded" };
+const superseded = needless("superseded");
 export class Jobs {
   readonly metrics = { done: 0, retried: 0, failed: 0 };
   // When somebody's factors may be due again.
@@ -123,21 +152,23 @@ export class Jobs {
       const person = await this.person(job);
       // The settings of this process are for another realm than the one this person belongs to.
       if (person.issuer !== issuer) throw new Problem("dependency.unavailable");
-      await this.finish(job, await this.carryOut(job, person, operator.during(signal)));
+      const done = await this.carryOut(job, person, operator.during(signal));
+      await (done instanceof Date ? this.hold(job, done) : this.finish(job, done));
     } catch (e) {
       await this.again(job, e);
     }
     return true;
   }
   // The work of one person is done in the order in which it was decided. A reading waits for everything
-  // before it, and nothing waits for a reading. OFFSET 0 makes PostgreSQL look at the few rows of one
-  // person instead of comparing all of them.
+  // before it, and nothing waits for a reading or for a link that is held back. OFFSET 0 makes PostgreSQL
+  // look at the few rows of one person instead of comparing all of them.
   private async claim() {
     const { rows } = await this.db.query<Claimed>(
       `UPDATE platform.provider_jobs SET attempts=attempts+1,available_at=now()+$1*interval '1 second'
  WHERE id=(SELECT j.id FROM platform.provider_jobs j WHERE j.state='queued' AND j.available_at<=now()
   AND NOT EXISTS (SELECT 1 FROM platform.provider_jobs e WHERE e.subject_id=j.subject_id AND e.id<j.id
-   AND e.state='queued' AND (e.kind<>'read_factors' OR j.kind='read_factors') OFFSET 0)
+   AND e.state='queued' AND (e.held_until IS NULL OR e.held_until<=now())
+   AND (e.kind<>'read_factors' OR j.kind='read_factors') OFFSET 0)
   ORDER BY j.available_at,j.id LIMIT 1 FOR UPDATE SKIP LOCKED)
  RETURNING id,realm,kind,subject_id,parameters,approval_id,correlation_id,attempts,now() AS claimed_at`,
       [lease],
@@ -188,13 +219,14 @@ export class Jobs {
     const { rows } = await this.db.query<Person>(
       realm === "staff"
         ? "SELECT issuer,subject,email,name,status FROM platform.users WHERE id=$1"
-        : "SELECT issuer,subject,NULL AS email,NULL AS name,status FROM control.users WHERE id=$1",
+        : "SELECT issuer,subject,email,NULL AS name,status FROM control.users WHERE id=$1",
       [subject_id],
     );
     if (!rows[0]) throw new Final("unknown_person");
     return rows[0];
   }
-  private async carryOut(job: Claimed, p: Person, at: Hands): Promise<Done> {
+  // A date says that it cannot be done before that.
+  private async carryOut(job: Claimed, p: Person, at: Hands): Promise<Done | Date> {
     const { subject } = p,
       staff = job.realm === "staff",
       active = p.status === "active";
@@ -205,7 +237,8 @@ export class Jobs {
         if (!active) return superseded;
         if (!subject) return this.create(p, at);
         if (!(await at.enable(subject, true))) throw new Final("absent");
-        const none = staff && !(await at.credentials(subject))?.length;
+        // Without a passkey they could not come back in.
+        const none = staff && !(await at.credentials(subject))?.some(passkey);
         return { result: "enabled", link: none };
       }
       case "disable": {
@@ -220,14 +253,11 @@ export class Jobs {
         return { result: there ? "ended" : "absent" };
       }
       case "reset_factors":
+        if (!staff) return this.replaceCustomer(job, p, at);
         if (!subject) return active ? this.create(p, at) : superseded;
-        await this.strip(subject, at);
-        return { result: "removed", link: staff && active, gone: "all" };
+        return this.replaceStaff(p, subject, at);
       case "set_up":
-        if (!active) return superseded;
-        if (!subject || !(await at.setUp(subject, this.sides.staff.console)))
-          throw new Final("absent");
-        return { result: "sent" };
+        return active ? this.link(job, subject, at) : superseded;
       case "remove_factor": {
         const id = internal("atr", job.parameters.authenticator_id ?? "");
         const { rows } = await this.db.query<Pick<Known, "provider_ref">>(
@@ -239,8 +269,12 @@ export class Jobs {
         if (subject) await at.remove(subject, rows[0].provider_ref);
         return { result: "removed", gone: { id } };
       }
-      case "read_factors":
-        return { result: "read", factors: (subject && (await at.credentials(subject))) || [] };
+      case "read_factors": {
+        const factors = (subject && (await at.credentials(subject))) || [];
+        // Asked last: a passkey from the link is only there once the link was followed.
+        const proven = !!subject && !!(await at.account(subject))?.emailVerified;
+        return { result: "read", factors, proven };
+      }
     }
   }
   // An account without a password and without a factor. Nobody can use it before the link was used.
@@ -272,29 +306,152 @@ export class Jobs {
     if (!other) throw new Final("taken");
     return other;
   }
-  // Everything with which somebody could sign in, the password as well: whoever knows only that could
-  // register a second factor of their own. So could an open session, which is why the last look comes
-  // after they were ended.
-  private async strip(subject: string, at: Hands) {
-    for (let round = 0; round < 4; round++) {
-      const all = await at.credentials(subject);
-      if (!all) throw new Final("absent");
-      if (round && !all.length) return;
-      for (const { id } of all) await at.remove(subject, id);
-      await at.endSessions(subject);
+  // A member of staff gets a new account at the provider, and the one from before is deleted. Removing
+  // everything from that one is not enough. A page of the provider that is still open belongs to the
+  // account, and whoever has it in front of them can add a passkey afterwards. An attempt that was
+  // interrupted goes on with the new account that it finds.
+  private async replaceStaff(
+    { email, name, status }: Person,
+    former: string,
+    at: Hands,
+  ): Promise<Done> {
+    const active = status === "active";
+    if (await at.enable(former, false)) {
+      await at.endSessions(former);
+      const known = (await at.account(former))?.email?.toLowerCase();
+      // Two people have agreed about somebody with the address that stands here. The next link goes there.
+      if (!known || known !== email?.toLowerCase()) throw new Final("address_changed");
+      await at.drop(former);
     }
-    // New ones appear as fast as they go.
-    throw new Problem("dependency.unavailable");
+    const newcomer = { email: email!, name: name ?? email! };
+    const there = await at.byAddress(newcomer.email);
+    if (there) {
+      if ((await at.credentials(there.id))?.length) throw new Final("account_in_use");
+      // Somebody may have suspended them or let them back in since the attempt before.
+      await at.enable(there.id, active);
+    }
+    const subject = there?.id ?? (await at.create(newcomer, active));
+    if (!subject) throw new Final("taken");
+    return { result: "replaced", subject, former, link: active, gone: "all" };
+  }
+  // A link lets in a passkey. So a second one waits until the first is over, and whoever has a passkey gets
+  // none: with it they add another one in the console. After an answer that got lost another link goes out,
+  // because the first may never have left. Only one of the two is written down, so a second passkey is found.
+  private async link(job: Claimed, subject: string | null, at: Hands): Promise<Done | Date> {
+    const there = subject && (await at.credentials(subject));
+    if (!subject || !there) throw new Final("absent");
+    if (there.some(passkey)) return needless("has_passkey");
+    const { rows } = await this.db.query<{ waiting: boolean; until: Date | null }>(
+      `SELECT coalesce(bool_or(j.state='queued' AND j.id<$2),false) AS waiting,
+  max(j.sent_at+$3*interval '1 minute') FILTER (WHERE j.sent_at>now()-$3*interval '1 minute'
+   AND NOT EXISTS (SELECT 1 FROM platform.authenticators a WHERE a.explained_by=j.id)) AS until
+ FROM platform.provider_jobs j WHERE j.subject_id=$1 AND j.kind='set_up'`,
+      [job.subject_id, job.id, works],
+    );
+    const { waiting, until } = rows[0]!;
+    // An earlier decision asked for one as well, and that one is held back until it can go out.
+    if (waiting) return needless("link_waiting");
+    if (until) return until;
+    if (!(await at.setUp(subject, this.sides.staff.console))) throw new Final("absent");
+    return { result: "sent", sent: true };
+  }
+  // A customer gets a new account at the provider, with the same name and address and nothing else, and the
+  // one from before is deleted. A page of the provider that is still open belongs to an account, and so does
+  // every link, session, factor and connected account. With the account all of them are gone.
+  private async replaceCustomer(
+    job: Claimed,
+    { issuer, subject, email, status }: Person,
+    at: Hands,
+  ): Promise<Done> {
+    let account = subject!;
+    let former = await this.former(job);
+    if (!former) {
+      // Nobody gets in from here on, however long the rest takes.
+      if (!(await at.enable(account, false))) throw new Final("absent");
+      await at.endSessions(account);
+      const known = await at.account(account),
+        connected = await at.connected(account);
+      if (!known || !connected) throw new Final("absent");
+      // Two people have agreed to give the account back to whoever has the address that AgentForge knows.
+      // Somebody may have put another one there since.
+      if (addressOf(known) !== email?.toLowerCase()) throw new Final("address_changed");
+      const successor = await at.successor(known, job.id);
+      // The one that belongs to this work is still switched off.
+      if (successor?.enabled !== false) throw new Final("taken");
+      former = { subject: account, connected };
+      await this.swap(job, issuer, former, successor.id);
+      account = successor.id;
+    }
+    await at.drop(former.subject);
+    // Whoever is disabled in AgentForge stays switched off there too.
+    const released = await at.release(account, status === "active");
+    if (!released) throw new Final("absent");
+    if (released === "taken") throw new Final("taken");
+    return { result: "replaced", replaced: { ...former, by: account } };
+  }
+  // What an earlier attempt of the same work has done already.
+  private async former({ id }: Claimed) {
+    const { rows } = await this.db.query<Former>(
+      "SELECT subject,connected FROM control.former_accounts WHERE job_id=$1",
+      [id],
+    );
+    return rows[0];
+  }
+  // From here on the new account is this person, and the one from before is nobody.
+  private async swap(job: Claimed, issuer: string, former: Former, account: string) {
+    await transaction(this.db, async (tx) => {
+      if (!(await this.ours(tx, job))) throw new Problem("dependency.unavailable");
+      await tx.query(
+        `INSERT INTO control.former_accounts (issuer,subject,user_id,job_id,connected)
+ VALUES ($1,$2,$3,$4,$5)`,
+        [issuer, former.subject, job.subject_id, job.id, former.connected],
+      );
+      await tx.query("UPDATE control.users SET subject=$2 WHERE id=$1", [job.subject_id, account]);
+    });
+  }
+  // Nobody else has taken the work meanwhile, and nobody does before the end of this transaction.
+  private async ours(tx: PoolClient, { id, attempts }: Claimed) {
+    const { rowCount } = await tx.query(
+      `SELECT 1 FROM platform.provider_jobs WHERE id=$1 AND state='queued' AND attempts=$2 FOR UPDATE`,
+      [id, attempts],
+    );
+    return !!rowCount;
+  }
+  // Another link of this person still works. This one goes out by itself once that is over.
+  private async hold(job: Claimed, until: Date) {
+    await transaction(this.db, async (tx) => {
+      const { rowCount } = await tx.query(
+        `UPDATE platform.provider_jobs SET held_until=$3,available_at=$3,last_error_code=NULL
+ WHERE id=$1 AND state='queued' AND attempts=$2`,
+        [job.id, job.attempts, until],
+      );
+      if (rowCount)
+        await append(tx, {
+          ...this.about(job),
+          action: actions[job.kind]!,
+          outcome: "held",
+          code: "link_open",
+          details: { operation: job.kind, held_until: until.toISOString() },
+        });
+    });
   }
   // Writes down what happened, unless somebody else has taken the work meanwhile.
   private async finish(job: Claimed, done: Done) {
     const { realm, kind, subject_id, approval_id, correlation_id } = job;
     const staff = realm === "staff";
     const finished = await transaction(this.db, async (tx) => {
+      // AgentForge lets the customer in again. This comes first, because the relay sees a customer only as
+      // long as there is work about them.
+      if (done.replaced) {
+        if (!(await this.ours(tx, job))) return false;
+        await tx.query("UPDATE control.users SET sessions_from=clock_timestamp() WHERE id=$1", [
+          subject_id,
+        ]);
+      }
       const { rowCount } = await tx.query(
-        `UPDATE platform.provider_jobs SET state='done',finished_at=now(),last_error_code=NULL
- WHERE id=$1 AND state='queued' AND attempts=$2`,
-        [job.id, job.attempts],
+        `UPDATE platform.provider_jobs SET state='done',finished_at=now(),last_error_code=NULL,
+ sent_at=CASE WHEN $3 THEN now() END WHERE id=$1 AND state='queued' AND attempts=$2`,
+        [job.id, job.attempts, !!done.sent],
       );
       if (!rowCount) return false;
       // There is nothing to read in a new account yet.
@@ -316,7 +473,7 @@ export class Jobs {
           job.claimed_at,
         );
       const changes = [
-        ...(done.factors ? await this.compare(tx, job, done.factors) : []),
+        ...(done.factors ? await this.compare(tx, job, done.factors, !!done.proven) : []),
         ...(done.gone && staff ? await this.gone(tx, subject_id, done.gone) : []),
       ];
       if (approval_id)
@@ -340,13 +497,22 @@ export class Jobs {
         await append(tx, {
           ...this.about(job),
           action,
-          ...(done === superseded
+          ...(done.cancelled
             ? { outcome: "cancelled", code: done.result }
             : { outcome: "allowed" }),
           details: {
             operation: kind,
             result: done.result,
             ...(done.gone === "all" ? { authenticators: changes.length } : {}),
+            // Afterwards nothing else says that the two belong to the same person.
+            ...(done.replaced
+              ? {
+                  former_account: done.replaced.subject,
+                  new_account: done.replaced.by,
+                  connected_accounts: done.replaced.connected,
+                }
+              : {}),
+            ...(done.former ? { former_account: done.former, new_account: done.subject } : {}),
           },
         });
       for (const c of each)
@@ -376,7 +542,7 @@ export class Jobs {
     } as const;
   }
   // The copy of somebody's second factors follows the provider.
-  private async compare(tx: PoolClient, job: Claimed, factors: readonly Factor[]) {
+  private async compare(tx: PoolClient, job: Claimed, factors: readonly Factor[], proven: boolean) {
     const { subject_id: person } = job;
     const changes: Change[] = [];
     // Another piece of work removed factors after this reading had begun, so it is out of date.
@@ -405,29 +571,40 @@ export class Jobs {
       [person],
     );
     const known = new Map(rows.map((r) => [r.provider_ref, r]));
-    const there = factors.flatMap((f) => {
-      const kind = kinds[f.type];
-      return kind ? [{ ...f, kind, label: f.userLabel?.trim().slice(0, 100) || null }] : [];
-    });
-    const asked = there.some((f) => !known.has(f.id)) && (await this.expected(tx, job));
+    const there = factors
+      .flatMap((f) => {
+        const kind = kinds[f.type];
+        return kind ? [{ ...f, kind, label: f.userLabel?.trim().slice(0, 100) || null }] : [];
+      })
+      // The oldest first, because a passkey can only be the reason for a later one.
+      .sort((a, b) => (a.createdDate ?? 0) - (b.createdDate ?? 0));
+    const arrival = there.some((f) => !known.has(f.id)) ? await this.arrival(tx, job) : undefined;
     for (const { id: ref, kind, label, createdDate } of there) {
       const k = known.get(ref);
       const id = k?.id ?? uuid();
+      let expected = false;
       if (k)
         await tx.query(
           `UPDATE platform.authenticators SET label=$2,seen_at=now(),removed_at=NULL,
  removal_asked_at=CASE WHEN removed_at IS NULL THEN removal_asked_at END WHERE id=$1`,
           [id, label],
         );
-      else
+      else {
+        const added = new Date(createdDate ?? Date.now());
+        // One without a date was put in together with the account.
+        const brought = !!arrival && (createdDate === undefined || added <= arrival);
+        // An app has no such reason: nobody is asked to add one.
+        const cause =
+          kind === "passkey" && !brought ? await this.cause(tx, person, added, proven) : undefined;
+        expected = brought || !!cause;
         await tx.query(
-          `INSERT INTO platform.authenticators (id,user_id,provider_ref,kind,label,added_at,seen_at)
- VALUES ($1,$2,$3,$4,$5,$6,now())`,
-          [id, person, ref, kind, label, new Date(createdDate ?? Date.now())],
+          `INSERT INTO platform.authenticators (id,user_id,provider_ref,kind,label,added_at,explained_by,
+ seen_at) VALUES ($1,$2,$3,$4,$5,$6,$7,now())`,
+          [id, person, ref, kind, label, added, cause ?? null],
         );
-      if (k && !k.removed_at) continue;
+      }
       // One that was gone is back: the provider was restored from a backup, and nobody asked for that.
-      const expected = asked && !k;
+      if (k && !k.removed_at) continue;
       changes.push({ id, kind, label, what: "added", expected });
       if (!expected)
         await found(tx, this.log, {
@@ -442,19 +619,34 @@ export class Jobs {
         changes.push(...(await this.gone(tx, person, k)));
     return changes;
   }
-  // Somebody registered it from the console, or had been sent a link for it. What the first reading of
-  // somebody finds was there before.
-  private async expected(tx: PoolClient, job: Claimed) {
-    const { rows } = await tx.query<{ expected: boolean }>(
-      `SELECT (NOT EXISTS (SELECT 1 FROM platform.authenticators WHERE user_id=$1)
-  AND NOT EXISTS (SELECT 1 FROM platform.provider_jobs WHERE subject_id=$1
-   AND kind='read_factors' AND state='done' AND id<>$2))
- OR EXISTS (SELECT 1 FROM platform.provider_jobs WHERE subject_id=$1
-  AND ((kind='set_up' AND state='done' AND finished_at>now()-interval '1 day')
-   OR (kind='read_factors' AND parameters ? 'enrolled' AND created_at>now()-interval '1 day'))) AS expected`,
+  // Until when somebody counts as having brought along what the first reading of them finds. Whoever
+  // was sent a link came without anything.
+  private async arrival(tx: PoolClient, job: Claimed) {
+    const { rows } = await tx.query<{ until: Date }>(
+      `SELECT u.created_at+interval '${apart}' AS until FROM platform.users u WHERE u.id=$1
+ AND NOT EXISTS (SELECT 1 FROM platform.authenticators WHERE user_id=$1)
+ AND NOT EXISTS (SELECT 1 FROM platform.provider_jobs WHERE subject_id=$1
+  AND (sent_at IS NOT NULL OR (kind='read_factors' AND state='done' AND id<>$2)))`,
       [job.subject_id, job.id],
     );
-    return rows[0]!.expected;
+    return rows[0]?.until;
+  }
+  // What a new passkey came from: a visit from the console by somebody who had one already, or a link that
+  // somebody has followed. Each of these is the reason for one passkey.
+  private async cause(tx: PoolClient, person: string, added: Date, proven: boolean) {
+    const { rows } = await tx.query<{ id: string }>(
+      `SELECT j.id FROM platform.provider_jobs j WHERE j.subject_id=$1
+ AND ((j.kind='read_factors' AND j.parameters ? 'enrolled'
+   AND j.created_at BETWEEN $2::timestamptz-interval '${apart}' AND $2::timestamptz+interval '15 minutes'
+   AND EXISTS (SELECT 1 FROM platform.authenticators a WHERE a.user_id=$1 AND a.kind='passkey'
+    AND a.added_at<$2 AND (a.removed_at IS NULL OR a.removed_at>$2)))
+  OR ($4 AND j.sent_at BETWEEN $2::timestamptz-$3*interval '1 minute'
+   AND $2::timestamptz+interval '${apart}'))
+ AND NOT EXISTS (SELECT 1 FROM platform.authenticators a WHERE a.explained_by=j.id)
+ ORDER BY j.kind='set_up',j.id LIMIT 1`,
+      [person, added, works, proven],
+    );
+    return rows[0]?.id;
   }
   // Says which of them were still there, so that each one is told and written down once.
   private async gone(tx: PoolClient, person: string, which: "all" | { readonly id: string }) {
@@ -498,7 +690,8 @@ export class Jobs {
         `UPDATE platform.provider_jobs SET last_error_code=$3,state=$4,
  finished_at=CASE WHEN $4='failed' THEN now() END,
  available_at=CASE WHEN $4='failed' THEN available_at ELSE now()+$5*interval '1 second' END
- WHERE id=$1 AND state='queued' AND attempts=$2 RETURNING created_at<now()-interval '${late}' AS late`,
+ WHERE id=$1 AND state='queued' AND attempts=$2 AND (held_until IS NULL OR held_until<=now())
+ RETURNING coalesce(held_until,created_at)<now()-interval '${late}' AS late`,
         [
           job.id,
           job.attempts,

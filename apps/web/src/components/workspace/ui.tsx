@@ -5,10 +5,15 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useId, useState, type ReactNode } from "react";
 import { Badge, Button, Dialog, EmptyState, type BadgeTone } from "@agentforge/ui/react";
-import { formatDate, formatRelative } from "@/lib/format";
+import { Time } from "@/components/Time";
 import { ROLE_LABELS } from "@/preview/capabilities";
 import { useOrgContext } from "@/preview/context";
 import type { EntryDef } from "@/preview/routes";
+
+// Moved to a module without preview imports, so live pages can use them; re-exported unchanged.
+export { FilterSelect, NoResults, SearchBox } from "./controls";
+
+export { Time };
 
 /** Page title block. Where the data will come from is in the preview panel's notes, not in customer copy. */
 export function PageHeader({
@@ -29,15 +34,6 @@ export function PageHeader({
       </div>
       {actions ? <div className="page-actions">{actions}</div> : null}
     </header>
-  );
-}
-
-export function Time({ iso, now }: { iso: string | null; now: string }) {
-  if (!iso) return <span className="subtle">Unknown time</span>;
-  return (
-    <time dateTime={iso} title={formatDate(iso)}>
-      {formatRelative(iso, now)}
-    </time>
   );
 }
 
@@ -297,68 +293,6 @@ export function Toolbar({ children }: { children: ReactNode }) {
   return <div className="toolbar">{children}</div>;
 }
 
-export function SearchBox({
-  label,
-  value,
-  onChange,
-  placeholder,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
-}) {
-  const id = useId();
-  return (
-    <div className="af-field" style={{ flex: "1 1 16rem", minWidth: 0 }}>
-      <label htmlFor={id} className="af-label">
-        {label}
-      </label>
-      <input
-        id={id}
-        type="search"
-        className="af-input"
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </div>
-  );
-}
-
-export function FilterSelect<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: readonly { value: T; label: string }[];
-  onChange: (v: T) => void;
-}) {
-  const id = useId();
-  return (
-    <div className="af-field" style={{ flex: "0 1 12rem", minWidth: "9rem" }}>
-      <label htmlFor={id} className="af-label">
-        {label}
-      </label>
-      <select
-        id={id}
-        className="af-select"
-        value={value}
-        onChange={(e) => onChange(e.target.value as T)}
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
 export function ResultCount({
   shown,
   total,
@@ -372,16 +306,5 @@ export function ResultCount({
     <p className="text-xs muted" role="status" aria-live="polite" style={{ margin: "0 0 0.5rem" }}>
       {shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`}
     </p>
-  );
-}
-
-export function NoResults({ onClear }: { onClear: () => void }) {
-  return (
-    <div className="no-results">
-      <p>Nothing matches these filters.</p>
-      <Button variant="secondary" size="sm" onClick={onClear}>
-        Clear filters
-      </Button>
-    </div>
   );
 }

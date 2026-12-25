@@ -49,9 +49,12 @@
     "./schemas/transport/heartbeat.v1.schema.json": "./schemas/transport/heartbeat.v1.schema.json",
     "./schemas/transport/hello-ack.v1.schema.json": "./schemas/transport/hello-ack.v1.schema.json",
     "./schemas/transport/hello.v1.schema.json": "./schemas/transport/hello.v1.schema.json",
+    "./addresses/*": "./addresses/*",
     "./authz/*": "./authz/*",
     "./errors/*": "./errors/*",
     "./events/*": "./events/*",
+    "./policy/v1": "./policy/v1.ts",
+    "./policy/*": "./policy/*",
     "./settings/v1": "./settings/v1.ts"
   },
   "scripts": {

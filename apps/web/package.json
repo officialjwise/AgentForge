@@ -22,6 +22,7 @@
     "gallery": "playwright test --project=gallery"
   },
   "dependencies": {
+    "@agentforge/contracts": "workspace:*",
     "@agentforge/sdk-typescript": "workspace:*",
     "@agentforge/ui": "workspace:*",
     "@fontsource-variable/inter": "5.3.1",

@@ -1,21 +1,48 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { AUTH_PATHS, DETAIL_PATHS, ORG, PAGE_ENTRIES, entryUrl } from "./helpers";
+import { AUTH_PATHS, DETAIL_PATHS, ORG, PAGE_ENTRIES, entryUrl, watchPage } from "./helpers";
 
 /**
  * Runs against an INTEGRATED build (`pnpm build:integrated`, served by `start:integrated`), which is
- * what any deployment uses. The fixture preview must be absent: every preview URL, with or without
- * ?as= and ?state=, is not found; no preview control or sample record reaches the browser; and the
- * built client code contains no fixture.
+ * what any deployment uses. Build it with AF_WEB_API_ORIGIN set to an address where nothing listens
+ * (README), so this run never reaches a backend. The fixture preview must be absent: every preview
+ * URL, with or without ?as= and ?state=, is not found; no preview control or sample record reaches
+ * the browser; and the built client code contains no fixture.
+ *
+ * The live app has its own pages at seven of the preview's auth addresses (`*.live.tsx`), the
+ * invitation page at `/auth/invitation`, and an organization's start page at `/{org}`. They must
+ * answer, and must hold no sample text either; every other preview address stays not found.
  */
-const PREVIEW_PATHS = [
+/** In the order of the preview's steps (`AUTH_STEPS`), which the test below compares with. */
+const LIVE_AUTH_PATHS = [
+  "/auth/sign-in",
+  "/auth/sign-up",
+  "/auth/select-organization",
+  "/auth/create-organization",
+  "/auth/access-denied",
+  "/auth/session-expired",
+  "/auth/signed-out",
+];
+const SAMPLE_TEXT = /Northwind|example\.test|Preview · Sample data|Sample data|synthetic data/;
+/**
+ * The live app answers any address an organization could have (one path segment, the contract's
+ * pattern, not a route of its own) with its organization page, which asks the API in the browser
+ * whether the person may open it. Deeper preview addresses have no live page.
+ */
+const isLiveOrgPage = (url: string) => {
+  const path = new URL(url, "http://localhost").pathname;
+  return /^\/[a-z0-9][a-z0-9-]+$/.test(path) && !["/auth", "/api", "/account"].includes(path);
+};
+const ALL_PREVIEW_PATHS = [
   ...PAGE_ENTRIES.map((e) => entryUrl(e)),
   ...DETAIL_PATHS.map((p) => `/${ORG}/${p}`),
-  ...AUTH_PATHS,
+  ...AUTH_PATHS.filter((p) => !LIVE_AUTH_PATHS.includes(p)),
   "/orbit",
   "/harbor/projects",
 ];
+const PREVIEW_PATHS = ALL_PREVIEW_PATHS.filter((p) => !isLiveOrgPage(p));
+const ORG_PAGE_PATHS = ALL_PREVIEW_PATHS.filter(isLiveOrgPage);
 
 test("every preview URL is not found, with and without ?as= and ?state=", async ({ request }) => {
   test.setTimeout(180_000);
@@ -24,22 +51,85 @@ test("every preview URL is not found, with and without ?as= and ?state=", async 
       const res = await request.get(path + suffix, { maxRedirects: 0 });
       expect(res.status(), path + suffix).toBe(404);
       const body = await res.text();
-      expect(body, path + suffix).not.toMatch(
-        /Northwind|example\.test|Preview · Sample data|Sample data|synthetic data/,
-      );
+      expect(body, path + suffix).not.toMatch(SAMPLE_TEXT);
     }
   }
 });
 
-test("the root states that sign-in is not connected and shows no sample data", async ({ page }) => {
+test("a preview organization address opens the live organization page, which holds no sample", async ({
+  request,
+  page,
+  baseURL,
+}) => {
+  // The split must not be empty, and deeper addresses must stay with the not-found test above.
+  expect(ORG_PAGE_PATHS).toEqual(expect.arrayContaining([`/${ORG}`, "/orbit"]));
+  expect(PREVIEW_PATHS).toEqual(expect.arrayContaining([`/${ORG}/projects`, "/harbor/projects"]));
+  for (const path of ORG_PAGE_PATHS) {
+    for (const suffix of ["", "?as=owner", "?state=populated"]) {
+      const url = path + (path.includes("?") ? suffix.replace("?", "&") : suffix);
+      const res = await request.get(url, { maxRedirects: 0 });
+      expect(res.status(), url).toBe(200);
+      expect(await res.text(), url).not.toMatch(SAMPLE_TEXT);
+    }
+  }
+  const watch = watchPage(page, baseURL!);
+  await page.goto(`/${ORG}`);
+  // The session read goes through the /api proxy to an address where nothing listens.
+  await expect(page.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
+  await expect(page.getByText(/Sample data|Northwind|Preview controls/)).toHaveCount(0);
+  expect(watch.external).toEqual([]);
+});
+
+test("the live auth pages answer and hold no sample, with and without ?as= and ?state=", async ({
+  request,
+}) => {
+  expect(AUTH_PATHS.filter((p) => LIVE_AUTH_PATHS.includes(p))).toEqual(LIVE_AUTH_PATHS);
+  // The invitation page reads its token from the fragment; the preview's token addresses below it
+  // stay with the not-found test.
+  expect(PREVIEW_PATHS.filter((p) => p.startsWith("/auth/invitation/")).length).toBeGreaterThan(0);
+  for (const path of [...LIVE_AUTH_PATHS, "/auth/invitation"]) {
+    for (const suffix of ["", "?as=owner", "?state=populated", "?providers=all"]) {
+      const res = await request.get(path + suffix, { maxRedirects: 0 });
+      expect(res.status(), path + suffix).toBe(200);
+      const body = await res.text();
+      expect(body, path + suffix).not.toMatch(SAMPLE_TEXT);
+      expect(body, path + suffix).not.toMatch(/Approve sign-in \(sample\)|simulat/i);
+    }
+  }
+});
+
+test("without a backend the root says the service is unavailable and shows no sample data", async ({
+  page,
+  baseURL,
+}) => {
+  const watch = watchPage(page, baseURL!);
   for (const path of ["/", "/?as=owner", "/?state=stress"]) {
     await page.goto(path);
-    await expect(page.getByRole("heading", { name: "AgentForge workspace" })).toBeVisible();
-    await expect(page.getByText(/Sign-in is not connected in this build/)).toBeVisible();
+    // The session read goes through the /api proxy to an address where nothing listens.
+    await expect(page.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
     await expect(
-      page.getByText(/Sample data|Northwind|Preview controls|From task to reviewed code/),
+      page.getByText(/Sample data|Northwind|Preview controls|You’re signed in as/),
     ).toHaveCount(0);
+    // The approved brand panel beside the page carries the product line; the page itself must not
+    // show the preview's workflow content.
+    await expect(page.locator("#main").getByText(/From task to reviewed code/)).toHaveCount(0);
   }
+  expect(watch.external).toEqual([]);
+});
+
+test("the live sign-in page offers no method it could not read, and calls only this origin", async ({
+  page,
+  baseURL,
+}) => {
+  const watch = watchPage(page, baseURL!);
+  await page.goto("/auth/sign-in?error=cancelled");
+  await expect(page.getByRole("heading", { name: "Sign in to AgentForge" })).toBeVisible();
+  await expect(page.getByText("Sign-in was cancelled")).toBeVisible();
+  await expect(page.getByText("Sign-in options can’t be loaded")).toBeVisible();
+  await expect(page.locator(".provider-btn")).toHaveCount(0);
+  await expect(page.getByText(/Sample|Preview/)).toHaveCount(0);
+  expect(watch.external).toEqual([]);
 });
 
 test("the built client code contains no fixture or preview control", () => {

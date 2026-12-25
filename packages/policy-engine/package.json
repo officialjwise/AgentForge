@@ -1,0 +1,29 @@
+{
+  "name": "@agentforge/policy-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AgentForge policy engine: judges one exact call of an agent by reviewed rules, and gives the call the fingerprint to which an approval is bound. A pure library: no database, no network, no clock.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test 'test/*.test.ts'",
+    "measure": "node test/measure.ts"
+  },
+  "dependencies": {
+    "@agentforge/contracts": "workspace:*",
+    "ajv": "8.20.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "fast-check": "5.0.1",
+    "typescript": "5.9.3"
+  }
+}

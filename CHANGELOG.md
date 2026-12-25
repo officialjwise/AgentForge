@@ -6,6 +6,320 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 5A.1: the policy engine, a library that nothing calls yet (2026-12-25)
+
+- `@agentforge/policy-engine` judges one exact call of an agent by reviewed rules: it may happen, somebody
+  has to agree first, or it is denied. It reads no database, no network and no clock. **It enforces nothing
+  yet**: storing decisions, asking people and carrying calls out come with 5A.2 to 5A.4.
+- `packages/contracts/policy`: the format of a bundle of rules, the format of a decision and the
+  platform's 21 default rules, all drafts. No rule means no, a denial always wins, and an organization can
+  only make things stricter.
+- Each call gets a fingerprint (SHA-256 over canonical JSON) to which an approval will be bound. Test
+  vectors stand beside the contract.
+- Who may agree to what, and the lists of protected files and of files with secrets, are provisional until
+  the owner decides. For a push, an installation or a protected file, a person may agree alone, which is less
+  than the approved documents ask for ([ADR-0049](docs/adr/ADR-0049-policy-rules-and-evaluation.md)). New dependency for
+  tests only: fast-check 5.0.1 (MIT).
+- A test of the library failed by chance in about one of five runs. It now tries the same made-up calls
+  every time, and new ones with `THOROUGH` above 1. The
+  [evidence page](docs/evidence/phase-5a1/README.md#a-test-that-could-fail-by-chance) has the numbers.
+
+### Addresses that AgentForge uses itself (2026-12-24)
+
+- The API refuses `account`, `api` and `auth` as the address of an organization and `new` as the
+  address of a project, with 409 `resource.conflict` and the new reason `address_reserved`. The web
+  app has pages of its own there.
+- The list is [one file in the contracts](packages/contracts/addresses/reserved.v1.json).
+- An organization or project that already has such an address keeps it. The
+  [operations page](docs/operations/control-plane-operations.md#addresses-that-agentforge-uses-itself)
+  says how to find one. No migration.
+- The web app reads the same file, so its own checks and the API's agree. It shows
+  `address_reserved` at the address field ("This address is reserved"), apart from an address that
+  is taken. An organization that already has such an address is listed in the chooser without a
+  link, with a note that it can't open here until it has a new one. The root no longer opens it
+  as the last organization.
+
+### Phase 3D-4, ninth slice: People, teams, in the live app
+
+- People › Teams lists the organization's teams from `GET /api/v1/orgs/{org_id}/teams`, with their
+  member counts and further pages by cursor. A team groups members and gives no rights of its own.
+  With `team.manage`, a name and an optional description create one (`POST`, with an
+  `Idempotency-Key` kept only while the API says the same request may be tried again); a taken
+  name is shown at its field.
+- A team's page lists its members. With `team.manage` a member can be removed, and one chosen from
+  the organization's members added (`PUT`, which changes nothing when repeated). The choice reads
+  at most five pages of 100 members and says so when there are more. Renaming and deleting a team
+  are not offered yet.
+- Without `team.read` the group says the role doesn't include teams. Nothing in People is shown as
+  Planned any more.
+
+### Phase 3D-4, eighth slice: People, invitations, in the live app
+
+- People › Invitations lists the organization's invitations from
+  `GET /api/v1/orgs/{org_id}/invitations`, the pending ones or all of them, with further pages by
+  cursor. Each shows the address, role, who invited, when a pending one expires as the API gives
+  it, its status and what the API knows of the email (queued, sent, not delivered). A failed read
+  shows the API's refusal, never an empty list.
+- With `invitation.manage`, an address and a role send an invitation (`POST`, with an
+  `Idempotency-Key` kept only while the API says the same request may be tried again). Resend, on a
+  pending or expired invitation, issues a new link and the former one stops working; Revoke asks
+  first. The API sends every email and decides seats, members and duplicates; the page says what it
+  answered.
+- Without `invitation.read` the group says the role doesn't include invitations.
+
+### Phase 3D-4, seventh slice: People, members, in the live app
+
+- On an organization's page, Settings sits in that organization once the membership is read and
+  the organization is active. Its sections open from the membership's `permissions`, as the API
+  lists them, never from a role name: People needs `member.read`. Sections the live app does not
+  have yet say so. Everywhere else the dialog keeps the person's own sections.
+- People lists the members from `GET /api/v1/orgs/{org_id}/members`: search by name or address
+  (after typing pauses, or on Enter), a role filter, and further pages by cursor. A failed read
+  shows the API's refusal, never an empty list. Teams and invitations are planned there.
+- A member's page shows when they joined, their teams and their role. With `member.manage`, the
+  role can be changed after a confirmation, against the revision read (`If-Match`), and the member
+  removed. The API's refusals are shown as it gives them: the last owner, a role above one's own,
+  a second factor first. One's own role can't be changed here, and leaving is in Account.
+- The role descriptions are written from the permission matrix, and a unit test holds them to it.
+- The organization page links to People when the membership may read members.
+- `SearchBox`, `FilterSelect` and `NoResults` move to `components/workspace/controls.tsx`, which
+  imports no preview code, and are re-exported unchanged.
+
+### Resetting a customer leaves nothing of the former account (2026-12-24)
+
+- A customer who is reset gets a new account at Keycloak with their name and address. The one from
+  before is deleted, and with it the password, the second factors, the connected Google and GitHub
+  accounts, every session and every open page or link. In AgentForge they stay the same person.
+- Nobody can sign in to the account from the decision until the work is done, also if it fails
+  halfway. If somebody put another address on the account in the meantime, the work stops and says
+  so (`address_changed`).
+- The customer gets an email that says what was removed and how to come back. "Forgot password?"
+  then takes two messages, because nobody has confirmed the address of the new account yet.
+- An address that somebody asked for before the reset and did not confirm is not taken over to the
+  new account. Keycloak would have offered it at the next sign-in.
+- Somebody who is reinstated while a reset is not done, or after it failed, is no longer told that
+  they can sign in.
+- A disabled customer can be reset and stays disabled. Before, that was refused
+  (`account_disabled`).
+- Migration 0024. With it the staff console's API can also read since when a customer's sign-ins
+  count, so that no later decision opens an account that a reset has closed. The contracts have no
+  new operation, field or error code.
+- The [operations page](docs/operations/control-plane-operations.md#a-customers-account) says what to
+  do when the address on the account is not the customer's any more.
+
+### Phase 3D-4: dot segments and odd separators in a return address
+
+- A return address after sign-in is refused when a segment of its path is `.` or `..`, with `%2e`
+  counted as a dot in any letter case, as a browser reads them. A browser resolves such a path
+  before it asks for the page, so `/x/../auth/sign-in` was the sign-in page and could loop sign-in.
+  Dots inside a segment, and in the query, are not affected.
+- It is also refused when its path has an encoded slash or backslash (`%2f`, `%5c`, any case) or a
+  double slash, which no workspace path needs and a server or browser may read as a separator. The
+  query keeps its own encoding.
+- The tests cover encoded dots and slashes, backslashes, double slashes, full addresses to other
+  sites and other schemes.
+
+### Phase 2B: the development evidence vault (not accepted, for synthetic data only)
+
+`native/forge-forensics` stores evidence on one development machine. Its limits come first in its
+[README](native/forge-forensics/README.md); results and what was not tested are in
+[the Phase 2B evidence record](docs/evidence/phase-2b/README.md).
+
+- **Storage.** Append-only chained logs, objects named by their hash, signed checkpoints with local
+  anchors, and recovery after a stop at any file operation. Nothing is acknowledged before it is
+  flushed.
+- **Ingestion.** `forge-ingestd` takes batches of transport 1.0 over TLS 1.3 on loopback;
+  `forge-evidence ingest` takes signed batches from files. Every refusal has a reason and a record.
+- **Custody and access.** Cases with scope versions, holds, retention that never deletes by itself,
+  disposition with a tombstone, and queries and signed access requests that release nothing without a
+  custody record.
+  The time limit of an access call counts from the receipt of the request, so it includes the time to
+  open the tenant's logs. `forge-evidence access --time-limit-seconds` sets it, from 1 to 30 seconds;
+  another value is refused and never adjusted. The wait for a lock ends with the limit.
+- **Export.** Signed bundles of a case, redacted by default, that verify with the Phase 2A library.
+  The defaults are approved for controlled development only. The custody records in a bundle are not
+  redacted.
+- **Contract.** `export-manifest` 1.1: a full export names each batch whose original it withholds
+  (`batch_ids`, optional). Version 1.0 only counted them, and its snapshot is unchanged. A manifest
+  that names withheld batches needs a 1.1 reader: the released 1.0 schema does not pass it.
+  `export-manifest` 1.2, after the independent review: a manifest says which parts of the bundle no
+  redaction touched (`not_redacted`: the custody records and the manifest's own names) and which
+  minor version it was written to (`schema_minor`). Both are optional, the snapshots of 1.0 and 1.1
+  are unchanged, and their vectors keep their bytes. The vault writes both into every manifest, so a
+  bundle written from now on needs a 1.2 reader; the released 1.0 and 1.1 schemas do not pass it.
+  `forge-evidence export` warns at every export that these parts are not redacted. For development
+  with synthetic data only.
+- **After the independent review (2026-12-24).** The ingestion service no longer waits 5 seconds for
+  the lock of a tenant that another program holds: a batch or a HELLO waits a quarter of a second
+  and is then told to come back, and the upkeep between batches tries once. Before, one held lock
+  kept the collectors of every tenant waiting. A tenant whose lock is held while the service starts
+  is no longer blocked until the next start: it is opened by its next batch or the next round of
+  upkeep. ADR-0040 was corrected in three places: what a late access call leaves on record, which
+  reader a 1.1 manifest needs, and that registering a new case reads the custody ledger of every
+  tenant. `forge-ingestd` refuses to serve a vault that was made with `--process-crash-only` unless
+  it is started with `--serve-process-crash-only`: such a vault does not flush against a loss of
+  power, and a collector deletes what the service calls durable. A hold keeps every batch it
+  protects when its case is narrowed, closed or revoked; a test now shows it. The service's log
+  says once that a vault or a tenant is full, and once that it is over: a collector is only told
+  `storage_unavailable`. A session no longer waits for ever when a job of the writer ends by an
+  exception: it ends with an error, and the collector sends the batch again.
+- **Tools.** `forge-evidence` with 22 commands, a synthetic test client, a benchmark and a fuzz harness.
+- **Kill test.** `native/forge-forensics/tests/kill/kill_points.py` ends the real ingestion service with
+  SIGKILL at seeded random points and follows every answered batch in the ledger file. It shows what
+  survives the kill of a process, not a loss of power.
+- **Tests after deliberate mistakes.** 83 chosen mistakes were put into ingestion, the object store,
+  the logs, recovery, placement and the service, one at a time in a throwaway copy. The suite did not
+  notice 2 in a first pass and 16 in the whole campaign. Fifteen tests were added, for all but one of
+  these; none showed a defect of the product. The test file system can now leave a file usable after
+  a failed flush, as a real disk does.
+- **Measured on one Mac, no capacity claim.** With the full flush the vault stored 1,500 to 2,000
+  records per second in batches of 100, at 100, 1,000 and 10,000 batches. The time to open a tenant
+  grows in step with its batches: 0.2 s, 1.8 s and 18 s, and a query takes twice as long. A vault with
+  the default quota of 2 GiB holds about 6,100 such batches; then it refuses and removes nothing.
+- `forge-ingestd` answers only in the published meaning of transport 1.0. Three wider answers exist
+  behind an option, for compatibility tests only (ADR-0040, section 14).
+- The sensor's TLS layer can name the key of a peer's certificate, which the vault compares with the
+  enrolled one.
+
+### A reset of a member of staff (2026-12-24)
+
+- Whoever is reset gets a new account at Keycloak, and the one from before is deleted. Before, the
+  account stayed, and a page of Keycloak that was still open could add something to it afterwards.
+  Roles and history stay with the person, and the audit trail names both accounts.
+- Nobody can sign in as this person between the decision and the work at Keycloak.
+- It works for somebody who is suspended as well. They get their link when they are reinstated.
+- A setup link explains a new passkey only once somebody has followed it. Any other new passkey is
+  reported, and the person gets an email.
+- Work at Keycloak that failed can be decided again. The console refused that before.
+- No migration, and no change to a request or an answer.
+
+### Phase 3D-4, sixth slice: the invitation link in the live app
+
+- `/auth/invitation` is the page an invitation's email links to (`#token=…`). The token is read
+  from the fragment, removed from the address bar at once, kept in memory for the page load and
+  sent once, in the body of `POST /api/v1/invitations/lookup`. Every link that can't be used shows
+  the same state, without a reason.
+- Signed out, the page offers "Sign in to accept" and creating an account. The API remembers the
+  invitation in a short-lived cookie, and the root opens `/auth/invitation` again when
+  `GET /api/v1/invitations/pending` finds it, so the person returns to it after signing in.
+- Signed in, it says when the invitation is for another address or the person is already a
+  member, asks for a confirmed address, and accepts or declines by the invitation's ID. Accepting
+  remembers the organization and opens it.
+
+### Corrections after the security review of the platform administration (2026-12-24)
+
+An independent review of Phase 3C named fourteen points. They and what became of each are in the
+[evidence](docs/evidence/phase-3c/README.md#the-security-review). In short:
+
+- Staff: only a link adds a first passkey, and without a passkey a password opens nothing. Keycloak's
+  own applications are switched off for them, and they cannot change the name that a customer sees.
+  A second link waits until the first one is over, and a passkey that no link and no visit from the
+  console explains is reported.
+- First owner: the setup token is for one named person (`pnpm admin:bootstrap prepare --person`).
+- Recovery: one contact at least is somebody outside of the staff. Another key or other contacts are
+  written down, and the staff and the former contacts get an email.
+- Support: a ticket ends with an idle session. The database compares an emergency access with every
+  part of its approval, and a customer whom no message can reach is a finding.
+- Nobody closes a finding about themselves, and a warning gets through however many messages were
+  sent before it.
+- The administration's contract has one more kind of finding, `customer_not_told`. The customers'
+  contract did not change. Migration 0023, two more emails.
+- After updating, run `pnpm setup:dev` once. Setup tokens for a first owner that were not used yet
+  are worthless afterwards. For a first passkey on your machine there is
+  `pnpm identity:setup-link <address>`; an authenticator app is still enough to sign in there.
+- Required before staging: a recovery waits until somebody was told
+  ([DC-ADM-011](docs/planning/deferred-capabilities.md#33-platform-administration-dc-adm)).
+- The reviewer read the corrections as well and found all fourteen points closed. What was found on
+  the way waits for a follow-up (DC-ADM-012 to DC-ADM-015). Until then the
+  [operations page](docs/operations/control-plane-operations.md#when-an-account-or-a-link-is-in-the-wrong-hands)
+  says what to do when an account or a setup link is in the wrong hands.
+
+Beyond the review: Keycloak's account page says what to do when somebody disconnects their only way
+to sign in, and Keycloak's applications for administrators are off in the customers' realm as well.
+The results of the owner's second try with Google and GitHub are in the
+[record of Phase 3B](docs/evidence/phase-3b/README.md#trying-google-and-github-for-real).
+
+### Phase 3D-4, fifth slice: choosing and creating an organization in the live app
+
+- `/auth/select-organization` lists the person's organizations from `GET /api/v1/me/organizations`
+  and the invitations addressed to them, with Accept and Decline. Opening one remembers it with
+  `PATCH /api/v1/me` (`last_organization_id`); that is a convenience, so the organization opens
+  even if remembering fails. The personal workspace is created with
+  `PUT /api/v1/me/personal-workspace` only when the person presses the button, and only from a
+  confirmed address.
+- `/auth/create-organization` creates one with `POST /api/v1/orgs` and an `Idempotency-Key` that is
+  kept while the same name and address are sent again. A taken address is shown at its field; the
+  addresses `auth`, `api` and `account` are refused before sending, because the app's own routes
+  use them and the API does not refuse them yet
+  ([DC-WEB-007](apps/web/docs/reserved-org-addresses.md)).
+- `/{org}` is a first start page for an organization the person belongs to: its name, their role,
+  the platform's notices (`GET /api/v1/notices`), "changes are paused", and a suspended or
+  scheduled deletion state. An organization that does not exist and one of somebody else's show
+  the same "Organization not found". Projects, people and the organization's settings are shown as
+  Planned.
+- The root opens the organization chosen last, or the choice. Signed-in pages carry Settings and
+  signing out in their footer.
+- The isolation test expects the preview's one-segment organization addresses to open the live
+  organization page, with no sample text; deeper preview addresses stay not found.
+
+### Phase 3D-4, fourth slice: the person's own Settings in the live app
+
+- Signed in, the live root opens Settings (`?settings=`) with the person's own sections. Account:
+  the profile from `GET /api/v1/me`, saved with `PATCH /api/v1/me` against the revision read
+  (`If-Match`), the identity provider's changes (name, address, password) as links to
+  `/api/v1/auth/login?action=…`, the organizations from `GET /api/v1/me/organizations` with Leave,
+  and the invitations addressed to the person with Accept and Decline. Security & login: the second
+  factor's actions and the sessions, with Revoke and Sign out everywhere else. Appearance: the four
+  device preferences. Notifications is shown as Planned.
+- A refusal shows what the API means: an ended session opens the session-expired page, a step-up
+  offers the sign-in the server asks for, a list that can't be read never shows as empty.
+- The Settings dialog's frame, sections, search and layout pieces are shared with the preview
+  without its sample data. A unit test walks the live app's imports and fails if any reaches
+  `src/preview`, `src/fixtures` or `src/data/preview`.
+- An account action name inherited by every object (`?action=toString`) no longer makes the dialog
+  throw.
+
+### Phase 3D-4: the auth check of the return rule
+
+- A return address after sign-in is refused when it is an auth page in any letter case, as
+  `/api` already was, and no longer when it only starts with those letters: `/authors` is an
+  organization's address and now comes back after sign-in.
+
+### Phase 3D-4, third slice: sign-in and session in the live app
+
+- The live app (a build without the sample preview) has its own sign-in, create account, signed-out,
+  session-expired and access-denied pages (`*.live.tsx`). They show only the sign-in methods
+  `GET /api/v1/auth/providers` names, as links to `/api/v1/auth/login`; credentials are entered only
+  at the identity provider. The API's `?error=` words have their own messages.
+- The root reads `GET /api/v1/auth/session`: signed out, it opens the sign-in page; signed in, it
+  says who is signed in and offers signing out (`POST /api/v1/sessions/current/revoke`, then the
+  identity provider's sign-out address when the API gives one). No organization data is shown yet.
+- `build:integrated` now stops without `AF_WEB_API_ORIGIN`. The isolation test builds with an origin
+  where nothing listens and checks the live pages for sample text as well.
+- The signed-out layout, provider marks and return-address rule moved out of the preview's code,
+  unchanged.
+
+### Phase 3D-4, second slice: the browser's API client (no screen connected yet)
+
+- `apps/web/src/api`: one client for the control-plane API through the `/api` proxy. Every change
+  carries the session's CSRF token, which is kept in memory only; reads carry none. Nothing is
+  cached and no redirect is followed.
+- After 403 `auth.csrf_invalid` the client reads the session again and repeats the request once,
+  with the same `Idempotency-Key`.
+- An answer that is not a problem document, such as the proxy's plain-text 500, or no answer at all,
+  shows the usual error state with no code. A bare 429 shows "wait".
+
+### Status lines in CLAUDE.md, the evidence items of the Phase 3 gate, and the status matrix (2026-12-24)
+
+- `CLAUDE.md`: the header status now says implementation is in progress and points to
+  `docs/planning/implementation-status.md` and `docs/planning/current.md` for what is merged. The
+  note in section 9A now says what has merged since the amendment (the 3C foundation, API only, and
+  the first console screens as a preview on example data; neither accepted). No rule changed.
+- Prompts 03 and 04: evidence timelines and verification reports belong to the 2C gate. They
+  neither pass nor block the Phase 3 gate; its evidence part still needs 2B.
+- `docs/planning/current.md`: the status matrix records the owner's decisions of 2026-12-24: 4A
+  started, the review commit of the vault PR named, the 5A.1 entry exception approved, the 3D-4 order.
+
 ### Both APIs in Postman, example staff, and a guide for each web application (2026-12-24; PR #51, merge `c4b5c58`)
 
 - Two generated Postman collections, one for customers and one for the platform's staff: a request
@@ -103,7 +417,6 @@ database role and contract, with no graphical interface.
 
 ### Phase 2B foundation: contracts and pure rules of the evidence vault (not a completed phase)
 
-There is no vault yet: nothing here stores, ingests or releases evidence.
 
 - **ADR-0040** is accepted for the development implementation of the evidence vault, under the
   conditions it lists. Acceptance for production is separate.

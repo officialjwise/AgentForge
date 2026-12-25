@@ -45,6 +45,8 @@ const customers: Readonly<Record<string, Rights>> = {
     sees: "id session_id user_id ended_at",
     changes: "tokens refreshing_until ended_at end_reason",
   },
+  // Which accounts people had at the provider before a reset. The trail of the platform says it too.
+  former_accounts: nothing,
   // Who the customers are, as far as an account or an organization has to be looked after.
   auth_sessions: {
     sees: "id user_id client_id first_seen_at last_seen_at revoked_at",
@@ -61,7 +63,7 @@ const customers: Readonly<Record<string, Rights>> = {
     changes: "status updated_at",
   },
   users: {
-    sees: "id email email_verified name display_name time_zone status revision created_at updated_at",
+    sees: "id email email_verified name display_name time_zone status revision created_at updated_at sessions_from",
     changes: "status revision updated_at sessions_from",
   },
   // What the platform says to customers and asks of them.
@@ -78,8 +80,8 @@ const customers: Readonly<Record<string, Rights>> = {
   support_grants: {
     sees: `id tenant_id organization_id kind state scope_type project_id resource staff_id staff_name purpose
  minutes requested_at lapses_at decided_by decided_at expires_at ended_at ended_by approval_id tell_at
- delay_reason told_at revision`,
-    changes: "state ended_at ended_by told_at revision",
+ delay_reason told_at told_tried_at revision`,
+    changes: "state ended_at ended_by told_at told_tried_at revision",
     adds: true,
   },
   support_reads: nothing,
@@ -134,8 +136,11 @@ const final = [
 ];
 // Columns of the platform that the administration cannot read.
 const unseen: Readonly<Record<string, string>> = {
-  bootstrap_tokens: "id token_hash roles reason created_at expires_at redeemed_at redeemed_by",
+  bootstrap_tokens:
+    "id token_hash roles reason created_at expires_at redeemed_at redeemed_by person",
   recoveries: "request_hash grant_id",
+  // Whose key and whose addresses a recovery had. Only the commands need to know.
+  recovery_settings: "revision anchor contacts adopted_at audit_id",
   support_tickets: "token_hash session_id session_ref",
 };
 const words = (text = "") => text.split(/\s+/).filter(Boolean);

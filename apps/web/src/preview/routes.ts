@@ -1,4 +1,5 @@
 import type { Capability } from "./capabilities";
+import { RESERVED_ORG_SLUGS } from "@/lib/org-address";
 
 /**
  * The navigation and route registry of the full-workspace preview: the 38 customer entries (the
@@ -785,8 +786,8 @@ export function matchOrgRoute(segments: readonly string[]): RouteMatch | null {
 export const ACCOUNT_SECTIONS = ["profile", "preferences", "sessions", "organizations"] as const;
 export type AccountSection = (typeof ACCOUNT_SECTIONS)[number];
 
-/** Slugs that can never be organizations because a top-level route uses them. */
-export const RESERVED_SLUGS = ["auth", "account", "api", "_next"] as const;
+/** Slugs that can never be organizations because a top-level route uses them (src/lib/org-address.ts). */
+export const RESERVED_SLUGS = RESERVED_ORG_SLUGS;
 
 /**
  * Resolves an organization URL: a well-formed slug that no top-level route uses, followed by a known

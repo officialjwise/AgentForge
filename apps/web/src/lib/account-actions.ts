@@ -31,7 +31,7 @@ export function accountActionResult(
   action: string | null,
   status: string | null,
 ): { tone: "success" | "info" | "warning"; title: string; message: string } | null {
-  if (!action || !(action in ACCOUNT_ACTIONS)) return null;
+  if (!action || !Object.hasOwn(ACCOUNT_ACTIONS, action)) return null;
   const a = ACCOUNT_ACTIONS[action as AccountAction];
   switch (status) {
     case "completed":

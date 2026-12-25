@@ -109,7 +109,7 @@ Errors use Problem Details (RFC 9457) with AgentForge extension members. `code` 
 - `type` stays `about:blank` until the documentation has a public origin, which is an owner decision (OD-03).
 - `title` is the name of the status. There is no free text: nothing in an error repeats input, SQL, a stack trace, an internal host name or another tenant's data.
 - `errors[].code` is the JSON Schema keyword that failed, or `invalid` for a rule that a schema cannot express.
-- `reason` is present when one code covers several situations that a person has to handle differently, for example `resource.conflict` with `case_closed` or `already_member`. The OpenAPI document lists the values. Clients branch on `code` and use `reason` for the wording; an unknown reason is treated like none.
+- `reason` is present when one code covers several situations that a person has to handle differently, for example `resource.conflict` with `case_closed`, `already_member` or `address_reserved`. The OpenAPI document lists the values. Clients branch on `code` and use `reason` for the wording; an unknown reason is treated like none.
 - `retryable` states whether the same request may be retried (with the same idempotency key where one applies).
 - `correlation_id` equals the request ID of section 3.7.
 
@@ -227,7 +227,7 @@ Decided in [ADR-0035](../adr/ADR-0035-sessions-sign-in-and-online-checks.md) (se
 - An operation names its actions of the [platform matrix](../../packages/contracts/authz/platform-matrix.v1.json) in `x-agentforge-duty`, each with its class: `read`, `routine`, `A`, `B`, `C`, `consent` or `request` ([section 6 of the administration record](../security/platform-administration.md#6-permission-matrix)). The process does not start with a changing operation that names none.
 - A governed operation answers 200 with an `outcome`: `executed`, `proposed` (somebody else has to approve it) or `held` (it is carried out at `held_until` unless somebody stops it). A client says what happened, never more. Asking for the same again while the request is open answers 409 `resource.conflict` with the reason `already_requested`.
 
-**The support path** takes a ticket, `Authorization: Bearer afs_…`, that the administration API gives to one member of staff for one support access. It lasts minutes, reads only, and works only while the customer's consent, or an approved emergency access, is in force. Each use is looked up again and written down before the answer leaves.
+**The support path** takes a ticket, `Authorization: Bearer afs_…`, that the administration API gives to one member of staff for one support access. It lasts minutes, reads only, and works only while the customer's consent, or an approved emergency access, is in force and the staff session behind it has not ended or been idle for too long. Reading with the ticket does not count as using that session. Each use is looked up again and written down before the answer leaves.
 
 ### 3.13 Long-running operations and live activity
 

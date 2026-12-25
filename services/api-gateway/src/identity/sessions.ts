@@ -57,6 +57,8 @@ export interface Observer {
   started(tx: PoolClient, ctx: Context, s: Started): Promise<void>;
   ended(tx: PoolClient, ctx: Context, s: Ended): Promise<void>;
   acted?(tx: PoolClient, ctx: Context, a: Acted): Promise<void>;
+  // Whether this account at the provider was somebody's until a reset replaced it.
+  replaced?(tx: PoolClient, issuer: string, subject: string): Promise<boolean>;
   lifetimes(tx: PoolClient): Promise<Lifetimes>;
 }
 // The provider still knows this browser, but the person has to prove again who they are.
@@ -174,8 +176,9 @@ export class Sessions {
     if (!sid || !authTime || sid !== i.sid || c.subject !== i.subject) throw new Refused();
     const { demand } = this.realm;
     if (c.client !== this.realm.webClient || ((second || demand) && !c.mfaAt)) throw new Refused();
-    // Whoever added their first passkey on the way has not used it yet.
-    if (demand === "phr" && c.acr !== "phr") throw new Again();
+    // The provider refuses whoever has no passkey. One that lets them through is not set up as it has to
+    // be, and asking a second time would only offer them another way in.
+    if (demand === "phr" && c.acr !== "phr") throw new Refused();
     const value = token(),
       id = uuid();
     const held: Held = { ...grant, sid, subject: c.subject };
@@ -245,7 +248,11 @@ export class Sessions {
     ctx: Context,
   ) {
     if (which.all)
-      await tx.query("UPDATE users SET sessions_from=clock_timestamp() WHERE id=$1", [person]);
+      // An account that the administration has closed stays closed.
+      await tx.query(
+        "UPDATE users SET sessions_from=greatest(sessions_from,clock_timestamp()) WHERE id=$1",
+        [person],
+      );
     const { rows } = await tx.query<{ id: string; client_id: string }>(
       `UPDATE auth_sessions SET revoked_at=now(),revoke_reason=$2
  WHERE user_id=$1 AND revoked_at IS NULL AND ($3::uuid[] IS NULL OR id=ANY($3))
@@ -364,6 +371,8 @@ export class Sessions {
       [uuid(), issuer, c.subject, ...profile(c), c.issuedAt],
     );
     if (made[0]) {
+      // What still has a token for a former account brings nobody new into being here.
+      if (await this.observer.replaced?.(tx, issuer, c.subject)) throw revoked();
       await see(tx, { actor: made[0].id });
       await this.observer.created(tx, ctx, made[0].id);
       return made[0].id;
@@ -372,10 +381,12 @@ export class Sessions {
       "SELECT id,status FROM users WHERE issuer=$1 AND subject=$2",
       [issuer, c.subject],
     );
-    if (rows[0]!.status !== "active") throw disabled();
-    await see(tx, { actor: rows[0]!.id });
-    await this.follow(tx, rows[0]!.id, c, ctx);
-    return rows[0]!.id;
+    // It was replaced in this moment.
+    if (!rows[0]) throw revoked();
+    if (rows[0].status !== "active") throw disabled();
+    await see(tx, { actor: rows[0].id });
+    await this.follow(tx, rows[0].id, c, ctx);
+    return rows[0].id;
   }
   // The provider owns name and email. A token issued after the last change updates them, an older
   // one does not. The time of the change is never earlier than the token that brought it, so a

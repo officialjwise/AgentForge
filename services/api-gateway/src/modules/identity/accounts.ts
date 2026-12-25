@@ -61,6 +61,13 @@ export class Accounts implements Observer {
       reason,
     });
   }
+  async replaced(tx: PoolClient, issuer: string, subject: string) {
+    const { rowCount } = await tx.query(
+      "SELECT 1 FROM control.former_accounts WHERE issuer=$1 AND subject=$2",
+      [issuer, subject],
+    );
+    return !!rowCount;
+  }
   // The strictest rule among the person's organizations, and never looser than the platform's.
   async lifetimes(tx: PoolClient) {
     const { rows } = await tx.query<{ key: string; value: unknown }>(

@@ -44,6 +44,7 @@ export type ProblemCode = (typeof PROBLEM_CODES)[number];
 
 export const PROBLEM_REASONS = [
   "account_disabled",
+  "address_reserved",
   "already_decided",
   "already_invited",
   "already_member",
@@ -274,6 +275,7 @@ const CODES: Record<ProblemCode, CodeView> = {
 /** Wording a reason adds; the state can change where the reason settles what to do next. */
 const REASONS: Record<ProblemReason, { message: string; state?: ProblemState }> = {
   account_disabled: { message: "This account is disabled.", state: "refused" },
+  address_reserved: { message: "This address is reserved. Choose another." },
   already_decided: { message: "This has been decided already.", state: "reload" },
   already_invited: { message: "This person already has a pending invitation. Resend it instead." },
   already_member: { message: "This person is already a member." },
@@ -344,13 +346,19 @@ const isCode = (c: string): c is ProblemCode => (PROBLEM_CODES as readonly strin
 const isReason = (r: string | undefined): r is ProblemReason =>
   r !== undefined && (PROBLEM_REASONS as readonly string[]).includes(r);
 
-/** Maps a refusal to what the screen shows. Codes and reasons added later fall back safely. */
+/**
+ * Maps a refusal to what the screen shows. Codes and reasons added later fall back safely. An answer
+ * that is not a problem document has no code (src/api/problem-response.ts): status 0 (no answer at
+ * all) and 5xx show "unavailable", 429 shows "wait", anything else "refused".
+ */
 export function describeProblem(p: Problem, retryAfter?: number): ProblemView {
   const base: CodeView = isCode(p.code)
     ? CODES[p.code]
-    : p.status >= 500
+    : p.status >= 500 || p.status === 0
       ? { state: "unavailable", title: "Something went wrong", message: "Try again in a moment." }
-      : { state: "refused", title: "This can’t be done", message: "The request was refused." };
+      : p.status === 429
+        ? CODES["rate_limit.exceeded"]
+        : { state: "refused", title: "This can’t be done", message: "The request was refused." };
   const reason = isReason(p.reason) ? REASONS[p.reason] : null;
   const state = reason?.state ?? base.state;
   return {

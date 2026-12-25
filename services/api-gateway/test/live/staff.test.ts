@@ -3,7 +3,7 @@
 // account happens at the provider. The passkey is made of software (infrastructure/identity/test/
 // passkey.mjs) and the people are synthetic. Everything that they talk to is the real thing.
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -11,7 +11,9 @@ import { pathToFileURL } from "node:url";
 import type { Role } from "../../src/admin/authz/engine";
 import { Bootstrap } from "../../src/admin/ceremony/bootstrap";
 import { Ceremony } from "../../src/admin/ceremony/ceremony";
-import { prover, Unproven, type Invitation } from "../../src/admin/ceremony/proof";
+import { prover, type Invitation } from "../../src/admin/ceremony/proof";
+import { Recoveries } from "../../src/admin/ceremony/recovery";
+import { sign } from "../../src/admin/ceremony/request";
 import { Messages } from "../../src/admin/mail";
 import { workers } from "../../src/admin/worker/workers";
 import { Vault } from "../../src/common/crypto";
@@ -31,8 +33,8 @@ const reason = "Agreed with the people on duty today";
 interface Person {
   readonly email: string;
   password: string;
-  // Where the provider keeps the account.
-  readonly path: string;
+  // Where the provider keeps the account. After a reset that is another one.
+  path: string;
   key: any;
 }
 
@@ -78,9 +80,20 @@ test("the administration with Keycloak", async (t) => {
   // Somebody who has an account and a passkey, and has never opened the console.
   async function colleague(name: string): Promise<Person> {
     const who = { ...(await people.account(name, { client: people.staff })), key: undefined };
-    const url = `${who.path}/execute-actions-email?client_id=${id.webClient}`;
-    await people.kc.put(url, ["webauthn-register"]);
+    await setUp(await people.sendLink(who, people.staff, ["webauthn-register"]), who);
+    return who;
+  }
+  // Somebody whom only the administrator of the realm can make: the first owner, and whoever a recovery
+  // is for. There is no password that anybody else would know. The administrator makes the account and
+  // sends the link from Keycloak's own console, which names no application.
+  async function outsider(name: string): Promise<Person> {
+    const made = await people.account(name, { client: people.staff, invited: true });
+    const who: Person = { ...made, password: "", key: undefined };
+    assert.deepEqual(await credentials(who), []);
+    const steps = ["VERIFY_EMAIL", "UPDATE_PASSWORD", "webauthn-register"];
+    await people.kc.put(who.path + "/execute-actions-email", steps);
     await setUp(await people.linkSentTo(who.email), who);
+    assert.deepEqual(await credentials(who), ["password", "webauthn"]);
     return who;
   }
   // From the console's address through the provider's pages and back. It says what was asked for.
@@ -137,6 +150,11 @@ test("the administration with Keycloak", async (t) => {
 
   // Somebody at a command line. The address is opened in a browser that the command knows nothing of.
   const settings = ceremonies(process.env);
+  const vault = new Vault(settings.mailSecrets);
+  const messages = new Messages(
+    new Mailer(vault, settings.webOrigin),
+    "https://customers.example.test",
+  );
   function atTheCommandLine(who: Person, enter: (page: any) => Promise<unknown>) {
     let seen: Promise<unknown> = Promise.resolve();
     const invited = async ({ address, code }: Invitation) => {
@@ -166,13 +184,14 @@ test("the administration with Keycloak", async (t) => {
   await t.test(
     "the first owner shows a passkey at the command line, and is the owner",
     async () => {
-      const who = await colleague("petra");
-      const messages = new Messages(
-        new Mailer(new Vault(settings.mailSecrets), settings.webOrigin),
-        "https://customers.example.test",
+      const who = await outsider("petra");
+      const first = new Bootstrap(
+        new Ceremony("bootstrap", ownerDb, id.issuer, messages, vault),
+        30,
       );
-      const first = new Bootstrap(new Ceremony("bootstrap", ownerDb, id.issuer, messages), 30);
-      const { token } = (await first.prepare(["super_administrator"], reason)) as { token: string };
+      const { token } = (await first.prepare(who.email, ["super_administrator"], reason)) as {
+        token: string;
+      };
       const { person, roles } = (await first.complete(
         token,
         atTheCommandLine(who, (page) => who.key.use(page)),
@@ -194,31 +213,22 @@ test("the administration with Keycloak", async (t) => {
       petra = { ...seen, who };
     },
   );
-  await t.test("an authenticator app is not a passkey, and leads to one", async () => {
+  await t.test("an authenticator app is not a passkey, and leads to none", async () => {
     const who = await people.account("app", { client: people.staff, app: true });
     const b = new Console(f, undefined as never);
     const a = await b.ask("GET", LOGIN + "?return=/staff");
     const page = await new Page().open(String(a.headers.location));
     await page.submit("kc-form-login", { username: who.email, password: who.password });
     await page.submit("kc-otp-login-form", { otp: people.code() });
-    assert.deepEqual([page.title, page.left], ["Add a passkey", undefined]);
-    who.key = new Passkey();
-    await who.key.register(page);
-    // Adding one is not using it, so the browser goes back to the provider before it gets a session.
-    const back = await b.ask("GET", page.left.pathname + page.left.search);
-    const next = String(back.headers.location);
-    assert.ok(next.startsWith(base), next.split("?")[0]);
-    assert.deepEqual([b.jar.has(cookie), back.status], [false, 302]);
-    const seen = await signIn(who, b, page, next);
+    // Whoever found out the password and a code would add a passkey of their own on the next page.
+    assert.deepEqual([page.title, page.left], ["Add your passkey first", undefined]);
+    assert.deepEqual([b.jar.has(cookie), await credentials(who)], [false, ["otp", "password"]]);
+    // With a link they add their own, and only that opens the console.
+    who.key = undefined;
+    await setUp(await people.sendLink(who, people.staff, ["webauthn-register"]), who);
+    const seen = await signIn(who);
     assert.deepEqual([seen.asked, seen.to], [["password", "code", "passkey"], "/staff"]);
     assert.equal(seen.session.json.acr, "phr");
-    // The commands accept no less.
-    const other = await people.account("line", { client: people.staff, app: true });
-    const prove = atTheCommandLine(other, async (page) => {
-      await page.submit("kc-otp-login-form", { otp: people.code() });
-      await new Passkey().register(page);
-    });
-    await assert.rejects(prove(), Unproven);
   });
   await t.test("no token opens the administration, whoever it was made for", async () => {
     const staff = await signedInAt(petra.who);
@@ -307,13 +317,20 @@ test("the administration with Keycloak", async (t) => {
   });
 
   // Petra is the owner and may agree to what others ask for.
-  const agreed = async (from: Console, path: string, body: object = {}) => {
+  const agreed = async (
+    from: Console,
+    path: string,
+    body: object = {},
+    // What happens before the provider hears of it.
+    meanwhile: () => Promise<unknown> = async () => undefined,
+  ) => {
     const asked = await change(from, path, body);
     assert.equal(asked.json.outcome, "proposed", JSON.stringify(asked.json));
     const url = "/admin/v1/approvals/" + asked.json.approval_id;
     const again = await signIn(petra.who);
     const a = await again.b.ask("POST", url + "/approve", { body: {} });
     assert.equal(a.json.state, "approved", JSON.stringify(a.json));
+    await meanwhile();
     await work();
     assert.equal((await again.b.ask("GET", url)).json.state, "executed");
     return asked.json.target.id as string;
@@ -360,12 +377,193 @@ test("the administration with Keycloak", async (t) => {
     assert.deepEqual([back.to, back.session.status], ["/staff", 200], JSON.stringify(back.asked));
 
     await agreed(chief, `/staff/${staff}/authenticators/reset`);
+    // The account from before is gone, and nobody can sign in with the new one yet.
+    assert.equal(await people.kc.get(who.path, [404]), undefined);
+    who.path = await people.registered(email, people.staff);
     assert.deepEqual(await credentials(who), []);
     assert.ok((await people.letters(email, 2)).length >= 2);
     await setUp(await people.linkSentTo(email), who);
     await nextSecond();
     const anew = await signIn(who);
     assert.deepEqual([anew.to, anew.session.json.staff.id], ["/staff", staff]);
+  });
+  await t.test("nothing from before a reset opens anything after it", async () => {
+    const chief = (await acting("oscar", "super_administrator")).b;
+    const newest = async (before: string, { email }: Person) => {
+      for (let i = 0; i < 60; i++) {
+        const link: string = await people.linkSentTo(email);
+        if (link !== before) return link;
+        await delay(250);
+      }
+      throw Error("No other message arrived");
+    };
+    // How a page answers. One that leads nowhere any more has no form for it.
+    const answer = async (at: any, what: () => Promise<unknown>) => {
+      try {
+        await what();
+        return at.left ? "back to the console" : `${at.status} ${at.title}`;
+      } catch (e) {
+        return (e as Error).message;
+      }
+    };
+    // As far as the password leads. The passkey comes next.
+    const begin = async ({ email, password }: Person) => {
+      const own = new Console(f, undefined as never);
+      const to = await own.ask("GET", LOGIN + "?return=/staff");
+      const at = await new Page().open(String(to.headers.location));
+      await at.submit("kc-form-login", { username: email, password });
+      return { own, at };
+    };
+    type Begun = Awaited<ReturnType<typeof begin>>;
+    // Whether the page has led into the console as this member of staff.
+    const inside = async ({ own, at }: Begun, staff: string) => {
+      if (!at.left) return false;
+      await own.ask("GET", at.left.pathname + at.left.search);
+      return (await own.ask("GET", "/admin/v1/auth/session")).json?.staff?.id === staff;
+    };
+    // One try, because the provider closes an account for a while after a few wrong passwords.
+    const getsIn = async (who: Person, staff: string) => {
+      const next = await begin(who);
+      if (/id="webauth"/.test(next.at.html)) await who.key.use(next.at).catch(() => undefined);
+      return inside(next, staff);
+    };
+    for (const name of ["victor", "vera"]) {
+      const suspended = name === "vera";
+      const { who, b, page, session } = await acting(name, "security_administrator");
+      const staff = session.json.staff.id as string;
+      const old = { ...who };
+      const tab = () => Object.assign(new Page(), { cookies: page.cookies });
+      const confirmed = async (at: any) => {
+        if (/id="webauth"/.test(at.html)) await who.key.use(at);
+        return at;
+      };
+      // Somebody else sits at the browser in which they are signed in, and reads their mail for a while.
+      const steps = ["VERIFY_EMAIL", "UPDATE_PASSWORD", "webauthn-register"];
+      let link: string = await people.linkSentTo(who.email);
+      const leftOpen = async () => {
+        const since = Date.now();
+        const own = b.copy();
+        const to = await own.ask("GET", LOGIN + "?return=/account&action=add_passkey");
+        const passkey = await confirmed(await tab().open(String(to.headers.location)));
+        const password = await confirmed(
+          await start(people.staff, { kc_action: "UPDATE_PASSWORD" }, tab()),
+        );
+        await people.sendLink(who, people.staff, steps);
+        link = await newest(link, who);
+        const opened = await people.openLink(link);
+        for (const at of [password, opened]) assert.match(at.html, /id="kc-passwd-update-form"/);
+        // Two pages after the password, and one from which the console has not heard yet.
+        const [waiting, other, issued] = [await begin(who), await begin(who), await begin(who)];
+        for (const { at } of [waiting, other, issued]) assert.match(at.html, /id="webauth"/);
+        await who.key.use(issued.at);
+        assert.ok(issued.at.left);
+        return { since, own, passkey, password, opened, link, waiting, other, issued };
+      };
+      const sets = [await leftOpen(), await leftOpen()] as const;
+      // They try everything that they have, and then to get in with what they have chosen.
+      const attack = async (from: (typeof sets)[0], when: string) => {
+        const { since, own, passkey, password, opened, link, waiting, other, issued } = from;
+        // A page of this realm is over after five minutes, and then it would prove nothing.
+        const age = Math.round((Date.now() - since) / 1000);
+        assert.ok(age < 240, `The pages are ${age} s old`);
+        const chosen = randomUUID() + randomUUID();
+        const form = { "password-new": chosen, "password-confirm": chosen };
+        const keys = ["page", "opened", "unopened"].map((x) => new Passkey("Theirs, " + x));
+        const later = new Page();
+        const answers = [
+          await answer(passkey, () => keys[0]!.register(passkey)),
+          await answer(password, () => password.submit("kc-passwd-update-form", form)),
+          await answer(opened, async () => {
+            await opened.submit("kc-passwd-update-form", form);
+            await keys[1]!.register(opened);
+          }),
+          await answer(later, async () => {
+            await later.open(link);
+            await later.follow(/action-token/);
+            await later.submit("kc-passwd-update-form", form);
+            await keys[2]!.register(later);
+          }),
+          await answer(waiting.at, () => old.key.use(waiting.at)),
+          // Once more the same page, then whatever else it offers, then from its beginning.
+          await answer(other.at, async () => {
+            await other.at.open(other.at.url);
+            if (/kc-select-try-another-way-form/.test(other.at.html))
+              await other.at.submit("kc-select-try-another-way-form", { tryAnotherWay: "on" });
+          }),
+          await answer(other.at, () => other.at.follow(/login-actions\/restart/)),
+        ];
+        if (passkey.left) await own.ask("GET", passkey.left.pathname + passkey.left.search);
+        await nextSecond();
+        const labels: string[] = (await people.kc.get(who.path + "/credentials")).map(
+          (c: { userLabel?: string }) => c.userLabel ?? "",
+        );
+        const key = keys.find((k) => labels.includes(k.label)) ?? keys[0];
+        const found = {
+          "their passkeys": labels.filter((label) => label.startsWith("Theirs")),
+          "in with what they chose": await getsIn({ ...who, password: chosen, key }, staff),
+          "in with what there was before": await nextSecond().then(() => getsIn(old, staff)),
+          "in with that page": (await own.ask("GET", ME)).status === 200,
+          "in after the password": await inside(waiting, staff),
+          "in another way": await inside(other, staff),
+          "in with a code from before": await inside(issued, staff),
+          "still in": (await b.ask("GET", ME)).status === 200,
+        };
+        const said = { "seconds since the pages were opened": age, answers, found };
+        t.diagnostic(`${name}, ${when}: ${JSON.stringify(said)}`);
+        return found;
+      };
+      const nothing = {
+        "their passkeys": [],
+        "in with what they chose": false,
+        "in with what there was before": false,
+        "in with that page": false,
+        "in after the password": false,
+        "in another way": false,
+        "in with a code from before": false,
+        "still in": false,
+      };
+
+      if (suspended) {
+        await done(chief, `/staff/${staff}/suspend`);
+        await work();
+      }
+      // The provider has not heard of it yet, so everything from before still works there.
+      let between = "";
+      await agreed(chief, `/staff/${staff}/authenticators/reset`, {}, async () => {
+        await nextSecond();
+        // Whoever is suspended is refused there as well by now.
+        if (suspended) return;
+        const { asked, to, session } = await signIn(old);
+        between = JSON.stringify([asked, to, session.status]);
+        t.diagnostic(`${name}, between the decision and the work: ${between}`);
+      });
+      if (suspended) await agreed(chief, `/staff/${staff}/reinstate`);
+      const gone = (await people.kc.get(old.path, [404])) === undefined;
+      who.path = await people.registered(who.email, people.staff);
+      await nextSecond();
+      const found = [await attack(sets[0], "right after it")];
+      const left = await credentials(who);
+
+      // They come back with the link that the reset sent, and nobody else does then either.
+      await setUp(await newest(link, who), who);
+      await nextSecond();
+      const back = await signIn(who);
+      assert.deepEqual([back.to, back.session.json.staff.id], ["/staff", staff]);
+      const { roles } = (await back.b.ask("GET", ME)).json;
+      assert.deepEqual(
+        roles.map((r: { role: string }) => r.role),
+        ["security_administrator"],
+      );
+      found.push(await attack(sets[1], "once they are back"));
+      // All of it at the end, so that a run in which something gets through shows everything.
+      assert.deepEqual(found, [nothing, nothing], name);
+      assert.deepEqual([gone, left], [true, []]);
+      const passed = ["password", "passkey"];
+      const refused = [passed, "/auth/sign-in?error=failed&return=%2Fstaff", 401];
+      assert.equal(between, suspended ? "" : JSON.stringify(refused));
+      assert.deepEqual(await credentials(who), ["password", "webauthn"]);
+      assert.equal((await signIn(who)).to, "/staff");
+    }
   });
   await t.test("the passkey once more, and the change happens once", async () => {
     // The provider asks for it again when it was used more than a minute ago.
@@ -378,6 +576,42 @@ test("the administration with Keycloak", async (t) => {
     assert.deepEqual([second.json, second.headers["idempotent-replayed"]], [first.json, "true"]);
     await work();
     assert.equal((await sessions(fiona.who)).length, 0);
+  });
+  await t.test("a recovered owner is not locked out, and the lost one is", async () => {
+    const ama = await outsider("ama");
+    const { privateKey, publicKey: anchor } = generateKeyPairSync("ed25519");
+    let passed = 0;
+    const recovery = new Recoveries(
+      new Ceremony("recovery", ownerDb, id.issuer, messages, vault, () => passed),
+      { anchor, wait: 120, contacts: [`advisor.${people.run}@contacts.example.test`] },
+    );
+    const request = await sign(privateKey, {
+      ...{ issuer: id.issuer, outcome: "owner", person: ama.email, replaces: petra.who.email },
+      reason: "The only owner lost both of their security keys",
+    });
+    const prove = atTheCommandLine(ama, (page) => ama.key.use(page));
+    await recovery.request(request, prove);
+    // Nothing before its time. The passkey is asked for once more at the end.
+    const early = await signIn(ama);
+    assert.deepEqual((await early.b.ask("GET", ME)).json.roles, []);
+    passed = 121 * 60;
+    assert.equal((await recovery.complete(prove)).role, "platform_owner");
+    // What the command asked for is due two hours from now as well.
+    await f.root.query("UPDATE platform.provider_jobs SET available_at=now() WHERE state='queued'");
+    await work();
+    await nextSecond();
+    const seen = await signIn(ama);
+    assert.deepEqual([seen.to, seen.session.json.acr], ["/staff", "phr"]);
+    const { roles } = (await seen.b.ask("GET", ME)).json;
+    assert.deepEqual(
+      roles.map((r: { role: string; origin: string }) => [r.role, r.origin]),
+      [["platform_owner", "recovery"]],
+    );
+    const { email, password, path } = petra.who;
+    const lost = await start(people.staff);
+    await lost.submit("kc-form-login", { username: email, password });
+    assert.equal(lost.left, undefined);
+    assert.equal((await people.kc.get(path)).enabled, false);
   });
   // A token of the kind that the provider gives to the console, which keeps it to itself.
   async function signedInAt(who: Person) {

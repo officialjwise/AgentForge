@@ -1,4 +1,4 @@
-// The first owner (FR-ADM-010). Somebody with access to the deployment prepares a token, and the owner
+// The first owner (FR-ADM-010). Somebody with access to the deployment prepares a token for one person, who
 // shows it together with their passkey. It works once in the life of a platform.
 import type { PoolClient } from "pg";
 import { sha256, token } from "../../common/crypto";
@@ -38,6 +38,8 @@ async function unowned(tx: PoolClient) {
 }
 interface Prepared {
   readonly id: string;
+  // The address with which they sign in.
+  readonly person: string;
   readonly roles: Role[];
   readonly reason: string;
   readonly expires_at: Date;
@@ -48,7 +50,7 @@ export class Bootstrap {
     // How long a token can be used, in minutes.
     private readonly minutes: number,
   ) {}
-  prepare(names: readonly string[], reason: string, dry = false) {
+  prepare(person: string, names: readonly string[], reason: string, dry = false) {
     return this.ceremony.perform("prepare", { reason, dry }, async ({ tx, now, audit }) => {
       const roles = declared(names);
       await unowned(tx);
@@ -57,9 +59,9 @@ export class Bootstrap {
       // Only the newest token is worth anything.
       await tx.query("DELETE FROM platform.bootstrap_tokens WHERE redeemed_at IS NULL");
       await tx.query(
-        `INSERT INTO platform.bootstrap_tokens (id,token_hash,roles,reason,created_at,expires_at)
- VALUES ($1,$2,$3,$4,$5,$6)`,
-        [audit, sha256(secret), roles, reason, now, expires],
+        `INSERT INTO platform.bootstrap_tokens (id,token_hash,person,roles,reason,created_at,expires_at)
+ VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [audit, sha256(secret), person, roles, reason, now, expires],
       );
       return {
         value: { token: secret, roles, expires },
@@ -70,8 +72,8 @@ export class Bootstrap {
   }
   async complete(secret: string, prove: Prove, dry = false) {
     // Nobody has to look for their passkey when the token is worth nothing.
-    const known = await this.ceremony.db.query<Prepared>(
-      `SELECT id,roles,reason,expires_at FROM platform.bootstrap_tokens
+    const known = await this.ceremony.db.query<Pick<Prepared, "reason">>(
+      `SELECT reason FROM platform.bootstrap_tokens
  WHERE token_hash=$1 AND redeemed_at IS NULL AND expires_at>now()`,
       [sha256(secret)],
     );
@@ -82,8 +84,11 @@ export class Bootstrap {
       { ...(reason ? { reason } : {}), proven, dry },
       async (s) => {
         await unowned(s.tx);
-        const { id, roles, reason: why } = await this.prepared(s, secret);
+        const { id, person: named, roles, reason: why } = await this.prepared(s, secret);
         if (!proven) throw new Refusal("token_unknown");
+        // Whoever found the token gets nothing with an account of their own, and it still works.
+        if (proven.email.toLowerCase() !== named.toLowerCase())
+          throw new Refusal("person_mismatch");
         const person = await accountOf(s, this.ceremony.issuer, proven);
         if (person.status !== "active") throw new Refusal("account_disabled");
         for (const role of roles) await give(s, person.id, role, "bootstrap", why);
@@ -104,7 +109,7 @@ export class Bootstrap {
   }
   private async prepared({ tx, now }: Step, secret: string) {
     const { rows } = await tx.query<Prepared>(
-      `SELECT id,roles,reason,expires_at FROM platform.bootstrap_tokens
+      `SELECT id,person,roles,reason,expires_at FROM platform.bootstrap_tokens
  WHERE token_hash=$1 AND redeemed_at IS NULL FOR UPDATE`,
       [sha256(secret)],
     );

@@ -215,7 +215,7 @@ CI runs `pnpm env:templates --check`. It fails when one of these files is out of
 | `COOLING_OFF_MINUTES` | How long a request waits that its own requester may carry out because nobody else could approve it, in minutes. Without a value such a request is refused. The value for production is open (OD-17). | Whole minutes, set by the owner |  | Administration | No | Owner decision |
 | `EMERGENCY_ACCESS_MINUTES` | Longest emergency access to a customer's content, in minutes. Without a value there is none. The value for production is open (OD-19). | Whole minutes, set by the owner |  | Administration | No | Owner decision |
 | `RECOVERY_WAIT_MINUTES` | How long a recovery of the platform's administration waits before it takes effect, in minutes. Without a value no recovery can start. The value for production is open (OD-18). | Whole minutes, set by the owner |  | Commands | No | Owner decision |
-| `RECOVERY_CONTACTS` | People outside of the staff who hear of every recovery besides them, so nobody who holds a staff account can keep it quiet. Who they are is open (OD-18). Without one no recovery can start. | Up to 20 email addresses, separated by commas |  | Commands | No | Owner decision |
+| `RECOVERY_CONTACTS` | People outside of the staff who hear of every recovery besides them, so nobody who holds a staff account can keep it quiet. At least one has to be somebody who never belonged to the staff. Without one no recovery can start. Who they are is open (OD-18). | Up to 20 email addresses, separated by commas |  | Commands | No | Owner decision |
 
 ### Local services
 
@@ -299,6 +299,7 @@ Never set these for a running service. The gateway refuses to start with `TEST_A
 | `CONFIRM_RESET` | Second confirmation for `db:reset`, which deletes the local control database. It also needs `NODE_ENV=test`. | disposable-agentforge |  | Tests | Built in |
 | `CONTRACT_BASE` | The revision that API contracts are compared with. CI sets it. | A commit | `origin/main` | Tests | Built in |
 | `CI` | Set by GitHub Actions. | true |  | CI | Scripts |
+| `THOROUGH` | How many times as many made-up cases the tests of the policy engine try. | 10 | `1` | Tests | Built in |
 | `AF_E2E_TARGET` | Runs the browser tests of a web application against its integrated build. | integrated or unset |  | Tests | Built in |
 | `PLAYWRIGHT_BASE_URL` | Tests a web application that is already running instead of starting one. | An origin |  | Tests | Built in |
 | `GALLERY_ROOT` | Where the customer web application's screenshots go, outside the repository. | A folder |  | Tests | Built in |

@@ -126,6 +126,13 @@ TEST(MemoryNetwork, ConnectsRefusesAndChangesIdentity) {
   auto second = listener->accept(milliseconds(100));
   ASSERT_TRUE(second);
   EXPECT_EQ(second.value()->peer_identity(), "collector-2");
+  EXPECT_EQ(second.value()->peer_key_sha256(), "");
+
+  network.set_collector_key("key-2");
+  ASSERT_TRUE(connector->connect(milliseconds(100)));
+  auto third = listener->accept(milliseconds(100));
+  ASSERT_TRUE(third);
+  EXPECT_EQ(third.value()->peer_key_sha256(), "key-2");
 
   listener->close();
   auto closed = listener->accept(milliseconds(1));

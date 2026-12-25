@@ -10,12 +10,14 @@ export const customer = {
   id: "forge-web",
   key: "OIDC_CLIENT_KEY",
   redirect: `${variables.WEB_ORIGIN}/api/v1/auth/callback`,
+  mail: "northwind.test",
 };
 export const staff = {
   realm: "agentforge-staff",
   id: "forge-admin-console",
   key: "STAFF_OIDC_CLIENT_KEY",
   redirect: `${variables.ADMIN_ORIGIN}/admin/v1/auth/callback`,
+  mail: "staff.agentforge.test",
 };
 export const secret = "ABCDEFGHJKLMNPQRSTUV";
 // Keycloak accepts a code once. The next one is valid a little early.
@@ -25,11 +27,14 @@ export const run = random()
   .toLowerCase()
   .replace(/[^a-z0-9]/g, "x");
 const made = [];
-export const address = (name, client = customer) =>
-  `${name}.${run}@${client === staff ? "staff.agentforge.test" : "northwind.test"}`;
+export const address = (name, { mail = customer.mail } = customer) => `${name}.${run}@${mail}`;
 
-// `app` is the number of authenticator apps. All of them show the same codes.
-export async function account(name, { client = customer, app = 0, steps = [] } = {}) {
+// `app` is the number of authenticator apps. All of them show the same codes. Somebody who was only
+// `invited` has nothing to sign in with yet, and nobody knows whether the address is theirs.
+export async function account(
+  name,
+  { client = customer, app = 0, steps = [], invited = false } = {},
+) {
   const email = address(name, client);
   const password = random();
   const credentials = [{ type: "password", value: password, temporary: false }];
@@ -49,12 +54,12 @@ export async function account(name, { client = customer, app = 0, steps = [] } =
   const { id } = await kc.post(`/${client.realm}/users`, {
     username: email,
     email,
-    emailVerified: true,
+    emailVerified: !invited,
     enabled: true,
     firstName: "Ama",
     lastName: "Mensah",
     requiredActions: steps,
-    credentials,
+    credentials: invited ? [] : credentials,
   });
   const path = `/${client.realm}/users/${id}`;
   made.push(path);
@@ -69,7 +74,9 @@ export async function registered(email, client = customer) {
   made.push(path);
   return path;
 }
-export const remove = () => Promise.all(made.splice(0).map((path) => kc.del(path)));
+// Some are gone already: a reset by the administration gives somebody another account.
+export const remove = () =>
+  Promise.all([...new Set(made.splice(0))].map((path) => kc.del(path, undefined, [404])));
 
 export async function signIn(who, client = customer, query = {}) {
   const page = await start(client, query);
@@ -112,6 +119,18 @@ export async function linkSentTo(email) {
   }
   throw Error("No message arrived");
 }
+// An administrator asks somebody for these steps, and the page behind the link takes them one by one.
+export async function sendLink(who, client, steps) {
+  await kc.put(`${who.path}/execute-actions-email?client_id=${client.id}`, steps);
+  return linkSentTo(who.email);
+}
+export async function openLink(link) {
+  const page = await new Page().open(link);
+  return page.follow(/action-token/);
+}
+// With what somebody can sign in.
+export const factors = async ({ path }) =>
+  (await kc.get(path + "/credentials")).map((c) => c.type).sort();
 export async function forgotPassword(email) {
   const page = await (await start(customer)).follow(/reset-credentials/);
   await page.submit("kc-reset-password-form", { username: email });

@@ -11,7 +11,8 @@ import { base32, totp } from "./totp.mjs";
 const dir = mkdtempSync(join(tmpdir(), "af-identity-"));
 process.env.AGENTFORGE_DEV_HOME = dir;
 const { home, parse, publicJwk, secrets, users } = await import("./store.mjs");
-const { configDigest, providerState, realms, substitute } = await import("./provision.mjs");
+const { configDigest, providerState, realms, substitute, undeclared } =
+  await import("./provision.mjs");
 const { recipients, variables } = await import("./cli.mjs");
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -81,8 +82,22 @@ test("the two realms share no client, audience or account", () => {
   );
   assert.deepEqual(staff.identityProviders, [], "staff never sign in through Google or GitHub");
   assert.equal(staff.settings.registrationAllowed, false);
-  assert.equal(staff.clients[0].attributes["minimum.acr.value"], "mfa");
   assert.ok(staff.users.every((u) => u.mfa));
+});
+test("staff need a passkey, and only a developer's machine asks for less", () => {
+  const least = (vars) => {
+    const { clients } = substitute(realms()[1], vars);
+    const of = ({ attributes: a }) => [a["default.acr.values"], a["minimum.acr.value"]];
+    return Object.fromEntries(clients.flatMap((c) => (of(c)[1] ? [[c.clientId, of(c)]] : [])));
+  };
+  const { STAFF_MINIMUM_ACR: here, ...elsewhere } = variables;
+  assert.equal(here, "mfa");
+  const strict = {
+    "forge-admin-console": ["phr", "phr"],
+    "forge-admin-ceremony": ["phr", "phr"],
+  };
+  assert.deepEqual(least(elsewhere), strict);
+  assert.deepEqual(least(variables), { ...strict, "forge-admin-console": [here, here] });
 });
 test("a realm that switches Keycloak's own client off brings the one that stands in for it", () => {
   for (const { realm, clients, disabledClients = [] } of realms())
@@ -91,6 +106,33 @@ test("a realm that switches Keycloak's own client off brings the one that stands
       disabledClients.includes("account"),
       realm,
     );
+});
+test("each of Keycloak's own clients is kept on purpose or switched off, for staff all of them", () => {
+  const own = ["account", "account-console", "admin-cli", "security-admin-console"];
+  const [customer, staff] = realms();
+  for (const { realm, builtInClients, disabledClients } of [customer, staff])
+    assert.deepEqual([...builtInClients, ...disabledClients].sort(), own, realm);
+  // On the account page customers see and end what is connected to their account.
+  assert.deepEqual(customer.builtInClients, ["account", "account-console"]);
+  assert.deepEqual(staff.builtInClients, []);
+});
+test("a client that no realm file names is found, and a program's client is known by its name", () => {
+  const [customer, staff] = realms();
+  const program = { name: "svc_01j00000000000000000000000", serviceAccountsEnabled: true };
+  const live = [
+    { clientId: "forge-web" },
+    { clientId: "account" },
+    { clientId: "realm-management", bearerOnly: true },
+    { clientId: "left-over", enabled: false },
+    { clientId: "a", ...program },
+    { clientId: "b", ...program, standardFlowEnabled: true },
+    { clientId: "c", ...program, directAccessGrantsEnabled: true },
+    { clientId: "d", ...program, name: "svc_something" },
+    { clientId: "added-by-hand" },
+  ].map((c) => ({ enabled: true, ...c }));
+  assert.deepEqual(undeclared(customer, live), ["b", "c", "d", "added-by-hand"]);
+  // Staff have no programs, and an application of the customers does not belong here either.
+  assert.deepEqual(undeclared(staff, live), ["forge-web", "a", "b", "c", "d", "added-by-hand"]);
 });
 test("refresh tokens rotate and cannot be replayed in either realm", () => {
   for (const { settings, realm } of realms()) {
@@ -144,6 +186,8 @@ test("the digest follows the file, the keys and the provider credentials", () =>
   const other = { ...s, KC_GOOGLE_CLIENT_ID: "a", KC_GOOGLE_CLIENT_SECRET: "b" };
   assert.notEqual(configDigest(customer, variables, other), digest);
   assert.throws(() => substitute("${NOPE}", {}), /NOPE/);
+  assert.equal(substitute("${NOPE:-its own}", {}), "its own");
+  assert.equal(substitute("${NOPE:-its own}", { NOPE: "given" }), "given");
 });
 test("public keys carry no private part, and codes match RFC 6238", () => {
   const jwk = publicJwk(secrets().OIDC_CLIENT_KEY);
@@ -162,7 +206,7 @@ test("every synthetic account has a credential; only enrolled ones have a second
       assert.equal(!!stored[realm][u.email].totp, !!u.mfa);
     }
 });
-test("a passkey used at the second step is enough where a passkey is required", () => {
+test("a passkey used at the second step is enough where a passkey is required, and nothing else is", () => {
   // Keycloak counts a sub-flow whose only step was skipped as failed. The last step makes it succeed.
   const find = (steps, flow) =>
     steps.flatMap((s) => (s.flow === flow ? [s] : s.steps ? find(s.steps, flow) : []));
@@ -173,10 +217,17 @@ test("a passkey used at the second step is enough where a passkey is required", 
     [
       ["conditional-level-of-authentication", "REQUIRED"],
       ["passkey", "CONDITIONAL"],
+      ["no-passkey", "CONDITIONAL"],
       ["allow-access-authenticator", "REQUIRED"],
     ],
   );
-  assert.equal(flow.steps[1].steps[0].config.included, "false");
+  // Both look whether a passkey was used in this sign-in. The second one looks again after the first.
+  const [, passkey, none] = flow.steps;
+  for (const { steps } of [passkey, none]) {
+    assert.equal(steps[0].authenticator, "conditional-credential");
+    assert.deepEqual(steps[0].config, { credentials: "webauthn", included: "false" });
+  }
+  assert.equal(none.steps[1].authenticator, "deny-access-authenticator");
 });
 
 test("every flow a realm file names exists, and staff have no recovery codes", () => {
@@ -223,6 +274,49 @@ test("each realm selects its own theme, built on the shared one", () => {
   for (const name of chosen)
     assert.equal(properties(name + "/login/theme.properties").parent, "agentforge");
   assert.equal(properties("agentforge/login/theme.properties").parent, "keycloak.v2");
+  // Staff have no account page. The one of the customers stays Keycloak's, except for what it says to
+  // somebody who would lose their only way to sign in.
+  assert.deepEqual(
+    realms().map(({ settings }) => settings.accountTheme),
+    ["agentforge-customer", undefined],
+  );
+  assert.equal(properties("agentforge-customer/account/theme.properties").parent, "keycloak.v3");
+  assert.deepEqual(properties("agentforge-customer/account/messages/messages_en.properties"), {
+    federatedIdentityRemovingLastProviderMessage:
+      "This is your only way to sign in. Add a password or connect another account first.",
+    unLinkError: "{{error}}",
+  });
+});
+test("a sign-in never adds a way to sign in for staff, and says what to do instead", () => {
+  // A step that asks for a factor lets whoever has none set one up on the spot, unless a condition
+  // beside it leaves the step out. With such a step a password would be enough to become somebody.
+  const staff = realms()[1];
+  const words = properties("agentforge-staff/login/messages/messages_en.properties");
+  const factors = ["auth-otp-form", "webauthn-authenticator"];
+  let refusals = 0;
+  const look = (steps) => {
+    if (steps.some((s) => factors.includes(s.authenticator)))
+      assert.ok(
+        steps.some(
+          (s) => s.authenticator === "conditional-user-configured" && s.requirement === "REQUIRED",
+        ),
+      );
+    for (const s of steps) {
+      if (s.steps) look(s.steps);
+      if (s.authenticator !== "deny-access-authenticator") continue;
+      refusals++;
+      assert.ok(words[s.config.denyErrorMessage], s.config.denyErrorMessage);
+      assert.ok(words[s.config.denyErrorMessage + "Title"]);
+    }
+  };
+  look(staff.flows[0].steps);
+  assert.equal(refusals, 2);
+  // What a link of the relay asks for. Keycloak brings more, and a page could ask for each by name.
+  const { requiredActions, otherRequiredActions } = staff;
+  assert.deepEqual(
+    [requiredActions, otherRequiredActions],
+    [["VERIFY_EMAIL", "UPDATE_PASSWORD", "webauthn-register"], "disabled"],
+  );
 });
 test("theme files load nothing from elsewhere and print no unchecked markup", () => {
   assert.ok(files.length > 25);
