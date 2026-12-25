@@ -617,6 +617,11 @@ func (d *driver) rest(r store.Run, changes <-chan struct{}) {
 // remove does the cleanup, or returns false if it has to wait. Without a connection there is nothing
 // to remove.
 func (d *driver) remove(conn *connection, r store.Run) (closed bool, err error) {
+	// Until the run is closed: a hold that is accepted keeps what is there, so it cannot be accepted
+	// while something is being removed.
+	gate := d.b.gate(r.Workspace)
+	gate.RLock()
+	defer gate.RUnlock()
 	var report *domain.CleanupReport
 	if conn != nil {
 		held := false
