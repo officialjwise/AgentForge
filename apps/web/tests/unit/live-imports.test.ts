@@ -88,6 +88,21 @@ describe("the live app's imports", () => {
     expect(leaks).toEqual([]);
   });
 
+  it("hold none of the sample markers that the isolation run looks for in the build", () => {
+    // The same list as e2e/isolation.spec.ts, read from there, so that hosted CI, which runs no
+    // isolation build, notices a sample address or label in live source too.
+    const spec = readFileSync(resolve(__dirname, "../../e2e/isolation.spec.ts"), "utf8");
+    const list = /const needles = \[([^\]]*)\]/.exec(spec)?.[1] ?? "";
+    const needles = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+    expect(needles.length).toBeGreaterThan(5);
+    expect(needles).toContain("example.test");
+    const found = [...reach(entryPoints()).keys()].flatMap((file) => {
+      const text = readFileSync(file, "utf8");
+      return needles.filter((n) => text.includes(n)).map((n) => `${n} in ${relative(SRC, file)}`);
+    });
+    expect(found).toEqual([]);
+  });
+
   it("would notice an import of the preview", () => {
     // The walker itself: the preview's Settings dialog does reach the preview.
     const reached = reach([join(SRC, "components/settings/SettingsDialog.tsx")]);
