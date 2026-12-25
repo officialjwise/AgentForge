@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { external } from "../src/common/ids";
+import { external, uuid } from "../src/common/ids";
 import type { Connection } from "../src/vault/client";
 import type { Json } from "../src/vault/document";
 import { raw, signer } from "../src/vault/keys";
@@ -76,8 +76,9 @@ export function fakeVault() {
   const { privateKey } = generateKeyPairSync("ed25519");
   const mine = signer(external("svc"), privateKey);
   const verified: Record<string, number | null> = {};
+  const name = "vault-test-" + uuid();
   let vault: Record<string, unknown> = {
-    vault_id: "vault-test-0001",
+    vault_id: name,
     services: [
       {
         service_id: mine.service,
@@ -95,7 +96,7 @@ export function fakeVault() {
   const connection: Connection = {
     program: at("client"),
     socket: at("vault.sock"),
-    vault: "vault-test-0001",
+    vault: name,
     signer: mine,
   };
   return {

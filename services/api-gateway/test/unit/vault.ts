@@ -598,7 +598,7 @@ test("before anything is asked, the store has to be there, the right one and ver
   ];
   const usual = {
     absent: false,
-    vault_id: "vault-test-0001",
+    vault_id: v.connection.vault,
     limit: 3,
     status: "",
     verified: { [tenant_id]: Date.now() },
