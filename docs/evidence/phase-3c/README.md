@@ -129,6 +129,50 @@ After `3dfa9bea` come documents only. The runs did not cover the newer `apps/web
 
 The early check says nothing about NATS, and nothing about how PostgreSQL 17 finds the rows of one older query of the email queue: both were left out there. The complete run covers them.
 
+## The reset of a member of staff
+
+A reset removed the ways of a member of staff to sign in and kept their account at Keycloak. On 2026-12-24 a test was written for what somebody can still do who was at that person's browser and in their mail before the reset. It leaves open: the page for a new passkey, the page for a new password, a setup link that was opened, two sign-ins after the password, and a sign-in that Keycloak had finished and AgentForge had not. All of that is tried twice: right after the reset, and once the rightful person is back. It is tried for somebody active and for somebody suspended.
+
+**On `main`, one of them gets through: the setup link that was opened before the reset.** Its page took a new password and a new passkey after the reset, and both led into the staff console. That is the first result of this test, at commit `c4b497fee1f1be5830d2f7b61ede17e9aa6b4068`, with no program changed.
+
+| On `main`, somebody active | Right after the reset | Once the person is back |
+|---|---|---|
+| A setup link that was opened before | **Sets a password and a passkey, and they lead into the console** | **Sets the password again**, in place of the one that the rightful person had chosen. The passkey from the first round is still on the account |
+| The page for a new passkey, the page for a new password, both in a signed-in browser | Lead to the sign-in page | Lead to the sign-in page |
+| The same link, opened once more | No longer works, because it had been used up | Opens, and refuses the password, because it had just been set |
+| Two sign-ins after the password: with the old passkey, by loading the page again, and from its beginning | Lead nowhere | Lead nowhere |
+| A sign-in that Keycloak had finished and AgentForge had not | Leads nowhere | Leads nowhere |
+| The session in the console | Ended | Ended |
+
+In the second round the test says that what they chose did not lead in. That is because it tried a new passkey, which Keycloak had refused for having the same name as the one from the first round. Keycloak's events show that the password was accepted. With the passkey from the first round it would have led in. That is a conclusion and was not tried.
+
+The test stops at the first person for whom something gets through, so it did not reach the suspended one on `main`. All its results had been printed when its clean-up failed: on `main` the account stays the same, the helper of the test deleted it twice at the same moment, and Keycloak refused one of the two. The process then waited until it was ended by hand 56 minutes later.
+
+Now a reset gives the person a new account, and the one from before is deleted. Why the account is not only cleaned is in [ADR-0047](../../adr/ADR-0047-administration-entry-point.md), decision 14 and the alternatives.
+
+**Runs on 2026-12-25.** All but the first two at commit `1a3396348d08ca0783a693d156df74db52a03f6c`, with nothing else changed in the tree. The commit after it, which adds this section, changes documents only. The computer is the one described [above](#results), with Keycloak 26.8.4, PostgreSQL 17.12 and NATS 2.12.15.
+
+| Time (UTC) | What ran | Exit | Result |
+|---|---|---|---|
+| 02:04 to 03:03 | The test on the code of `main`, `c4b497fe` | 1 | **Failed**, as described above. Another test in the same file failed too, because it expects a new account after a reset |
+| 03:08 to 03:13 | `unit`, `administration`, `live`, `restore`, Postman, at the commit before, `b12bec6162daa5497664df29ac18fb981a3b02a5` | 1 | **Failed**: `administration` 180 of 182, `restore` stopped at once. The others passed |
+| 03:18 to 03:21 | `unit`, `administration`, `restore` | 0 | **Passed**: `unit` with 89 tests and 9 for the scripts, `administration` with 182 |
+| 03:21 to 03:24 | `live`, Postman | 0 | **Passed**: `live` with 40 tests, the collections with 571 requests |
+| 03:29 to 03:31 | `administration` without two parts of the change: that a link has to be followed before it explains a passkey, and that nobody signs in while a reset waits | 1 | **Failed**, as it should, in exactly the two tests about them: "a link explains no passkey of somebody who has not followed it" and "nobody signs in between a reset and the work at the provider". The second is part of "staff sign in", which counts as failed with it. The other 179 passed |
+| 03:32 | `restore` alone, with a new database | 0 | **Passed** |
+
+No test was skipped. Format, lint, types, published contracts, the Postman check and the check of the environment variables passed at the same commit.
+
+In the runs with the change, the page behind the opened link and the link itself both end on Keycloak's error page, in both rounds and for both people. Keycloak's own events were read after the first run with the change, at `b12bec61`. They name one new password for each of the two after the reset, on the new account, which is the one that the rightful person chose.
+
+**What the failed run led to.** No program was changed, only tests and two documents:
+
+- "a lost connection never makes a second account and never loses the link": the made-up person had registered passkeys without following the link, which is reported now. In the test they follow it. What is expected is the same as before.
+- "a reset gives the account to nobody else" is new with this change. **What it expects was changed after the failed run.** It had expected that an open finding takes the code of the next failure. The finding keeps the first one until the work has succeeded, on `main` as well, so the expectation was wrong. The test now expects the first code, and that the audit trail names both.
+- `restore` had been called together with `live`, which leaves a setting in the database that the rehearsal wants to write itself. The complete run calls them separately, and so do the runs after it.
+
+**Not run for this change:** the complete run and the clean first start. They follow on `main`, together with the change for customers. Not tested separately: a setup link that nobody had opened before the reset, resetting the first owner or a recovered owner, and a sign-in with a device code. Reinstating somebody without a reset gives them back the account as it was, and so does a reset that failed ([DC-ADM-016](../../planning/deferred-capabilities.md#33-platform-administration-dc-adm)).
+
 ## Requirements
 
 The numbers are those of the [Phase 3C prompt](../../../prompts/03c-platform-administration-foundation.md#8-requirements). The files are in `services/api-gateway`, most of them in `test/administration`, and the names of tests stand in quotes.
