@@ -368,6 +368,22 @@ describe("the live Projects pages", () => {
     expect(host.textContent).not.toMatch(/Sample|simulat|Preview|fixture|synthetic/i);
   });
 
+  it("leaves an organization at a reserved address out of the account menu", async () => {
+    const old = { ...ORG, id: id("org", 2), slug: "api", name: "Old Team" };
+    const other = { ...ORG, id: id("org", 3), slug: "team-3", name: "Team 3" };
+    serve({ "GET /api/v1/me/organizations": () => page([ORG, old, other]) });
+    await render("/team-1/projects", <LiveProjects />);
+    await act(async () => host.querySelector<HTMLButtonElement>("button.account-area")!.click());
+    const menu = host.querySelector("[role='menu'][aria-label='Account']")!;
+    const links = [...menu.querySelectorAll<HTMLAnchorElement>("a[role='menuitem']")].map((a) =>
+      a.getAttribute("href"),
+    );
+    expect(links).toContain("/team-1");
+    expect(links).toContain("/team-3");
+    expect(links).not.toContain("/api");
+    expect(menu.textContent).not.toContain("Old Team");
+  });
+
   it("searches through the API and shows more on request", async () => {
     serve({
       [`GET /api/v1/orgs/${ORG.id}/projects`]: (r) => {
