@@ -365,13 +365,13 @@ The 16 that the suite did not notice on `a9fd917a`, each read against the code a
 
 What this shows about the tests, beyond the single cases: the crash matrix stops the process at every operation and starts again, but it does not damage files behind the vault's back and does not make recovery's own writes fail, so the defensive checks of recovery were where most gaps lay; and a test double that is stricter than a real disk can hide a missing safeguard.
 
-Two of the new tests failed on their first run on the unchanged product, each for a fault of the test and not of the product, and were corrected before they were committed: a first check of the flush order used one process, where nothing is left to flush (`a9fd917a`); the test of the record between two links built the record after the hole with a number that did not match its place, so the batch above the hole was refused as invalid and the record between had a place (`efe728c0`). The independent review is asked to check both attributions.
+Two of the new tests failed on their first run on the unchanged product, each for a fault of the test and not of the product, and were corrected before they were committed: a first check of the flush order used one process, where nothing is left to flush (`a9fd917a`); the test of the record between two links built the record after the hole with a number that did not match its place, so the batch above the hole was refused as invalid and the record between had a place (`efe728c0`). The independent review was asked to check both attributions. One fits the code. The other it could not check, because the first version of that test is in no commit it could read.
 
 The 67 mistakes that the suite noticed on `a9fd917a` were not run again on `efe728c0`, which changes tests and test tooling only.
 
 **What pins the two flushes before a duplicate is answered.** The test of `a9fd917a` for a duplicate of a batch that its writer never flushed checks two things: the order of the flushes, and that a loss of power afterwards changes no file. With the order check taken out in the copy, the test still passes when the flush of the ledger is removed, and fails when the flush of the custody log is removed. So the comparison after the loss of power alone does not notice a missing flush of the ledger; only the order check does. The reason: the entry that records the duplicate is appended to the ledger and flushes its file anyway, so for the ledger only the order of the flushes is at stake.
 
-The tests were written with the mistakes known, by the author of the vault. The independent review was asked to check the readings. It ran 28 deliberate mistakes, 22 of them chosen before it read this list, and the tests noticed 24. It agrees that no result depends on the one that is left in the table above. The other three were gaps in the tests and have tests since then (section 15). These are chosen mistakes, not all possible ones.
+The tests were written with the mistakes known, by the author of the vault. The independent review was asked to check the readings. It checked fourteen of the sixteen and disagreed with none; the other two it did not check beyond the author's reasoning. It ran 28 deliberate mistakes, 22 of them chosen before it read this list, and the tests noticed 24. It agrees that no result depends on the one that is left in the table above. The other three were gaps in the tests and have tests since then (section 15). These are chosen mistakes, not all possible ones.
 
 ## 12. Compatibility of the three wider answers
 
@@ -477,7 +477,7 @@ The owner decided the open points of the review the same day (DEC-1D-300, record
 
 ## 16. The reviewer's check of the corrections, and the merge (2026-12-25)
 
-The session that made the independent review checked the corrections of section 15 before the merge. It wrote none of the vault and none of the corrections. The first review ran on a Fable model, as the owner had asked. This check ran on Claude Opus 5.6, which the owner set for it. The last of the corrections, from the merge of main `eb73364c` on, were written on the same model by another session.
+The session that made the independent review checked the corrections of section 15 before the merge. It wrote none of the vault and none of the corrections. The first review ran on Claude Fable 5.2; the owner had asked for a Fable model. This check ran on Claude Opus 5.6, which the owner set for it. The last of the corrections, from the merge of main `eb73364c` on, were written on the same model by another session.
 
 **Its answer: ready to merge as a vault for development with synthetic data.** It was given first for `5ce82d8e`, and at 05:19Z for `56ee4384`, the commit that was merged. By the reviewer's rule an answer holds for one named commit only. It accepts nothing for Phase 2B and says nothing about production.
 
@@ -487,12 +487,12 @@ The session that made the independent review checked the corrections of section 
 | Its own build of `5ce82d8e` on a Mac, in a clone of its own | 515 of 515 tests of the vault passed |
 | One seed of the kill test on that build | 200 kills, 8 vaults, no breach. The reviewer also recomputed run 7 of section 4A from its log and came to the same numbers |
 | The experiment with two tenants, a held lock and the real programs | 60 batches of the other tenant took 3.46 s with the lock held and 3.97 s without. At `18409103` they had taken 18.2 s |
-| 21 new deliberate mistakes | 15 noticed, 6 not. Of the six the code is right today, but no test of this repository would have noticed the change |
+| 21 deliberate mistakes: 15 new, 6 repeated from the first review | 15 noticed, 6 not. All 6 repeated ones are noticed now, three of which no test had noticed before. The 6 not noticed are all new ones: the code is right today, but no test of this repository would have noticed the change |
 | Hosted run 51699649039 on `5ce82d8e` | 20 of 20 jobs passed at the first attempt |
 
 **`56ee4384` is `5ce82d8e` with main at `7f76992d` merged in.** The merge had conflicts in three documents and changed no code of the vault: `native/`, `scripts/`, `cmake/`, `.github/` and the root build files are the same objects in both. The reviewer built and ran nothing on this commit and relied on that. Hosted run 51724929523 on it passed 20 of 20 jobs. One of them, "Native Linux (gcc-13)", passed at its second attempt; its first was cancelled after 30 minutes while tools were still being installed, before anything was built.
 
-**Findings of this check: nine, all low or notes.** None of them can lose, change or wrongly acknowledge evidence, and none had to be fixed before the merge. The first says that the correction of F7 covers batches and not the first message of a session. The others are about waiting for locks in rarer cases, the tests that the six unnoticed mistakes ask for, what the service's log leaves out, and wording. They are **open** at the commit that adds this section. Corrections and tests are being prepared in a change of their own; what is not corrected goes into the register.
+**Findings of this check: nine, all low or notes.** None of them can lose, change or wrongly acknowledge evidence, and none had to be fixed before the merge. One says that the correction of F7 is not complete. The others are about one tenant that slows the others in rarer cases, what is recorded while a lock is held, one check in the reader of bundles, missing tests, the service's log, and wording. They are **open** at the commit that adds this section. Corrections and tests are being prepared in a change of their own; what is not corrected goes into the register.
 
 **The merge.** Pull request #39 was merged on 2026-12-25 at 05:20:25Z as `3bc977a1`, whose tree is that of `56ee4384`. Hosted run 51731067690 on that merge passed 20 of 20 jobs at the first attempt.
 
