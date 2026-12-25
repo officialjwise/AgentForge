@@ -473,7 +473,9 @@ test("signing in with Google and GitHub", async (t) => {
       const { body } = await post(tokens + "/auth/device", asked);
       const { page } = tab(at);
       await page.open(body.verification_uri_complete);
-      await page.submit("", { accept: "" });
+      // Whoever has agreed to this program before may not be asked again.
+      if (/name="accept"/.test(page.html)) await page.submit("", { accept: "" });
+      assert.equal(page.title, "Device connected");
       const { device_code } = body;
       const fields = { ...program, grant_type: deviceGrant, device_code, code_verifier: verifier };
       return () => post(tokens + "/token", fields);
