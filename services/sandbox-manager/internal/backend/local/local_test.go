@@ -333,6 +333,10 @@ func TestCrash(t *testing.T) {
 	if s, err := b.StartRun(t.Context(), req); err != nil || s.Phase != domain.PhaseIndeterminate {
 		t.Errorf("the same start again: %+v %v", s, err)
 	}
+	err = b.CancelRun(t.Context(), domain.CancelRequest{Run: req.Run, Attempt: req.Attempt, Token: 1, Mode: domain.Terminate})
+	if !domain.Is(err, domain.OutcomeUnknown) {
+		t.Errorf("a stop of a process that the worker lost: %v", err)
+	}
 	next := following(req)
 	for _, when := range []string{"before a cleanup", "after one", "after two"} {
 		if s, err := b.ResumeRun(t.Context(), next); !domain.Is(err, domain.OutcomeUnknown) {
@@ -425,6 +429,41 @@ func TestCrashWhileStarting(t *testing.T) {
 	}
 	close(s.go_)
 	a.Close()
+}
+
+// Without the root of its workspace the worker still looks for a process that it left there, and says that
+// it cannot stop it.
+func TestProcessInRootTakenAway(t *testing.T) {
+	first, second := directory(t), directory(t)
+	config := Config{State: t.TempDir(), Roots: []string{first}}
+	a, err := New(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := start(t, a, workspace(t, a), nil, "sleep", "30")
+	stream, err := a.Events(t.Context(), req.Run, req.Attempt, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-stream
+	started := <-stream
+	if err := a.log.Close(); err != nil { // As after a crash.
+		t.Fatal(err)
+	}
+	config.Roots = []string{second}
+	b := adapter(t, config)
+	err = b.CancelRun(t.Context(), domain.CancelRequest{Run: req.Run, Attempt: req.Attempt, Token: 1, Mode: domain.Terminate})
+	if !domain.Is(err, domain.OutcomeUnknown) {
+		t.Errorf("a stop: %v", err)
+	}
+	left := domain.CleanupItem{Kind: "process", Ref: started.Process, Reason: "may_still_run"}
+	if r, err := b.Cleanup(t.Context(), req.Run); err != nil || !slices.Contains(r.Retained, left) {
+		t.Errorf("while it runs: %+v %v", r, err)
+	}
+	a.Close()
+	if r, err := b.Cleanup(t.Context(), req.Run); err != nil || slices.Contains(r.Retained, left) {
+		t.Errorf("after its end: %+v %v", r, err)
+	}
 }
 
 // The directory of a workspace is not another one that takes its place while it is being opened.

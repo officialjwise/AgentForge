@@ -240,6 +240,17 @@ func TestEverything(t *testing.T) {
 		t.Errorf("cancelling what has ended: %s", out)
 	}
 
+	var report runtimev1.CleanupReport
+	if err := protojson.Unmarshal([]byte(s.must("runs", "cleanup", "-run", r.RunId)), &report); err != nil || report.ScopeId != r.RunId || report.CleanupId == "" {
+		t.Errorf("the cleanup report of the run: %v, %v", &report, err)
+	}
+	if _, err := s.ctl("orchestrator", "workspaces", "cleanup", "-workspace", w.WorkspaceId); err == nil || !strings.Contains(err.Error(), string(domain.NotFound)) {
+		t.Errorf("a report that is not there: %v", err)
+	}
+	if _, err := s.ctl("stranger", "runs", "cleanup", "-run", r.RunId); err == nil || !strings.Contains(err.Error(), string(domain.NotFound)) {
+		t.Errorf("the report of another tenant: %v", err)
+	}
+
 	// Who may not see it.
 	for client, want := range map[string]domain.Code{"viewer": domain.Forbidden, "unknown": domain.Forbidden, "stranger": domain.NotFound} {
 		if _, err := s.ctl(client, "runs", "cancel", "-run", r.RunId); err == nil || !strings.Contains(err.Error(), string(want)) {
@@ -255,6 +266,8 @@ func TestEverything(t *testing.T) {
 	s.files(w.WorkspaceId)
 	if out := s.must("workspaces", "destroy", "-workspace", w.WorkspaceId); !strings.Contains(out, `"removed"`) {
 		t.Errorf("destroying: %s", out)
+	} else if again := s.must("workspaces", "cleanup", "-workspace", w.WorkspaceId); again != out {
+		t.Errorf("the report afterwards is %s instead of %s", again, out)
 	}
 
 	log := s.log.String()

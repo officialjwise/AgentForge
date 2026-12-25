@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -570,34 +571,253 @@ func TestUnknownOutcome(t *testing.T) {
 	b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
 	stranger := scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone))
 	b.attach("one", stranger)
-	if r := b.closes(run, ""); r.Reason != domain.OutcomeUnknown {
-		t.Errorf("with another journal: %s", r.Reason)
+	if r := b.reaches(run, statemachine.RunUnknownOutcome, statemachine.RunClosed); r.State != statemachine.RunUnknownOutcome || r.Reason != domain.OutcomeUnknown {
+		t.Errorf("with another journal: %s, %s", r.State, r.Reason)
 	}
+	b.leaves(run, "may_still_run") // And so is its word that nothing is left.
 }
 
 func TestWorkerNeverReturns(t *testing.T) {
 	b, a, c, w := simple(t, func(c *Config) { c.Patience, c.Reconcile = 200*time.Millisecond, 300*time.Millisecond })
+	other := b.workspace(b.backendID())
 	run := b.run(w, "sleep", "30")
 	b.reaches(run, statemachine.RunRunning)
 	c.cut()
-	r := b.reaches(run, statemachine.RunCleaningUp)
+	r := b.reaches(run, statemachine.RunUnknownOutcome)
 	if r.Reason != domain.OutcomeUnknown {
 		t.Errorf("%s", r.Reason)
 	}
-	late := b.closes(b.run(w, "true"), "")
+	late := b.closes(b.run(other, "true"), "")
 	if late.Reason != domain.BackendUnavailable {
 		t.Errorf("without a backend: %s", late.Reason)
 	}
-	// Afterwards the process is stopped by whoever cleans up. What was said about the run stays.
-	for _, at := range []domain.CancelRequest{{Run: run, Attempt: r.Last.ID, Token: 1, Mode: domain.Terminate}} {
-		if err := a.CancelRun(t.Context(), at); err != nil {
-			t.Fatal(err)
-		}
-	}
+	// A stop ends the process once the worker is back. What was said about the run stays.
+	b.cancel(run, domain.Terminate)
 	b.attach("one", a)
 	if r := b.closes(run, ""); r.Reason != domain.OutcomeUnknown {
 		t.Errorf("%s", r.Reason)
 	}
+}
+
+// A stop reaches a process whose run counts as unknown, whenever it is asked for. The run closes only
+// after its process has ended, and that would take five minutes without the stop.
+func TestStopAfterUnknownOutcome(t *testing.T) {
+	for name, c := range map[string]struct {
+		argv []string
+		// early is asked for while the run is lost, away while the worker is, and late when it is back.
+		early, away, late domain.CancelMode
+		hold              bool
+	}{
+		"before the outcome is unknown":         {argv: []string{"sleep", "300"}, early: domain.Graceful},
+		"while the worker is away":              {argv: []string{"sleep", "300"}, away: domain.Graceful},
+		"after it is back":                      {argv: []string{"sleep", "300"}, late: domain.Graceful},
+		"terminate after graceful":              {argv: []string{fake.Stubborn}, away: domain.Graceful, late: domain.Terminate},
+		"while the workspace is held":           {argv: []string{"sleep", "300"}, late: domain.Terminate, hold: true},
+		"held, and asked while it was not here": {argv: []string{"sleep", "300"}, away: domain.Terminate, hold: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, a, cable, w := simple(t, func(c *Config) { c.Reconcile = 300 * time.Millisecond })
+			run := b.run(w, c.argv...)
+			last := b.reaches(run, statemachine.RunRunning).Last
+			cable.cut()
+			b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+			if c.early != "" {
+				b.cancel(run, c.early)
+			}
+			b.reaches(run, statemachine.RunUnknownOutcome)
+			if c.away != "" {
+				b.cancel(run, c.away)
+			}
+			if c.hold {
+				if err := b.hold(w, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			b.attach("one", a)
+			if c.late != "" {
+				time.Sleep(200 * time.Millisecond)
+				if s, _ := a.Attempt(t.Context(), run, last.ID); s.Phase != domain.PhaseRunning || b.look(run).State != statemachine.RunUnknownOutcome {
+					t.Fatalf("without a stop the process is %s and the run %s", s.Phase, b.look(run).State)
+				}
+				b.cancel(run, c.late)
+			}
+			if c.hold {
+				b.until("the process has ended", func() bool {
+					s, _ := a.Attempt(t.Context(), run, last.ID)
+					return s.Phase == domain.PhaseFinished
+				})
+				if r := b.look(run); r.State != statemachine.RunUnknownOutcome {
+					t.Errorf("the hold was not kept: %s", r.State)
+				}
+				if err := b.hold(w, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := b.closes(run, "")
+			if r.Reason != domain.OutcomeUnknown || r.Last.State != statemachine.AttemptUnknownOutcome {
+				t.Errorf("%s, %s", r.Reason, r.Last.State)
+			}
+			// It is known to have ended, so there is nothing that a stop could not reach.
+			b.cancel(run, domain.Terminate)
+			once(t, a)
+		})
+	}
+}
+
+// leaves waits until the newest report of a run names its process with this reason.
+func (b *bench) leaves(run, reason string) (process string) {
+	b.Helper()
+	b.until("the report says "+reason, func() bool {
+		var report domain.CleanupReport
+		err := b.b.Store.In(b.Context(), b.tenant, func(tx *store.Tx) (err error) {
+			report, err = tx.LastCleanup(b.Context(), domain.Run, run)
+			return err
+		})
+		if err != nil && !domain.Is(err, domain.NotFound) {
+			b.Fatal(err)
+		}
+		for _, i := range report.Retained {
+			if i.Kind == "process" && i.Reason == reason {
+				process = i.Ref
+				return true
+			}
+		}
+		return false
+	})
+	return process
+}
+
+// blocked checks that nobody can use or remove a workspace while a process may still run in it, and that
+// the run says so.
+func (b *bench) blocked(w, run string) {
+	b.Helper()
+	_, err := b.b.CreateRun(b.Context(), b.tenant, b.request(command(w, "/bin/echo")))
+	refuses(b, "another run beside it", err, domain.WorkspaceNotReady)
+	err = b.b.files(b.Context(), b.tenant, w, auth.Caller{}, func(context.Context, backend.Files) (*events.FileChange, error) {
+		b.Error("the files were used")
+		return nil, nil
+	})
+	refuses(b, "its files", err, domain.WorkspaceNotReady)
+	_, err = b.b.DestroyWorkspace(b.Context(), b.tenant, w, 0)
+	refuses(b, "destroying it", err, domain.InvalidTransition)
+	r := b.look(run)
+	if r.State != statemachine.RunUnknownOutcome || r.Result != "" || r.Reason != domain.OutcomeUnknown || !toRun(r, nil).NeedsAttention {
+		b.Errorf("the run is shown as %s, %q, %s", r.State, r.Result, r.Reason)
+	}
+	_, err = b.resume(run, r.Last.ID)
+	refuses(b, "a resume beside it", err, domain.OutcomeUnknown)
+}
+
+// If nobody can reach what may still run, a stop is refused and does not look as if it had worked. The run
+// needs attention and its workspace is not used again, whatever is done to it, until the worker that had
+// the run says that nothing is left.
+func TestProcessOutOfReach(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	run := b.run(w, fake.Stubborn)
+	last := b.reaches(run, statemachine.RunRunning).Last
+	c.cut()
+	b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+	stranger := scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone)) // With another journal.
+	_, c = b.attach("one", stranger)
+	if ref := b.leaves(run, "may_still_run"); ref != last.ID {
+		t.Errorf("the report names %s", ref)
+	}
+	impossible := func(when string) {
+		t.Helper()
+		before := b.look(run)
+		_, err := b.b.CancelRun(t.Context(), b.tenant, run, domain.Terminate, "svc_test")
+		refuses(t, "a stop that reaches nothing, "+when, err, domain.OutcomeUnknown)
+		if r := b.look(run); r.Version != before.Version || r.CancelMode != "" {
+			t.Errorf("the refused stop changed the run: %+v", r)
+		}
+	}
+	impossible("at first")
+	b.blocked(w, run)
+
+	if err := b.hold(w, true); err != nil {
+		t.Fatal(err)
+	}
+	impossible("on hold")
+	if err := b.hold(w, false); err != nil {
+		t.Fatal(err)
+	}
+	b.spaceIs(w, statemachine.WorkspaceInUse)
+	impossible("after the hold")
+	b.blocked(w, run)
+
+	// However long it was not used, it is not removed.
+	if _, err := b.db.Owner.Exec(t.Context(), "UPDATE runtime.workspaces SET last_activity_at=now()-interval '40 days'"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(4 * b.config.Sweep)
+	b.spaceIs(w, statemachine.WorkspaceInUse)
+
+	// A restart of the broker forgets nothing.
+	b.b.Close()
+	c.cut()
+	b.start()
+	_, c = b.attach("one", stranger)
+	impossible("after a restart")
+	b.blocked(w, run)
+
+	// The worker that had the run comes back. It still holds the process, so a stop works again.
+	c.cut()
+	b.until("the stranger is gone", func() bool { return b.b.connected(last.Backend) == nil })
+	b.attach("one", a)
+	b.leaves(run, "still_runs")
+	b.blocked(w, run)
+	b.cancel(run, domain.Terminate)
+	if r := b.closes(run, ""); r.Reason != domain.OutcomeUnknown {
+		t.Errorf("%s", r.Reason)
+	}
+	b.spaceIs(w, statemachine.WorkspaceIdle)
+	b.closes(b.run(w, "true"), domain.Succeeded)
+	once(t, a)
+}
+
+// A stop that nobody can carry out is refused in a held workspace as well, although nobody has looked for
+// the process there.
+func TestOutOfReachOnHold(t *testing.T) {
+	b, _, c, w := simple(t, nil)
+	run := b.run(w, fake.Stubborn)
+	b.reaches(run, statemachine.RunRunning)
+	if err := b.hold(w, true); err != nil {
+		t.Fatal(err)
+	}
+	c.cut()
+	b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+	b.attach("one", scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone)))
+	b.leaves(run, "may_still_run")
+	_, err := b.b.CancelRun(t.Context(), b.tenant, run, domain.Terminate, "svc_test")
+	refuses(t, "a stop that reaches nothing", err, domain.OutcomeUnknown)
+	if r := b.look(run); r.State != statemachine.RunUnknownOutcome {
+		t.Errorf("the run is %s", r.State)
+	}
+}
+
+// While it is being found out what became of a run, no other one starts in its workspace: a process that
+// nobody can reach may turn up.
+func TestNoStartBesideLostRun(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	run := b.run(w, fake.Stubborn)
+	b.reaches(run, statemachine.RunRunning)
+	c.cut()
+	b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+	waiting := b.run(w, "true")
+	ask, on := make(chan struct{}, 10), make(chan struct{})
+	again := plug(a)
+	again.Adapter = asked{a, func() { ask <- struct{}{}; <-on }}
+	b.attach("one", again)
+	<-ask // The worker is there, and has not answered yet.
+	time.Sleep(300 * time.Millisecond)
+	if r := b.look(waiting); r.State != statemachine.RunAccepted {
+		t.Errorf("the other run is %s", r.State)
+	}
+	close(on)
+	b.closes(waiting, domain.Succeeded)
+	b.cancel(run, domain.Terminate)
+	b.closes(run, domain.Killed)
+	once(t, a)
 }
 
 // realBackend is a bench with a local backend that starts real processes, and one workspace on it.
@@ -645,6 +865,78 @@ func realBackend(t *testing.T, change func(*Config)) (b *bench, a *local.Adapter
 	}
 	c.cut()
 	return b, a, config, connect, space.ID
+}
+
+// The same with a real process.
+func TestStopOfRealProcess(t *testing.T) {
+	b, a, _, connect, w := realBackend(t, func(c *Config) { c.Reconcile = 300 * time.Millisecond })
+	c := connect(a)
+	run := b.run(w, "/bin/sleep", "300")
+	b.reaches(run, statemachine.RunRunning)
+	var pid int
+	err := b.db.Owner.QueryRow(t.Context(), "SELECT (payload->>'os_pid')::int FROM runtime.run_events WHERE type='run.process.started'").Scan(&pid)
+	if err != nil || pid <= 1 {
+		t.Fatal(pid, err)
+	}
+	c.cut()
+	b.reaches(run, statemachine.RunUnknownOutcome)
+	connect(a)
+	time.Sleep(200 * time.Millisecond)
+	if err := syscall.Kill(pid, 0); err != nil {
+		t.Fatalf("the process ended without a stop: %v", err)
+	}
+	b.cancel(run, domain.Graceful)
+	b.closes(run, "")
+	if err := syscall.Kill(pid, 0); err == nil {
+		t.Error("the run is closed and its process still runs")
+	}
+}
+
+// A worker that crashed leaves its process behind, and cannot stop it after its restart. Nothing else is
+// done in the workspace, and the run is not resumed, before the process has ended.
+func TestProcessOfCrashedWorker(t *testing.T) {
+	b, a, config, connect, w := realBackend(t, nil)
+	c := connect(a)
+	run := b.run(w, "/bin/sleep", "300")
+	first := b.reaches(run, statemachine.RunRunning).Last
+	// The state folder as a crash leaves it: it has the start of the process, and nobody waits for the end.
+	state := t.TempDir()
+	if err := os.CopyFS(state, os.DirFS(config.State)); err != nil {
+		t.Fatal(err)
+	}
+	c.cut()
+	config.State = state
+	restarted, err := local.New(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { restarted.Close() })
+	c = connect(restarted)
+	b.leaves(run, "may_still_run")
+	r := b.look(run)
+	b.blocked(w, run)
+	_, err = b.b.CancelRun(t.Context(), b.tenant, run, domain.Terminate, "svc_test")
+	refuses(t, "a stop that cannot reach it", err, domain.OutcomeUnknown)
+
+	c.cut()
+	b.until("the worker is away", func() bool { return b.b.connected(r.Backend) == nil })
+	if err := a.Close(); err != nil { // It ends its process.
+		t.Fatal(err)
+	}
+	_, err = b.resume(run, first.ID)
+	refuses(t, "a resume while nobody can look", err, domain.OutcomeUnknown)
+	_, err = b.b.CreateRun(t.Context(), b.tenant, b.request(command(w, "/bin/echo")))
+	refuses(t, "another run while nobody can look", err, domain.WorkspaceNotReady)
+	connect(restarted)
+	if r = b.closes(run, ""); r.Reason != domain.OutcomeUnknown || r.Last.State != statemachine.AttemptUnknownOutcome {
+		t.Errorf("after the end of the process: %s, %s", r.Reason, r.Last.State)
+	}
+	if r, err = b.resume(run, first.ID); err != nil || r.Last.No != 2 || r.Last.Parent != first.ID {
+		t.Fatalf("a resume after its end: %+v %v", r.Last, err)
+	}
+	b.reaches(run, statemachine.RunRunning)
+	b.cancel(run, domain.Terminate)
+	b.closes(run, domain.Killed)
 }
 
 func (b *bench) spaceIs(w string, want statemachine.WorkspaceState) {
@@ -1128,6 +1420,12 @@ func randomLife(t *testing.T, r *rand.Rand, steps int) {
 	}
 	programs := [][]string{{"true"}, {"false"}, {"nothing"}, {"echo", "x"}, {fake.Chatty, "30"}, {"sleep", "0.05"}, {"sleep", "30"}, {fake.Stubborn}, {fake.Forgets}}
 	var runs []string
+	// After a crash in a held workspace nobody has looked yet whether the process is gone.
+	stop := func(run string, mode domain.CancelMode) {
+		if _, err := b.b.CancelRun(t.Context(), b.tenant, run, mode, "svc_test"); err != nil && !domain.Is(err, domain.OutcomeUnknown) {
+			t.Fatal(err)
+		}
+	}
 	for range steps {
 		switch n := r.IntN(100); {
 		case n < 45 || len(runs) == 0:
@@ -1140,11 +1438,11 @@ func randomLife(t *testing.T, r *rand.Rand, steps int) {
 				runs = append(runs, run.ID)
 			}
 		case n < 65:
-			b.cancel(runs[r.IntN(len(runs))], []domain.CancelMode{domain.Graceful, domain.Terminate}[r.IntN(2)])
+			stop(runs[r.IntN(len(runs))], []domain.CancelMode{domain.Graceful, domain.Terminate}[r.IntN(2)])
 		case n < 75:
 			run := b.look(runs[r.IntN(len(runs))])
 			if _, err := b.resume(run.ID, run.Last.ID); err != nil && !domain.Is(err, domain.InvalidTransition) &&
-				!domain.Is(err, domain.WorkspaceNotReady) && !domain.Is(err, domain.PreconditionFailed) {
+				!domain.Is(err, domain.WorkspaceNotReady) && !domain.Is(err, domain.PreconditionFailed) && !domain.Is(err, domain.OutcomeUnknown) {
 				t.Fatal(err)
 			}
 		case n < 82:
@@ -1199,7 +1497,7 @@ func randomLife(t *testing.T, r *rand.Rand, steps int) {
 		for _, run := range runs {
 			if s := b.look(run); s.State != statemachine.RunClosed {
 				open++
-				b.cancel(run, domain.Terminate)
+				stop(run, domain.Terminate)
 			}
 		}
 		if open > 0 {
