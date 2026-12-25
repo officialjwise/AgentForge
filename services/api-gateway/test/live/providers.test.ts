@@ -18,7 +18,7 @@ const tool = (name: string) =>
   import(pathToFileURL(resolve("../../infrastructure/identity", name)).href) as Promise<any>;
 
 test("signing in with Google and GitHub", async (t) => {
-  const { Page, pkce, post, start } = await tool("pages.mjs");
+  const { Page, pkce, plain, post, start } = await tool("pages.mjs");
   const people = await tool("test/people.mjs");
   const { Passkey } = await tool("test/passkey.mjs");
   const { provisionRealm, realms } = await tool("provision.mjs");
@@ -51,8 +51,8 @@ test("signing in with Google and GitHub", async (t) => {
   const f: Setup = await setup({ clock: new Clock() });
   t.after(async () => {
     simulated.stop();
-    await people.kc.del("/" + realm);
-    await f.close();
+    // Open connections would keep the whole run waiting.
+    await people.kc.del("/" + realm).finally(() => f.close());
   });
   assert.deepEqual(made.providers, { google: "configured", github: "configured" });
   const account = (name: string, options = {}) =>
@@ -399,6 +399,32 @@ test("signing in with Google and GitHub", async (t) => {
     throw Error("No further message arrived");
   }
   const chosen = (value: string) => ({ "password-new": value, "password-confirm": value });
+  // The account at the provider that has this address.
+  async function accountOf(email: string) {
+    const found = await people.kc.get(
+      `/${realm}/users?exact=true&email=${encodeURIComponent(email)}`,
+    );
+    return found[0] && { ...found[0], path: `/${realm}/users/${found[0].id}` };
+  }
+  // The provider closes an account for a while after a few wrong tries. Here every try counts as the first,
+  // so that none looks closed only because of the ones before it.
+  async function forgive(email: string) {
+    const there = await accountOf(email);
+    if (there)
+      await people.kc.del(
+        `/${realm}/attack-detection/brute-force/users/${there.id}`,
+        undefined,
+        [404],
+      );
+  }
+  // What they put on the account themselves, in both rounds. The provider refuses a password or a name that
+  // it has had before, and that would look like a closed way too. So each of these is new.
+  interface Kit {
+    passwords: string[];
+    submitted?: string;
+    passkeys: any[];
+    apps: { label: string; value: string }[];
+  }
 
   // Somebody who had the password and one code, and read the mail for a while, prepares every way back that
   // the pages and programs offer. Each of these says later whether it leads into the account.
@@ -413,6 +439,7 @@ test("signing in with Google and GitHub", async (t) => {
     at: At,
     theirs: Someone,
     mailed: (email: string) => Promise<string>,
+    kit: Kit,
   ) {
     const mine = (json: any) => json?.user?.id === user;
     const byToken = async (token?: string) =>
@@ -484,7 +511,26 @@ test("signing in with Google and GitHub", async (t) => {
     assert.equal(await byToken(held.access_token), true);
     const fetchLater = await device();
     const accountOfKeycloak = await accountPage(tab(at).page);
-    const newPassword = (page: any) => page.submit("kc-passwd-update-form", chosen(theirPassword));
+    const passwords = async () => {
+      const there = await accountOf(who.email);
+      const all: { type: string }[] = there ? await people.kc.get(there.path + "/credentials") : [];
+      return JSON.stringify(all.filter(({ type }) => type.startsWith("password")));
+    };
+    const newPassword = async (page: any) => {
+      const before = await passwords();
+      kit.submitted = "Somebody else's " + ++last;
+      await page.submit("kc-passwd-update-form", chosen(kit.submitted));
+      if ((await passwords()) !== before) kit.passwords.push(kit.submitted);
+    };
+    // Something else than what the page asks for first.
+    const another = async (page: any, what: string) => {
+      await page.submit("kc-select-try-another-way-form", { tryAnotherWay: "on" });
+      const choice = [...page.html.matchAll(/<button\s([^>]*)>([\s\S]*?)<\/button>/g)].find(
+        ([, , label]) => plain(label).includes(what),
+      );
+      assert.ok(choice, `No choice "${what}"`);
+      await page.submit("", { authenticationExecution: /value="([^"]*)"/.exec(choice[1])![1] });
+    };
 
     const since = Date.now();
     const ways: Ways = {
@@ -514,17 +560,25 @@ test("signing in with Google and GitHub", async (t) => {
       },
       "a page for an app": async () => {
         const [, value] = /name="totpSecret" value="([^"]+)"/.exec(app.page.html)!;
-        await app.page.submit("kc-totp-settings-form", { totp: people.code(value) });
+        const label = "Theirs " + ++last;
+        kit.apps.push({ label, value: value! });
+        // Without a name it is refused when the account has another one.
+        const fields = { totp: people.code(value), userLabel: label };
+        await app.page.submit("kc-totp-settings-form", fields);
         return byPage(app);
       },
       "a page for a passkey": async () => {
-        await new Passkey("Theirs").register(passkey.page);
+        const key = new Passkey("Theirs " + ++last);
+        kit.passkeys.push(key);
+        await key.register(passkey.page);
         return byPage(passkey);
       },
       "a link to another address": async () => {
         await new Page().open(move);
-        const named = encodeURIComponent(elsewhere);
-        return (await people.kc.get(`/${realm}/users?exact=true&email=${named}`)).length > 0;
+        const moved = await accountOf(elsewhere);
+        // Put back, so that everything after it is tried on the same account.
+        if (moved) await people.kc.put(moved.path, { email: who.email });
+        return !!moved;
       },
       "a page after the password": async () => {
         await factor.page.submit("kc-otp-login-form", { otp: people.code(undefined, -1) });
@@ -566,22 +620,58 @@ test("signing in with Google and GitHub", async (t) => {
         await simulated.approve(next.page, theirs);
         return byPage(next);
       },
-      "the password that they chose": async () => {
-        const next = await begin();
-        await next.page.submit("kc-form-login", { username: who.email, password: theirPassword });
-        return byPage(next);
+      // The newest password that they set, alone and with each passkey and each app that they registered.
+      "what they put on the account": async () => {
+        const password = kit.passwords.at(-1) ?? kit.submitted;
+        const begun = async () => {
+          await forgive(who.email);
+          const next = await begin();
+          await next.page.submit("kc-form-login", { username: who.email, password });
+          return next;
+        };
+        const alone = await begun();
+        if (await byPage(alone)) return true;
+        // The password was refused, so nothing that comes after it is asked for.
+        if (alone.page.tag("kc-form-login")) return false;
+        for (const key of kit.passkeys) {
+          const next = await begun();
+          try {
+            if (!next.page.tag("webauth")) await another(next.page, "Use a passkey");
+            await key.use(next.page);
+          } catch {
+            continue;
+          }
+          if (await byPage(next)) return true;
+        }
+        const there = await accountOf(who.email);
+        const held: { id: string; userLabel?: string }[] = await people.kc.get(
+          there.path + "/credentials",
+        );
+        for (const { label, value } of kit.apps) {
+          const selectedCredentialId = held.find((c) => c.userLabel === label)?.id;
+          if (!selectedCredentialId) continue;
+          const next = await begun();
+          // A code is accepted once, and the round before may have used the one of this moment.
+          for (const ahead of [1, 0, -1]) {
+            if (!next.page.tag("kc-otp-login-form")) break;
+            const otp = people.code(value, ahead);
+            await forgive(who.email);
+            await next.page.submit("kc-otp-login-form", { otp, selectedCredentialId });
+            if (await byPage(next)) return true;
+          }
+        }
+        return false;
       },
     };
-    return { since, ways };
+    return { since, ways, email: who.email, kit };
   }
-  const viaGitHub = "?provider=github",
-    theirPassword = "Somebody else's 1";
+  const viaGitHub = "?provider=github";
   // Tries all of them before anything is judged, so that a failure names every way in. A page that leads
   // nowhere any more often has no form for the next step.
   async function attack(
     t: TestContext,
     when: string,
-    { since, ways }: { since: number; ways: Ways },
+    { since, ways, email, kit }: Awaited<ReturnType<typeof prepare>>,
   ) {
     const age = Math.round((Date.now() - since) / 1000);
     // Keycloak ends such a page after five minutes by itself, and then it would prove nothing.
@@ -590,23 +680,25 @@ test("signing in with Google and GitHub", async (t) => {
       stopped: Record<string, string> = {};
     for (const [way, attempt] of Object.entries(ways))
       try {
+        await forgive(email);
         if (await attempt()) led.push(way);
       } catch (e) {
         stopped[way] = (e as Error).message;
       }
     t.diagnostic(`${when}, ${age} s old, led in: ${JSON.stringify(led)}`);
     t.diagnostic(`${when}, stopped before the end: ${JSON.stringify(stopped)}`);
+    // A password that was taken is a way in, whatever comes after it.
+    const taken = kit.passwords.splice(0).length;
+    if (taken) led.push(`${taken} new passwords`);
+    t.diagnostic(`${when}, passwords that were taken: ${taken}`);
     return led;
   }
   // What the account at the provider can be used with, and whose it is.
   async function held(email: string) {
-    const [there] = await people.kc.get(
-      `/${realm}/users?exact=true&email=${encodeURIComponent(email)}`,
-    );
-    const path = `/${realm}/users/${there?.id}`;
+    const there = await accountOf(email);
     return {
-      ways: there ? await people.factors({ path }) : undefined,
-      connected: there ? (await connected({ path })).map((x) => x.identityProvider) : undefined,
+      ways: there && (await people.factors(there)),
+      connected: there && (await connected(there)).map((x) => x.identityProvider),
       asked: there?.requiredActions,
     };
   }
@@ -637,9 +729,10 @@ test("signing in with Google and GitHub", async (t) => {
         await arrive(at);
         assert.deepEqual((await held(who.email)).connected, ["github"]);
         // One set for right after the reset, and one for when the right person is back.
+        const kit: Kit = { passwords: [], passkeys: [], apps: [] };
         const sets = [
-          await prepare(who, user.id, at, theirs, mailed),
-          await prepare(who, user.id, at, theirs, mailed),
+          await prepare(who, user.id, at, theirs, mailed, kit),
+          await prepare(who, user.id, at, theirs, mailed, kit),
         ] as const;
 
         if (disabled) {
@@ -660,6 +753,7 @@ test("signing in with Google and GitHub", async (t) => {
         await nextSecond();
         const first = await attack(t, "right after it", sets[0]);
         const left = await held(who.email);
+        t.diagnostic("then on the account: " + JSON.stringify(left));
 
         // The way back is the one that they read about, and it leads to everything that was theirs.
         const back = await forgot(who.email);
