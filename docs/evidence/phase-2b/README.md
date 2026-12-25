@@ -1,8 +1,8 @@
 # Phase 2B evidence: the development evidence vault
 
-What was run for Phase 2B, where, and with which result. Last updated 2026-12-23.
+What was run for Phase 2B, where, and with which result. Last updated 2026-12-25.
 
-**The vault is implemented for development. The phase is not complete and not accepted.** Sections 2 to 9 ran on one Mac, with synthetic data and test keys. The hosted jobs of the pull request ran the same tests on Linux x86-64 with GCC 13 and Clang 18, under AddressSanitizer and ThreadSanitizer, and passed (section 2). Nothing here shows what a real loss of power does to a real disk.
+**The vault is implemented for development. The phase is not complete and not accepted.** An independent review of commit `18409103` found nothing critical or high; what was changed after it, and what was run on the changed commit, is in section 15. Sections 2 to 9 ran on one Mac, with synthetic data and test keys. The hosted jobs of the pull request ran the same tests on Linux x86-64 with GCC 13 and Clang 18, under AddressSanitizer and ThreadSanitizer, and passed (section 2). Nothing here shows what a real loss of power does to a real disk.
 
 The wire protocol is unchanged: transport 1.0, with the same messages, fields and limits as before. The design is [ADR-0040](../../adr/ADR-0040-development-evidence-vault.md), adopted for development only; its section 15 lists where the code does not follow it yet. How to use the vault is in the [module's README](../../../native/forge-forensics/README.md). The contracts and pure rules came first and have [a record of their own](foundation.md), with their hosted runs, fuzzing and deliberate mistakes.
 
@@ -86,7 +86,7 @@ Earlier: run 51385006169 on `8cbff66b`: 20 of 20 passed. So did run 51403758491 
 | 7. Isolation matrix; a hold blocks a disposition; tombstone | Local: section 8 |
 | 8. Full and redacted bundles that verify with the library of 2A | Local: section 9 |
 | 9. Sanitizers, fuzzing, benchmarks | AddressSanitizer and ThreadSanitizer: the hosted jobs, section 2. Fuzzing: section 11. The throughput benchmarks and the time to open at 100, 1,000 and 10,000 batches: section 10, measured on the Mac only. **Open:** whether the measured times to open are acceptable is the owner's decision with the design of ADR-0040, section 15 |
-| 10. Documents updated, pull request merged | Documents: done in this change. **Open:** the pull request of the vault is a draft; it merges only with the owner's authorization, after the independent review |
+| 10. Documents updated, pull request merged | Documents: done in this change. **Open:** the pull request of the vault is a draft; it merges only under the owner's authorization, after the independent reviewer has checked the corrections of section 15 on the final commit |
 
 ## 4. Crash matrix
 
@@ -134,7 +134,7 @@ What is checked:
 
 Check 6 is the one that cannot be talked round. The others rest on what the service says and on counts, and the client goes on from the number the service names. A batch that was lost and then sent again would look the same to them as a batch that stayed. An entry that is written again has another hash.
 
-**The script was changed four times on the day, each time after a result. All six runs are listed. Runs 1 to 4 do not count. Run 5 was the first complete one; run 6 repeats it with the same script on the programs of the final code.**
+**The script was changed four times on the day, each time after a result. All runs are listed. Runs 1 to 4 do not count. Run 5 was the first complete one; runs 6 and 7 repeat it with the same script: run 6 on the code that the independent review read, run 7 on the code after the corrections that followed it.**
 
 | Run | Script | Seeds | Result |
 |---|---|---|---|
@@ -144,8 +144,12 @@ Check 6 is the one that cannot be talked round. The others rest on what the serv
 | 4 | `0f8004dd`: checks 1 to 6 | 20261223 stopped by the breach in its sixth vault; five not started | **A breach was reported** at the end of that vault: "235 batches were followed in the ledger, the streams were closed with 240". Attributed to the script: see below |
 | 5 | `110f4b34`: checks 1 to 6, corrected | 20261223, 1701, 424242, 7, 31337 and 99: all six complete, none stopped | **No breach.** 48 vaults, 1,200 kills: 311 while starting, 889 while a client was sending |
 | 6 | `110f4b34`, unchanged | The same six: all complete, none stopped | **No breach.** 48 vaults, 1,200 kills: 311 while starting, 889 while a client was sending |
+| 7, first start | `110f4b34`, unchanged | 20261223 begun; how far it came is not known | Cut off on 2026-12-24 when the Mac was shut down because of heat. The log was lost with it. Not counted. It ran on `59e93827` |
+| 7 | `110f4b34`, unchanged | The same six: all complete, none stopped | **No breach.** 48 vaults, 1,200 kills: 307 while starting, 893 while a client was sending |
 
 Runs 3 to 5 used the programs built from `8cbff66b`. The three later commits change only the script. Run 6 used the programs built from the code of `ba81fd85`, with the checkout at `efe728c0`, on 2026-12-24 from 02:04Z.
+
+**Run 7 in numbers.** On the programs and the checkout of `f34be329`, 2026-12-25, 00:22Z to 01:08Z, with three minutes' rest between two seeds. The service had answered 10,723 batches before it was killed. At the closings the vaults held 11,190: those, 148 that were stored but not answered yet when the kill came, and the 319 batches of the closings themselves. All 11,190 were followed in the ledger files, in 127 streams. Of the 1,200 kills, 593 were followed at once by a verification: 547 said "pass" and 46 "incomplete"; none said "fail". In 16 rounds the kill came before the client had connected, and in 7 the client learned nothing from the service.
 
 **Run 6 in numbers.** The service had answered 10,442 batches before it was killed. At the closings the vaults held 10,910: those, 145 that were stored but not answered yet when the kill came, and the 323 batches of the closings themselves. All 10,910 were followed in the ledger files, in 131 streams. Of the 1,200 kills, 600 were followed at once by a verification: 552 said "pass" and 48 "incomplete"; none said "fail". In 14 rounds the kill came before the client had connected, and in 9 the client learned nothing from the service. The seeds are those of run 5. Where a kill falls also depends on the timing of the machine, so the counts differ from run 5.
 
@@ -385,7 +389,7 @@ No collector in this repository knows the wider meanings, so none was tested wit
 | A real loss of power; a real full disk below the vault's own quota | NOT RUN. The kills of section 4A do not show what a loss of power does: a killed process loses nothing that it had written |
 | Two certificates from one authority for one collector name | NOT RUN. Tested with two authorities, because the test PKI does not keep the key of its authority |
 | The error path of a certificate whose key cannot be hashed | NOT RUN on the server's side |
-| An independent review of the order of ingestion and of the integrity rules, which the owner asked for | NOT RUN |
+| An independent review of the order of ingestion and of the integrity rules, which the owner asked for | Done on 2026-12-24 on commit `18409103` by a separate, read-only session: no critical and no high finding (section 15). Its check of the corrections made after it is still to come |
 | The benchmarks ran on one Mac only, with other programs idle beside them, each size from one vault | A known limit. No number here is a capacity claim. Nothing was measured on Linux, on another disk, with several tenants or streams at once, or with batches of another size |
 | The time to open a tenant grows in step with the number of its batches (section 10) | A known limit, the measured side of the deviation of ADR-0040, section 15. At 10,000 batches of 100 records a query took 37 s on this Mac. Derived, and not measured with `access` itself: an access call with the API's limit of 6 seconds would be refused for a tenant of more than roughly 1,500 such batches, and with the highest limit of 30 seconds for more than roughly 8,000. For the owner, with the design of ADR-0040, section 15 |
 | A development vault with the default quota of 2 GiB holds about 6,100 batches of 100 records | A known limit of the default, observed once (section 10). The quota is raised with `forge-evidence policy set`. A full vault refuses and removes nothing |
@@ -409,3 +413,64 @@ python3 -I native/forge-forensics/tests/kill/kill_points.py --build-dir build/de
 cmake --preset bench && cmake --build --preset bench --parallel 1 --target forge_vault_bench
 build/bench/native/forge-forensics/bench/forge-vault-bench --directory "$HOME/vault-bench" --batches 1000
 ```
+
+## 15. After the independent review (2026-12-24)
+
+A separate, read-only session reviewed the vault at commit `18409103` on 2026-12-24. It read the code, built it in a clone of its own, ran the existing tests, one seed of the kill test and a campaign of deliberate mistakes of its own choosing. Its record is kept with the private evidence. Its result: **no critical and no high finding, and no way found to lose, change or wrongly acknowledge evidence.** It recommended "ready after fixes". This section says what was changed afterwards and what was run on the changed commit. The review itself was not repeated on the changed commit: the reviewer's check of the fixes is still to come, and nothing is merged before it.
+
+The owner decided the open points of the review the same day (DEC-1D-300, recorded in coordination records not yet published): fix F1 and F15 together with a power-loss test after a restart; mark in a form a program can read what a bundle does not redact, and warn at export, for development only; a scope may be narrowed or revoked during a hold, and the hold keeps protecting all its evidence; fix the small low findings and list the rest.
+
+**What the review found and what was done.** The commits of this branch after `18409103` are `8a7d3617`, `3232da85`, `23de7559`, `09a2af92`, `ab48cb2c`, `50c8011f`, `73f3a64f`, `dffd3514`, `a24676e2`, `59e93827`, the merge of main `eb73364c` (it changes nothing under `native/`), and then `8a2118f4`, `a2829c69` and `f34be329`. The last with code of the product is `8a2118f4`. The first ten were written with Claude Fable 5.2, the merge and what follows it with Claude Opus 5.6. The independent review was not made by the session that wrote them.
+
+| Finding | What it is | What was done |
+|---|---|---|
+| F1, medium | While another program held one tenant's lock, the service's one writer thread waited up to 5 s for it in every round of upkeep and for every batch of that tenant, and the batches of all other tenants waited behind it | **Fixed** (`8a7d3617`). The service waits a quarter of a second for a batch or a HELLO, then answers "come back" and leaves the tenant alone for three quarters of a second; upkeep tries a lock once. `forge-evidence ingest` waits as before |
+| F15, low | A tenant whose lock was held while the service started stayed blocked until the next start | **Fixed with F1** (`8a7d3617`). The tenant is left unopened, and its next batch, its next HELLO or the next round of upkeep opens it. Still open ([DC-EVD-031](../../planning/deferred-capabilities.md)): until then its bytes are not counted in the size of the vault, and the start still waits 5 s for each held lock |
+| No test noticed the removal of a flush before a HELLO answer | A gap in the tests, not a fault of the code | **Three tests added** (`3232da85`) under the crash-matrix label, and a HELLO twin of the duplicate test (`8a7d3617`): what a HELLO calls held survives a loss of power; a first batch answered after a restart survives it; and the walk the reviewer asked for, which stops, restarts, answers a resend and then loses power at every changing operation. **Two more** (`a2829c69`) do the same where a log begins a new segment, with segments of 4,096 bytes |
+| F2, medium | A bundle marked "redacted" carries its custody records and the manifest's own names in full | **Marked, not removed** (`ab48cb2c`, `50c8011f`). Export manifest 1.2 has `not_redacted` and `schema_minor`, both optional; the vault writes them into every manifest; `forge-evidence export` warns on standard error at every export and names the parts in its answer. For development with synthetic data only. Removing the names is required before any other use ([DC-EVD-028](../../planning/deferred-capabilities.md)) |
+| F14, low, a decision | A case's scope can be narrowed, closed or revoked while a hold is in force | **Decided by the owner: it may, and the hold keeps protecting everything.** The code already did that. A test now shows it (`73f3a64f`): after each of the three changes and after a restart every batch is still held and cannot be disposed of |
+| F13, low | A vault in the weaker flush mode still tells a collector `durable: true` | **Fixed in part** (`dffd3514`). `forge-ingestd` refuses such a vault unless it is started with `--serve-process-crash-only`. With that option the answer to the collector is unchanged ([DC-EVD-026](../../planning/deferred-capabilities.md)) |
+| F11, low | A full vault looks like a passing outage to a collector | **A log line added** (`a24676e2`): the service's log says once that a tenant or the vault is full, and once that it is over. The answer to the collector is that of transport 1.0 and is unchanged |
+| F9, low, against a claim | A manifest that names withheld batches does not pass the released 1.0 schema | **Document corrected**, and since 1.2 a manifest names its minor version and a reader refuses a later one than it knows ([DC-EVD-030](../../planning/deferred-capabilities.md)) |
+| F5, low, against a claim | "A late call leaves one `release_refused` record" held for one of two cases | **Document and a comment corrected.** The third case, an answer that left and is recorded as failed, is open ([DC-EVD-020](../../planning/deferred-capabilities.md)) |
+| F3, low | Registering a case reads every tenant's custody ledger | **Document corrected** ([DC-EVD-029](../../planning/deferred-capabilities.md)) |
+| F7, low | A session could wait for ever for the answer to a batch whose job ended in an exception | **Fixed** (`8a2118f4`). The session gets an ERROR `internal_error` and ends, the collector sends the batch again, and the log says `job_failed`. Open ([DC-EVD-022](../../planning/deferred-capabilities.md)): what the state above the log does after such an exception is not tested |
+| F4, F6, F8, F10, F12, note N3 | Low: the time limit is checked for reads only; a move into place is two steps on a real disk; quotas are counted by each process; the newest custody record can go as a torn end; the kill test cannot tell "no welcome" from "a welcome that names nothing"; two clocks in one call | **Not changed.** One register entry each: DC-EVD-019, DC-EVD-021, DC-EVD-023 to DC-EVD-025 and DC-EVD-027 |
+
+**What a reader of bundles must know.** The released schemas of 1.0 and 1.1 are unchanged, their vectors keep their bytes, and the reader of this repository reads all three versions. Every bundle the vault writes from now on carries the two new members, so it needs a 1.2 reader: the released 1.0 and 1.1 schemas allow no other member and do not pass it.
+
+**Run on the changed commit** `f34be329`, on the Mac of section 1, Debug build, on 2026-12-25, 00:07Z to 00:12Z, the kill test after it. A first run on `59e93827` in the afternoon of 2026-12-24 was cut off when the Mac was shut down because of heat. Its output was lost, so it does not count, and neither does the kill test that had begun with it. The commit that adds this section changes documents only.
+
+| Check | Result |
+|---|---|
+| All native tests except the crash matrix (`ctest --preset dev -LE '^crash-matrix$' -j 2`) | **PASS**: 1,487 passed, 0 failed, 2 skipped by design (they need logs of the Linux lab) |
+| Crash matrix (`ctest --preset dev -L '^crash-matrix$' -j 2`), now with the five tests of `AnswerAfterAStopTest` | **PASS**: 36 of 36 |
+| Vectors of the export contract (`evidence_export_vectors --check`) | **PASS**: 69 files and 90 corpus files match |
+| Contract tests (`vitest run --maxWorkers=1` in `packages/contracts`) and typecheck | **PASS**: 656 of 656; typecheck exit 0 |
+| `clang-tidy` 18 on the changed sources; `clang-format` 18; portability script; gitleaks on every staged set | **PASS**. `clang-tidy` and `clang-format` are clean on the sources that `8a2118f4` and `a2829c69` change, and on those of the ten commits before the merge, where two points of style were changed first. The portability script passes on `f34be329`. gitleaks found nothing in any commit |
+| Kill test, six seeds, script unchanged | **PASS**: run 7 of section 4A. All six seeds complete, none stopped: 48 vaults, 1,200 kills, no breach |
+| Hosted jobs | **NOT RUN** at the time of writing: the branch is pushed by the coordinating session after its own check |
+| Benchmarks of section 10 | **NOT RUN** on this commit. The numbers of section 10 are those of `22a86fd8` |
+| The reviewer's experiment with two tenants, a held lock and the real programs | **NOT RUN** again. The fix is shown by tests in memory, at the level of the ingestor and of the service |
+| Linux, sanitizers | **NOT RUN** locally; they run in the hosted jobs |
+
+**The new tests, each with its fix taken out again.** Nineteen deliberate mistakes, one change each, were put into the code of the fixes, the named tests were run, and each mistake was undone; the difference of the worktree to its commit was the same before and after. All nineteen were noticed. A twentieth, which removed a small guard object from the correction of F7, was not: the guard turned out to be redundant, because an outbox that has ended waits for no answer. It was removed from the code, and everything was built and run again.
+
+| Mistake | Noticed by |
+|---|---|
+| The brief wait for a lock is the usual wait again | Three ingestor tests and one service test on a held lock |
+| A tenant whose lock is held at the start is blocked again | Two ingestor tests and one service test |
+| Upkeep no longer opens an unopened tenant; a tenant opened later is not watched | `ATenantWhoseLockWasHeldAtTheStartIsOpenedByTheNextRoundOfUpkeep`, each time |
+| The flush of the custody ledger, of the evidence ledger, or of a log's directory before a HELLO answer is removed (three mistakes) | The two probes of `AnswerAfterAStopTest` and the HELLO twin. The walk over every operation did **not** notice the first and the third: it adds breadth, it does not pin these flushes. The third was put in once more after the tests with small segments were written, and both of those notice it |
+| The export answer names another member | `AnExportIsWrittenToANewDirectory` |
+| The vault writes no `not_redacted`; the vault writes no `schema_minor` | The test reader of bundles, in 20 and 20 tests of export |
+| The command no longer warns | `AnExportIsWrittenToANewDirectory` |
+| The reader takes names out of order; the reader takes a later minor version | `WhatNoRedactionTouchedIsNamedInOrderOrNotAtAll` and `AMinorVersionIsOneThatThisReaderKnows`, and the generator's check of the refused vectors each time |
+| A hold protects only what the newest scope names | `AHoldKeepsEverythingWhenItsCaseIsNarrowedClosedOrRevoked` and `ANarrowerScopeTakesNothingOutOfAHold` |
+| The service serves a vault in the weaker mode without being told | `AVaultThatFlushesLessIsServedOnlyWhenToldTo` (first as a time-out of the test; the test was then changed so that it fails with a message, and the mistake was run again) |
+| The session is not ended after an exception in a batch's job | `ASessionWhoseBatchEndedInAnExceptionEndsAndTheBatchComesAgain`, as a time-out: the session waits for ever, which was the fault |
+| A refusal for want of room is not remembered; room is not noticed again; the log repeats the line at every round | `AFullVaultIsSaidInTheLogOnceAndAgainWhenItIsOver`, each time |
+
+**Not covered by the fix of F1.** The registry's lock and the lock of the log of refusals without a tenant keep the usual wait of 5 seconds in the service. A batch that meets its tenant's lock held for more than a quarter of a second is now refused where it waited before, and comes again.
+
+**Not done from the review.** The fixes of the low findings listed as "not changed" above; the end of the second verification pass at opening. The process that stays open is on a branch of its own and is not part of this pull request.
