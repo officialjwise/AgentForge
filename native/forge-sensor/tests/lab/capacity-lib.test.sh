@@ -508,6 +508,13 @@ expect_class "I2 kernel loss still counts with delivery complete" lossy \
      $sc.kernel_groups.seq_allocated = \"30030\" | $sc.source_counters.received = \"30030\" |
      $sc.pipeline.parser_accepted = \"30030\" | .health_figures.at_stop.normalized = \"30030\" |
      .health_figures.at_stop.sequenced = \"30046\"")" "queue drops"
+# A normalizer failure or a policy drop is a loss of data handed to the sequencer, not a broken
+# identity: it must stay lossy, never become invalid (which would repeat the repetition).
+for k in normalize_failed:normalization dropped_by_policy:policy; do
+  expect_class "I2 ${k%%:*} is a loss, not an invalid step" lossy \
+    "$(fixture "$dl | $sc.pipeline.${k%%:*} = \"3\" | $sc.pipeline.parser_accepted = \"30028\" |
+       $sc.source_counters.received = \"30028\" | $sc.kernel_groups.seq_allocated = \"30028\"")" "${k#*:}"
+done
 
 ledger_end 10
 

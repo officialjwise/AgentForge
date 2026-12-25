@@ -5,7 +5,7 @@
 # later), jq and python3, nothing privileged, no lab. Registered twice as a CTest test:
 #
 #   delivery-health.test.sh
-#     forge_sensor_lab_delivery_health_test, public: scenarios C and D read synthetic files that
+#     forge_sensor_lab_delivery_health_test, public: scenarios C, D and E read synthetic files that
 #     synthetic-run.py generates at test time (a spool-full health stream of the shape of live
 #     run 5, and a synthetic smoke run), labeled as fixtures and never kept.
 #   delivery-health.test.sh --preserved-run5
@@ -31,6 +31,11 @@
 #   D. delivery_check: the reconciliation of a run passes (the synthetic smoke run, with no loss
 #      expected; or the preserved run 5, with the spool's loss expected); malformed inputs, and a
 #      checker that prints nothing, fail with a FAIL line.
+#   E. delivery_check with the "measured" expectation of a capacity step, on a fresh synthetic
+#      smoke run in both modes: a spool loss and a queue drop, each with its marker, pass with
+#      MEASURED lines; a gap without a marker, an open receiver range, transport loss, a spool not
+#      drained, records pending, and a stop record that disagrees with the collector fail; the
+#      same queue drop fails under "none"; delivery_expectation chooses by mode.
 #
 # Exit codes: 0 pass, 1 a check failed, 2 environment error, 77 skipped (--preserved-run5 only,
 # private evidence not configured).

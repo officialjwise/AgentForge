@@ -107,12 +107,12 @@ agentforge_add_ledger_test(
 # AGENTFORGE_PRIVATE_EVIDENCE, Skipped without it as above (needs bash, jq, python3).
 agentforge_add_ledger_test(
   NAME forge_sensor_lab_delivery_health_test
-  SCENARIOS A B C D
+  SCENARIOS A B C D E
   COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/delivery-health.test.sh")
 agentforge_add_ledger_test(
   NAME forge_sensor_lab_delivery_health_run5_test
   MAY_SKIP
-  SCENARIOS A B C D
+  SCENARIOS A B C D E
   COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/delivery-health.test.sh" --preserved-run5)
 
 # The lab's pause and clock guard (tests/lab/clock-guard.py; DC-SEN-049), with fake VBoxManage and
