@@ -92,6 +92,24 @@ All three were corrected before the first commit.
 
 The first run of hosted CI on the pull request, at commit `c2f41f4b`, failed in one of 17 checks ("Control plane and versioned contracts"). A test of the environment files found two names in the tests of this package that no list described: the variable `THOROUGH`, and `EXAMPLE` in the name of a file, `.env.EXAMPLE`. The first is described now, and the second is written `.env.Example`. Nothing in the rules or in the engine was changed for this.
 
+### A test that could fail by chance
+
+On 2026-12-25, after the merge, hosted CI failed on another pull request ([run 51767177129](https://github.com/officialjwise/AgentForge/actions/runs/51767177129), job "Website and tokens") in a test of this package that the pull request had not touched, "agrees with a second evaluator on random rules and calls". The comparison itself held for all 4,000 made-up calls. What failed was the check after it, that each outcome comes up often enough for the comparison to mean something: `allow: 194`, and more than 200 were asked for.
+
+The cause was the check, not the engine. The made-up calls lead to "allow" in 5.3 of 100 cases on average, and the check asked for more than 5. Every run drew new calls, and the message did not say which. Measured with 40 seeds of 4,000 calls each, on the Mac:
+
+| Outcome | Average | Lowest | Highest | Asked for before | Asked for now |
+|---|---|---|---|---|---|
+| Allow | 210 | 188 | 240 | 200 | 106 |
+| Somebody has to agree | 603 | 550 | 665 | 200 | 302 |
+| Denied | 3,187 | 3,128 | 3,236 | 200 | 1,594 |
+| Not denied, with a bundle of an organization | 254 | 227 | 281 | 200 | 126 |
+| Knowing less changed the outcome (another test) | 452 | 413 | 487 | 200 | 226 |
+
+"Allow" was below 200 with 9 of the 40 seeds, so the test failed in about one of five runs without any mistake in the code. Both comparisons held with every seed.
+
+Now an ordinary run always tries the same calls, and each outcome has to come up at least half as often as measured. That is stricter than before for three of the five and looser for two. With `THOROUGH` above 1 the calls are new each time, and a failure names the seed that repeats it. To see that the check still works, "allow" and the change of the outcome were made rare in a copy of the test: it failed for both, with 63 and 2 of 4,000. The price is that hosted CI no longer tries new calls by itself. The thorough run does, and it belongs before a change of the engine or of the rules.
+
 ## Review
 
 On 2026-12-25 a session that did not write the library compared the default rules at commit `c2f41f4bb4850d4a61602529ed605f8453f2c945` with the phase prompts. It also read the evaluator, the paths, the canonical form and the fingerprint. It read neither the tests nor the code that checks tools, and only skimmed the code that loads bundles and prepares calls. It found nothing critical or high, two points of medium weight and two small ones:

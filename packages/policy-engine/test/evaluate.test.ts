@@ -32,6 +32,7 @@ import {
   invoke,
   made,
   noWeaker,
+  oftenEnough,
   refused,
   repository,
   rules,
@@ -322,9 +323,13 @@ test("agrees with a second evaluator on random rules and calls", async () => {
     }),
     often,
   );
-  // Otherwise the comparison would say little.
-  for (const [what, times] of Object.entries(seen))
-    assert.ok(times > often.numRuns / 20, what + ": " + times);
+  const shares = {
+    allow: 0.053,
+    require_approval: 0.151,
+    deny: 0.797,
+    "not denied by the organization": 0.063,
+  };
+  oftenEnough(seen, shares, often);
 });
 
 const strict = (a: Decision, b: Decision, note = "") =>
@@ -371,7 +376,7 @@ test("knowing less never makes a decision weaker", async () => {
     }),
     often,
   );
-  assert.ok(changed > often.numRuns / 20, String(changed));
+  oftenEnough({ changed }, { changed: 0.113 }, often);
 });
 test("one more denial, or a bundle of the organization, never makes a decision weaker", async () => {
   await fc.assert(
