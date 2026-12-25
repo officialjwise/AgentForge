@@ -907,6 +907,67 @@ TEST_F(AnswerAfterAStopTest, WhatAHelloCallsHeldWasFlushedAndSurvivesALossOfPowe
   RecordProperty("killed_at_custody_flush", static_cast<int>(killed_at_custody_flush));
 }
 
+// A tenant whose lock another program holds during the start is opened later. That opening must do
+// what a start does: the program is stopped after each of its operations, started again while the
+// lock is held, and opens the tenant afterwards, in turn by the next round of upkeep and by a
+// HELLO. Then the power fails. Everything that was answered must be held, each time. (From the
+// second independent check: no test noticed when a later opening left out the recovery.)
+TEST_F(AnswerAfterAStopTest, ATenantThatIsOpenedLaterIsRecoveredAndFlushedAsAtAStart) {
+  const auto operations = operations_of_work();
+  std::size_t repaired = 0;
+  for (std::size_t stop = 0; stop < operations; ++stop) {
+    start_over();
+    SCOPED_TRACE("operation " + std::to_string(stop));
+    plan(stop, [](const Operation& operation) {
+      return Fault{.kind = Fault::Kind::crash, .partial_bytes = operation.bytes};
+    });
+    run_until_crash([this] { work(); });
+    auto left = files_->after_process_death();
+    stop_and_renew_sources(2);
+    files_ = std::move(left);
+    ASSERT_NO_FATAL_FAILURE(open_vault());
+    {
+      const auto held = vault_->lock_tenant(kTenantA);
+      ASSERT_TRUE(held);
+      ASSERT_NO_FATAL_FAILURE(open_ingestor());
+      ingestor_->store_for_many_tenants();
+      ASSERT_TRUE(ingestor_->not_yet_opened().contains(kTenantA));
+      EXPECT_FALSE(ingestor_->close_releases());
+      ASSERT_TRUE(ingestor_->blocked().empty()) << "a held lock says nothing about the tenant";
+    }
+
+    if (stop % 2 == 0) {
+      const auto from = files_->operations().size();
+      const auto opened = ingestor_->close_releases();
+      ASSERT_TRUE(opened) << why(opened);
+      const auto to = files_->operations().size();
+      EXPECT_GE(first(OperationKind::sync_file, layout().ledger, from, to), 0)
+          << "a later opening that did not flush the ledger";
+      EXPECT_GE(first(OperationKind::sync_file, layout().custody, from, to), 0)
+          << "a later opening that did not flush the custody ledger";
+    }
+    const auto said = ingestor_->coverage(source_.submitter(), source_.stream(), source_.nonce());
+    ASSERT_TRUE(said) << why(said);
+    ASSERT_NO_FATAL_FAILURE(expect_everything_answered_is_held());
+    repaired += ingestor_->recovered().contains(kTenantA) ? 1U : 0U;
+
+    auto dark = files_->after_power_loss(0);
+    stop_and_renew_sources(3);
+    ASSERT_NO_FATAL_FAILURE(restart_on(std::move(dark)));
+    ASSERT_TRUE(ingestor_->blocked().empty()) << "after the loss of power the tenant does not open";
+    ASSERT_NO_FATAL_FAILURE(expect_everything_answered_is_held());
+    EXPECT_GE(ledger().coverage(source_.stream(), "col-1", source_.nonce()).value_or(0),
+              said.value().value_or(0))
+        << "an answer named something that a loss of power then took";
+    if (HasFailure()) {
+      return;
+    }
+  }
+  EXPECT_GT(repaired, 0U);
+  RecordProperty("stops", static_cast<int>(operations));
+  RecordProperty("repaired", static_cast<int>(repaired));
+}
+
 // The review's second probe. A tenant gets its first batch, so each of its logs gets its first
 // segment: a new name in a directory. The program is stopped after each operation of that and
 // started again. The collector sends the batch again and gets an answer. Then the power fails and

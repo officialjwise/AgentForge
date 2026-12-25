@@ -856,6 +856,34 @@ TEST_F(IngestServiceTest, ASessionWhoseBatchEndedInAnExceptionEndsAndTheBatchCom
   EXPECT_NE(log_text_.str().find("job_failed"), std::string::npos) << log_text_.str();
 }
 
+/// The same for the answer to a HELLO, which the session waits for in another way. The collector
+/// gets an error, comes back and is served, and the service still stops.
+TEST_F(IngestServiceTest, ASessionWhoseHelloEndedInAnExceptionEndsAndTheCollectorComesAgain) {
+  settings_.upkeep_interval = std::chrono::hours(1);  // Only the HELLO takes the tenant's lock.
+  start();
+  auto source = collector();
+  source.produce(2);
+  const auto thrown = std::make_shared<std::atomic<bool>>(false);
+  set_faults([thrown, lock = layout().lock_file](std::size_t, const Operation& operation) {
+    if (operation.kind == testing::OperationKind::lock && operation.path == lock &&
+        !thrown->exchange(true)) {
+      throw std::runtime_error("no memory, for example");
+    }
+    return Fault{};
+  });
+  auto client = connect();
+  ASSERT_TRUE(client.greet(source.transport_stream()));
+  expect_error(client, ProtocolErrorCode::server_busy);
+  EXPECT_TRUE(thrown->load());
+  set_faults(nullptr);
+
+  auto again = streaming(source);
+  expect_accepted(again, source.transport_batch(1, 2, 1));
+  stop();
+  EXPECT_EQ(held().batches().size(), 1U);
+  EXPECT_NE(log_text_.str().find("job_failed"), std::string::npos) << log_text_.str();
+}
+
 /// stop() runs what is queued before the writer's thread ends, and from then on post() refuses:
 /// a batch that a session has handed over is not dropped by an orderly end, and none is taken
 /// that will never run.
