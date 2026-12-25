@@ -74,7 +74,9 @@ export async function registered(email, client = customer) {
   made.push(path);
   return path;
 }
-export const remove = () => Promise.all(made.splice(0).map((path) => kc.del(path)));
+// Some are gone already: a reset by the administration gives somebody another account.
+export const remove = () =>
+  Promise.all(made.splice(0).map((path) => kc.del(path, undefined, [404])));
 
 export async function signIn(who, client = customer, query = {}) {
   const page = await start(client, query);

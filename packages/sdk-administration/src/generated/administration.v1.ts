@@ -376,7 +376,7 @@ export interface paths {
     put?: never;
     /**
      * Remove the password and every authenticator of a member of staff
-     * @description For somebody who lost their passkeys. Class C: a second person has to approve it in every case. Every session ends, and the identity provider sends the person a link for a new password and a new passkey. The password goes as well, because whoever knew only that could register a passkey of their own.
+     * @description For somebody who lost their passkeys, or whose account may be in the wrong hands. Class C: a second person has to approve it in every case. Every session ends, and nobody signs in as this person until the identity provider has done the work. If it cannot be done, the account from before may still work, so suspend the person first when somebody else may be in it. The person gets a new account at the identity provider and a link for a new password and a new passkey. The account from before is deleted, so nothing that was registered, sent or left open for it works any more. Somebody who is suspended stays so and gets the link when they are reinstated.
      */
     post: operations["resetStaffAuthenticators"];
     delete?: never;
