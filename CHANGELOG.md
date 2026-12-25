@@ -52,6 +52,28 @@ releasable artifacts exist; until then entries are grouped by phase.
 - `SearchBox`, `FilterSelect` and `NoResults` move to `components/workspace/controls.tsx`, which
   imports no preview code, and are re-exported unchanged.
 
+### Resetting a customer leaves nothing of the former account (2026-12-24)
+
+- A customer who is reset gets a new account at Keycloak with their name and address. The one from
+  before is deleted, and with it the password, the second factors, the connected Google and GitHub
+  accounts, every session and every open page or link. In AgentForge they stay the same person.
+- Nobody can sign in to the account from the decision until the work is done, also if it fails
+  halfway. If somebody put another address on the account in the meantime, the work stops and says
+  so (`address_changed`).
+- The customer gets an email that says what was removed and how to come back. "Forgot password?"
+  then takes two messages, because nobody has confirmed the address of the new account yet.
+- An address that somebody asked for before the reset and did not confirm is not taken over to the
+  new account. Keycloak would have offered it at the next sign-in.
+- Somebody who is reinstated while a reset is not done, or after it failed, is no longer told that
+  they can sign in.
+- A disabled customer can be reset and stays disabled. Before, that was refused
+  (`account_disabled`).
+- Migration 0024. With it the staff console's API can also read since when a customer's sign-ins
+  count, so that no later decision opens an account that a reset has closed. The contracts have no
+  new operation, field or error code.
+- The [operations page](docs/operations/control-plane-operations.md#a-customers-account) says what to
+  do when the address on the account is not the customer's any more.
+
 ### Phase 3D-4: dot segments and odd separators in a return address
 
 - A return address after sign-in is refused when a segment of its path is `.` or `..`, with `%2e`

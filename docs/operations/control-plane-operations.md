@@ -155,10 +155,10 @@ Work that cannot succeed is given up. The audit trail has an entry with the outc
 |---|---|---|
 | `account_in_use` | The invited address belongs to an account that can already sign in | Find out whose it is. If it belongs to the person, they sign in to the console once and get the role there. Otherwise invite another address. Take the role away from the invitation in both cases. After a reset it means that somebody else has an account with the person's address. Look at it in Keycloak and delete it if it is not theirs, then decide again |
 | `account_off` | Somebody switched the account off in Keycloak by hand | Find out why. Switch it on there, then decide again in the console |
-| `absent` | The account is gone in Keycloak | Find out who deleted it. A member of staff gets a new one when their ways to sign in are reset |
-| `address_changed` | A member of staff who is reset has another address in Keycloak than in AgentForge. The account stays closed there | Find out who changed it. Put the address that the console shows back on the account in Keycloak, then decide again. If the person really has a new address, suspend them and invite the new one |
+| `absent` | The account is gone in Keycloak | Find out who deleted it. A member of staff gets a new one when their ways to sign in are reset. A customer has no way back to their former person yet: whoever registers again is somebody new |
+| `address_changed` | Somebody who is reset has another address in Keycloak than in AgentForge. The account stays closed there | For a customer, [make sure of the address](#a-customers-account), then decide again. For a member of staff, find out who changed it and put the address that the console shows back on the account in Keycloak, then decide again. If they really have a new address, suspend them and invite the new one |
 | `approval_void` | The approval behind it does not cover this work | Look at the approval. Nothing in the product leads here, so somebody may have changed the database |
-| `taken` | Keycloak refuses the address, and nobody has it there. Or the account belongs to another member of staff here | Look at both accounts in Keycloak |
+| `taken` | Keycloak refuses the address, and nobody has it there. Or the account belongs to another member of staff here. Or somebody registered with the address of a customer while they were reset | Look at both accounts in Keycloak. For a customer, [go on here](#a-customers-account) |
 | `declined_…` | Keycloak refused the request with this status | Look at the log of the relay and of Keycloak, then decide again |
 
 An approval whose work failed stays approved and is never carried out later by itself. Decide again when the cause is gone. If it fails again, look at the newest entry in the audit trail: the finding keeps the code of the first failure until the work has succeeded.
@@ -179,9 +179,9 @@ Good to know:
 - Whoever lost the email with the link has to wait for the next one: reset their ways to sign in, and it goes out when the first one is over.
 - Send links from the console and not from Keycloak. The platform does not know of the others, so it reports the passkey that comes from them. The first owner is the exception: with their first sign-in the platform takes over what the account has already.
 - Whoever signs in without a passkey reads that they have to add one first, and nothing on the way offers to do it. After three attempts Keycloak takes no more of them for five minutes, also with the right password. The link works all the same, and the first sign-in after it waits until the five minutes are over.
-- From the decision about a reset until the relay has done its work, nobody can sign in to the console as that person. If the work fails, that ends, and what is still open at Keycloak works again. Suspend the person before you look for the cause.
+- From the decision about a reset until the relay has done its work, nobody can sign in to the console as that person. If the work fails, that ends, and what is still open at Keycloak works again. Suspend the person before you look for the cause. A customer's account stays closed in that case.
 - A member of staff who is reset gets a new account at Keycloak, and the one from before is deleted. The audit trail names both (`former_account`, `new_account`), because Keycloak's own events know only the account.
-- Resetting the ways to sign in also removes the password. A customer then chooses "Forgot password?" on the sign-in page. Connected Google and GitHub accounts stay connected.
+- Resetting the ways to sign in also removes the password. A member of staff gets a link by email. [A customer](#a-customers-account) gets a new account at Keycloak as well and chooses "Forgot password?" on the sign-in page.
 - A passkey that somebody removes in the console works at Keycloak until the relay has done its work.
 - The two clients for this work (`OIDC_OPERATOR_KEY`, `STAFF_OIDC_OPERATOR_KEY`) can manage accounts in their realm. Only the relay holds their keys.
 
@@ -197,9 +197,28 @@ Reinstating somebody without the reset gives them back the account as it was, wi
 
 If an earlier link went out in the last four hours and a quarter, the new one waits until that time is over, although the earlier one opens nothing any more. Meanwhile another reset is refused (`already_requested`).
 
-**For a customer's account** the reset is refused as well while the account is disabled. Disable it and delete everything on the same tab in the customers' realm. Also remove every connected Google or GitHub account that is not theirs (the identity provider links of the account), because it signs in without a password. Check that the email address on the account is still theirs. Then enable the account again. The customer chooses "Forgot password?" on the sign-in page and sets up a new second factor. That link goes to their address too, so the same is true of their email.
+What would make the wait for the new link shorter is in the register: [DC-ADM-012](../planning/deferred-capabilities.md#33-platform-administration-dc-adm).
 
-What would make this shorter for both is in the register: [DC-ADM-012 and DC-ADM-013](../planning/deferred-capabilities.md#33-platform-administration-dc-adm).
+### A customer's account
+
+The reset ends every way to sign in as this person, also for somebody else who was in their account. They get a new account at Keycloak, with their name and address and nothing else. The one from before is deleted, and with it the password, the second factors, the connected Google and GitHub accounts, every session and every page or link that was still open. In AgentForge they stay the same person with the same organizations. From the decision until this work is done, nobody can sign in to the account.
+
+The reset undoes nothing that somebody else did as this person before it, such as new service identities, invitations and roles. The organization's own audit trail shows that, and the console does not. Ask somebody who answers for the organization to go through it and to undo what is not theirs.
+
+The customer gets an email. They choose "Forgot password?" on the sign-in page and connect their accounts again afterwards. Keycloak sends them two messages for that: the first link leads to a page that asks them to confirm their address, and the link in the second one leads to the new password. Both go to the address on their account, so look at the address in the console before you ask for the reset:
+
+- **It is theirs, and nobody else reads their email.** Reset them. A disabled account can be reset too, and it stays disabled.
+- **Somebody has changed it.** Disable the account, then reset it. When the request is `executed`, put the right email address on the account in Keycloak, in the customers' realm, and check it there again. Then enable the account in the console. The new address stands in the console once the customer has signed in.
+- **It is theirs, but somebody else reads their email.** Disable the account, reset it, and enable it only when that is over.
+
+If the reset fails, the account stays closed, also when somebody enables it in the console. Decide again when the cause is gone:
+
+- `address_changed`: somebody put another address on the account in Keycloak, and nobody has signed in with it since. Put the address that the console shows back on the account in Keycloak, then decide again. If the address in the console is wrong as well, disable the account first and go on as above.
+- `taken`: somebody registered with the customer's address while the reset was carried out. Look at that account in Keycloak. If it is not the customer's, delete it there, then decide again.
+
+What happened before can still be looked up. The audit trail names both accounts at Keycloak (`former_account`, `new_account`) and what was connected (`connected_accounts`). Keycloak keeps the events of the deleted account for seven days, in the customers' realm under the ID of the former account. They say, for example, which GitHub account was connected and when.
+
+Disable customers in the console and not in Keycloak. A reset switches the new account on unless the console says that the customer is disabled.
 
 ## Events and emails that were given up
 
