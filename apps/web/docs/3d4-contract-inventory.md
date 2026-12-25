@@ -140,9 +140,9 @@ Checked one by one against the schemas, not the prose (private script; summary h
 
 | Operation | Forge Web use | Status |
 |---|---|---|
-| `GET/POST /orgs/{org_id}/service-identities`, `GET .../{id}` | API Access list, create, detail | partial (C2) |
+| `GET/POST /orgs/{org_id}/service-identities`, `GET .../{id}` | API Access list, create, detail | live app: Settings → API Access lists and creates (C2: kind, the contract's actions, a client secret or a public key); no detail page |
 | `PATCH .../{id}` | Rename, change actions | not drawn |
-| `POST .../{id}/rotate` | Rotate: new client ID and secret once; null secret means already shown | drawn (S8): `CredentialResult`, with sample values in the preview |
+| `POST .../{id}/rotate` | Rotate: new client ID and secret once; null secret means already shown | live app: API Access, after a confirmation (S8, `CredentialResult`); the preview shows sample values |
 | `POST .../{id}/disable` | Revoke | drawn as Revoke (ledger item 14) |
 | `GET /orgs/{org_id}/settings`, `PUT .../settings/{key}` | General and Security policy | live app: Settings → General, the server's five settings (`If-Match` per setting, 412, step-up, `exceeds_restriction`); the preview's keys without a server side are not drawn there (C3) |
 | `GET .../settings/{key}/revisions` | Setting history with reasons (`audit.read`) | not drawn |

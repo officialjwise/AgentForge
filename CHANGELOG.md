@@ -6,6 +6,20 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, thirteenth slice: Settings → API Access in the live app
+
+- On an organization's page, Settings → API Access opens with `service_identity.read` and lists
+  the organization's service identities: kind, client ID, credential, when it was issued, its
+  actions and its status.
+- With `service_identity.manage`, a new key gets a name, a kind and its actions, exactly the
+  contract's lists. It has either a client secret or the program's own public key (EC P-256), and a
+  pasted private key is refused before anything is sent. The answer is shown once: the secret is
+  kept only in the panel's memory until it is dismissed. A repeated request says the secret was
+  already shown, and a key-based identity never has one.
+- Rotating a credential and disabling an identity each ask first. A rotation shows the new client ID
+  once, and a disabled identity stays listed. The key policy has no source on the server, so it is
+  not drawn.
+
 ### Phase 3D-4, twelfth slice: Settings → Usage in the live app
 
 - On an organization's page, Settings → Usage opens with `entitlement.read`. It shows what
