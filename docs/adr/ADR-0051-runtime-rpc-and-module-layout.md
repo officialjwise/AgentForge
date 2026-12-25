@@ -78,8 +78,8 @@ packages/contracts/runtime/      # JSON Schemas of events and the capability rep
 - It refuses any run with `trust = untrusted` (`run.isolation_required`, 4A-F07) and any run whose required limit it cannot enforce (`backend.capability_unsatisfied`, 4A-F06). There is no downgrade path. The broker checks before it stores the run and again before it dispatches it, and the adapter checks once more.
 - **Two permissions for a root.** A principal authorizes a directory (`runtime.local_authorizations`), and the worker has to be started with the same directory. Neither is enough alone. There is no default root, and the home directory, a directory above it and `/` are refused (04a section 19).
 - Child processes get an environment built from nothing: a fixed `PATH`, a `HOME` and `TMPDIR` of their own, and what the run spec names. Nothing is copied from the worker.
-- It refuses writes to a file whose link count is above 1 (hard-link escape, 04a section 18).
-- It is never selected automatically. A caller names it, and every capability report says "Trusted local execution, no isolation".
+- It refuses writes to a file whose link count is above 1 (hard-link escape, 04a section 18). Reading such a file is not refused: whoever can make a hard link to a file has the rights of the worker's user on this backend anyway.
+- It is never selected automatically. A caller names it, and every capability report says "Trusted local execution, no isolation". The fake backend isolates nothing either, whatever its report says, so the broker selects it by itself only with `AGENTFORGE_ENV=test`.
 - Its process can read and change whatever its user can. The file API is confined to the workspace; a process is not.
 
 ### 5. Runtime schema migrations: own runner, same conventions
@@ -141,7 +141,7 @@ New ID prefixes, listed in `packages/contracts/runtime/id-prefixes.v1.json` unti
 
 ### 7. Execution authority on attempts
 
-Each attempt carries a `fencing_token` (unsigned 64-bit, strictly increasing per run). The broker issues it when the attempt is created; every worker report for that attempt carries it; the broker rejects a report whose token is lower than the run's current one with `run.attempt_superseded`. This is the 4A seam for ADR-0020 decision 10. 4A does not build the 9C queue, leases or reservations.
+Each attempt carries a `fencing_token` (unsigned 64-bit, strictly increasing per run). The broker issues it when the attempt is created, and every command about that attempt carries it. A worker refuses a command whose token is lower than the highest it has seen for the run with `run.attempt_superseded`. Its reports carry no token: they belong to a subscription that the broker made for one attempt on that connection, and the broker applies them only while that attempt is the current one of its run. This is the 4A seam for ADR-0020 decision 10. 4A does not build the 9C queue, leases or reservations.
 
 ### 8. Events survive both ends
 
@@ -161,11 +161,11 @@ Three things that later phases provide are files in 4A. The broker refuses to st
 | Which tenant a service client belongs to, and what it may do | A file that lists client, service identity, tenant and permissions. An unlisted client may do nothing | An online check against 3B's service identities |
 | Worker enrollment | A credential per worker, stored as a hash with its tenant, backend name and kind | Mutual TLS enrollment (4D) |
 
-Token checks themselves are real: signature against the issuer's keys, issuer, audience `forge-runtime`, type, times and algorithm. 3B issues no token with that audience yet, so the tests sign their own.
+Token checks themselves are real: signature against the issuer's keys, issuer, audience `forge-runtime`, type, times and algorithm. 3B issues no token with that audience yet, so the tests sign their own. The rules are 3B's, written a second time in Go: both sides are tested with the cases of `packages/contracts/fixtures/runtime/service-tokens`, so a change on one side alone fails a test.
 
 ### 10. Delivery of events
 
-The outbox follows ADR-0028: the row is written with the change, a relay publishes it at least once with the event ID as the deduplication key, retries are bounded and exhausted rows are set aside. 4A claims no more than that (G-5 of the Phase 3A handoff is about the control plane's relay, not this one). Events of the runtime go to a stream of their own, `AF_RUNTIME_V1` (subjects `af.<env>.runtime.>`, 256 MiB, 14 days, new events refused when full). No development NATS user may publish runtime subjects yet, so the relay is tested against a broker inside the test process.
+The outbox follows ADR-0028: the row is written with the change, a relay publishes it at least once with the event ID as the deduplication key, retries are bounded and exhausted rows are set aside. 4A claims no more than that (G-5 of the Phase 3A handoff is about the control plane's relay, not this one). Events of the runtime go to a stream of their own, `AF_RUNTIME_V1` (subjects `af.<env>.runtime.>`, 256 MiB, 14 days, new events refused when full). `runtime-broker migrate` makes the stream with the owner's address (`RUNTIME_OWNER_NATS_URL`), and a broker with a relay (`RUNTIME_NATS_URL`) does not start without it, because every event would be tried in vain and then set aside. The relay's own user needs to publish `af.*.runtime.>` and to read the state of this one stream. No development NATS user has these rights yet, so the relay is tested against a broker inside the test process. How to release what was set aside is in [runtime operations](../operations/runtime-operations.md).
 
 ## Alternatives considered
 

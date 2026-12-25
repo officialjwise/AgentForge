@@ -80,7 +80,59 @@ Of 16 guards that were broken on purpose, 14 are caught by a test. The other two
 | `aarch64` Linux | NOT RUN | The lab, and an authorization for it (4C) | `go test ./...` |
 | A broker on the shared development database and NATS | BLOCKED | Tokens for `forge-runtime`, the two roles, a NATS user | `runtime-broker migrate`, then `runtime-broker` |
 
-Known limits: a child that leaves its process group outlives its run (4B); a crash between a file change and its event loses the event; a run whose worker never returns stays in `cleaning_up`; published outbox rows are not removed yet; artifact content stays with the worker.
+Known limits:
+
+- A child that leaves its process group outlives its run, and nobody sees it (4B).
+- A process that a restarted worker cannot reach has no time limit any more. Its run stays `unknown_outcome` and needs attention, and its workspace is blocked until the process has ended. **Required for 4B:** a time limit that ends such a process although its worker is gone, and a way for an authorized person to settle a run about which nobody can say anything any more. Without the second, a run whose worker lost its journal, or crashed while it started the process, blocks its workspace for good.
+- A run in `unknown_outcome` holds no place in the limits.
+- A file change can be there without its event: after a crash of the broker between the two, a timeout, a lost connection or an error of the database.
+- A hold that is accepted after a removal has timed out at the broker does not stop that removal at the worker.
+- A workspace that a crash of the broker left in `requested` is made later without a new look at the expiry of its decision. A permission that is taken back while the worker is already making the workspace does not stop that call, and the workspace cannot be used afterwards.
+- On the local backend a run has the user of its worker, so it is trusted as much as the worker. A separate user comes with the first isolated backend (4C, at the latest 4D).
+- After a crash of the worker, leftovers of a write can remain, and a file can refuse changes through the API (4B).
+- Events can be sent more than once between worker and broker when a subscription falls behind. The broker stores each once (4B).
+- The end of a process group on the local backend is best effort (4B).
+- Events that were set aside are released by hand; published outbox rows are not removed yet; artifact content stays with the worker.
+
+[Runtime operations](../../operations/runtime-operations.md) says what to do.
+
+## 6B. Findings of the independent review
+
+The review of `558b1dbf` found defects that this handoff had not named. Those below are fixed on the same branch. The owner decided on 2026-12-25 which findings have to be fixed before a merge, and author and reviewer agreed on the split of the low ones: T12, T15, T16 and T19 are recorded in the known limits above, with their texts corrected.
+
+| Finding | What was wrong | Now |
+|---|---|---|
+| T4 | A stop of a run with an unknown outcome was answered with success and did nothing, and a restarted local worker did the same. The process went on, and the run was closed beside it | The run stays `unknown_outcome` and needs attention, and its workspace is blocked, until its worker finds nothing left of the process. A stop is stored and reaches the worker once it is back. If nobody can reach the process, the stop is refused with `run.outcome_unknown`, and the cleanup report names it |
+| T1 | The counters that prompt 04 section 2.1 asks for were missing | The broker and the relay log plain numbers without a tenant or a run |
+| T2 | Nothing would have noticed a change of the token format in 3B, and the two checks already differed. This one accepted what 3B refuses: a `nonce`, `events` or `client_id` of null, an empty `client_id`, an empty or null `typ` next to a mark in the header, claim names in the wrong case, and names over 255 characters. It refused an `azp` that is not text, where 3B goes on to `client_id` | The claims are read as in 3B, and 43 shared cases are put to both checks |
+| T3 | No program made the event stream. A relay would have set every event aside after ten tries | `runtime-broker migrate` makes the stream with `RUNTIME_OWNER_NATS_URL`, and the relay does not start without it |
+| T5 | A run that waited for its backend started after its decision had expired | The start needs a decision that is still good, and the run fails with `policy.decision_required` otherwise |
+| T6 | After a crash of the worker, a resume started a second process beside the first, on the same files | The worker keeps the attempt, and worker and broker refuse the resume until the process has ended |
+| T7 | A worker that was started without one of its earlier roots still ran programs, changed files and removed workspaces there | It refuses all of it. A destroy reports the files as retained. A workspace that was asked for before its permission was taken back is not made afterwards either |
+| T8 | A destroyed workspace was `terminated` although a worker without its records had removed nothing, or the removal had failed | It is `failed` (new rule W14), the report names the files, and the destroy can be repeated |
+| T9 | A worker that was there and gave no usable answer kept a run in `reconciling` without an end | The bound of the reconciliation holds for it too |
+| T10 | 64 slow file calls held up a stop at the worker, and a digest had no size limit | Stops need no place among the file calls and do not wait for a removal. A digest has the limit of a read |
+| T11 | The directory of a workspace could be replaced between the look at it and its opening | What was opened is compared with what was looked at |
+| T13 | A hold could be accepted while a cleanup was removing files | The hold waits for the end of the cleanup |
+| T14 | An artifact that was there was trusted without reading it, and new ones were not synced to disk | It is read and compared, a damaged one is replaced, and files and names are synced |
+| T17 | A worker registered as `fake` could claim isolation and was then chosen by itself for untrusted work | The broker chooses a fake backend by itself in `test` only |
+| T18 | `make breaking` passed if the base commit could not be read | It fails |
+| T20 | A hold and its release made a workspace usable that had failed or was never made | It is `failed` again (new rule W15), and one with a run that is not closed is `in_use` again (new rule W16) |
+
+What was run after these fixes, on 2026-12-25 on macOS (arm64) with a throwaway PostgreSQL 16. The results in section 4 are those of the commits named there.
+
+| Check | Exit code | Result |
+|---|---|---|
+| `go build ./...`, `go vet ./...`, staticcheck, `make fmt-check lint-proto generate-check licenses` | 0 | PASS |
+| `go test -race -count=1 ./...` | 0 | PASS, 20 packages with tests |
+| `go test -v -count=1 ./...` | 0 | PASS, 432 tests and subtests, none skipped |
+| Random sequences of starts, stops, resumes, holds and crashes | 0 | PASS, 200 without and 40 with the race detector |
+| `make breaking` against `558b1dbf` | 0 | PASS |
+| `make breaking AGAINST=nothing/here` | 2 | PASS, it has to fail (T18) |
+| Tests and typecheck of `packages/contracts` | 0 | PASS, 766 tests, 43 of them the shared token cases |
+| Each of 38 parts of the fixes taken away, one at a time | 1 each | PASS, a test fails every time. Two of the 38 needed a second try: one test was too weak and is stronger now, and one change did not compile |
+| `go vet ./...` at every commit of the fixes | 0 | PASS |
+| `aarch64` Linux | | NOT RUN |
 
 ## 6A. Deferred capabilities review
 
@@ -110,7 +162,7 @@ All of these were decided provisionally from the approved documents, so that wor
 | One decision starts one attempt; a resume needs its own | Keep | No execution without a fresh decision |
 | A run has the trust of its workspace | Keep | An untrusted run could leave something for a trusted one |
 | Resume only from `closed`; an attempt once called unknown never starts | Keep | No blind repetition |
-| 15 minutes for reconciliation, 30 s of waiting for a backend, idle time of at most 30 days | Keep until measured | Bounds are needed. The first two are settings of the broker, the last is fixed |
+| 15 minutes for reconciliation, 30 s of waiting for a backend, idle time of at most 30 days | Keep until measured | Bounds are needed. All three are fixed in the code; the first two can be changed by whoever starts the broker as a library, as the tests do, and not by a setting of the program |
 | Two migration runners | Decide after 4A | 3A's code was not to be changed |
 
 ## 10. Model and effort

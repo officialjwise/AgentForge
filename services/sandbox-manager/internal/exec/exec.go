@@ -139,8 +139,9 @@ func (p *process) Wait() domain.Exit {
 	return p.exit
 }
 
-// signal reaches the whole process group. The caller holds mu and knows that the process has not been
-// waited for, so its number belongs to it.
+// signal reaches the whole process group. The caller holds mu. Until the process has been waited for,
+// its number belongs to it. Finish signals after that: if nothing is left of the group, its number is
+// free, and in theory somebody else may have it by then (4B).
 func (p *process) signal(s syscall.Signal) { syscall.Kill(-p.command.Process.Pid, s) }
 
 func (p *process) Stop(mode domain.CancelMode) {

@@ -557,8 +557,9 @@ func (b *Broker) RevokeRoot(ctx context.Context, tenant, id, by string) (a store
 // ---- Files ---------------------------------------------------------------------------------------
 
 // files calls f with the files of a workspace that may be used, and keeps it from being destroyed or
-// held meanwhile. What f returns is published after it was done: if the broker crashes between the
-// two, the change is there and its event is not.
+// held meanwhile. What f returns is published after it was done. If anything comes between the two, a
+// crash, a timeout, a lost connection or an error of the database, the change is there and its event is
+// not.
 func (b *Broker) files(ctx context.Context, tenant, id string, by auth.Caller, f func(context.Context, backend.Files) (*events.FileChange, error)) error {
 	gate := b.gate(id)
 	gate.RLock()

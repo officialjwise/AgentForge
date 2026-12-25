@@ -616,7 +616,9 @@ With `-backend local -root <empty directory>` it starts real processes there.
 
 A broker of your own is not useful yet: no identity provider issues tokens with the audience
 `forge-runtime` ([ADR-0051](docs/adr/ADR-0051-runtime-rpc-and-module-layout.md) decision 9). The
-end-to-end test in `cmd/runtimectl` starts one with tokens it signs itself.
+end-to-end test in `cmd/runtimectl` starts one with tokens it signs itself. Its settings, the event
+stream and what to do with events that were set aside are in
+[runtime operations](docs/operations/runtime-operations.md).
 
 ## 12. Production host protection and website exception
 

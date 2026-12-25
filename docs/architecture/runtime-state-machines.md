@@ -57,6 +57,7 @@ Notes:
 - **Some of these runs stay for good in 4A.** If the journal of the worker is lost, or if the worker crashed between the intent and the start and so never recorded a process ID, nobody can say that nothing is left. Such a run stays in `unknown_outcome` and its workspace stays blocked. There is no command to settle it yet; that is required for 4B as well. A new workspace is needed until then.
 - **It holds no place.** A run in `unknown_outcome` does not count against the limits of the backend and the tenant, or a few of them would block a backend for good. Its process may run beside others, in other workspaces.
 - **No second process beside the first.** `ResumeRun` fails with `run.outcome_unknown` until the run is closed, and the worker refuses the start as well while a process of an earlier attempt may run.
+- **A key that is known answers first.** `CreateRun` with a key that made a run before returns that run, without looking at the decision. Tenant, key and spec have to match.
 - **A decision ends.** A run that waits for its backend or for a place does not start after its decision has expired. It can be resumed with a new one.
 
 Guards:
