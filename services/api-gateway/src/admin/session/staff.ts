@@ -3,6 +3,7 @@
 import type { PoolClient } from "pg";
 import type { Context } from "../../common/correlation/context";
 import type { Vault } from "../../common/crypto";
+import { Problem } from "../../common/errors/problem";
 import { external } from "../../common/ids";
 import { moment } from "../../db/transaction";
 import {
@@ -53,6 +54,14 @@ export class StaffAccounts implements Observer {
  first_signed_in_at=coalesce(first_signed_in_at,now()) WHERE id=$1`,
       [user],
     );
+    // Somebody has decided that their ways to sign in go, and the provider still takes the ones from before.
+    // This comes after the change above, which waits for a decision that is being written at this moment.
+    const { rowCount: going } = await tx.query(
+      `SELECT 1 FROM platform.provider_jobs
+ WHERE subject_id=$1 AND kind='reset_factors' AND state='queued' LIMIT 1`,
+      [user],
+    );
+    if (going) throw new Problem("auth.session_revoked");
     const now = await moment(tx, this.now);
     // Somebody who has never been here decides about nothing. From now on they do.
     if (first) await endAlone(tx, now, ctx.request_id);

@@ -14,7 +14,7 @@ export interface Held {
   readonly email: string;
   readonly firstName?: string;
   readonly lastName?: string;
-  readonly emailVerified: boolean;
+  emailVerified: boolean;
   enabled: boolean;
   ways: Way[];
   readonly links: {
@@ -67,7 +67,11 @@ export class Directory {
       case "GET ":
         return [200, this.wire(held)];
       case "PUT ":
-        held.enabled = (body as Held).enabled;
+        held.enabled = (body as Partial<Held>).enabled ?? held.enabled;
+        held.emailVerified = (body as Partial<Held>).emailVerified ?? held.emailVerified;
+        return [204];
+      case "DELETE ":
+        this.accounts.delete(id);
         return [204];
       case "POST logout":
         held.ended++;
