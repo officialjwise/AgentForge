@@ -495,8 +495,33 @@ describe("the live Recent activity page", () => {
     expect(checks()).toHaveLength(1);
     expect(query(checks()[0]!)).toEqual({ after: "42", after_hash: hash("a") });
     expect(host.textContent).toContain(
-      "The head you noted is still in the trail, and the chain is consistent from it on: 3 entries checked, on the server.",
+      "The head you noted is still in the trail with the same hash, and the 3 entries after it follow from it, checked on the server.",
     );
+    expect(host.textContent).toContain(
+      "With a consistent check from the oldest entry, this shows the trail up to that head was not replaced since you noted it.",
+    );
+  });
+
+  it("says no entry was added after a noted head that is still the newest", async () => {
+    net.route = (r) =>
+      path(r).endsWith("/verification")
+        ? json(200, {
+            valid: true,
+            checked: 0,
+            last: { sequence: "42", entry_hash: hash("a") },
+            first_invalid_sequence: null,
+            complete: true,
+            head: { sequence: "42", entry_hash: hash("a") },
+          })
+        : pageOf([entry(1)]);
+    await render();
+    await typeInto("trail-noted-sequence", "42");
+    await typeInto("trail-noted-hash", hash("a"));
+    await click(button("Check from this head"));
+    expect(host.textContent).toContain(
+      "The head you noted is still in the trail with the same hash, and no entry was added after it.",
+    );
+    expect(host.textContent).not.toContain("0 entries");
   });
 
   it("says a noted head is not in the trail when the server refuses it at its own number", async () => {
