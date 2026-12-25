@@ -43,6 +43,7 @@ import {
   type ProjectDraft,
   type ProjectErrors,
 } from "@/lib/project-address";
+import { PROJECT_ROLE_LABELS, ProjectAccess, ProjectEnvironments } from "./project-panels";
 import { useLiveOrganization } from "./settings/organization";
 import { Loading, LiveProblem, useNow, useRead } from "./settings/shared";
 import { useProjectScope, useProjectsChanged } from "./workspace/shell";
@@ -58,14 +59,6 @@ import { useProjectScope, useProjectsChanged } from "./workspace/shell";
 export const PROJECT_SEARCH_DELAY_MS = 300;
 /** Projects read per page of the list. */
 export const PROJECT_PAGE = 25;
-
-/** The project roles of the contract, for display only: what a person may do comes from `permissions`. */
-export const PROJECT_ROLE_LABELS: Record<NonNullable<Project["role"]>, string> = {
-  project_admin: "Project admin",
-  project_maintainer: "Maintainer",
-  project_developer: "Developer",
-  project_viewer: "Viewer",
-};
 
 export const VISIBILITY_LABELS: Record<Project["visibility"], string> = {
   private: "Private",
@@ -591,6 +584,8 @@ function ProjectView({ project: read, onRead }: { project: Project; onRead: () =
           {!archived && allows(project, "project.archive") ? (
             <ArchiveProject project={project} onChanged={changed} />
           ) : null}
+          {allows(project, "project.member.read") ? <ProjectAccess project={project} /> : null}
+          {allows(project, "environment.read") ? <ProjectEnvironments project={project} /> : null}
           <Alert tone="info" title="Planned">
             Repositories, tasks, changes, tests and deployments open here as their services arrive.
           </Alert>

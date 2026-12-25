@@ -146,3 +146,129 @@ export function setProjectArchived(
       : client.POST("/api/v1/orgs/{org_id}/projects/{project_id}/restore", { params }),
   );
 }
+
+/* Project access ---------------------------------------------------------------------------- */
+
+export type ProjectMember = components["schemas"]["ProjectMember"];
+export type ProjectRole = ProjectMember["role"];
+
+export async function listProjectMembers(
+  client: ApiClient,
+  orgId: string,
+  projectId: string,
+  cursor: string | null = null,
+): Promise<ApiResult<Page<ProjectMember>>> {
+  return page(
+    await call(client, () =>
+      client.GET("/api/v1/orgs/{org_id}/projects/{project_id}/members", {
+        params: {
+          path: { org_id: orgId, project_id: projectId },
+          query: { limit: 100, ...(cursor ? { cursor } : {}) },
+        },
+      }),
+    ),
+  );
+}
+
+/** Gives a person a role in the project, or changes it. A PUT: sending it again changes nothing. */
+export function setProjectMember(
+  client: ApiClient,
+  orgId: string,
+  projectId: string,
+  userId: string,
+  role: ProjectRole,
+): Promise<ApiResult<ProjectMember>> {
+  return call(client, () =>
+    client.PUT("/api/v1/orgs/{org_id}/projects/{project_id}/members/{user_id}", {
+      params: { path: { org_id: orgId, project_id: projectId, user_id: userId } },
+      body: { role },
+    }),
+  );
+}
+
+export function removeProjectMember(
+  client: ApiClient,
+  orgId: string,
+  projectId: string,
+  userId: string,
+): Promise<ApiResult<unknown>> {
+  return call(client, () =>
+    client.DELETE("/api/v1/orgs/{org_id}/projects/{project_id}/members/{user_id}", {
+      params: { path: { org_id: orgId, project_id: projectId, user_id: userId } },
+    }),
+  );
+}
+
+/* Environments ------------------------------------------------------------------------------ */
+
+export type Environment = components["schemas"]["Environment"];
+export type EnvironmentClass = Environment["class"];
+
+export async function listEnvironments(
+  client: ApiClient,
+  orgId: string,
+  projectId: string,
+  cursor: string | null = null,
+): Promise<ApiResult<Page<Environment>>> {
+  return page(
+    await call(client, () =>
+      client.GET("/api/v1/orgs/{org_id}/projects/{project_id}/environments", {
+        params: {
+          path: { org_id: orgId, project_id: projectId },
+          query: { limit: 100, ...(cursor ? { cursor } : {}) },
+        },
+      }),
+    ),
+  );
+}
+
+/** Creates an environment. `key` is the `Idempotency-Key` of this one environment. */
+export function createEnvironment(
+  client: ApiClient,
+  orgId: string,
+  projectId: string,
+  body: { name: string; class: EnvironmentClass },
+  key: string = newIdempotencyKey(),
+): Promise<ApiResult<Environment>> {
+  return call(client, () =>
+    client.POST("/api/v1/orgs/{org_id}/projects/{project_id}/environments", {
+      params: {
+        path: { org_id: orgId, project_id: projectId },
+        header: { "Idempotency-Key": key },
+      },
+      body,
+    }),
+  );
+}
+
+/** Renames an environment against the revision it was read at; a newer one answers 412. */
+export function renameEnvironment(
+  client: ApiClient,
+  orgId: string,
+  projectId: string,
+  environment: Pick<Environment, "id" | "revision">,
+  name: string,
+): Promise<ApiResult<Environment>> {
+  return call(client, () =>
+    client.PATCH("/api/v1/orgs/{org_id}/projects/{project_id}/environments/{environment_id}", {
+      params: {
+        path: { org_id: orgId, project_id: projectId, environment_id: environment.id },
+        header: { "If-Match": `"${environment.revision}"` },
+      },
+      body: { name },
+    }),
+  );
+}
+
+export function deleteEnvironment(
+  client: ApiClient,
+  orgId: string,
+  projectId: string,
+  environmentId: string,
+): Promise<ApiResult<unknown>> {
+  return call(client, () =>
+    client.DELETE("/api/v1/orgs/{org_id}/projects/{project_id}/environments/{environment_id}", {
+      params: { path: { org_id: orgId, project_id: projectId, environment_id: environmentId } },
+    }),
+  );
+}
