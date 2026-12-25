@@ -161,7 +161,7 @@ Work that cannot succeed is given up. The audit trail has an entry with the outc
 | `taken` | Keycloak refuses the address, and nobody has it there. Or the account belongs to another member of staff here | Look at both accounts in Keycloak |
 | `declined_…` | Keycloak refused the request with this status | Look at the log of the relay and of Keycloak, then decide again |
 
-An approval whose work failed stays approved and is never carried out later by itself. Decide again when the cause is gone.
+An approval whose work failed stays approved and is never carried out later by itself. Decide again when the cause is gone. If it fails again, look at the newest entry in the audit trail: the finding keeps the code of the first failure until the work has succeeded.
 
 A link lets in a passkey, so a second one waits until the first is over. The audit trail says what became of a link that did not go out at once:
 
