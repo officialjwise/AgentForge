@@ -2,7 +2,7 @@
 
 What was run for Phase 2B, where, and with which result. Last updated 2026-12-25.
 
-**The vault is implemented for development. The phase is not complete and not accepted.** An independent review of commit `18409103` found nothing critical or high; what was changed after it, and what was run on the changed commit, is in section 15. Sections 2 to 9 ran on one Mac, with synthetic data and test keys. The hosted jobs of the pull request ran the same tests on Linux x86-64 with GCC 13 and Clang 18, under AddressSanitizer and ThreadSanitizer, and passed (section 2). Nothing here shows what a real loss of power does to a real disk.
+**The vault is implemented for development. The phase is not complete and not accepted.** An independent review of commit `18409103` found nothing critical or high; what was changed after it, and what was run on the changed commit, is in section 15. The same reviewer then checked these changes and found the vault ready to merge for development (section 16). Pull request #39 was merged on 2026-12-25. Sections 2 to 9 ran on one Mac, with synthetic data and test keys. The hosted jobs of the pull request ran the same tests on Linux x86-64 with GCC 13 and Clang 18, under AddressSanitizer and ThreadSanitizer, and passed (section 2). Nothing here shows what a real loss of power does to a real disk.
 
 The wire protocol is unchanged: transport 1.0, with the same messages, fields and limits as before. The design is [ADR-0040](../../adr/ADR-0040-development-evidence-vault.md), adopted for development only; its section 15 lists where the code does not follow it yet. How to use the vault is in the [module's README](../../../native/forge-forensics/README.md). The contracts and pure rules came first and have [a record of their own](foundation.md), with their hosted runs, fuzzing and deliberate mistakes.
 
@@ -86,7 +86,7 @@ Earlier: run 51385006169 on `8cbff66b`: 20 of 20 passed. So did run 51403758491 
 | 7. Isolation matrix; a hold blocks a disposition; tombstone | Local: section 8 |
 | 8. Full and redacted bundles that verify with the library of 2A | Local: section 9 |
 | 9. Sanitizers, fuzzing, benchmarks | AddressSanitizer and ThreadSanitizer: the hosted jobs, section 2. Fuzzing: section 11. The throughput benchmarks and the time to open at 100, 1,000 and 10,000 batches: section 10, measured on the Mac only. **Open:** whether the measured times to open are acceptable is the owner's decision with the design of ADR-0040, section 15 |
-| 10. Documents updated, pull request merged | Documents: done in this change. **Open:** the pull request of the vault is a draft; it merges only under the owner's authorization, after the independent reviewer has checked the corrections of section 15 on the final commit |
+| 10. Documents updated, pull request merged | Documents: done in this change. The pull request of the vault, [#39](https://github.com/officialjwise/AgentForge/pull/39), was merged on 2026-12-25 at 05:20Z as `3bc977a1`, under the owner's authorization of the night before, after the independent reviewer had confirmed its final commit `56ee4384` (section 16). The merge accepts nothing: the phase is the owner's to accept |
 
 ## 4. Crash matrix
 
@@ -163,7 +163,7 @@ Runs 3 to 5 used the programs built from `8cbff66b`. The three later commits cha
 
 Not recorded by the first script: the client's report of that round, and how long after the start the kill came. So "the kill came before the greeting" is a conclusion from the three points above, not an observation.
 
-The kept vault, the logs of all runs and the scripts of runs 1 and 2 are kept outside the repository for the independent review. The script of run 1 is reconstructed from the author's session record. The independent review is asked whether any of the changes can hide a loss.
+The kept vault, the logs of all runs and the scripts of runs 1 and 2 are kept outside the repository for the independent review. The script of run 1 is reconstructed from the author's session record. The independent review was asked whether any of the changes can hide a loss. Its answer of 2026-12-24: not a loss of entries, because the ledger is read as a file after every kill. One small gap remains: a round without a welcome cannot be told from a wrong welcome ([DC-EVD-025](../../planning/deferred-capabilities.md)).
 
 **The fault of run 4.** The last stream of that vault was never reached by a client before it was closed, because the round before was a kill during the start. The closing itself began the stream, and the script did not keep the stream's number, so check 6 did not follow its five batches: 240 − 235. The ledger file of the kept vault, read as a file, has five streams with 108 + 6 + 102 + 19 + 5 = 240 batches, each without a gap and each batch with its commit entry. The case was repeated on purpose with one round: the script of run 4 reports it, the corrected one does not. The correction keeps the stream's number at the closing. The count that reported it is unchanged.
 
@@ -371,7 +371,7 @@ The 67 mistakes that the suite noticed on `a9fd917a` were not run again on `efe7
 
 **What pins the two flushes before a duplicate is answered.** The test of `a9fd917a` for a duplicate of a batch that its writer never flushed checks two things: the order of the flushes, and that a loss of power afterwards changes no file. With the order check taken out in the copy, the test still passes when the flush of the ledger is removed, and fails when the flush of the custody log is removed. So the comparison after the loss of power alone does not notice a missing flush of the ledger; only the order check does. The reason: the entry that records the duplicate is appended to the ledger and flushes its file anyway, so for the ledger only the order of the flushes is at stake.
 
-The tests were written with the mistakes known, by the author of the vault. The independent review is asked to check each reading in the table. These are chosen mistakes, not all possible ones.
+The tests were written with the mistakes known, by the author of the vault. The independent review was asked to check the readings. It ran 28 deliberate mistakes, 22 of them chosen before it read this list, and the tests noticed 24. It agrees that no result depends on the one that is left in the table above. The other three were gaps in the tests and have tests since then (section 15). These are chosen mistakes, not all possible ones.
 
 ## 12. Compatibility of the three wider answers
 
@@ -389,7 +389,7 @@ No collector in this repository knows the wider meanings, so none was tested wit
 | A real loss of power; a real full disk below the vault's own quota | NOT RUN. The kills of section 4A do not show what a loss of power does: a killed process loses nothing that it had written |
 | Two certificates from one authority for one collector name | NOT RUN. Tested with two authorities, because the test PKI does not keep the key of its authority |
 | The error path of a certificate whose key cannot be hashed | NOT RUN on the server's side |
-| An independent review of the order of ingestion and of the integrity rules, which the owner asked for | Done on 2026-12-24 on commit `18409103` by a separate, read-only session: no critical and no high finding (section 15). Its check of the corrections made after it is still to come |
+| An independent review of the order of ingestion and of the integrity rules, which the owner asked for | Done on 2026-12-24 on commit `18409103` by a separate, read-only session: no critical and no high finding (section 15). On 2026-12-25 the same reviewer checked the corrections made after it: nothing critical, high or medium is open (section 16) |
 | The benchmarks ran on one Mac only, with other programs idle beside them, each size from one vault | A known limit. No number here is a capacity claim. Nothing was measured on Linux, on another disk, with several tenants or streams at once, or with batches of another size |
 | The time to open a tenant grows in step with the number of its batches (section 10) | A known limit, the measured side of the deviation of ADR-0040, section 15. At 10,000 batches of 100 records a query took 37 s on this Mac. Derived, and not measured with `access` itself: an access call with the API's limit of 6 seconds would be refused for a tenant of more than roughly 1,500 such batches, and with the highest limit of 30 seconds for more than roughly 8,000. For the owner, with the design of ADR-0040, section 15 |
 | A development vault with the default quota of 2 GiB holds about 6,100 batches of 100 records | A known limit of the default, observed once (section 10). The quota is raised with `forge-evidence policy set`. A full vault refuses and removes nothing |
@@ -399,7 +399,7 @@ No collector in this repository knows the wider meanings, so none was tested wit
 | Requests for one tenant at the same time wait for each other's lock. Measured with three queries at once (section 10): at 100 batches all three were answered; at 1,000 batches two were answered and one ended after 5.03 s with exit status 4 and nothing on standard output; at 10,000 batches one was answered and two were refused in the same way | A known limit. A command waits at most 5 seconds for its tenant's lock, and an access call no longer than its own time limit; it is then refused with `lock_timeout` and releases nothing. What the caller receives is in section 10 |
 | An access call that never gets its lock leaves no custody record in the vault, because writing the record needs that lock | A known limit, **accepted by the owner for development only**, because nothing is released (DEC-1D-258 and DEC-1D-260, recorded in coordination records not yet published). Production needs a new decision from him, and the point must be resolved before production ([DC-EVD-018](../../planning/deferred-capabilities.md)). The caller receives a refusal document. Before the API is connected to a real vault, the API must record every such refused attempt on its own side; that is not built |
 | The time limit of an access call starts when the request is read. The vault is opened before that, and there the registry's lock keeps its usual wait of up to 5 seconds | A known limit. Measured once: with the registry's lock held by another process, a call with a limit of 2 seconds was refused after 5.11 s (section 10). Not changed; for the owner and the independent review |
-| The custody records in a bundle, also a redacted one, name actors and reasons as they were given | By design for now, and said in the contract, the command's help and the README. For the independent review |
+| The custody records in a bundle, also a redacted one, name actors and reasons as they were given | By design for now, and said in the contract, the command's help and the README. The independent review made it finding F2; since then every manifest says it too (section 15) |
 
 ## 14. How to repeat it
 
@@ -416,7 +416,7 @@ build/bench/native/forge-forensics/bench/forge-vault-bench --directory "$HOME/va
 
 ## 15. After the independent review (2026-12-24)
 
-A separate, read-only session reviewed the vault at commit `18409103` on 2026-12-24. It read the code, built it in a clone of its own, ran the existing tests, one seed of the kill test and a campaign of deliberate mistakes of its own choosing. Its record is kept with the private evidence. Its result: **no critical and no high finding, and no way found to lose, change or wrongly acknowledge evidence.** It recommended "ready after fixes". This section says what was changed afterwards and what was run on the changed commit. The review itself was not repeated on the changed commit: the reviewer's check of the fixes is still to come, and nothing is merged before it.
+A separate, read-only session reviewed the vault at commit `18409103` on 2026-12-24. It read the code, built it in a clone of its own, ran the existing tests, one seed of the kill test and a campaign of deliberate mistakes of its own choosing. Its record is kept with the private evidence. Its result: **no critical and no high finding, and no way found to lose, change or wrongly acknowledge evidence.** It recommended "ready after fixes". This section says what was changed afterwards and what was run on the changed commit. The whole review was not repeated on the changed commit. The reviewer's check of the changes came on 2026-12-25, before the merge, and is in section 16.
 
 The owner decided the open points of the review the same day (DEC-1D-300, recorded in coordination records not yet published): fix F1 and F15 together with a power-loss test after a restart; mark in a form a program can read what a bundle does not redact, and warn at export, for development only; a scope may be narrowed or revoked during a hold, and the hold keeps protecting all its evidence; fix the small low findings and list the rest.
 
@@ -449,9 +449,9 @@ The owner decided the open points of the review the same day (DEC-1D-300, record
 | Contract tests (`vitest run --maxWorkers=1` in `packages/contracts`) and typecheck | **PASS**: 656 of 656; typecheck exit 0 |
 | `clang-tidy` 18 on the changed sources; `clang-format` 18; portability script; gitleaks on every staged set | **PASS**. `clang-tidy` and `clang-format` are clean on the sources that `8a2118f4` and `a2829c69` change, and on those of the ten commits before the merge, where two points of style were changed first. The portability script passes on `f34be329`. gitleaks found nothing in any commit |
 | Kill test, six seeds, script unchanged | **PASS**: run 7 of section 4A. All six seeds complete, none stopped: 48 vaults, 1,200 kills, no breach |
-| Hosted jobs | **NOT RUN** at the time of writing: the branch is pushed by the coordinating session after its own check |
+| Hosted jobs | **NOT RUN** at the time of writing. Since then: run 51699649039 on `5ce82d8e`, which is `f34be329` with this section and a merge of `main` at `c4b497fe` on top; `native/` and `scripts/` are unchanged: **20 of 20 jobs passed at the first attempt**, on 2026-12-25 from 01:11Z to 01:31Z |
 | Benchmarks of section 10 | **NOT RUN** on this commit. The numbers of section 10 are those of `22a86fd8` |
-| The reviewer's experiment with two tenants, a held lock and the real programs | **NOT RUN** again. The fix is shown by tests in memory, at the level of the ingestor and of the service |
+| The reviewer's experiment with two tenants, a held lock and the real programs | **NOT RUN** again by the author. The fix is shown by tests in memory, at the level of the ingestor and of the service. The reviewer ran the experiment again (section 16) |
 | Linux, sanitizers | **NOT RUN** locally; they run in the hosted jobs |
 
 **The new tests, each with its fix taken out again.** Nineteen deliberate mistakes, one change each, were put into the code of the fixes, the named tests were run, and each mistake was undone; the difference of the worktree to its commit was the same before and after. All nineteen were noticed. A twentieth, which removed a small guard object from the correction of F7, was not: the guard turned out to be redundant, because an outbox that has ended waits for no answer. It was removed from the code, and everything was built and run again.
@@ -474,3 +474,26 @@ The owner decided the open points of the review the same day (DEC-1D-300, record
 **Not covered by the fix of F1.** The registry's lock and the lock of the log of refusals without a tenant keep the usual wait of 5 seconds in the service. A batch that meets its tenant's lock held for more than a quarter of a second is now refused where it waited before, and comes again.
 
 **Not done from the review.** The fixes of the low findings listed as "not changed" above; the end of the second verification pass at opening. The process that stays open is on a branch of its own and is not part of this pull request.
+
+## 16. The reviewer's check of the corrections, and the merge (2026-12-25)
+
+The session that made the independent review checked the corrections of section 15 before the merge. It wrote none of the vault and none of the corrections. The first review ran on a Fable model, as the owner had asked. This check ran on Claude Opus 5.6, which the owner set for it. The last of the corrections, from the merge of main `eb73364c` on, were written on the same model by another session.
+
+**Its answer: ready to merge as a vault for development with synthetic data.** It was given first for `5ce82d8e`, and at 05:19Z for `56ee4384`, the commit that was merged. By the reviewer's rule an answer holds for one named commit only. It accepts nothing for Phase 2B and says nothing about production.
+
+| What | Result |
+|---|---|
+| The corrections of F1, F15, F7, F11 and F13, the mark and the warning of F2, and the owner's decision on F14 | Confirmed. For F7 one case was left over: see the findings below |
+| Its own build of `5ce82d8e` on a Mac, in a clone of its own | 515 of 515 tests of the vault passed |
+| One seed of the kill test on that build | 200 kills, 8 vaults, no breach. The reviewer also recomputed run 7 of section 4A from its log and came to the same numbers |
+| The experiment with two tenants, a held lock and the real programs | 60 batches of the other tenant took 3.46 s with the lock held and 3.97 s without. At `18409103` they had taken 18.2 s |
+| 21 new deliberate mistakes | 15 noticed, 6 not. Of the six the code is right today, but no test of this repository would have noticed the change |
+| Hosted run 51699649039 on `5ce82d8e` | 20 of 20 jobs passed at the first attempt |
+
+**`56ee4384` is `5ce82d8e` with main at `7f76992d` merged in.** The merge had conflicts in three documents and changed no code of the vault: `native/`, `scripts/`, `cmake/`, `.github/` and the root build files are the same objects in both. The reviewer built and ran nothing on this commit and relied on that. Hosted run 51724929523 on it passed 20 of 20 jobs. One of them, "Native Linux (gcc-13)", passed at its second attempt; its first was cancelled after 30 minutes while tools were still being installed, before anything was built.
+
+**Findings of this check: nine, all low or notes.** None of them can lose, change or wrongly acknowledge evidence, and none had to be fixed before the merge. The first says that the correction of F7 covers batches and not the first message of a session. The others are about waiting for locks in rarer cases, the tests that the six unnoticed mistakes ask for, what the service's log leaves out, and wording. They are **open** at the commit that adds this section. Corrections and tests are being prepared in a change of their own; what is not corrected goes into the register.
+
+**The merge.** Pull request #39 was merged on 2026-12-25 at 05:20:25Z as `3bc977a1`, whose tree is that of `56ee4384`. Hosted run 51731067690 on that merge passed 20 of 20 jobs at the first attempt.
+
+**Not shown by this check.** A real loss of power and a real full disk were not tried, and the crash matrix did not run under ThreadSanitizer. The benchmarks of section 10 were not run again on the corrected code. Linux was tested by the hosted jobs only.
