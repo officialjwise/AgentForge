@@ -57,6 +57,8 @@ export interface Observer {
   started(tx: PoolClient, ctx: Context, s: Started): Promise<void>;
   ended(tx: PoolClient, ctx: Context, s: Ended): Promise<void>;
   acted?(tx: PoolClient, ctx: Context, a: Acted): Promise<void>;
+  // Whether this account at the provider was somebody's until a reset replaced it.
+  replaced?(tx: PoolClient, issuer: string, subject: string): Promise<boolean>;
   lifetimes(tx: PoolClient): Promise<Lifetimes>;
 }
 // The provider still knows this browser, but the person has to prove again who they are.
@@ -369,13 +371,8 @@ export class Sessions {
       [uuid(), issuer, c.subject, ...profile(c), c.issuedAt],
     );
     if (made[0]) {
-      // This account at the provider was somebody's until a reset replaced it. What it still has a token
-      // for brings nobody new into being here.
-      const { rowCount: former } = await tx.query(
-        "SELECT 1 FROM former_accounts WHERE issuer=$1 AND subject=$2",
-        [issuer, c.subject],
-      );
-      if (former) throw revoked();
+      // What still has a token for a former account brings nobody new into being here.
+      if (await this.observer.replaced?.(tx, issuer, c.subject)) throw revoked();
       await see(tx, { actor: made[0].id });
       await this.observer.created(tx, ctx, made[0].id);
       return made[0].id;
