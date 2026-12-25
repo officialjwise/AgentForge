@@ -162,8 +162,8 @@ describe("the organization's invitation API", () => {
   it("checks an address with the contract's rule before sending", () => {
     expect(invitationEmailError("")).toBe("Enter an email address.");
     expect(invitationEmailError("  ")).toBe("Enter an email address.");
-    expect(invitationEmailError("not-an-address")).toMatch(/like name@example.test/);
-    expect(invitationEmailError("a b@example.test")).toMatch(/like name@example.test/);
+    expect(invitationEmailError("not-an-address")).toMatch(/complete email address/);
+    expect(invitationEmailError("a b@example.test")).toMatch(/complete email address/);
     expect(invitationEmailError(" Guest@Example.test ")).toBeNull();
   });
 
