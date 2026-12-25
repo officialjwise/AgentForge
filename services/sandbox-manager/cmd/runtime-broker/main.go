@@ -1,7 +1,7 @@
 // runtime-broker accepts runs from services and gives them to workers. In Phase 4A it runs in dev and
 // test only and listens on loopback (ADR-0051 decision 9).
 //
-//	runtime-broker migrate   applies the runtime schema as its owner
+//	runtime-broker migrate   applies the runtime schema as its owner, and makes the stream of its events
 //	runtime-broker           serves
 package main
 
@@ -70,10 +70,50 @@ func migrate(ctx context.Context, log *slog.Logger) error {
 	}
 	defer db.Close()
 	n, err := store.Migrate(ctx, db, migrations.Files)
-	if err == nil {
-		log.Info("migrated", "applied", n)
+	if err != nil {
+		return err
 	}
-	return err
+	log.Info("migrated", "applied", n)
+	return prepare(ctx, log)
+}
+
+// prepare makes the stream or brings it up to date. This takes the owner of the NATS server: the user
+// of the relay may only publish and look at the stream.
+func prepare(ctx context.Context, log *slog.Logger) error {
+	if os.Getenv("RUNTIME_OWNER_NATS_URL") == "" {
+		log.Warn("RUNTIME_OWNER_NATS_URL is not set: the event stream was not made, and a relay will not start without it")
+		return nil
+	}
+	stage := devfile.Stage(os.Getenv("AGENTFORGE_ENV"))
+	if err := devfile.Allowed(stage); err != nil {
+		return err
+	}
+	js, disconnect, err := queue("RUNTIME_OWNER_NATS_URL")
+	if err != nil {
+		return err
+	}
+	defer disconnect()
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := outbox.Setup(ctx, js, string(stage)); err != nil {
+		return fmt.Errorf("the event stream was not made: %w", err)
+	}
+	log.Info("the event stream is ready", "stream", outbox.Stream)
+	return nil
+}
+
+// queue connects to NATS. The address may hold a password, so errors do not repeat it.
+func queue(variable string) (jetstream.JetStream, func(), error) {
+	nc, err := nats.Connect(os.Getenv(variable), nats.Name("runtime-broker"), nats.MaxReconnects(-1))
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s cannot be reached", variable)
+	}
+	js, err := jetstream.New(nc)
+	if err != nil {
+		nc.Close()
+		return nil, nil, err
+	}
+	return js, nc.Close, nil
 }
 
 // keysAddress refuses an address from which somebody on the way could hand out other keys.
@@ -175,9 +215,9 @@ func serve(ctx context.Context, log *slog.Logger) error {
 }
 
 // publish starts the relay if an address for it is there. Without one, events wait in the outbox.
+// Without the stream the broker does not start, since the relay would set every event aside.
 func publish(ctx context.Context, stage devfile.Stage, log *slog.Logger) (stop func(), err error) {
-	address := os.Getenv("RUNTIME_NATS_URL")
-	if address == "" {
+	if os.Getenv("RUNTIME_NATS_URL") == "" {
 		log.Warn("RUNTIME_NATS_URL is not set: events stay in the outbox")
 		return func() {}, nil
 	}
@@ -185,14 +225,15 @@ func publish(ctx context.Context, stage devfile.Stage, log *slog.Logger) (stop f
 	if err != nil {
 		return nil, err
 	}
-	nc, err := nats.Connect(address, nats.Name("runtime-relay"), nats.MaxReconnects(-1))
+	js, disconnect, err := queue("RUNTIME_NATS_URL")
 	if err != nil {
 		db.Close()
-		return nil, errors.New("RUNTIME_NATS_URL cannot be reached")
+		return nil, err
 	}
-	js, err := jetstream.New(nc)
-	if err != nil {
-		nc.Close()
+	checking, checked := context.WithTimeout(ctx, 10*time.Second)
+	defer checked()
+	if err := outbox.Check(checking, js, string(stage)); err != nil {
+		disconnect()
 		db.Close()
 		return nil, err
 	}
@@ -206,7 +247,7 @@ func publish(ctx context.Context, stage devfile.Stage, log *slog.Logger) (stop f
 	return func() {
 		cancel()
 		<-ended
-		nc.Close()
+		disconnect()
 		db.Close()
 	}, nil
 }

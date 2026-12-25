@@ -6,8 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -36,6 +38,22 @@ func Setup(ctx context.Context, js jetstream.JetStream, env string) error {
 		MaxBytes: 256 << 20, MaxAge: 14 * 24 * time.Hour, Duplicates: 2 * time.Minute,
 	})
 	return err
+}
+
+// Check says whether events can be published: the stream is there and takes the subjects of this
+// environment. Without it every event would be tried in vain and then set aside.
+func Check(ctx context.Context, js jetstream.JetStream, env string) error {
+	s, err := js.Stream(ctx, Stream)
+	if errors.Is(err, jetstream.ErrStreamNotFound) {
+		return fmt.Errorf("the stream %s does not exist: run runtime-broker migrate with RUNTIME_OWNER_NATS_URL", Stream)
+	}
+	if err != nil {
+		return fmt.Errorf("the stream %s cannot be checked: %w", Stream, err)
+	}
+	if !slices.Contains(s.CachedInfo().Config.Subjects, Subjects(env)) {
+		return fmt.Errorf("the stream %s does not take %s: it was made for another environment", Stream, Subjects(env))
+	}
+	return nil
 }
 
 // Relay is the loop that publishes. Several may run: a row is locked while one has it.
