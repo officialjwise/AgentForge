@@ -234,12 +234,31 @@ struct Session::Shared {
   // The writer's thread only.
   std::optional<std::uint64_t> held;
   std::uint32_t refused_in_a_row = 0;
+  /// The batch of the running job has its answer, or none is due for it any more.
+  bool settled = false;
+
+  /// Runs the job of one batch. A job that ends by an exception (no memory is the realistic case)
+  /// decided nothing that could be answered, and nobody else would answer. So the session ends: an
+  /// outbox that has ended waits for no answer, and a collector without one keeps its batch. The
+  /// writer reports the job.
+  template <typename Work>
+  void settle(const Work& work) {
+    settled = false;
+    try {
+      work();
+    } catch (...) {
+      if (!settled) {
+        outbox.end(ProtocolErrorCode::internal_error, "the batch was not decided");
+      }
+      throw;
+    }
+  }
 
   void ingest(Ingestor& ingestor, const transport::BatchV1& batch, std::string received) {
     if (outbox.ended()) {
       // Nobody will hear the answer, and what follows a refused batch waits behind it.
       status->count("batches_left_undecided");
-      outbox.drop_answer();
+      drop_answer();
       return;
     }
     auto read = read_transport_batch(received, batch, *ingestor.vault().sources().random);
@@ -260,7 +279,7 @@ struct Session::Shared {
   void refuse(Ingestor& ingestor, const transport::RandomId& batch_id, AckReason reason,
               Refused refused, const std::string& received) {
     if (outbox.ended()) {
-      outbox.drop_answer();
+      drop_answer();
       return;
     }
     const auto recorded = ingestor.refuse(submitter, std::move(refused), received);
@@ -281,6 +300,11 @@ struct Session::Shared {
   }
 
  private:
+  void drop_answer() {
+    settled = true;
+    outbox.drop_answer();
+  }
+
   void conclude(const transport::RandomId& batch_id, const VaultResult<IngestOutcome>& outcome) {
     if (!outcome) {
       status->count("batches_failed");
@@ -297,7 +321,7 @@ struct Session::Shared {
   void give_answer(const transport::RandomId& batch_id, const WireAnswer& answer) {
     if (answer.error.has_value()) {
       outbox.end(*answer.error, answer.detail);
-      outbox.drop_answer();
+      drop_answer();
       return;
     }
     const bool rejected = answer.status == AckStatus::rejected;
@@ -306,6 +330,7 @@ struct Session::Shared {
                    .durable = !rejected,
                    .highest_contiguous_sequence = held,
                    .reason = answer.reason});
+    settled = true;
     refused_in_a_row = rejected ? refused_in_a_row + 1 : 0;
     if (refused_in_a_row >= settings->refusals_in_a_row) {
       outbox.end(ProtocolErrorCode::server_busy, "too many batches in a row were refused");
@@ -591,11 +616,13 @@ void Session::take_batch(transport::Frame frame) {
   if (reason.has_value()) {
     job = [shared = shared_, id = *batch_id, reason = *reason, refused = std::move(refused),
            received = std::move(frame.payload)](Ingestor& vault) {
-      shared->refuse(vault, id, reason, refused, received);
+      shared->settle([&] { shared->refuse(vault, id, reason, refused, received); });
     };
   } else {
-    job = [shared = shared_, batch = std::move(*batch), received = std::move(frame.payload)](
-              Ingestor& vault) mutable { shared->ingest(vault, batch, std::move(received)); };
+    job = [shared = shared_, batch = std::move(*batch),
+           received = std::move(frame.payload)](Ingestor& vault) mutable {
+      shared->settle([&] { shared->ingest(vault, batch, std::move(received)); });
+    };
   }
   if (!writer_->post(std::move(job))) {
     outbox.drop_answer();
@@ -622,7 +649,8 @@ void Session::record_refusal(std::string reason, std::string detail,
 
 void Session::fail(ProtocolErrorCode code, std::string_view detail) {
   auto& outbox = shared_->outbox;
-  // What was read is answered first. The vault's writer always gets there.
+  // What was read is answered first. The vault's writer always gets there, or ends the outbox when
+  // a job of this session ended without an answer (Shared::settle).
   while (!outbox.wait_for_room(1, settings_->poll_interval)) {
   }
   outbox.end(code, detail);

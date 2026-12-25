@@ -825,6 +825,37 @@ TEST_F(IngestServiceTest, TheLogNamesNoContent) {
   EXPECT_EQ(service_->status().of("batches_refused"), 1U);
 }
 
+/// A job of the writer that ends by an exception answered nobody. The session does not wait for
+/// that answer for ever: it ends with an error, the service still stops, and the collector, which
+/// got no acknowledgement, sends the batch again and has it stored once.
+TEST_F(IngestServiceTest, ASessionWhoseBatchEndedInAnExceptionEndsAndTheBatchComesAgain) {
+  start();
+  auto source = collector();
+  source.produce(2);
+  auto client = streaming(source);
+  // Thrown before the operation, once, at the first file that the batch needs.
+  const auto thrown = std::make_shared<std::atomic<bool>>(false);
+  set_faults([thrown](std::size_t, const Operation& operation) {
+    if (operation.kind == testing::OperationKind::create_file && !thrown->exchange(true)) {
+      throw std::runtime_error("no memory, for example");
+    }
+    return Fault{};
+  });
+  ASSERT_TRUE(client.send(source.transport_batch(1, 2, 1)));
+  expect_error(client, ProtocolErrorCode::internal_error);
+  EXPECT_TRUE(thrown->load());
+  set_faults(nullptr);
+
+  auto again = streaming(source);
+  ASSERT_TRUE(again.send(source.transport_batch(1, 2, 1)));
+  const auto ack = expect<transport::AckV1>(again);
+  EXPECT_NE(ack.status, AckStatus::rejected);
+  EXPECT_TRUE(ack.durable);
+  stop();
+  EXPECT_EQ(held().batches().size(), 1U);
+  EXPECT_NE(log_text_.str().find("job_failed"), std::string::npos) << log_text_.str();
+}
+
 /// stop() runs what is queued before the writer's thread ends, and from then on post() refuses:
 /// a batch that a session has handed over is not dropped by an orderly end, and none is taken
 /// that will never run.
