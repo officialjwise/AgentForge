@@ -540,7 +540,7 @@ Deferred to Phase 1B (Linux integration of ForgeSensor):
 - An x86-64 live environment: none is approved, so x86-64 live support stays unverified (R-08).
 - Sequence, drop-counter and heartbeat behavior on the live path (section 6.1, rows R and D).
 
-Deferred to Phase 2A (evidence envelope and integrity). Phase 2A implemented these; section 10K has the threats and their checks, and Phase 2B (section 10I) derives the tenant at ingestion:
+Deferred to Phase 2A (evidence envelope and integrity). Phase 2A implemented the canonical form, hashing, the envelope schema and key management; section 10K has the threats and their checks. Phase 2B (section 10I) maps `source_kind` to `source_type` and derives the tenant at ingestion:
 
 - Canonical serialization (RFC 8785 or a versioned deterministic encoding) and domain-separated hashing.
 - The evidence envelope schema `schemas/evidence/envelope.v1.schema.json` (FR-EVD-001, moved from 0B; owner confirmation pending, REC-0B-01).
@@ -934,16 +934,16 @@ The library verifies what it is given against trust inputs the caller supplies: 
 
 ### 10K.2 Threats and mitigations
 
-The nine threats of [prompt 02a](../../prompts/02a-evidence-envelope-integrity.md), section 11. The negative vectors are in `packages/contracts/fixtures/evidence/negative/` and are checked by both the C++ library and the TypeScript cross-check (`packages/contracts/test/evidence-vectors.test.ts`). The fuzz targets `fuzz_json_parser` and `fuzz_merkle_proof` run in the CI job "Native fuzz smoke".
+The nine threats of [prompt 02a](../../prompts/02a-evidence-envelope-integrity.md), section 11. The negative vectors are in `packages/contracts/fixtures/evidence/negative/` and are checked by both the C++ library and the TypeScript cross-check (`packages/contracts/test/evidence-vectors.test.ts`). The fuzz targets `fuzz_json_parser` and `fuzz_merkle_proof` run in the CI job "Evidence fuzz smoke (libFuzzer, 60 s per harness)".
 
 | ID | STRIDE | Threat | Mitigation | Verifiable check | Requirement | Status |
 |---|---|---|---|---|---|---|
 | G-01 | T | Parser ambiguity: duplicate keys, alternative escapes, number forms | A strict parser for the profile `agentforge-jcs-1` that rejects ambiguous input rather than normalizing it | `Parser.RejectsInvalidText`, `Parser.RejectsNumbersOutsideTheProfile`, `Canonical.ValuesBuiltInCodeAreValidated`; the negative vectors; `fuzz_json_parser` | FR-FOR-001, NFR-FOR-001 | Implemented |
 | G-02 | T | Hash type confusion: a manifest hash accepted as a record hash | A distinct tag per object type, with length framing; signatures over a framed, tagged message | `Security.TagsSeparateHashDomains`, `Security.AManifestSignatureDoesNotVerifyAsACheckpoint`, `TaggedHash.FramesTagAndMessageLengths` | FR-FOR-001 | Implemented |
-| G-03 | S | A key used for the wrong purpose | The purpose is checked on every verification | `PolicyTest.ChecksRunInTheDocumentedOrder` (`key_purpose_mismatch`), `Checkpoint.ChainVerifiesAndDetectsForksAndOmissions` | FR-FOR-002 | Implemented. The policy checks purpose, not which collector or vault owns a key. 2C's verifier adds the owner check |
+| G-03 | S | A key used for the wrong purpose | The purpose is checked on every verification | `PolicyTest.ChecksRunInTheDocumentedOrder` (`key_purpose_mismatch`), `Checkpoint.ChainVerifiesAndDetectsForksAndOmissions` | FR-FOR-002 | Implemented. The library's policy checks purpose, not which collector or vault owns a key. At ingestion the 2B vault also checks the owner (`check_signing_keys` in `native/forge-forensics/src/registry.cpp`, V-02) |
 | G-04 | T, S | Algorithm downgrade or substitution | An allowlist per policy version; an unknown `alg` fails; the key ID binds the algorithm | `Security.AlgorithmSubstitutionFails`, `PolicyTest.ChecksRunInTheDocumentedOrder` (`algorithm_not_allowed`), `Keys.KeyIdIsDerivedFromAlgorithmAndPublicKey` | FR-FOR-002 | Implemented |
 | G-05 | R | Backdating with a compromised key | Revocation with `effective_from_utc`; time is trusted only from anchored checkpoints | `PolicyTest.RevocationTakesPrecedenceAndNeverImprovesAnOutcome`, `PolicyTest.HistoricalModeNeedsAUsableExistenceProof`, `PolicyTest.RetirementGraceBoundaries` | FR-FOR-002 | Implemented in the library. Only the development local anchor exists, and it is never independent, so no anchored time is trusted yet. The outside anchor is decided before production |
-| G-06 | I | Guessable hashes disclose content | A random salt per record; redacted exports show only salted hashes | `Security.SaltsAreUniqueAcross100000Records` | FR-EVD-005 | Implemented |
+| G-06 | I | Guessable hashes disclose content | A random salt per record; redacted exports show only salted hashes | `Security.SaltsAreUniqueAcross100000Records` | FR-EVD-006 | Implemented |
 | G-07 | E | Test keys reach real use | `test_only` keys are rejected by the default policy | `PolicyTest.ChecksRunInTheDocumentedOrder` (`test_key_rejected` under the default policy) | NFR-SEC-002 | Implemented |
 | G-08 | D | Deep or huge JSON | Limits on depth (32), string (64 KiB) and document (1 MiB), in parsing and in canonicalization | `Parser.EnforcesLimits`, `Canonical.RejectsBuiltValuesAboveTheDocumentLimit`; the negative vectors (for example `depth-33.json`); `fuzz_json_parser` | FR-FOR-001 | Implemented |
 | G-09 | I | Private key material leaks | Private keys only in RAII OpenSSL objects, never logged or serialized; test keys derived at run time from public labels; no key files in Git | `Security.ErrorsNeverCarryKeyBytes`, `Parser.ErrorDetailsNameAnOffsetNotContent`; the secret scan in CI with no allowlist for key files | NFR-SEC-002 | Implemented for test keys. Production key custody is decided before production |
