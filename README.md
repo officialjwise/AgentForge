@@ -512,7 +512,7 @@ Every phase delivers a working vertical slice with reproducible evidence, update
 | 0A | Public website first (original site, concept demos, navigation, design tokens) | **Implemented** |
 | 0B | Engineering foundation (SRS, ADRs, threat model, CMake, vcpkg, CI, event schema, mock fixture, Linux preflight script) | **Implemented** |
 | 1 | ForgeSensor (portable core, Linux eBPF exec/exit, file and network metadata, transport, spool, health, extended file and network telemetry) | 1A to 1D **Implemented**, 1A to 1C accepted by the owner; 1D-P (performance) and 1E Planned |
-| 2 | ForgeForensics foundation (envelope, integrity, ingestion, vault, custody, provenance, timeline, offline verifier) | 2A **Implemented**; 2B and 2C not merged |
+| 2 | ForgeForensics foundation (envelope, integrity, ingestion, vault, custody, provenance, timeline, offline verifier) | 2A **Implemented**; 2B merged, not accepted; 2C not started |
 | 3 | Identity and control plane (TypeScript API, PostgreSQL, OIDC, tenancy, authorization, evidence API) | 3A, 3B and 3C **Implemented** (merged, not formally accepted); previews of 3D and 3E merged; exit gate run again on `67097ab`: items 1 to 5 and 7 Passed, 6 and 8 Blocked (evidence part, until 2B), 9 partly done; not passed as a whole |
 | 4 | ForgeRuntime (BackendAdapter, workspaces, ForgeTerminal, isolation, egress, backend switching) | Planned |
 | 5 | ForgeMCP and Git (policy and approval, MCP gateway, GitHub App, build, DB and evidence connectors) | Planned |
