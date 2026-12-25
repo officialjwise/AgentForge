@@ -20,6 +20,7 @@ export const LIVE_ORG_SECTIONS: Readonly<Partial<Record<SettingsSectionId, strin
   general: "setting.read",
   people: "member.read",
   usage: "entitlement.read",
+  api: "service_identity.read",
 };
 
 export type SectionAccess = "open" | "planned" | "no-access" | "needs-organization";

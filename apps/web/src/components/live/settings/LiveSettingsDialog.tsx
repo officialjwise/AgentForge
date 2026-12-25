@@ -9,6 +9,7 @@ import { liveSectionAccess } from "@/lib/live-sections";
 import { ORG_ROLE_LABELS } from "@/lib/roles";
 import { sectionSearchEntries, type SettingsSectionId } from "@/lib/settings-sections";
 import { LiveAccountPanel } from "./account";
+import { LiveApiPanel } from "./api-access";
 import { LiveAppearancePanel } from "./appearance";
 import { LiveGeneralPanel } from "./general";
 import { LiveLoginPanel } from "./login";
@@ -23,10 +24,10 @@ const ALL_ENTRIES = sectionSearchEntries();
 const NOT_IN_PERSONAL = new Set(["section-teams", "section-invitations"]);
 
 /**
- * General's groups that the live app doesn't draw: the workspace type and its conversion, and the
- * Always on list, which has no source on the server.
+ * Groups that the live app doesn't draw: General's workspace type and its conversion, its Always on
+ * list, and API Access's key policy, which have no source on the server.
  */
-const NOT_LIVE = new Set(["section-workspace-type", "section-always-on"]);
+const NOT_LIVE = new Set(["section-workspace-type", "section-always-on", "section-key-policy"]);
 
 /**
  * What Settings search offers: the entries whose section opens here, less the groups a personal
@@ -62,6 +63,8 @@ function Panel({ id, item }: { id: SettingsSectionId; item: readonly string[] })
       return <LivePeoplePanel item={item} />;
     case "usage":
       return <LiveUsagePanel />;
+    case "api":
+      return <LiveApiPanel />;
     default:
       return null;
   }
