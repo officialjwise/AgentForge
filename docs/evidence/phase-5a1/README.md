@@ -6,13 +6,13 @@ What was checked for the policy engine, with which result, and what was not chec
 
 ## Results
 
-Run on 2026-12-25, from 01:18 to 01:20 UTC, at commit `404a643bc61ba9a8a7cf0f179895f99fdf4f1451`. What was committed after that changes documents only. The computer was a MacBook with an Apple M2 and 8 GB of memory: macOS 26.5.1, Node.js 22.23.5.
+Run on 2026-12-25, from 04:53 to 04:56 UTC, after the [review](#review), at commit `803f6de729cd3159cdc598ec17dd19dba8fda946`. What was committed after that changes documents only. The same commands had passed at 01:18 UTC, at commit `404a643bc61ba9a8a7cf0f179895f99fdf4f1451`, with the lists of files from before the review. The computer was a MacBook with an Apple M2 and 8 GB of memory: macOS 26.5.1, Node.js 22.23.5.
 
 | Command | What it checks | Exit | Result |
 |---|---|---|---|
 | `pnpm --filter @agentforge/policy-engine typecheck` | Types | 0 | No error |
 | `pnpm --filter @agentforge/policy-engine test` | Everything below | 0 | 73 tests passed, none failed or skipped, in 9 seconds |
-| `THOROUGH=10 pnpm --filter @agentforge/policy-engine test` | The same, with ten times as many made-up calls and rules | 0 | 73 tests passed, none failed or skipped, in 54 seconds |
+| `THOROUGH=10 pnpm --filter @agentforge/policy-engine test` | The same, with ten times as many made-up calls and rules | 0 | 73 tests passed, none failed or skipped, in 53 seconds |
 | `npx vitest run --maxWorkers=2 test/policy.test.ts` in `packages/contracts` | Schemas, the default rules against them, and the fixed vectors of the fingerprint, computed a second time without the engine | 0 | 34 tests passed |
 
 | Requirement | How it was tested | Where |
@@ -43,38 +43,40 @@ A test that never fails proves little. So each value of each rule was changed on
 - **Of the 60, 55 are noticed now.** Two new tests judge the denials beside a rule that opens everything, and the opening rules without the denials. The other five let a rule that asks for approval apply in more places. In each of them, another rule already asks for at least as much or denies, so nothing opens.
 - The 187 are for the most part single entries in the lists of protected files and of files with secrets. These calls have one file of each kind only. Another test has an example for every entry of both lists.
 
-The script that makes these changes is not part of the repository.
+This was done before the review, at commit `404a643b`. After the review the two lists changed, and nothing else in the rules: both are longer, and `.npmrc` and `.yarnrc*` moved to the files with secrets. So each entry of the lists was taken out on its own again, at commit `803f6de7`: 56 of the protected files, 56 of the files with secrets and the five exceptions to these. The test of the lists noticed all 117.
+
+The scripts that make these changes are not part of the repository.
 
 ## Mistakes planted in the engine
 
 In a copy, one mistake at a time was planted in the engine: a condition turned around, a limit moved by one, a check left out. Then the tests of that part ran. There were 195 mistakes, and the tests noticed every one.
 
-It was not so at first. On 2026-12-24, 20 of them went unnoticed. The tests for these were added then, and all 195 were planted again on 2026-12-25 at commit `404a643bc61ba9a8a7cf0f179895f99fdf4f1451`. Two more changes were left out, because they only make the engine slower. As with the rules, the script is not part of the repository.
+It was not so at first. On 2026-12-24, 20 of them went unnoticed. The tests for these were added then, and all 195 were planted again on 2026-12-25 at commit `404a643bc61ba9a8a7cf0f179895f99fdf4f1451`. Since then the engine has got one more comment and no other change. Two more changes were left out, because they only make the engine slower. As with the rules, the script is not part of the repository.
 
 ## How long a decision takes
 
-`pnpm --filter @agentforge/policy-engine measure`, on the same computer, on 2026-12-25 at 01:19 UTC, with the editor open. Milliseconds. 5A-N01 asks for less than 5 for 95 of 100.
+`pnpm --filter @agentforge/policy-engine measure`, on the same computer, on 2026-12-25 at 04:53 UTC, at commit `803f6de7`, with the editor open. Milliseconds. 5A-N01 asks for less than 5 for 95 of 100.
 
 | What | Times | Call | Half | 95 of 100 | 99 of 100 | Slowest |
 |---|---|---|---|---|---|---|
-| The default rules (5A-N01) | 10,000 | Reads a file | 0.006 | 0.009 | 0.017 | 0.904 |
-|  | 10,000 | Writes 500 files | 0.263 | 0.323 | 0.427 | 1.474 |
-|  | 10,000 | The same, long paths | 0.815 | 0.916 | 0.999 | 22.425 |
-|  | 10,000 | Starts a run | 0.004 | 0.004 | 0.005 | 0.155 |
-|  | 10,000 | Pushes a branch | 0.005 | 0.009 | 0.011 | 0.204 |
-|  | 10,000 | Deploys to production | 0.005 | 0.007 | 0.012 | 0.182 |
-| The same, with a full bundle of an organization | 2,000 | Reads a file | 0.068 | 0.083 | 0.172 | 0.391 |
-|  | 2,000 | Writes 500 files | 0.569 | 0.737 | 0.955 | 25.471 |
-|  | 2,000 | The same, long paths | 1.686 | 1.882 | 1.975 | 2.763 |
-|  | 2,000 | Starts a run | 0.079 | 0.097 | 0.171 | 0.988 |
-|  | 2,000 | Pushes a branch | 0.073 | 0.105 | 0.186 | 0.435 |
-|  | 2,000 | Deploys to production | 0.061 | 0.073 | 0.146 | 0.203 |
-| Made to be slow | 20 | Deep folders | 24.049 | 28.641 | 29.489 | 29.489 |
-|  | 20 | Long names | 85.262 | 85.707 | 86.098 | 86.098 |
+| The default rules (5A-N01) | 10,000 | Reads a file | 0.006 | 0.010 | 0.015 | 0.567 |
+|  | 10,000 | Writes 500 files | 0.272 | 0.386 | 0.519 | 2.714 |
+|  | 10,000 | The same, long paths | 0.898 | 0.988 | 1.070 | 28.999 |
+|  | 10,000 | Starts a run | 0.004 | 0.004 | 0.005 | 0.137 |
+|  | 10,000 | Pushes a branch | 0.005 | 0.009 | 0.009 | 0.235 |
+|  | 10,000 | Deploys to production | 0.005 | 0.006 | 0.007 | 0.378 |
+| The same, with a full bundle of an organization | 2,000 | Reads a file | 0.066 | 0.079 | 0.162 | 0.376 |
+|  | 2,000 | Writes 500 files | 0.565 | 0.716 | 0.742 | 1.000 |
+|  | 2,000 | The same, long paths | 1.747 | 1.927 | 1.952 | 2.087 |
+|  | 2,000 | Starts a run | 0.078 | 0.095 | 0.166 | 0.236 |
+|  | 2,000 | Pushes a branch | 0.070 | 0.077 | 0.140 | 0.213 |
+|  | 2,000 | Deploys to production | 0.060 | 0.062 | 0.143 | 0.193 |
+| Made to be slow | 20 | Deep folders | 23.146 | 23.681 | 27.473 | 27.473 |
+|  | 20 | Long names | 82.942 | 84.014 | 84.624 | 84.624 |
 
-Checking the facts before the decision takes up to 1.0 ms for 95 of 100 calls, and making the fingerprint after it up to 0.21 ms. Both are slowest for the call with 500 files.
+Checking the facts before the decision takes up to 0.93 ms for 95 of 100 calls, and making the fingerprint after it up to 0.21 ms. Both are slowest for the call with 500 files.
 
-This is the second of two measurements. In both, another small program of this project ran for a part of the time: for 11 seconds in the first, a minute earlier, and for the last 5 seconds in the second. The cases run in the order of the table, so by their number and length the default rules were done before those 5 seconds. Both measurements agree: no value for 95 of 100 by the default rules differs by more than 0.002 ms. The largest difference is in "Deep folders", with 24.0 ms in the first and 28.6 ms in the second.
+The same was measured at 01:19 UTC with the shorter lists from before the review, at commit `404a643b`. There, 95 of 100 decisions by the default rules took at most 0.916 ms, and now at most 0.988 ms. The largest difference is in "Deep folders", with 28.6 ms then and 23.7 ms now.
 
 "A full bundle of an organization" is as large as the engine accepts: 500 rules, and 300 names and stars in the globs. The last two rows are rules and names of files that were made to be slow, the slowest that we found. On a busy computer, on 2026-12-24, the slowest of them took 0.23 s. Nobody can store such rules before 5A.2, which has to keep organizations from slowing each other down.
 
@@ -87,6 +89,8 @@ This is the second of two measurements. In both, another small program of this p
 | One decision could take seconds with globs that were made for it | One organization could slow the others down | Another way to compare names, and a limit for names and stars |
 
 All three were corrected before the first commit.
+
+The first run of hosted CI on the pull request, at commit `c2f41f4b`, failed in one of 17 checks ("Control plane and versioned contracts"). A test of the environment files found two names in the tests of this package that no list described: the variable `THOROUGH`, and `EXAMPLE` in the name of a file, `.env.EXAMPLE`. The first is described now, and the second is written `.env.Example`. Nothing in the rules or in the engine was changed for this.
 
 ## Review
 
@@ -106,6 +110,6 @@ On 2026-12-25 a session that did not write the library compared the default rule
 - **Whether the facts are true.** The caller has to read them from its own records.
 - **Links.** That a harmless name does not lead to a protected file is checked by the workspace of Phase 4.
 - **The fingerprint with a real run.** The hash of a run's description comes from 4A. Until that is merged, the fingerprint is a draft.
-- **Another computer.** Hosted CI repeats the tests on Linux x86-64 when there is a pull request. It does not repeat the measurement.
+- **The time on another computer.** Hosted CI runs the tests on Linux x86-64, where all 73 passed at `c2f41f4b`. It does not repeat the measurement.
 - **The owner's decision** about who may agree to what.
 - **Agreeing to one's own call.** The rules permit it in the three cases named above, so no test refuses it.

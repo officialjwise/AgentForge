@@ -38,12 +38,12 @@
 
 | Check | Environment | Commit | Command | Exit | Result | Notes |
 |---|---|---|---|---|---|---|
-| Types | macOS | `404a643b` | `pnpm --filter @agentforge/policy-engine typecheck` | 0 | PASS | |
-| Tests | macOS | `404a643b` | `pnpm --filter @agentforge/policy-engine test` | 0 | PASS | 73 tests |
-| Ten times as many made-up cases | macOS | `404a643b` | `THOROUGH=10 pnpm --filter @agentforge/policy-engine test` | 0 | PASS | 73 tests |
-| Contracts | macOS | `404a643b` | `npx vitest run --maxWorkers=2 test/policy.test.ts` in `packages/contracts` | 0 | PASS | 34 tests |
-| How long a decision takes | macOS | `404a643b` | `pnpm --filter @agentforge/policy-engine measure` | 0 | PASS | 5A-N01 |
-| Hosted CI | | | | | NOT RUN | It starts with the pull request |
+| Types | macOS | `803f6de7` | `pnpm --filter @agentforge/policy-engine typecheck` | 0 | PASS | |
+| Tests | macOS | `803f6de7` | `pnpm --filter @agentforge/policy-engine test` | 0 | PASS | 73 tests |
+| Ten times as many made-up cases | macOS | `803f6de7` | `THOROUGH=10 pnpm --filter @agentforge/policy-engine test` | 0 | PASS | 73 tests |
+| Contracts | macOS | `803f6de7` | `npx vitest run --maxWorkers=2 test/policy.test.ts` in `packages/contracts` | 0 | PASS | 34 tests |
+| How long a decision takes | macOS | `803f6de7` | `pnpm --filter @agentforge/policy-engine measure` | 0 | PASS | 5A-N01 |
+| Hosted CI | GitHub | `c2f41f4b` | The checks of the pull request | | FAIL | 16 of 17 passed. The [evidence page](../../evidence/phase-5a1/README.md#found-on-the-way) says what was wrong. It is corrected, and the pull request shows the runs after that |
 
 Evidence files: [docs/evidence/phase-5a1/README.md](../../evidence/phase-5a1/README.md)
 
