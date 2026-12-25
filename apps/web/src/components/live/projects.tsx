@@ -19,6 +19,7 @@ import {
 import { apiClient, newIdempotencyKey } from "@/api/client";
 import {
   createProject,
+  getProject,
   listProjects,
   PROJECT_QUERY_MAX,
   setProjectArchived,
@@ -557,8 +558,10 @@ function ProjectView({ project: read, onRead }: { project: Project; onRead: () =
   const router = useRouter();
   const projectsChanged = useProjectsChanged();
   const now = useNow();
-  // The project as last answered by the server: the read, then each change's own answer.
-  const [project, setProject] = useState(read);
+  // The project as last answered by the server: the read, each change's own answer, or a newer
+  // read of the same project (the frame reads it again), whichever has the higher revision.
+  const [answered, setProject] = useState(read);
+  const project = read.revision > answered.revision ? read : answered;
   const archived = project.status === "archived";
   const changed = (next: Project) => {
     setProject(next);
@@ -579,7 +582,7 @@ function ProjectView({ project: read, onRead }: { project: Project; onRead: () =
       <div className="split">
         <div className="stack">
           {!archived && allows(project, "project.update") ? (
-            <EditProject project={project} onChanged={changed} onStale={onRead} />
+            <EditProject project={project} onChanged={changed} />
           ) : null}
           {!archived && allows(project, "project.archive") ? (
             <ArchiveProject project={project} onChanged={changed} />
@@ -628,22 +631,44 @@ function draftOf(project: Project): ProjectDraft {
   };
 }
 
-/** Changing the project against the revision it was read at; a newer one is a 412. */
+/**
+ * The draft on top of a newer version of the project: a field the person had not changed takes the
+ * newer value, and a field they had changed keeps theirs. Otherwise saving would quietly put back
+ * what somebody else changed.
+ */
+export function rebaseDraft(
+  draft: ProjectDraft,
+  before: ProjectDraft,
+  after: ProjectDraft,
+): ProjectDraft {
+  return {
+    name: draft.name === before.name ? after.name : draft.name,
+    slug: draft.slug === before.slug ? after.slug : draft.slug,
+    description: draft.description === before.description ? after.description : draft.description,
+    visibility: draft.visibility === before.visibility ? after.visibility : draft.visibility,
+  };
+}
+
+/**
+ * Changing the project against the revision it was read at; a newer one is a 412. "Try again" then
+ * reads the project and puts the draft on top of it, so the next save goes against that revision.
+ */
 function EditProject({
   project,
   onChanged,
-  onStale,
 }: {
   project: Project;
   onChanged: (next: Project) => void;
-  onStale: () => void;
 }) {
   const m = useLiveOrganization();
   const [draft, setDraft] = useState<ProjectDraft>(() => draftOf(project));
+  // The version the draft started from, to tell the fields the person changed from the others.
+  const [base, setBase] = useState<ProjectDraft>(() => draftOf(project));
   const [errors, setErrors] = useState<ProjectErrors>({});
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [rebased, setRebased] = useState(false);
   const change = projectChange(project, draft);
   const dirty = Object.keys(change).length > 0;
 
@@ -664,7 +689,9 @@ function EditProject({
     setBusy(false);
     if (result.ok) {
       setDraft(draftOf(result.data));
+      setBase(draftOf(result.data));
       setSaved(true);
+      setRebased(false);
       onChanged(result.data);
       return;
     }
@@ -674,6 +701,21 @@ function EditProject({
       const field = FIELDS.find((f) => fieldErrors[f]);
       if (field) document.getElementById(`project-${field}`)?.focus();
     } else setProblem(result.problem);
+  }
+
+  async function readAgain() {
+    setBusy(true);
+    const result = await getProject(apiClient(), m.id, project.id);
+    setBusy(false);
+    if (!result.ok) {
+      setProblem(result.problem);
+      return;
+    }
+    setDraft((d) => rebaseDraft(d, base, draftOf(result.data)));
+    setBase(draftOf(result.data));
+    setProblem(null);
+    setRebased(true);
+    onChanged(result.data);
   }
 
   return (
@@ -696,8 +738,16 @@ function EditProject({
             {problem ? (
               <LiveProblem
                 problem={problem}
-                onRetry={problem.code === "precondition.failed" ? onStale : undefined}
+                onRetry={
+                  problem.code === "precondition.failed" ? () => void readAgain() : undefined
+                }
               />
+            ) : null}
+            {rebased ? (
+              <Alert tone="info" title="Updated to the latest version">
+                Someone else changed this project. Fields you had not changed now show their values,
+                and your own changes are kept. Check them, then save again.
+              </Alert>
             ) : null}
             {saved ? (
               <p className="text-sm muted" role="status">
@@ -712,8 +762,10 @@ function EditProject({
             disabled={busy || !dirty}
             onClick={() => {
               setDraft(draftOf(project));
+              setBase(draftOf(project));
               setErrors({});
               setProblem(null);
+              setRebased(false);
             }}
           >
             Undo changes
