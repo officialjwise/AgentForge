@@ -2,7 +2,10 @@
 // sides. The vault is made up (test/fake-vault.mjs). What counts here: nothing is shown without the
 // vault's record of its release and ours of the outcome, and every other end is a clear refusal.
 import assert from "node:assert/strict";
+import { fork } from "node:child_process";
+import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { external, internal } from "../../src/common/ids";
 import { scoped } from "../../src/db/transaction";
@@ -11,6 +14,7 @@ import { Statements } from "../../src/modules/evidence/statements";
 import { EvidenceVault } from "../../src/vault/client";
 import { scopeDigest, type Json } from "../../src/vault/document";
 import { fakeVault, type Behaviour, type FakeVault, type Recorded } from "../vault";
+import type { Reading } from "./reading-process";
 import { cfg, quiet, setup, waitFor, type Answer, type Setup } from "./setup";
 import { source } from "./synthetic-evidence";
 import { assigned, world, type World } from "./world";
@@ -646,6 +650,79 @@ test("telling the vault what nobody knows", async (t) => {
       (await statements(f, q)).map((s) => s.result),
       ["stood"],
     );
+  });
+  await t.test("the API is killed in the middle: the attempt is open, never lost", async (t) => {
+    // Another process of the API asks. It is ended the hard way while the vault works, or after the
+    // vault has released everything and before the second record of the API.
+    async function killed(q: Place, when: (n: number) => Promise<unknown>) {
+      const child = fork(join(__dirname, "reading-process.js"), { stdio: "inherit" });
+      t.after(() => void child.kill("SIGKILL"));
+      const answers: unknown[] = [];
+      child.on("message", (status) => answers.push(status));
+      const { signer, ...rest } = v.connection,
+        key = signer.key.export({ format: "pem", type: "pkcs8" }) as string,
+        n = v.received().length;
+      const reading: Reading = {
+        ...{ program: rest.program, socket: rest.socket, vault: rest.vault },
+        ...{ service: signer.service, key },
+        ...{ principal: q.owner.principal, url: q.url + "/evidence" },
+      };
+      child.send(reading);
+      await when(n);
+      const end = once(child, "exit");
+      child.kill("SIGKILL");
+      assert.deepEqual(await end, [null, "SIGKILL"]);
+      assert.deepEqual(answers, []);
+      const a = await last(f, q);
+      assert.deepEqual([a.outcome, a.open, a.due], [null, true, null]);
+      return a;
+    }
+    // What the job of any other process makes of it later.
+    async function closed(q: Place) {
+      await f.beyond(
+        "UPDATE control.evidence_access_open SET since=since-interval '6 minutes' WHERE tenant_id=$1",
+        [q.tenant],
+      );
+      await f.app.get(Accesses).closeInterrupted();
+      const a = await last(f, q);
+      assert.deepEqual(
+        [a.outcome, a.code, a.open, a.due],
+        ["unknown", "interrupted", false, "interrupted"],
+      );
+      await tell();
+      return (await statements(f, q)).map((s) => s.result);
+    }
+    const first = await place(f, v);
+    v.behave({ about: first.tenant_id, waits: 1500 });
+    const during = await killed(first, (n) => waitFor(async () => v.received().length > n, 20000));
+    // The client of the vault may still be at work. It has nobody left to give the answer to.
+    await waitFor(async () => of(v, during).length > 0, 10000);
+    v.behave();
+    assert.deepEqual(await closed(first), ["recorded"]);
+    assert.deepEqual(phases(of(v, during)), ["release_attempted", "outcome_indeterminate"]);
+
+    const second = await place(f, v),
+      held = await f.db.connect();
+    v.behave({ about: second.tenant_id, waits: 700 });
+    try {
+      const after = await killed(second, async (n) => {
+        await waitFor(async () => v.received().length > n, 20000);
+        await held.query("BEGIN");
+        await held.query("SELECT set_config('app.tenant_id',$1,true)", [second.tenant]);
+        const { rowCount } = await held.query("DELETE FROM control.evidence_access_open");
+        assert.equal(rowCount, 1);
+        const { rows } = await held.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+        const waiting = "SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))";
+        await waitFor(async () => !!(await f.db.query(waiting, [rows[0]!.pid])).rowCount, 10000);
+      });
+      assert.deepEqual(phases(of(v, after)), ["release_attempted", "release_completed"]);
+    } finally {
+      await held.query("ROLLBACK");
+      held.release();
+    }
+    v.behave();
+    // The vault knew how it ended. Its own record stands.
+    assert.deepEqual(await closed(second), ["stood"]);
   });
   await t.test("two processes tell it once", async () => {
     const { q, a } = await unknown({ breaks: "dies" });

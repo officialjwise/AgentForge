@@ -474,11 +474,10 @@ test("a program is run once, with nothing of ours in it, and is over when the ca
     assert.deepEqual([absent.end, absent.exit, absent.duration_ms], ["not_started", null, 0]);
   });
   await t.test("it sees no setting and no folder of this process", async () => {
-    process.env.VAULT_TEST_SECRET = "seen";
     const { output } = await script("console.log(JSON.stringify([process.env,process.cwd()]))");
-    delete process.env.VAULT_TEST_SECRET;
     const [env, cwd] = JSON.parse(output.toString()) as [Record<string, string>, string];
     assert.equal(cwd, "/");
+    assert.ok(process.env.PATH);
     // macOS adds one of its own to every process.
     assert.deepEqual(
       Object.keys(env).filter((name) => !name.startsWith("__CF")),
