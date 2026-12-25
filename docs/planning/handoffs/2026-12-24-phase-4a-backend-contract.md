@@ -167,6 +167,29 @@ What was run for T26, on the same day and machine, with the code of its commit, 
 
 Hosted CI on x86-64 Linux passed on `f7cdcfc3`, `106e4032` and the merged head `e01acdb6`, each at the first attempt, with all 21 jobs. On `d4be1d4f` the runtime job failed for T26, and that job was not repeated.
 
+What was run for the acceptance, on 2026-12-25 on macOS (arm64) with a throwaway PostgreSQL 16. The first part is the merged commit `a8fb9750`, on battery.
+
+| Check | Exit code | Result |
+| --- | --- | --- |
+| `go vet ./...`, `make fmt-check lint-proto generate-check licenses staticcheck` | 0 | PASS |
+| `go test -race -count=1 -v ./...` | 0 | PASS, 20 packages with tests, 447 tests and subtests, none skipped |
+| Random sequences of starts, stops, resumes, holds and crashes | 0 | PASS, 200 |
+| `make fuzz`, three targets for 15 s each | 0 | PASS |
+| `runtimectl contract-test` for the fake and the local backend | 0 | PASS, 0 failed in each |
+| `make breaking` against `f7cdcfc3` | 0 | PASS |
+| The same check with one field taken out of a contract | 100 | PASS, it has to fail |
+| Tests of `packages/contracts` | 0 | PASS, 766 tests |
+| 4A-N05, 4A-N06, 4A-N07, with `fsync` off | 0 | 74 of 74 paths refused and no read left the workspace during 2,499 swaps; 2.7 s and 2.0 s; at most 11.3 MiB |
+
+An independent check of the acceptance then asked for a test of the two marks that are stored with an artifact. Two more gaps were found on the way: no test showed that a degraded backend still gets work, or that a backend whose tenancy or architecture is not verified is never chosen by itself. The code was right in all three cases and is unchanged. The second part was run with these tests, at `da836f0a`, on mains power.
+
+| Check | Exit code | Result |
+| --- | --- | --- |
+| `go vet` and `go test -race -count=1 -v`, for `internal/domain` and `internal/broker` | 0 | PASS, 74 tests and subtests, none skipped |
+| Six parts taken away, one at a time: two of the marks, two for a degraded backend, tenancy, architecture | 1 each | PASS, a test fails every time |
+| 4A-N01, 4A-N03, 4A-N04, with `fsync` on | 0 | One run from 100 calls; 10,010 events read again from 100 places in 2.0 s; 4 runs reconciled 0.7 s after the worker came back |
+| `aarch64` Linux | | NOT RUN |
+
 ## 6A. Deferred capabilities review
 
 Not reconciled here: the register belongs to the coordinating session. Proposed for it: `DC-SEN-052` names "the sandbox rule at Phase 4A", but 4A has no sandbox, so the rule about `io_uring` belongs to 4C. The limits of section 6 need entries.
