@@ -29,6 +29,9 @@ releasable artifacts exist; until then entries are grouped by phase.
   the owner decides. For a push, an installation or a protected file, a person may agree alone, which is less
   than the approved documents ask for ([ADR-0049](docs/adr/ADR-0049-policy-rules-and-evaluation.md)). New dependency for
   tests only: fast-check 5.0.1 (MIT).
+- A test of the library failed by chance in about one of five runs. It now tries the same made-up calls
+  every time, and new ones with `THOROUGH` above 1. The
+  [evidence page](docs/evidence/phase-5a1/README.md#a-test-that-could-fail-by-chance) has the numbers.
 
 ### Addresses that AgentForge uses itself (2026-12-24)
 

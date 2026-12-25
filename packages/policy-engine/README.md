@@ -120,7 +120,11 @@ platform's 1,000), because each of them is compared with every file of a call.
 
 ```bash
 pnpm --filter @agentforge/policy-engine test
-THOROUGH=10 pnpm --filter @agentforge/policy-engine test   # ten times as many made-up calls and rules
+THOROUGH=10 pnpm --filter @agentforge/policy-engine test   # ten times as many made-up calls and rules, new ones each time
 pnpm --filter @agentforge/policy-engine typecheck
 pnpm --filter @agentforge/policy-engine measure   # how long a decision takes (5A-N01)
 ```
+
+The ordinary run always tries the same made-up cases, so it never fails by chance, and it finds nothing new in
+unchanged code either. Run the thorough one before a change of the engine or of the rules is merged. When it
+fails, it names the seed that repeats the failure.
