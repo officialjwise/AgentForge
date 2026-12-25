@@ -59,8 +59,12 @@ export class Messages {
         to: { email },
       });
   }
-  // Says whether they hear of it.
-  customer(tx: PoolClient, user: string, message: Message & { readonly tenant?: string }) {
+  // Says whether they hear of it. Whoever is disabled hears only of what says so.
+  customer(
+    tx: PoolClient,
+    user: string,
+    message: Message & { readonly tenant?: string; readonly disabled?: boolean },
+  ) {
     return this.mailer.notify(tx, user, message);
   }
   // Those who answer for an organization: its owners, and its security administrators where they are

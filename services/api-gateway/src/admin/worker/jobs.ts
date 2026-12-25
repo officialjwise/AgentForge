@@ -12,7 +12,14 @@ import { append } from "../audit";
 import type { Messages } from "../mail";
 import { ask, type JobKind } from "../work";
 import { found } from "../findings";
-import { Declined, linkMinutes, type Factor, type Hands, type Operator } from "./operator";
+import {
+  addressOf,
+  Declined,
+  linkMinutes,
+  type Factor,
+  type Hands,
+  type Operator,
+} from "./operator";
 export interface Side {
   readonly issuer: string;
   readonly operator: Operator;
@@ -54,8 +61,15 @@ interface Done {
   // Somebody has followed the last link that went to their address.
   readonly proven?: boolean;
   readonly gone?: "all" | { readonly id: string };
-  // The account from before, which is deleted.
+  // A member of staff: the account from before, which is deleted.
   readonly former?: string;
+  // A customer: the same, and the one that took its place.
+  readonly replaced?: Former & { readonly by: string };
+}
+interface Former {
+  readonly subject: string;
+  // The providers at which the person had connected an account.
+  readonly connected: readonly string[];
 }
 interface Known {
   readonly id: string;
@@ -205,7 +219,7 @@ export class Jobs {
     const { rows } = await this.db.query<Person>(
       realm === "staff"
         ? "SELECT issuer,subject,email,name,status FROM platform.users WHERE id=$1"
-        : "SELECT issuer,subject,NULL AS email,NULL AS name,status FROM control.users WHERE id=$1",
+        : "SELECT issuer,subject,email,NULL AS name,status FROM control.users WHERE id=$1",
       [subject_id],
     );
     if (!rows[0]) throw new Final("unknown_person");
@@ -239,10 +253,9 @@ export class Jobs {
         return { result: there ? "ended" : "absent" };
       }
       case "reset_factors":
+        if (!staff) return this.replaceCustomer(job, p, at);
         if (!subject) return active ? this.create(p, at) : superseded;
-        if (staff) return this.replace(p, subject, at);
-        await this.strip(subject, at);
-        return { result: "removed", gone: "all" };
+        return this.replaceStaff(p, subject, at);
       case "set_up":
         return active ? this.link(job, subject, at) : superseded;
       case "remove_factor": {
@@ -297,7 +310,11 @@ export class Jobs {
   // everything from that one is not enough. A page of the provider that is still open belongs to the
   // account, and whoever has it in front of them can add a passkey afterwards. An attempt that was
   // interrupted goes on with the new account that it finds.
-  private async replace({ email, name, status }: Person, former: string, at: Hands): Promise<Done> {
+  private async replaceStaff(
+    { email, name, status }: Person,
+    former: string,
+    at: Hands,
+  ): Promise<Done> {
     const active = status === "active";
     if (await at.enable(former, false)) {
       await at.endSessions(former);
@@ -338,18 +355,67 @@ export class Jobs {
     if (!(await at.setUp(subject, this.sides.staff.console))) throw new Final("absent");
     return { result: "sent", sent: true };
   }
-  // Everything with which somebody could sign in, the password as well, and every session with it. What
-  // was registered in a session that was still open is why the last look comes after they were ended.
-  private async strip(subject: string, at: Hands) {
-    for (let round = 0; round < 4; round++) {
-      const all = await at.credentials(subject);
-      if (!all) throw new Final("absent");
-      if (round && !all.length) return;
-      for (const { id } of all) await at.remove(subject, id);
-      await at.endSessions(subject);
+  // A customer gets a new account at the provider, with the same name and address and nothing else, and the
+  // one from before is deleted. A page of the provider that is still open belongs to an account, and so does
+  // every link, session, factor and connected account. With the account all of them are gone.
+  private async replaceCustomer(
+    job: Claimed,
+    { issuer, subject, email, status }: Person,
+    at: Hands,
+  ): Promise<Done> {
+    let account = subject!;
+    let former = await this.former(job);
+    if (!former) {
+      // Nobody gets in from here on, however long the rest takes.
+      if (!(await at.enable(account, false))) throw new Final("absent");
+      await at.endSessions(account);
+      const known = await at.account(account),
+        connected = await at.connected(account);
+      if (!known || !connected) throw new Final("absent");
+      // Two people have agreed to give the account back to whoever has the address that AgentForge knows.
+      // Somebody may have put another one there since.
+      if (addressOf(known) !== email?.toLowerCase()) throw new Final("address_changed");
+      const successor = await at.successor(known, job.id);
+      // The one that belongs to this work is still switched off.
+      if (successor?.enabled !== false) throw new Final("taken");
+      former = { subject: account, connected };
+      await this.swap(job, issuer, former, successor.id);
+      account = successor.id;
     }
-    // New ones appear as fast as they go.
-    throw new Problem("dependency.unavailable");
+    await at.drop(former.subject);
+    // Whoever is disabled in AgentForge stays switched off there too.
+    const released = await at.release(account, status === "active");
+    if (!released) throw new Final("absent");
+    if (released === "taken") throw new Final("taken");
+    return { result: "replaced", replaced: { ...former, by: account } };
+  }
+  // What an earlier attempt of the same work has done already.
+  private async former({ id }: Claimed) {
+    const { rows } = await this.db.query<Former>(
+      "SELECT subject,connected FROM control.former_accounts WHERE job_id=$1",
+      [id],
+    );
+    return rows[0];
+  }
+  // From here on the new account is this person, and the one from before is nobody.
+  private async swap(job: Claimed, issuer: string, former: Former, account: string) {
+    await transaction(this.db, async (tx) => {
+      if (!(await this.ours(tx, job))) throw new Problem("dependency.unavailable");
+      await tx.query(
+        `INSERT INTO control.former_accounts (issuer,subject,user_id,job_id,connected)
+ VALUES ($1,$2,$3,$4,$5)`,
+        [issuer, former.subject, job.subject_id, job.id, former.connected],
+      );
+      await tx.query("UPDATE control.users SET subject=$2 WHERE id=$1", [job.subject_id, account]);
+    });
+  }
+  // Nobody else has taken the work meanwhile, and nobody does before the end of this transaction.
+  private async ours(tx: PoolClient, { id, attempts }: Claimed) {
+    const { rowCount } = await tx.query(
+      `SELECT 1 FROM platform.provider_jobs WHERE id=$1 AND state='queued' AND attempts=$2 FOR UPDATE`,
+      [id, attempts],
+    );
+    return !!rowCount;
   }
   // Another link of this person still works. This one goes out by itself once that is over.
   private async hold(job: Claimed, until: Date) {
@@ -374,6 +440,14 @@ export class Jobs {
     const { realm, kind, subject_id, approval_id, correlation_id } = job;
     const staff = realm === "staff";
     const finished = await transaction(this.db, async (tx) => {
+      // AgentForge lets the customer in again. This comes first, because the relay sees a customer only as
+      // long as there is work about them.
+      if (done.replaced) {
+        if (!(await this.ours(tx, job))) return false;
+        await tx.query("UPDATE control.users SET sessions_from=clock_timestamp() WHERE id=$1", [
+          subject_id,
+        ]);
+      }
       const { rowCount } = await tx.query(
         `UPDATE platform.provider_jobs SET state='done',finished_at=now(),last_error_code=NULL,
  sent_at=CASE WHEN $3 THEN now() END WHERE id=$1 AND state='queued' AND attempts=$2`,
@@ -431,6 +505,13 @@ export class Jobs {
             result: done.result,
             ...(done.gone === "all" ? { authenticators: changes.length } : {}),
             // Afterwards nothing else says that the two belong to the same person.
+            ...(done.replaced
+              ? {
+                  former_account: done.replaced.subject,
+                  new_account: done.replaced.by,
+                  connected_accounts: done.replaced.connected,
+                }
+              : {}),
             ...(done.former ? { former_account: done.former, new_account: done.subject } : {}),
           },
         });
