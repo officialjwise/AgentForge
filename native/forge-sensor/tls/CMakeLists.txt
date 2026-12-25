@@ -9,6 +9,7 @@ add_library(
   agentforge_sensor_tls STATIC
   src/dev_pki.cpp
   src/identity.cpp
+  src/key_digest.cpp
   src/openssl_errors.cpp
   src/posix_socket.cpp
   src/tls.cpp)

@@ -129,10 +129,28 @@ function batchesAddUp(manifest: JsonObject): boolean {
     (file) => asObject(file).role === "acquired_object",
   ).length;
   const counts = withheld.map((item) => BigInt(Number(item.batch_count)));
+  const named = withheld.filter((item) => item.batch_ids !== undefined);
+  const idsOf = (item: JsonObject) => asArray(item.batch_ids).map(asString);
+  if (named.some((item) => idsOf(item).length !== Number(item.batch_count))) return false;
+  if (named.some((item) => !sortedAndUnique(idsOf(item)))) return false;
+  if (!sortedAndUnique(named.flatMap(idsOf).sort())) return false;
   return counts.reduce((sum, count) => sum + count, BigInt(included)) === BigInt(batches);
 }
 
 /** Whether a manifest that satisfies the schema also satisfies the rules a schema cannot state. */
+/** Schema 1.2: what no redaction touched, sorted. The schema checks the names and that none is twice. */
+function notRedactedIsSorted(manifest: JsonObject): boolean {
+  if (manifest.not_redacted === undefined) return true;
+  return sortedAndUnique(asArray(manifest.not_redacted).map(asString));
+}
+
+/** The newest minor version of schema v1 that this reader knows. */
+const KNOWN_MINOR = 2;
+
+function minorIsKnown(manifest: JsonObject): boolean {
+  return manifest.schema_minor === undefined || Number(manifest.schema_minor) <= KNOWN_MINOR;
+}
+
 export function readerAccepts(
   manifest: JsonObject,
   roles: Readonly<Record<string, FileRole>>,
@@ -147,6 +165,8 @@ export function readerAccepts(
     decimals.every((text) => BigInt(asString(text)) <= MAX_U64) &&
     (policy !== null) === (manifest.mode === "redacted") &&
     batchesAddUp(manifest) &&
+    notRedactedIsSorted(manifest) &&
+    minorIsKnown(manifest) &&
     excerptIsPossible(manifest, "evidence") &&
     excerptIsPossible(manifest, "custody") &&
     filesFollowTheRoles(manifest, roles)

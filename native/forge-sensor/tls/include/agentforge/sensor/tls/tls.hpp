@@ -96,4 +96,11 @@ make_listener(const ServerOptions& options);
 /// and checks the file they name.
 [[nodiscard]] Result<void, transport::ConnectionError> check_key_file(const std::string& path);
 
+/// What a listener's connections report as peer_key_sha256() for a client that presents the first
+/// certificate of this PEM file. An enrollment that names a certificate takes the value from here,
+/// so that both sides compute it in the same way. Fails with `configuration` for a file without a
+/// readable certificate.
+[[nodiscard]] Result<std::string, transport::ConnectionError> certificate_key_sha256(
+    const std::string& certificate_file);
+
 }  // namespace agentforge::sensor::tls

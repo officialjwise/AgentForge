@@ -6,6 +6,68 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 2B: the development evidence vault (not accepted, for synthetic data only)
+
+`native/forge-forensics` stores evidence on one development machine. Its limits come first in its
+[README](native/forge-forensics/README.md); results and what was not tested are in
+[the Phase 2B evidence record](docs/evidence/phase-2b/README.md).
+
+- **Storage.** Append-only chained logs, objects named by their hash, signed checkpoints with local
+  anchors, and recovery after a stop at any file operation. Nothing is acknowledged before it is
+  flushed.
+- **Ingestion.** `forge-ingestd` takes batches of transport 1.0 over TLS 1.3 on loopback;
+  `forge-evidence ingest` takes signed batches from files. Every refusal has a reason and a record.
+- **Custody and access.** Cases with scope versions, holds, retention that never deletes by itself,
+  disposition with a tombstone, and queries and signed access requests that release nothing without a
+  custody record.
+  The time limit of an access call counts from the receipt of the request, so it includes the time to
+  open the tenant's logs. `forge-evidence access --time-limit-seconds` sets it, from 1 to 30 seconds;
+  another value is refused and never adjusted. The wait for a lock ends with the limit.
+- **Export.** Signed bundles of a case, redacted by default, that verify with the Phase 2A library.
+  The defaults are approved for controlled development only. The custody records in a bundle are not
+  redacted.
+- **Contract.** `export-manifest` 1.1: a full export names each batch whose original it withholds
+  (`batch_ids`, optional). Version 1.0 only counted them, and its snapshot is unchanged. A manifest
+  that names withheld batches needs a 1.1 reader: the released 1.0 schema does not pass it.
+  `export-manifest` 1.2, after the independent review: a manifest says which parts of the bundle no
+  redaction touched (`not_redacted`: the custody records and the manifest's own names) and which
+  minor version it was written to (`schema_minor`). Both are optional, the snapshots of 1.0 and 1.1
+  are unchanged, and their vectors keep their bytes. The vault writes both into every manifest, so a
+  bundle written from now on needs a 1.2 reader; the released 1.0 and 1.1 schemas do not pass it.
+  `forge-evidence export` warns at every export that these parts are not redacted. For development
+  with synthetic data only.
+- **After the independent review (2026-12-24).** The ingestion service no longer waits 5 seconds for
+  the lock of a tenant that another program holds: a batch or a HELLO waits a quarter of a second
+  and is then told to come back, and the upkeep between batches tries once. Before, one held lock
+  kept the collectors of every tenant waiting. A tenant whose lock is held while the service starts
+  is no longer blocked until the next start: it is opened by its next batch or the next round of
+  upkeep. ADR-0040 was corrected in three places: what a late access call leaves on record, which
+  reader a 1.1 manifest needs, and that registering a new case reads the custody ledger of every
+  tenant. `forge-ingestd` refuses to serve a vault that was made with `--process-crash-only` unless
+  it is started with `--serve-process-crash-only`: such a vault does not flush against a loss of
+  power, and a collector deletes what the service calls durable. A hold keeps every batch it
+  protects when its case is narrowed, closed or revoked; a test now shows it. The service's log
+  says once that a vault or a tenant is full, and once that it is over: a collector is only told
+  `storage_unavailable`. A session no longer waits for ever when a job of the writer ends by an
+  exception: it ends with an error, and the collector sends the batch again.
+- **Tools.** `forge-evidence` with 22 commands, a synthetic test client, a benchmark and a fuzz harness.
+- **Kill test.** `native/forge-forensics/tests/kill/kill_points.py` ends the real ingestion service with
+  SIGKILL at seeded random points and follows every answered batch in the ledger file. It shows what
+  survives the kill of a process, not a loss of power.
+- **Tests after deliberate mistakes.** 83 chosen mistakes were put into ingestion, the object store,
+  the logs, recovery, placement and the service, one at a time in a throwaway copy. The suite did not
+  notice 2 in a first pass and 16 in the whole campaign. Fifteen tests were added, for all but one of
+  these; none showed a defect of the product. The test file system can now leave a file usable after
+  a failed flush, as a real disk does.
+- **Measured on one Mac, no capacity claim.** With the full flush the vault stored 1,500 to 2,000
+  records per second in batches of 100, at 100, 1,000 and 10,000 batches. The time to open a tenant
+  grows in step with its batches: 0.2 s, 1.8 s and 18 s, and a query takes twice as long. A vault with
+  the default quota of 2 GiB holds about 6,100 such batches; then it refuses and removes nothing.
+- `forge-ingestd` answers only in the published meaning of transport 1.0. Three wider answers exist
+  behind an option, for compatibility tests only (ADR-0040, section 14).
+- The sensor's TLS layer can name the key of a peer's certificate, which the vault compares with the
+  enrolled one.
+
 ### A reset of a member of staff (2026-12-24)
 
 - Whoever is reset gets a new account at Keycloak, and the one from before is deleted. Before, the
@@ -242,7 +304,6 @@ database role and contract, with no graphical interface.
 
 ### Phase 2B foundation: contracts and pure rules of the evidence vault (not a completed phase)
 
-There is no vault yet: nothing here stores, ingests or releases evidence.
 
 - **ADR-0040** is accepted for the development implementation of the evidence vault, under the
   conditions it lists. Acceptance for production is separate.
