@@ -1,4 +1,5 @@
 // Made-up calls for the tests. None of the IDs belongs to anybody.
+import assert from "node:assert/strict";
 import standard from "@agentforge/contracts/policy/bundles/platform-default.v1.json" with { type: "json" };
 import type {
   Bundle,
@@ -21,8 +22,27 @@ import {
   type Refusal,
   type Resource,
 } from "../src/index.ts";
-// How often a test with made-up values runs. THOROUGH=10 makes it ten times as many.
-export const runs = (times: number) => ({ numRuns: times * Number(process.env.THOROUGH ?? 1) });
+const thorough = Number(process.env.THOROUGH ?? 1);
+// How often a test with made-up values runs, and with which ones. An ordinary run always tries the same
+// ones, so it fails when the code changed and never by chance. THOROUGH=10 tries ten times as many, and new
+// ones each time. To repeat a failure from there, put the seed that it names in place of Date.now().
+export const runs = (times: number) => ({
+  numRuns: times * thorough,
+  seed: thorough > 1 ? Date.now() % 2 ** 31 : 20261225,
+});
+// A comparison says little about something that hardly ever comes up. The shares are what the generators gave
+// on average with 40 seeds. Less than half of a share is never chance: the generators or the engine changed.
+export function oftenEnough<What extends string>(
+  seen: Record<What, number>,
+  shares: Record<What, number>,
+  { numRuns, seed }: ReturnType<typeof runs>,
+) {
+  for (const what in shares)
+    assert.ok(
+      seen[what] > (numRuns * shares[what]) / 2,
+      `${what}: ${seen[what]} of ${numRuns}, usually ${shares[what] * 100} in 100, seed ${seed}`,
+    );
+}
 export const id = (prefix: string, n = 1) => prefix + "_" + String(n).padStart(26, "0");
 export const tnt = id("tnt");
 export const bundle = standard as unknown as Bundle;
