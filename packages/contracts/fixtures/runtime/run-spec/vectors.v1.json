@@ -1,0 +1,385 @@
+{
+  "description": "Synthetic. The canonical projection of a run spec and its spec_hash (docs/architecture/runtime-state-machines.md section 6). An invalid document has no hash.",
+  "tag": "agentforge/runtime/run-spec/v1",
+  "valid": [
+    {
+      "name": "minimal",
+      "projection": {
+        "workspace_id": "wsp_01jz4z0000e00800000000000a",
+        "trust": "trusted",
+        "command": {
+          "argv": [
+            "go",
+            "test",
+            "./..."
+          ],
+          "working_directory": "",
+          "environment": {}
+        },
+        "limits": {},
+        "required_isolation": "trusted_local_none"
+      },
+      "canonical": "{\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"environment\":{},\"working_directory\":\"\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\",\"trust\":\"trusted\",\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\"}",
+      "spec_hash": "sha256:aabd9b092bda86577081db4bbf0578c252b4823c7aab73dfd0d34701c1320b47"
+    },
+    {
+      "name": "untrusted",
+      "projection": {
+        "workspace_id": "wsp_01jz4z0000e00800000000000a",
+        "trust": "untrusted",
+        "command": {
+          "argv": [
+            "go",
+            "test",
+            "./..."
+          ],
+          "working_directory": "",
+          "environment": {}
+        },
+        "limits": {},
+        "required_isolation": "container"
+      },
+      "canonical": "{\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"environment\":{},\"working_directory\":\"\"},\"limits\":{},\"required_isolation\":\"container\",\"trust\":\"untrusted\",\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\"}",
+      "spec_hash": "sha256:537800c9cf6c99cede464f7ccfacfb2801ebf7716892c7ade574173408637c63"
+    },
+    {
+      "name": "all-limits",
+      "projection": {
+        "workspace_id": "wsp_01jz4z0000e00800000000000a",
+        "trust": "trusted",
+        "command": {
+          "argv": [
+            "go",
+            "test",
+            "./..."
+          ],
+          "working_directory": "",
+          "environment": {}
+        },
+        "limits": {
+          "cpu_millis": {
+            "value": "2000",
+            "required": true
+          },
+          "memory_bytes": {
+            "value": "1073741824",
+            "required": false
+          },
+          "pids": {
+            "value": "64",
+            "required": true
+          },
+          "disk_bytes": {
+            "value": "9007199254740993",
+            "required": false
+          },
+          "open_files": {
+            "value": "256",
+            "required": true
+          },
+          "output_bytes": {
+            "value": "1048576",
+            "required": true
+          },
+          "wall_timeout_ms": {
+            "value": "60000",
+            "required": true
+          }
+        },
+        "required_isolation": "trusted_local_none"
+      },
+      "canonical": "{\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"environment\":{},\"working_directory\":\"\"},\"limits\":{\"cpu_millis\":{\"required\":true,\"value\":\"2000\"},\"disk_bytes\":{\"required\":false,\"value\":\"9007199254740993\"},\"memory_bytes\":{\"required\":false,\"value\":\"1073741824\"},\"open_files\":{\"required\":true,\"value\":\"256\"},\"output_bytes\":{\"required\":true,\"value\":\"1048576\"},\"pids\":{\"required\":true,\"value\":\"64\"},\"wall_timeout_ms\":{\"required\":true,\"value\":\"60000\"}},\"required_isolation\":\"trusted_local_none\",\"trust\":\"trusted\",\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\"}",
+      "spec_hash": "sha256:e0a36598ec9a66c1b7ceb90c4adea5544f01bfa592ab29122d7d8d2ba1492d80"
+    },
+    {
+      "name": "limit-not-required",
+      "projection": {
+        "workspace_id": "wsp_01jz4z0000e00800000000000a",
+        "trust": "trusted",
+        "command": {
+          "argv": [
+            "go",
+            "test",
+            "./..."
+          ],
+          "working_directory": "",
+          "environment": {}
+        },
+        "limits": {
+          "pids": {
+            "value": "64",
+            "required": false
+          }
+        },
+        "required_isolation": "trusted_local_none"
+      },
+      "canonical": "{\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"environment\":{},\"working_directory\":\"\"},\"limits\":{\"pids\":{\"required\":false,\"value\":\"64\"}},\"required_isolation\":\"trusted_local_none\",\"trust\":\"trusted\",\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\"}",
+      "spec_hash": "sha256:d0c3dae5d0457e618f76b84f1b8ff980650ce910cd7cf615c71235d7920dea5c"
+    },
+    {
+      "name": "limit-required",
+      "projection": {
+        "workspace_id": "wsp_01jz4z0000e00800000000000a",
+        "trust": "trusted",
+        "command": {
+          "argv": [
+            "go",
+            "test",
+            "./..."
+          ],
+          "working_directory": "",
+          "environment": {}
+        },
+        "limits": {
+          "pids": {
+            "value": "64",
+            "required": true
+          }
+        },
+        "required_isolation": "trusted_local_none"
+      },
+      "canonical": "{\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"environment\":{},\"working_directory\":\"\"},\"limits\":{\"pids\":{\"required\":true,\"value\":\"64\"}},\"required_isolation\":\"trusted_local_none\",\"trust\":\"trusted\",\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\"}",
+      "spec_hash": "sha256:8d9e71df9454a0824de5e766a61db25177501a04b1fa87149b1cb78d5022cd9d"
+    },
+    {
+      "name": "working-directory",
+      "projection": {
+        "workspace_id": "wsp_01jz4z0000e00800000000000a",
+        "trust": "trusted",
+        "command": {
+          "argv": [
+            "go",
+            "test",
+            "./..."
+          ],
+          "working_directory": "src/näive dir",
+          "environment": {}
+        },
+        "limits": {},
+        "required_isolation": "trusted_local_none"
+      },
+      "canonical": "{\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"environment\":{},\"working_directory\":\"src/näive dir\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\",\"trust\":\"trusted\",\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\"}",
+      "spec_hash": "sha256:98a782e1d44470eec2b0a6e8951a2e4aa6767cf677710f4bc107bc53a7fd0a56"
+    },
+    {
+      "name": "environment-order",
+      "projection": {
+        "workspace_id": "wsp_01jz4z0000e00800000000000a",
+        "trust": "trusted",
+        "command": {
+          "argv": [
+            "go",
+            "test",
+            "./..."
+          ],
+          "working_directory": "",
+          "environment": {
+            "b": "2",
+            "B": "1",
+            "_": "",
+            "A_1": "x=y"
+          }
+        },
+        "limits": {},
+        "required_isolation": "trusted_local_none"
+      },
+      "canonical": "{\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"environment\":{\"A_1\":\"x=y\",\"B\":\"1\",\"_\":\"\",\"b\":\"2\"},\"working_directory\":\"\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\",\"trust\":\"trusted\",\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\"}",
+      "spec_hash": "sha256:6bd2a0221fb6de2d7d219ae278b06e9caacc69e8fa65c8b0662cfa0dcfbc87cb"
+    },
+    {
+      "name": "argv-text",
+      "projection": {
+        "workspace_id": "wsp_01jz4z0000e00800000000000a",
+        "trust": "trusted",
+        "command": {
+          "argv": [
+            "printf",
+            "%s\n",
+            "é \"quoted\" \\ / \u2028 😀",
+            "",
+            "\u0001"
+          ],
+          "working_directory": "",
+          "environment": {}
+        },
+        "limits": {},
+        "required_isolation": "trusted_local_none"
+      },
+      "canonical": "{\"command\":{\"argv\":[\"printf\",\"%s\\n\",\"é \\\"quoted\\\" \\\\ / \u2028 😀\",\"\",\"\\u0001\"],\"environment\":{},\"working_directory\":\"\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\",\"trust\":\"trusted\",\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\"}",
+      "spec_hash": "sha256:7a32c855d41f5ef5ce60e0fdcda95afd7591b24ca992c98f36d80b4fb2f40963"
+    },
+    {
+      "name": "argv-boundaries",
+      "projection": {
+        "workspace_id": "wsp_01jz4z0000e00800000000000a",
+        "trust": "trusted",
+        "command": {
+          "argv": [
+            "go",
+            "test ./..."
+          ],
+          "working_directory": "",
+          "environment": {}
+        },
+        "limits": {},
+        "required_isolation": "trusted_local_none"
+      },
+      "canonical": "{\"command\":{\"argv\":[\"go\",\"test ./...\"],\"environment\":{},\"working_directory\":\"\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\",\"trust\":\"trusted\",\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\"}",
+      "spec_hash": "sha256:133ffad6b105d6b580fffc306e9db29b8560e8f68df332944264b96cfd73c2d5"
+    },
+    {
+      "name": "profile",
+      "projection": {
+        "workspace_id": "wsp_01jz4z0000e00800000000000a",
+        "trust": "trusted",
+        "command": {
+          "argv": [
+            "go",
+            "test",
+            "./..."
+          ],
+          "working_directory": "",
+          "environment": {}
+        },
+        "limits": {},
+        "required_isolation": "trusted_local_none",
+        "profile": {
+          "profile_id": "small",
+          "catalogue_version": "2026-12.1"
+        }
+      },
+      "canonical": "{\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"environment\":{},\"working_directory\":\"\"},\"limits\":{},\"profile\":{\"catalogue_version\":\"2026-12.1\",\"profile_id\":\"small\"},\"required_isolation\":\"trusted_local_none\",\"trust\":\"trusted\",\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\"}",
+      "spec_hash": "sha256:385006e564e115d6abaa3152983a44947f26f4d1af15659f454339b2d20cba69"
+    },
+    {
+      "name": "microvm",
+      "projection": {
+        "workspace_id": "wsp_01jz4z0000e00800000000000a",
+        "trust": "untrusted",
+        "command": {
+          "argv": [
+            "go",
+            "test",
+            "./..."
+          ],
+          "working_directory": "",
+          "environment": {}
+        },
+        "limits": {},
+        "required_isolation": "microvm"
+      },
+      "canonical": "{\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"environment\":{},\"working_directory\":\"\"},\"limits\":{},\"required_isolation\":\"microvm\",\"trust\":\"untrusted\",\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\"}",
+      "spec_hash": "sha256:cfb9462a9f7d1f374e2d9e90202668f7d7722bf5da70577246e3700a382c8cfe"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "not-an-object",
+      "document": "[]"
+    },
+    {
+      "name": "trailing-data",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"} {}"
+    },
+    {
+      "name": "duplicate-member",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"trust\":\"untrusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "unknown-member",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{},\"required_isolation\":\"trusted_local_none\",\"shell\":true}"
+    },
+    {
+      "name": "unknown-command-member",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{},\"shell\":\"sh\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "missing-limits",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "missing-environment",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "missing-isolation",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{}}"
+    },
+    {
+      "name": "empty-isolation",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{},\"required_isolation\":\"\"}"
+    },
+    {
+      "name": "unknown-trust",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"TRUST_UNSPECIFIED\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "untrusted-without-isolation",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"untrusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "empty-argv",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[],\"working_directory\":\"\",\"environment\":{}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "argv-not-text",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"a\",1],\"working_directory\":\"\",\"environment\":{}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "argv-null",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":null,\"working_directory\":\"\",\"environment\":{}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "absolute-working-directory",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"/tmp\",\"environment\":{}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "parent-working-directory",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"a/../../b\",\"environment\":{}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "variable-name",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{\"A=B\":\"c\"}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "limit-as-number",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{\"pids\":{\"value\":64,\"required\":true}},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "limit-zero",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{\"pids\":{\"value\":\"0\",\"required\":true}},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "limit-leading-zero",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{\"pids\":{\"value\":\"064\",\"required\":true}},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "limit-too-large",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{\"pids\":{\"value\":\"18446744073709551616\",\"required\":true}},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "limit-unknown",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{\"gpus\":{\"value\":\"1\",\"required\":true}},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "limit-null",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{\"pids\":null},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "limit-without-required",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{\"pids\":{\"value\":\"1\"}},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "profile-null",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{},\"required_isolation\":\"trusted_local_none\",\"profile\":null}"
+    },
+    {
+      "name": "profile-without-version",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{},\"required_isolation\":\"trusted_local_none\",\"profile\":{\"profile_id\":\"small\"}}"
+    },
+    {
+      "name": "foreign-workspace-id",
+      "document": "{\"workspace_id\":\"prj_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    }
+  ]
+}

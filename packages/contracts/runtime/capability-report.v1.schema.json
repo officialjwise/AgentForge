@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What an execution backend says about itself (4A-F02). A key that a reader does not know, and a key that is absent, count as not verified. Placement uses isolation, tenancy and architecture only if their status is available.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "capabilities",
+    "isolation_level",
+    "tenancy",
+    "architecture",
+    "os",
+    "kernel",
+    "max_concurrent_runs",
+    "profiles",
+    "guarantee_statement"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "status", "enforcement", "verified_at", "evidence_ref", "note"],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$"
+          },
+          "status": {
+            "enum": ["available", "missing", "unsupported", "not_verified"]
+          },
+          "enforcement": {
+            "enum": ["enforced", "advisory", "none"]
+          },
+          "verified_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "evidence_ref": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "if": {
+          "properties": {
+            "enforcement": {
+              "const": "enforced"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "status": {
+              "const": "available"
+            }
+          }
+        }
+      }
+    },
+    "isolation_level": {
+      "type": "object",
+      "required": ["value", "status", "verified_at", "evidence_ref"],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "enum": ["trusted_local_none", "container", "container_gvisor", "vm", "microvm"]
+        },
+        "status": {
+          "enum": ["available", "missing", "unsupported", "not_verified"]
+        },
+        "verified_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "evidence_ref": {
+          "type": "string"
+        }
+      }
+    },
+    "tenancy": {
+      "type": "object",
+      "required": ["value", "status", "verified_at", "evidence_ref"],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "enum": ["shared_host", "single_tenant_host", "dedicated_pool"]
+        },
+        "status": {
+          "enum": ["available", "missing", "unsupported", "not_verified"]
+        },
+        "verified_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "evidence_ref": {
+          "type": "string"
+        }
+      }
+    },
+    "architecture": {
+      "type": "object",
+      "required": ["value", "status", "verified_at", "evidence_ref"],
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "enum": ["available", "missing", "unsupported", "not_verified"]
+        },
+        "verified_at": {
+          "type": ["string", "null"],
+          "format": "date-time"
+        },
+        "evidence_ref": {
+          "type": "string"
+        }
+      }
+    },
+    "os": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kernel": {
+      "type": "string",
+      "description": "Empty if it is not known."
+    },
+    "max_concurrent_runs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000
+    },
+    "profiles": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "required": ["profile_id", "catalogue_version"],
+        "additionalProperties": false,
+        "properties": {
+          "profile_id": {
+            "type": "string"
+          },
+          "catalogue_version": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "guarantee_statement": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}
