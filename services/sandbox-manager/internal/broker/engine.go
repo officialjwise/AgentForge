@@ -456,6 +456,7 @@ func (d *driver) reconcile(r store.Run) error {
 		if err := d.move("R11", store.Outcome{}); err != nil {
 			return err
 		}
+		left = d.b.Reconcile // A worker that is back has the whole time to answer.
 	}
 	if conn == nil {
 		return d.unknown()
@@ -466,6 +467,9 @@ func (d *driver) reconcile(r store.Run) error {
 	if err != nil {
 		if conn.ended() || d.b.ctx.Err() != nil {
 			return nil // It stays in reconciliation, and the next worker is asked.
+		}
+		if left <= 0 {
+			return d.unknown() // It is there and cannot say.
 		}
 		return err
 	}
@@ -496,7 +500,10 @@ func (d *driver) reconcile(r store.Run) error {
 		return resume("R13") // Or R20.
 	case domain.PhaseFinished:
 		d.doubt(conn) // If the reports do not come to their end now, the next try waits.
-		return d.replay(conn, r)
+		if err := d.replay(conn, r); err != nil || left > 0 {
+			return err
+		}
+		return d.unknown() // Unless the reports have ended it.
 	case domain.PhaseUnknown:
 		if conn.journal == r.Last.Journal {
 			return d.move("R19", store.Outcome{Reason: domain.BackendUnavailable})
@@ -524,7 +531,8 @@ func (d *driver) unknown() error {
 	return err
 }
 
-// replay stores the reports that were missed. The last one ends the run (R12).
+// replay stores the reports that were missed. The last one ends the run (R12). It stops at one that is
+// impossible, so that such a worker does not keep the run in reconciliation.
 func (d *driver) replay(conn *connection, r store.Run) error {
 	ctx, cancel := context.WithTimeout(d.b.ctx, callTime)
 	defer cancel()
@@ -534,7 +542,11 @@ func (d *driver) replay(conn *connection, r store.Run) error {
 	}
 	for e := range reports {
 		if _, err := d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error { return apply(ctx, tx, r, e) }); err != nil {
-			return err
+			if unclear(err) || domain.Is(err, domain.PreconditionFailed) {
+				return err // The database. The report is read again.
+			}
+			d.b.Log.Error("a backend reported something impossible", "run_id", d.run, "kind", e.Kind, "source_seq", e.Source)
+			return nil
 		}
 		if e.Kind.Last() {
 			break

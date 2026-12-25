@@ -32,7 +32,7 @@ States: `accepted`, `provisioning`, `ready`, `running`, `stopping`, `exited` (wi
 | R11 | `lost` | `reconciling` | Worker reconnects, or the reconciliation bound passes | None | `QueryAttempt` sent if a worker is there |
 | R12 | `reconciling` | `exited` | Adapter event `process_exited`, read again from the journal | Current attempt | As R8 or R9 |
 | R13 | `reconciling` | `running` | Worker reports the attempt running and no stop was requested | Current attempt | Attempt `started` |
-| R14 | `reconciling` | `unknown_outcome` | Worker cannot say, or did not return within the reconciliation bound | None | Attempt `unknown_outcome`; `reason_code` = `run.outcome_unknown` |
+| R14 | `reconciling` | `unknown_outcome` | Worker cannot say, did not return within the reconciliation bound, or is there and gave no usable answer within it | None | Attempt `unknown_outcome`; `reason_code` = `run.outcome_unknown`; the run needs attention |
 | R15 | `exited`, `failed`, `unknown_outcome` | `cleaning_up` | Automatically after the terminal transition | From `unknown_outcome`: the worker that had the run finds nobody in the group of its process, and the workspace is not `quarantined` | Cleanup command; idempotent |
 | R16 | `cleaning_up` | `closed` | Cleanup report received, or nothing was ever dispatched | Report stored; workspace not `quarantined` | `runtime.cleanup.completed` |
 | R17 | `closed` | `accepted` | `ResumeRun` | The newest attempt is `unknown_outcome`, `not_started`, or `finished` without success; no process of it may still run; a new decision verified; the workspace still usable | New attempt `created` with `attempt_no + 1`, `parent_attempt_id` and fencing token + 1; result and reason cleared (4A-F11) |
