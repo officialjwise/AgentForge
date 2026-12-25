@@ -11,6 +11,8 @@ releasable artifacts exist; until then entries are grouped by phase.
 - Tests only. A value that stands in for "unknown" is refused when evidence arrives, and a source cannot put
   a reference to raw evidence into a record of the vault.
 - The records of Phase 2A said that nothing checks this at ingestion yet. They now say what Phase 2B does.
+- The register entries DC-EVD-010, 012, 014 and 015 say the same. The custody of production keys (OD-07), and
+  with it DC-ADM-005, is due before production instead of before the 2A gate; it does not block development.
 
 ### Three more cases of a staff reset (2026-12-25)
 
