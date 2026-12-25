@@ -6,6 +6,19 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, sixth slice: the invitation link in the live app
+
+- `/auth/invitation` is the page an invitation's email links to (`#token=…`). The token is read
+  from the fragment, removed from the address bar at once, kept in memory for the page load and
+  sent once, in the body of `POST /api/v1/invitations/lookup`. Every link that can't be used shows
+  the same state, without a reason.
+- Signed out, the page offers "Sign in to accept" and creating an account. The API remembers the
+  invitation in a short-lived cookie, and the root opens `/auth/invitation` again when
+  `GET /api/v1/invitations/pending` finds it, so the person returns to it after signing in.
+- Signed in, it says when the invitation is for another address or the person is already a
+  member, asks for a confirmed address, and accepts or declines by the invitation's ID. Accepting
+  remembers the organization and opens it.
+
 ### Corrections after the security review of the platform administration (2026-12-24)
 
 An independent review of Phase 3C named fourteen points. They and what became of each are in the
@@ -50,7 +63,8 @@ The results of the owner's second try with Google and GitHub are in the
 - `/auth/create-organization` creates one with `POST /api/v1/orgs` and an `Idempotency-Key` that is
   kept while the same name and address are sent again. A taken address is shown at its field; the
   addresses `auth`, `api` and `account` are refused before sending, because the app's own routes
-  use them and the API does not refuse them yet.
+  use them and the API does not refuse them yet
+  ([DC-WEB-007](apps/web/docs/reserved-org-addresses.md)).
 - `/{org}` is a first start page for an organization the person belongs to: its name, their role,
   the platform's notices (`GET /api/v1/notices`), "changes are paused", and a suspended or
   scheduled deletion state. An organization that does not exist and one of somebody else's show
