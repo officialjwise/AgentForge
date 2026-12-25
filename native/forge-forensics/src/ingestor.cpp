@@ -221,15 +221,19 @@ VaultResult<std::unique_ptr<Ingestor>> Ingestor::open(Vault& vault, RejectionLim
     return pass_on<Opened>(validator.error());
   }
   Opened ingestor(new Ingestor(vault, std::move(validator).value(), limits));
-  const auto lock = vault.lock_unattributed();
-  if (!lock) {
-    return pass_on<Opened>(lock.error());
+  {
+    // Held only while this log is read. The service writes to it for every tenant, and opening the
+    // tenants takes longer the more they hold.
+    const auto lock = vault.lock_unattributed();
+    if (!lock) {
+      return pass_on<Opened>(lock.error());
+    }
+    auto unattributed = open_unattributed(vault, limits);
+    if (!unattributed) {
+      return pass_on<Opened>(unattributed.error());
+    }
+    ingestor->unattributed_ = std::move(unattributed).value();
   }
-  auto unattributed = open_unattributed(vault, limits);
-  if (!unattributed) {
-    return pass_on<Opened>(unattributed.error());
-  }
-  ingestor->unattributed_ = std::move(unattributed).value();
   ingestor->unattributed_noted_at_ = vault.sources().clock->now_utc();
   for (const auto& tenant_id : vault.registry().state().tenants()) {
     if (auto opened = ingestor->open_tenant(tenant_id); !opened) {

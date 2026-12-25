@@ -176,6 +176,11 @@ releasable artifacts exist; until then entries are grouped by phase.
   says once that a vault or a tenant is full, and once that it is over: a collector is only told
   `storage_unavailable`. A session no longer waits for ever when a job of the writer ends by an
   exception: it ends with an error, and the collector sends the batch again.
+- **After the second check (2026-12-25).** A session no longer waits for ever for the answer to its
+  HELLO when that job of the writer ends by an exception: it ends with an error, and the collector
+  comes back. A program that starts gives the lock of the log of refusals without a tenant back
+  before it opens the tenants. Tests now hold what a tenant gets that is opened after the start:
+  recovery, the flushes before an answer, and closing when its files are damaged.
 - **Tools.** `forge-evidence` with 22 commands, a synthetic test client, a benchmark and a fuzz harness.
 - **Kill test.** `native/forge-forensics/tests/kill/kill_points.py` ends the real ingestion service with
   SIGKILL at seeded random points and follows every answered batch in the ledger file. It shows what
