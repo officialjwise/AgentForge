@@ -175,6 +175,28 @@ Result<void> check_files(const ExportManifest& m) {
                   : invalid("export_manifest.files: a required role is missing");
 }
 
+/// Which batches: optional, but if they are named, then all of them and none twice.
+Result<void> check_withheld_ids(const std::vector<WithheldBatches>& withheld) {
+  std::vector<std::string_view> all;
+  for (const auto& item : withheld) {
+    const auto& ids = item.batch_ids;
+    if (ids.empty()) {
+      continue;
+    }
+    if (ids.size() > kMaxWithheldBatchIds || ids.size() != item.batch_count ||
+        std::ranges::adjacent_find(ids, std::greater_equal<>{}) != ids.end() ||
+        !std::ranges::all_of(
+            ids, [](const std::string& id) { return parse_id(kBatchIdPrefix, id).has_value(); })) {
+      return invalid("export_manifest.withheld: batch_ids are not batch_count sorted batch IDs");
+    }
+    all.insert(all.end(), ids.begin(), ids.end());
+  }
+  std::ranges::sort(all);
+  return std::ranges::adjacent_find(all) == all.end()
+             ? Result<void>::success()
+             : invalid("export_manifest.withheld: a batch has two reasons");
+}
+
 Result<void> check_counts(const ExportManifest& m) {
   constexpr auto kMaxCount = static_cast<std::uint64_t>(kMaxSafeInteger);
   if (m.evidence_count > kMaxCount || m.batch_count > m.evidence_count ||
@@ -200,7 +222,7 @@ Result<void> check_counts(const ExportManifest& m) {
     accounted += item.batch_count;
   }
   return accounted == m.batch_count
-             ? Result<void>::success()
+             ? check_withheld_ids(m.withheld)
              : invalid("export_manifest: a batch is neither included nor withheld");
 }
 
@@ -249,6 +271,28 @@ Result<void> check_identity(const ExportManifest& m) {
   return Result<void>::success();
 }
 
+constexpr std::array<std::string_view, 2> kNotRedacted{"custody_records", "manifest_names"};
+
+/// What no redaction touched: optional, but if it is said, then by names of the contract, sorted,
+/// none twice.
+Result<void> check_not_redacted(const ExportManifest& m) {
+  const auto known = [](const std::string& part) {
+    return std::ranges::any_of(kNotRedacted,
+                               [&part](std::string_view name) { return name == part; });
+  };
+  const auto& parts = m.not_redacted;
+  if (!std::ranges::all_of(parts, known) ||
+      std::ranges::adjacent_find(parts, std::greater_equal<>{}) != parts.end()) {
+    return invalid("export_manifest.not_redacted: not sorted names of the contract");
+  }
+  // The member came with minor version 2, so no manifest names a lower one.
+  if (m.schema_minor.has_value() &&
+      (*m.schema_minor < 2 || *m.schema_minor > kExportManifestMinor)) {
+    return invalid("export_manifest.schema_minor: not a minor version that this reader knows");
+  }
+  return Result<void>::success();
+}
+
 Result<void> check_redaction(const ExportManifest& m) {
   if (m.redaction_policy.has_value() != (m.mode == ExportMode::redacted)) {
     return invalid("export_manifest.redaction_policy: set exactly for a redacted export");
@@ -276,8 +320,12 @@ JsonValue files_to_json(const std::vector<ExportFile>& files) {
 JsonValue withheld_to_json(const std::vector<WithheldBatches>& withheld) {
   JsonArray items;
   for (const auto& item : withheld) {
-    items.push_back(JsonValue::object(
-        {{"reason", item.reason}, {"batch_count", static_cast<std::int64_t>(item.batch_count)}}));
+    auto value = JsonValue::object(
+        {{"reason", item.reason}, {"batch_count", static_cast<std::int64_t>(item.batch_count)}});
+    if (!item.batch_ids.empty()) {
+      value.set("batch_ids", JsonArray(item.batch_ids.begin(), item.batch_ids.end()));
+    }
+    items.push_back(std::move(value));
   }
   return items;
 }
@@ -375,12 +423,67 @@ std::span<const JsonValue> items_of(const detail::ObjectReader& r, std::string_v
   return *items;
 }
 
+void read_batch_ids(const detail::ObjectReader& r, std::vector<std::string>& ids,
+                    std::optional<Error>& error) {
+  for (const auto& item : items_of(r, "batch_ids", kMaxWithheldBatchIds, error)) {
+    const auto* id = item.if_string();
+    if (id == nullptr) {
+      if (!error.has_value()) {
+        error = r.error("batch_ids", "batch IDs");
+      }
+      return;
+    }
+    ids.push_back(*id);
+  }
+  if (ids.empty() && !error.has_value()) {
+    error = r.error("batch_ids", "at least one, or no such member");
+  }
+}
+
+/// The manifest without the members that schema 1.2 added and that it may or may not have.
+JsonValue without_later_members(const JsonValue& value) {
+  const auto* object = value.if_object();
+  if (object == nullptr) {
+    return value;
+  }
+  JsonObject kept;
+  for (const auto& member : *object) {
+    if (member.name != "not_redacted" && member.name != "schema_minor") {
+      kept.push_back(member);
+    }
+  }
+  return {std::move(kept)};
+}
+
+void read_not_redacted(const detail::ObjectReader& r, std::vector<std::string>& parts,
+                       std::optional<Error>& error) {
+  for (const auto& item : items_of(r, "not_redacted", kNotRedacted.size(), error)) {
+    const auto* part = item.if_string();
+    if (part == nullptr) {
+      if (!error.has_value()) {
+        error = r.error("not_redacted", "names of the contract");
+      }
+      return;
+    }
+    parts.push_back(*part);
+  }
+  if (parts.empty() && !error.has_value()) {
+    error = r.error("not_redacted", "at least one, or no such member");
+  }
+}
+
 void read_withheld(const detail::ObjectReader& r, std::vector<WithheldBatches>& withheld,
                    std::optional<Error>& error) {
   for (const auto& item : items_of(r, "withheld", kMaxWithheldReasons, error)) {
     const detail::ObjectReader reader(item, "export_manifest.withheld[]");
     WithheldBatches found;
-    read_members(reader, {"reason", "batch_count"}, error);
+    const bool names_them = item.find("batch_ids") != nullptr;
+    if (names_them) {
+      read_members(reader, {"reason", "batch_count", "batch_ids"}, error);
+      read_batch_ids(reader, found.batch_ids, error);
+    } else {
+      read_members(reader, {"reason", "batch_count"}, error);
+    }
     read_value(reader.string("reason"), found.reason, error);
     read_count(reader, "batch_count", 1, found.batch_count, error);
     withheld.push_back(std::move(found));
@@ -420,9 +523,11 @@ std::string_view to_string(ExportSelection selection) noexcept {
 
 std::span<const FileRole> file_roles() noexcept { return kRoles; }
 
+std::span<const std::string_view> parts_not_redacted() noexcept { return kNotRedacted; }
+
 Result<void> check_export_manifest(const ExportManifest& manifest) {
-  for (const auto check :
-       {check_identity, check_redaction, check_excerpts, check_files, check_counts}) {
+  for (const auto check : {check_identity, check_redaction, check_not_redacted, check_excerpts,
+                           check_files, check_counts}) {
     if (auto ok = check(manifest); !ok) {
       return ok;
     }
@@ -431,7 +536,7 @@ Result<void> check_export_manifest(const ExportManifest& manifest) {
 }
 
 JsonValue export_manifest_to_json(const ExportManifest& m) {
-  return JsonValue::object({
+  auto value = JsonValue::object({
       {"export_version", "1"},
       {"export_id", m.export_id},
       {"vault_id", m.vault_id},
@@ -459,19 +564,38 @@ JsonValue export_manifest_to_json(const ExportManifest& m) {
       {"key_id", m.key_id},
       {"alg", m.alg},
   });
+  if (!m.not_redacted.empty()) {
+    value.set("not_redacted", JsonArray(m.not_redacted.begin(), m.not_redacted.end()));
+  }
+  if (m.schema_minor.has_value()) {
+    value.set("schema_minor", static_cast<std::int64_t>(*m.schema_minor));
+  }
+  return value;
 }
 
 Result<ExportManifest> decode_export_manifest(const JsonValue& value) {
   const detail::ObjectReader r(value, "export_manifest");
   ExportManifest m;
   std::optional<Error> error;
+  // The members of schema 1.0 are all required and no other is allowed. Schema 1.2 added two that
+  // a manifest may have: what no redaction touched, and the minor version it was written to.
+  const auto required = without_later_members(value);
   read_members(
-      r, {"export_version", "export_id",      "vault_id",    "tenant_id",        "case_id",
-          "scope_version",  "scope_digest",   "purpose",     "reason",           "approval_id",
-          "actor",          "mode",           "selection",   "redaction_policy", "created_at_utc",
-          "tool",           "evidence_count", "batch_count", "withheld",         "excerpts",
-          "files",          "key_id",         "alg"},
+      detail::ObjectReader(required, "export_manifest"),
+      {"export_version", "export_id",      "vault_id",    "tenant_id",        "case_id",
+       "scope_version",  "scope_digest",   "purpose",     "reason",           "approval_id",
+       "actor",          "mode",           "selection",   "redaction_policy", "created_at_utc",
+       "tool",           "evidence_count", "batch_count", "withheld",         "excerpts",
+       "files",          "key_id",         "alg"},
       error);
+  if (value.find("not_redacted") != nullptr) {
+    read_not_redacted(r, m.not_redacted, error);
+  }
+  if (value.find("schema_minor") != nullptr) {
+    std::int64_t minor = 0;
+    read_value(r.integer("schema_minor", 0, kMaxSafeInteger), minor, error);
+    m.schema_minor = static_cast<std::uint64_t>(minor);
+  }
   std::string version;
   read_value(r.string("export_version"), version, error);
   if (version != "1" && !error.has_value()) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Fails when a portable ForgeSensor or event-processing source includes an operating-system header
-# (NFR-SEN-007).
+# Fails when a portable ForgeSensor, event-processing or ForgeForensics source includes an
+# operating-system header (NFR-SEN-007).
 #
 # The portable core (include/, src/, mock/, tests/, fuzz/, bench/) must build and test on macOS and
 # Linux alike; Linux-only code goes behind explicit platform targets (CLAUDE.md section 4), which
@@ -12,6 +12,10 @@
 # So is native/forge-sensor/tls/ (Phase 1D): TLS over TCP needs POSIX sockets and poll(2).
 #
 # native/event-processing/ (Phase 2B) holds the transport codec and has no exceptions.
+#
+# native/forge-forensics/ (Phase 2B) has one: native/forge-forensics/posix/, the file-system adapter
+# of the vault, behind the VaultFileSystem interface. It needs open(2) flags, locks, directory flushes
+# and F_FULLFSYNC, which no standard C++ header offers.
 #
 #   scripts/check-native-portability.sh [repository-root]
 #
@@ -36,6 +40,8 @@ while IFS= read -r -d '' file; do
     native/forge-sensor/spool/posix/*) continue ;;
     # TLS connections over POSIX sockets (see the header comment); POSIX, not Linux-only.
     native/forge-sensor/tls/*) continue ;;
+    # POSIX file-system adapter of the evidence vault (see the header comment); macOS and Linux.
+    native/forge-forensics/posix/*) continue ;;
   esac
   if matches="$(grep -nE "${pattern}" "${root}/${file}")"; then
     while IFS= read -r line; do
@@ -46,10 +52,11 @@ while IFS= read -r -d '' file; do
 done < <(git -C "${root}" ls-files -z --cached --others --exclude-standard -- \
   'native/forge-sensor/*.c' 'native/forge-sensor/*.h' 'native/forge-sensor/*.cpp' \
   'native/forge-sensor/*.hpp' 'native/event-processing/*.c' 'native/event-processing/*.h' \
-  'native/event-processing/*.cpp' 'native/event-processing/*.hpp')
+  'native/event-processing/*.cpp' 'native/event-processing/*.hpp' \
+  'native/forge-forensics/*.cpp' 'native/forge-forensics/*.hpp')
 
 if [[ "${found}" -ne 0 ]]; then
   echo "check-native-portability: operating-system headers in portable sources (see above)" >&2
   exit 1
 fi
-echo "check-native-portability: no operating-system headers in portable ForgeSensor and event-processing sources"
+echo "check-native-portability: no operating-system headers in portable ForgeSensor, event-processing and ForgeForensics sources"

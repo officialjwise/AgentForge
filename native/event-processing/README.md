@@ -2,7 +2,7 @@
 
 Shared C++20 code for events on their way from a sensor to the evidence store. Its first part is the ForgeSensor transport codec, moved out of [forge-sensor](../forge-sensor/README.md) in Phase 2B ([prompt 02b](../../prompts/02b-ingestion-vault-custody.md)) so that the ingestion side can read the protocol without linking the sensor.
 
-**Status:** the codec only. Deduplication, late-event handling and per-stream state for ingestion do not exist yet.
+**Status:** the codec only. Duplicates, late batches and the state of a stream are decided together with the commit, so they are in the vault, [forge-forensics](../forge-forensics/README.md).
 
 | Part | What it is |
 |---|---|
