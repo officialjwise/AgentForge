@@ -6,6 +6,20 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, fifteenth slice: pages that are not available yet, in the live app
+
+- The preview has workspace pages at seventeen addresses that no service provides yet: tasks,
+  conversations, agents, artifacts, plugins, repositories, code changes, reviews, tests,
+  environments, findings, investigations, evidence, timeline, deployments, logs and monitoring. In
+  the live app each now opens in the organization's frame with "Not available yet". The page says
+  what it will show and what has to be connected first, and links to Projects. It has no sample
+  rows and no control that would do nothing.
+- Evidence, investigations and timeline wait for the evidence vault's connection. Until then they
+  show nothing from the vault, not even an empty list. Environments points to each project's own
+  environments, which work now.
+- Records below these addresses (a task, an evidence item) and any other address stay not found.
+  The sidebar still links only the pages that work.
+
 ### Phase 3D-4, fourteenth slice: Recent activity in the live app
 
 - `/{org}/activity` shows the organization's audit trail, newest first, to a role with

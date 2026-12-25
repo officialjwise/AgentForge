@@ -188,6 +188,12 @@ Checked one by one against the schemas, not the prose (private script; summary h
 | Integrations | list, connect, disconnect | Phases 5, 10 |
 | Models, agent limits | `models.*`, `agents.*`, `coding.me.*` settings | Phase 6 |
 
+In the live app (3D-4 slice 15), each workspace page in this table, and the case and evidence pages of
+section 3, opens at its address with "Not available yet", what it will show and what has to be
+connected first. It has no sample rows and no control that would do nothing
+(`src/lib/planned-sections.ts`). The evidence pages wait for the vault's connection and draw nothing
+from the vault until then.
+
 ## 5. Frontend states still to draw (design work, no backend needed to draw them)
 
 | # | State | Triggered by | Where |
