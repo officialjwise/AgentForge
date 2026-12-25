@@ -397,15 +397,20 @@ func (l *Log) Status(run, attempt string) domain.AttemptStatus {
 	return domain.AttemptStatus{Run: run, Attempt: attempt, Phase: domain.PhaseUnknown}
 }
 
-// Check compares the token of a command with that of the attempt.
+// Check compares the token of a command with that of the attempt. It refuses one for a process that an
+// earlier life of the worker started, since nobody can reach that any more.
 func (l *Log) Check(run, attempt string, token uint64) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if token < l.tokens[run] {
 		return domain.Errorf(domain.AttemptSuperseded, "a newer attempt of this run is known")
 	}
-	if a := l.attempts[attempt]; a == nil || a.Run != run || a.Token != token {
+	a := l.attempts[attempt]
+	if a == nil || a.Run != run || a.Token != token {
 		return unknown()
+	}
+	if a.phase() == domain.PhaseIndeterminate {
+		return domain.Errorf(domain.OutcomeUnknown, "the worker started this process before its restart and cannot stop it")
 	}
 	return nil
 }

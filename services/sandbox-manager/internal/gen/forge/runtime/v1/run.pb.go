@@ -738,9 +738,13 @@ type Run struct {
 	Version        uint64                 `protobuf:"varint,15,opt,name=version,proto3" json:"version,omitempty"`
 	ReasonCode     string                 `protobuf:"bytes,16,opt,name=reason_code,json=reasonCode,proto3" json:"reason_code,omitempty"` // registry code when the run failed or its outcome is unknown
 	// From the verified decision, never from the caller (FR-POL-004), for example "agent".
-	Mode          string `protobuf:"bytes,17,opt,name=mode,proto3" json:"mode,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Mode string `protobuf:"bytes,17,opt,name=mode,proto3" json:"mode,omitempty"`
+	// True in UNKNOWN_OUTCOME: the worker cannot say whether a process of the run still runs. The run is
+	// neither stopped nor finished, and nobody can use its workspace. Somebody has to look at the
+	// machine of the worker. The cleanup report says what is known.
+	NeedsAttention bool `protobuf:"varint,18,opt,name=needs_attention,json=needsAttention,proto3" json:"needs_attention,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Run) Reset() {
@@ -892,6 +896,13 @@ func (x *Run) GetMode() string {
 	return ""
 }
 
+func (x *Run) GetNeedsAttention() bool {
+	if x != nil {
+		return x.NeedsAttention
+	}
+	return false
+}
+
 type ListArtifactsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Artifacts     []*ArtifactRef         `protobuf:"bytes,1,rep,name=artifacts,proto3" json:"artifacts,omitempty"`
@@ -987,7 +998,7 @@ const file_forge_runtime_v1_run_proto_rawDesc = "" +
 	"\bended_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x120\n" +
 	"\x04exit\x18\n" +
 	" \x01(\v2\x1c.forge.runtime.v1.ExitStatusR\x04exit\x12!\n" +
-	"\fdecision_ref\x18\v \x01(\tR\vdecisionRef\"\x89\x05\n" +
+	"\fdecision_ref\x18\v \x01(\tR\vdecisionRef\"\xb2\x05\n" +
 	"\x03Run\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1b\n" +
 	"\ttenant_id\x18\x02 \x01(\tR\btenantId\x12\x1d\n" +
@@ -1011,7 +1022,8 @@ const file_forge_runtime_v1_run_proto_rawDesc = "" +
 	"\aversion\x18\x0f \x01(\x04R\aversion\x12\x1f\n" +
 	"\vreason_code\x18\x10 \x01(\tR\n" +
 	"reasonCode\x12\x12\n" +
-	"\x04mode\x18\x11 \x01(\tR\x04mode\"|\n" +
+	"\x04mode\x18\x11 \x01(\tR\x04mode\x12'\n" +
+	"\x0fneeds_attention\x18\x12 \x01(\bR\x0eneedsAttention\"|\n" +
 	"\x15ListArtifactsResponse\x12;\n" +
 	"\tartifacts\x18\x01 \x03(\v2\x1d.forge.runtime.v1.ArtifactRefR\tartifacts\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken*\xc8\x02\n" +

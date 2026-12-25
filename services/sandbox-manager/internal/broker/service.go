@@ -12,6 +12,7 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/events"
 	runtimev1 "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/statemachine"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/store"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/wire"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/workspacefs"
@@ -190,6 +191,7 @@ func toRun(r store.Run, attempts []store.Attempt) *runtimev1.Run {
 		State:     wire.Enum[runtimev1.RunState](runtimev1.RunState_value, "RUN_STATE", r.State),
 		Result:    wire.Enum[runtimev1.RunResult](runtimev1.RunResult_value, "RUN_RESULT", r.Result),
 		CreatedAt: wire.Time(r.Created), UpdatedAt: wire.Time(r.Updated), Version: uint64(r.Version), ReasonCode: string(r.Reason), Mode: r.Mode,
+		NeedsAttention: r.State == statemachine.RunUnknownOutcome,
 	}
 	for _, a := range attempts {
 		out.Attempts = append(out.Attempts, toAttempt(r.ID, a))
@@ -253,6 +255,19 @@ func (s *callers) ListArtifacts(ctx context.Context, q *connect.Request[runtimev
 		return err
 	})
 	return answer(out, err)
+}
+
+func (s *callers) GetCleanupReport(ctx context.Context, q *connect.Request[runtimev1.GetCleanupReportRequest]) (*connect.Response[runtimev1.CleanupReport], error) {
+	kind := domain.Run
+	if _, err := domain.ParseID(domain.Workspace, q.Msg.ScopeId); err == nil {
+		kind = domain.Workspace
+	}
+	var r domain.CleanupReport
+	err := s.b.Store.In(ctx, from(ctx).Tenant, func(tx *store.Tx) (err error) {
+		r, err = tx.LastCleanup(ctx, kind, q.Msg.ScopeId)
+		return err
+	})
+	return answer(wire.Cleanup(r), err)
 }
 
 // ---- Events --------------------------------------------------------------------------------------

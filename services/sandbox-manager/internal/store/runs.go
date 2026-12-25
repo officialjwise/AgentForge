@@ -184,6 +184,20 @@ func (tx *Tx) ActiveRuns(ctx context.Context, workspace string) (n int, err erro
 	return n, err
 }
 
+// RunsIn counts the runs of a workspace that are in one of the states.
+func (tx *Tx) RunsIn(ctx context.Context, workspace string, states ...statemachine.RunState) (n int, err error) {
+	w, err := raw(domain.Workspace, workspace)
+	if err != nil {
+		return 0, err
+	}
+	names := make([]string, len(states))
+	for i, s := range states {
+		names[i] = string(s)
+	}
+	err = tx.QueryRow(ctx, "SELECT count(*) FROM runtime.runs WHERE workspace_id=$1 AND state=ANY($2)", w, names).Scan(&n)
+	return n, err
+}
+
 // AddRun stores a new run and its first attempt (R1, A1). False means that the key is taken.
 func (tx *Tx) AddRun(ctx context.Context, r *Run) (bool, error) {
 	id, err1 := raw(domain.Run, r.ID)

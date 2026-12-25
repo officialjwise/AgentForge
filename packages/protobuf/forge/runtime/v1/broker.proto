@@ -38,6 +38,9 @@ service CallerService {
   rpc ResumeRun(ResumeRunRequest) returns (Run); // 4A-F11; only after reconciliation and cleanup
   rpc StreamRunEvents(StreamRunEventsRequest) returns (stream RunEvent); // 4A-F12
   rpc ListArtifacts(ListArtifactsRequest) returns (ListArtifactsResponse);
+  // The newest report about a run or a workspace (4A-F15). What it lists as retained may still be
+  // there, for example a process that nobody can stop any more.
+  rpc GetCleanupReport(GetCleanupReportRequest) returns (CleanupReport);
 
   // Workspace files (4A-F13)
   rpc ReadFile(ReadFileRequest) returns (ReadFileResponse);
@@ -106,6 +109,9 @@ message CreateRunRequest {
 message GetRunRequest {
   string run_id = 1;
 }
+// The answer means that the stop is stored, not that the process has ended. If the outcome of the run
+// is unknown and nobody can stop its process any more, the call fails with run.outcome_unknown. If
+// that shows only later, the run stays in UNKNOWN_OUTCOME, and its cleanup report names the process.
 message CancelRunRequest {
   string run_id = 1;
   CancelMode mode = 2;
@@ -114,6 +120,9 @@ message ResumeRunRequest {
   string run_id = 1;
   string previous_attempt_id = 2; // the newest attempt; its run must be closed
   string decision_ref = 3; // a resume is a new consequential action and needs its own
+}
+message GetCleanupReportRequest {
+  string scope_id = 1; // run_ or wsp_
 }
 message StreamRunEventsRequest {
   string run_id = 1;

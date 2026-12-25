@@ -79,6 +79,9 @@ const (
 	// CallerServiceListArtifactsProcedure is the fully-qualified name of the CallerService's
 	// ListArtifacts RPC.
 	CallerServiceListArtifactsProcedure = "/forge.runtime.v1.CallerService/ListArtifacts"
+	// CallerServiceGetCleanupReportProcedure is the fully-qualified name of the CallerService's
+	// GetCleanupReport RPC.
+	CallerServiceGetCleanupReportProcedure = "/forge.runtime.v1.CallerService/GetCleanupReport"
 	// CallerServiceReadFileProcedure is the fully-qualified name of the CallerService's ReadFile RPC.
 	CallerServiceReadFileProcedure = "/forge.runtime.v1.CallerService/ReadFile"
 	// CallerServiceListFilesProcedure is the fully-qualified name of the CallerService's ListFiles RPC.
@@ -116,6 +119,9 @@ type CallerServiceClient interface {
 	ResumeRun(context.Context, *connect.Request[v1.ResumeRunRequest]) (*connect.Response[v1.Run], error)
 	StreamRunEvents(context.Context, *connect.Request[v1.StreamRunEventsRequest]) (*connect.ServerStreamForClient[v1.RunEvent], error)
 	ListArtifacts(context.Context, *connect.Request[v1.ListArtifactsRequest]) (*connect.Response[v1.ListArtifactsResponse], error)
+	// The newest report about a run or a workspace (4A-F15). What it lists as retained may still be
+	// there, for example a process that nobody can stop any more.
+	GetCleanupReport(context.Context, *connect.Request[v1.GetCleanupReportRequest]) (*connect.Response[v1.CleanupReport], error)
 	// Workspace files (4A-F13)
 	ReadFile(context.Context, *connect.Request[v1.ReadFileRequest]) (*connect.Response[v1.ReadFileResponse], error)
 	ListFiles(context.Context, *connect.Request[v1.ListFilesRequest]) (*connect.Response[v1.ListFilesResponse], error)
@@ -226,6 +232,12 @@ func NewCallerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(callerServiceMethods.ByName("ListArtifacts")),
 			connect.WithClientOptions(opts...),
 		),
+		getCleanupReport: connect.NewClient[v1.GetCleanupReportRequest, v1.CleanupReport](
+			httpClient,
+			baseURL+CallerServiceGetCleanupReportProcedure,
+			connect.WithSchema(callerServiceMethods.ByName("GetCleanupReport")),
+			connect.WithClientOptions(opts...),
+		),
 		readFile: connect.NewClient[v1.ReadFileRequest, v1.ReadFileResponse](
 			httpClient,
 			baseURL+CallerServiceReadFileProcedure,
@@ -282,6 +294,7 @@ type callerServiceClient struct {
 	resumeRun                *connect.Client[v1.ResumeRunRequest, v1.Run]
 	streamRunEvents          *connect.Client[v1.StreamRunEventsRequest, v1.RunEvent]
 	listArtifacts            *connect.Client[v1.ListArtifactsRequest, v1.ListArtifactsResponse]
+	getCleanupReport         *connect.Client[v1.GetCleanupReportRequest, v1.CleanupReport]
 	readFile                 *connect.Client[v1.ReadFileRequest, v1.ReadFileResponse]
 	listFiles                *connect.Client[v1.ListFilesRequest, v1.ListFilesResponse]
 	statFile                 *connect.Client[v1.StatFileRequest, v1.StatFileResponse]
@@ -365,6 +378,11 @@ func (c *callerServiceClient) ListArtifacts(ctx context.Context, req *connect.Re
 	return c.listArtifacts.CallUnary(ctx, req)
 }
 
+// GetCleanupReport calls forge.runtime.v1.CallerService.GetCleanupReport.
+func (c *callerServiceClient) GetCleanupReport(ctx context.Context, req *connect.Request[v1.GetCleanupReportRequest]) (*connect.Response[v1.CleanupReport], error) {
+	return c.getCleanupReport.CallUnary(ctx, req)
+}
+
 // ReadFile calls forge.runtime.v1.CallerService.ReadFile.
 func (c *callerServiceClient) ReadFile(ctx context.Context, req *connect.Request[v1.ReadFileRequest]) (*connect.Response[v1.ReadFileResponse], error) {
 	return c.readFile.CallUnary(ctx, req)
@@ -416,6 +434,9 @@ type CallerServiceHandler interface {
 	ResumeRun(context.Context, *connect.Request[v1.ResumeRunRequest]) (*connect.Response[v1.Run], error)
 	StreamRunEvents(context.Context, *connect.Request[v1.StreamRunEventsRequest], *connect.ServerStream[v1.RunEvent]) error
 	ListArtifacts(context.Context, *connect.Request[v1.ListArtifactsRequest]) (*connect.Response[v1.ListArtifactsResponse], error)
+	// The newest report about a run or a workspace (4A-F15). What it lists as retained may still be
+	// there, for example a process that nobody can stop any more.
+	GetCleanupReport(context.Context, *connect.Request[v1.GetCleanupReportRequest]) (*connect.Response[v1.CleanupReport], error)
 	// Workspace files (4A-F13)
 	ReadFile(context.Context, *connect.Request[v1.ReadFileRequest]) (*connect.Response[v1.ReadFileResponse], error)
 	ListFiles(context.Context, *connect.Request[v1.ListFilesRequest]) (*connect.Response[v1.ListFilesResponse], error)
@@ -522,6 +543,12 @@ func NewCallerServiceHandler(svc CallerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(callerServiceMethods.ByName("ListArtifacts")),
 		connect.WithHandlerOptions(opts...),
 	)
+	callerServiceGetCleanupReportHandler := connect.NewUnaryHandler(
+		CallerServiceGetCleanupReportProcedure,
+		svc.GetCleanupReport,
+		connect.WithSchema(callerServiceMethods.ByName("GetCleanupReport")),
+		connect.WithHandlerOptions(opts...),
+	)
 	callerServiceReadFileHandler := connect.NewUnaryHandler(
 		CallerServiceReadFileProcedure,
 		svc.ReadFile,
@@ -590,6 +617,8 @@ func NewCallerServiceHandler(svc CallerServiceHandler, opts ...connect.HandlerOp
 			callerServiceStreamRunEventsHandler.ServeHTTP(w, r)
 		case CallerServiceListArtifactsProcedure:
 			callerServiceListArtifactsHandler.ServeHTTP(w, r)
+		case CallerServiceGetCleanupReportProcedure:
+			callerServiceGetCleanupReportHandler.ServeHTTP(w, r)
 		case CallerServiceReadFileProcedure:
 			callerServiceReadFileHandler.ServeHTTP(w, r)
 		case CallerServiceListFilesProcedure:
@@ -669,6 +698,10 @@ func (UnimplementedCallerServiceHandler) StreamRunEvents(context.Context, *conne
 
 func (UnimplementedCallerServiceHandler) ListArtifacts(context.Context, *connect.Request[v1.ListArtifactsRequest]) (*connect.Response[v1.ListArtifactsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("forge.runtime.v1.CallerService.ListArtifacts is not implemented"))
+}
+
+func (UnimplementedCallerServiceHandler) GetCleanupReport(context.Context, *connect.Request[v1.GetCleanupReportRequest]) (*connect.Response[v1.CleanupReport], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("forge.runtime.v1.CallerService.GetCleanupReport is not implemented"))
 }
 
 func (UnimplementedCallerServiceHandler) ReadFile(context.Context, *connect.Request[v1.ReadFileRequest]) (*connect.Response[v1.ReadFileResponse], error) {

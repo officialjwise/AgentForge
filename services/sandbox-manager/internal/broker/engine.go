@@ -3,6 +3,7 @@ package broker
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
@@ -45,6 +46,8 @@ type driver struct {
 	// broken backend is not asked in a loop. A new connection is asked at once.
 	losses  int
 	doubted *connection
+	// looks counts how often a worker was asked in vain whether a process is left.
+	looks int
 }
 
 func (d *driver) doubt(c *connection) {
@@ -62,7 +65,7 @@ func (d *driver) loop() {
 		if err != nil && d.b.ctx.Err() == nil {
 			failures++
 			d.b.Log.Warn("a step of a run failed and is tried again", "run_id", d.run, "code", domain.CodeOf(err), "failures", failures)
-			d.b.wait(backoff(failures), changes)
+			d.b.wait(backoff(failures), d.wake, changes)
 			continue
 		}
 		failures = 0
@@ -134,17 +137,18 @@ func (d *driver) step() (closed bool, err error) {
 		return false, d.follow(r)
 	case statemachine.RunLost, statemachine.RunReconciling:
 		return false, d.reconcile(r)
-	case statemachine.RunExited, statemachine.RunFailed, statemachine.RunUnknownOutcome:
+	case statemachine.RunExited, statemachine.RunFailed:
 		d.b.wakeAll() // Its place is free.
 		return false, d.move("R15", store.Outcome{})
-	case statemachine.RunCleaningUp:
+	case statemachine.RunUnknownOutcome, statemachine.RunCleaningUp:
 		return false, d.cleanUp(r)
 	}
 	return true, nil
 }
 
-// errFull is a run that waits for a place.
-var errFull = errors.New("no place")
+// errWait is a run that waits for a place, or until it is known what became of another one in its
+// workspace.
+var errWait = errors.New("not yet")
 
 // dispatch gives an accepted run to its backend (R2), or finds that this is not possible (R3).
 func (d *driver) dispatch(r store.Run) error {
@@ -175,6 +179,11 @@ func (d *driver) dispatch(r store.Run) error {
 		if err := ready(ctx, tx, w); err != nil {
 			return no(domain.CodeOf(err))
 		}
+		if asked, err := tx.RunsIn(ctx, w.ID, statemachine.RunLost, statemachine.RunReconciling); err != nil {
+			return err
+		} else if asked > 0 {
+			return errWait
+		}
 		target, err := tx.Backend(ctx, r.Backend, false)
 		if err != nil {
 			return err
@@ -187,7 +196,7 @@ func (d *driver) dispatch(r store.Run) error {
 			return err
 		}
 		if !free {
-			return errFull
+			return errWait
 		}
 		r.Last.Journal = conn.journal
 		if err := tx.Move(ctx, r, "R2", store.Outcome{}); err != nil {
@@ -203,7 +212,7 @@ func (d *driver) dispatch(r store.Run) error {
 		}
 		return nil
 	})
-	if errors.Is(err, errFull) {
+	if errors.Is(err, errWait) {
 		d.b.wait(time.Second, d.wake, changes)
 		return nil
 	}
@@ -242,7 +251,12 @@ func ready(ctx context.Context, tx *store.Tx, w store.Workspace) error {
 			return domain.Errorf(domain.LocalRootNotAuthorized, "the permission to use this directory was revoked")
 		}
 	}
-	return nil
+	// Asked every time, since a hold and its release change the state of the workspace.
+	unknown, err := tx.RunsIn(ctx, w.ID, statemachine.RunUnknownOutcome)
+	if err == nil && unknown > 0 {
+		err = domain.Errorf(domain.WorkspaceNotReady, "a process of a run whose outcome is unknown may still use the workspace")
+	}
+	return err
 }
 
 // refused ends an attempt that never started (R5, or R9 if a stop was asked for).
@@ -494,14 +508,19 @@ func (d *driver) reconcile(r store.Run) error {
 	return d.unknown()
 }
 
-// unknown ends a run whose outcome nobody can tell. It is never started again without a new decision.
+// unknown gives up asking what became of a run (R14). It stays in this state until the worker that had it
+// says that no process is left, and nobody uses its workspace meanwhile.
 func (d *driver) unknown() error {
+	d.b.Log.Warn("the outcome of a run is unknown, and it needs attention", "run_id", d.run)
 	_, err := d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error {
 		if r.State != statemachine.RunReconciling {
 			return nil
 		}
 		return tx.Move(ctx, r, "R14", store.Outcome{Reason: domain.OutcomeUnknown})
 	})
+	if err == nil {
+		d.b.wakeAll() // Its place is free. The limits count what the broker follows.
+	}
 	return err
 }
 
@@ -524,11 +543,70 @@ func (d *driver) replay(conn *connection, r store.Run) error {
 	return nil
 }
 
-// cleanUp lets the backend remove what the attempts left, and closes the run (R16).
+// stopLeft passes a stop on to a worker that is there again after the outcome of the run was called
+// unknown. The process may still run, and the broker does not follow it any more.
+func (d *driver) stopLeft(conn *connection, r store.Run) error {
+	if r.State != statemachine.RunUnknownOutcome {
+		return nil
+	}
+	if conn != d.conn {
+		d.conn, d.sent, d.looks = conn, "", 0
+	}
+	if r.CancelMode == "" || r.CancelMode == d.sent {
+		return nil
+	}
+	d.looks = 0 // It may end soon.
+	err := d.pass(r)
+	if err == nil || unclear(err) {
+		return err
+	}
+	// It cannot. What is noted below says so, and the next stop is refused.
+	d.sent = r.CancelMode
+	d.b.Log.Warn("the worker cannot stop what a run left", "run_id", d.run, "code", domain.CodeOf(err))
+	return nil
+}
+
+// cleanUp lets the backend remove what the attempts left, and closes the run (R16). A run whose outcome
+// is unknown stays as it is until its worker finds no process of it any more (R15).
 func (d *driver) cleanUp(r store.Run) error {
 	changes := d.b.changes()
-	var report *domain.CleanupReport
+	var conn *connection
 	if r.Last.Journal != "" {
+		if conn = d.b.connected(r.Backend); conn == nil {
+			d.rest(r, changes)
+			return nil
+		}
+		// Before anybody looks for a hold: that keeps files, and is no reason to let a process go on.
+		if err := d.stopLeft(conn, r); err != nil {
+			if conn.ended() {
+				return nil
+			}
+			return err
+		}
+	}
+	closed, err := d.remove(conn, r)
+	if err == nil && !closed {
+		d.rest(r, changes)
+	}
+	return err
+}
+
+// rest waits before the next look at what is left of a run. One whose outcome is unknown can stay for
+// ever, so the pauses grow.
+func (d *driver) rest(r store.Run, changes <-chan struct{}) {
+	pause := time.Second
+	if r.State == statemachine.RunUnknownOutcome {
+		d.looks++
+		pause = backoff(d.looks)
+	}
+	d.b.wait(pause, d.wake, changes)
+}
+
+// remove does the cleanup, or returns false if it has to wait. Without a connection there is nothing
+// to remove.
+func (d *driver) remove(conn *connection, r store.Run) (closed bool, err error) {
+	var report *domain.CleanupReport
+	if conn != nil {
 		held := false
 		err := d.b.Store.In(d.b.ctx, d.tenant, func(tx *store.Tx) error {
 			w, err := tx.Workspace(d.b.ctx, r.Workspace)
@@ -536,26 +614,44 @@ func (d *driver) cleanUp(r store.Run) error {
 			return err
 		})
 		if err != nil {
-			return err
+			return false, err
 		}
-		conn := d.b.connected(r.Backend)
-		if conn == nil || held {
+		unknown := r.State == statemachine.RunUnknownOutcome
+		if held {
 			// What a held workspace had to do with is kept as well, until it is released.
-			d.b.wait(time.Second, changes)
-			return nil
+			if unknown {
+				return false, d.onHold(conn, r)
+			}
+			return false, nil
 		}
 		ctx, cancel := context.WithTimeout(d.b.ctx, workspaceTime)
 		defer cancel()
 		done, err := conn.adapter.Cleanup(ctx, r.ID)
-		if err != nil {
-			if conn.ended() {
-				return nil
-			}
-			return err
+		switch {
+		case err == nil:
+		case conn.ended():
+			return false, nil
+		case domain.Is(err, domain.Conflict) && unknown:
+			// Its process still runs. It ends by itself, at its time limit or by a stop.
+			return false, d.note(processLeft(r, stillRuns))
+		default:
+			return false, err
+		}
+		if unknown && conn.journal != r.Last.Journal {
+			// This worker does not know the attempt, so its report cannot speak of a process.
+			done.Retained = append(done.Retained, processLeft(r, mayStillRun).Retained...)
+		}
+		if unknown && leavesProcess(done) {
+			return false, d.note(done)
 		}
 		report = &done
 	}
-	_, err := d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error {
+	_, err = d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error {
+		if r.State == statemachine.RunUnknownOutcome {
+			if err := tx.Move(ctx, r, "R15", store.Outcome{}); err != nil {
+				return err
+			}
+		}
 		if err := tx.Closed(ctx, r, report); err != nil {
 			return err
 		}
@@ -569,5 +665,64 @@ func (d *driver) cleanUp(r store.Run) error {
 		}
 		return tx.MoveWorkspace(ctx, &w, "W6", "")
 	})
+	return err == nil, err
+}
+
+const (
+	// mayStillRun is a process that nobody can reach or look at.
+	mayStillRun = "may_still_run"
+	// stillRuns is one that its worker holds and can stop.
+	stillRuns = "still_runs"
+)
+
+func processLeft(r store.Run, reason string) domain.CleanupReport {
+	report := domain.NewCleanupReport("run", r.ID)
+	report.Retained = append(report.Retained, domain.CleanupItem{Kind: "process", Ref: r.Last.ID, Reason: reason})
+	return report
+}
+
+func leavesProcess(r domain.CleanupReport) bool {
+	return slices.ContainsFunc(r.Retained, func(i domain.CleanupItem) bool { return i.Kind == "process" && i.Reason == mayStillRun })
+}
+
+// onHold notes whether a stop can reach the process of a run in a held workspace. To look for the process
+// itself would remove files, so that waits for the release.
+func (d *driver) onHold(conn *connection, r store.Run) error {
+	ctx, cancel := context.WithTimeout(d.b.ctx, callTime)
+	defer cancel()
+	status, err := conn.adapter.Attempt(ctx, r.ID, r.Last.ID)
+	if err != nil {
+		if conn.ended() {
+			return nil
+		}
+		return err
+	}
+	switch status.Phase {
+	case domain.PhasePrepared, domain.PhaseRunning:
+		return d.note(processLeft(r, stillRuns))
+	case domain.PhaseFinished, domain.PhaseNotStarted:
+		return d.note(domain.NewCleanupReport("run", r.ID)) // Nothing is left, and nothing was removed.
+	}
+	return d.note(processLeft(r, mayStillRun))
+}
+
+// note stores what is known about the process of a run whose outcome is unknown, if that is news.
+func (d *driver) note(report domain.CleanupReport) error {
+	ctx, cancel := context.WithTimeout(d.b.ctx, callTime)
+	defer cancel()
+	news := false
+	err := d.b.Store.In(ctx, d.tenant, func(tx *store.Tx) error {
+		last, err := tx.LastCleanup(ctx, domain.Run, d.run)
+		if err != nil && !domain.Is(err, domain.NotFound) {
+			return err
+		}
+		if news = err != nil || !slices.Equal(last.Retained, report.Retained); !news {
+			return nil
+		}
+		return tx.AddCleanup(ctx, report)
+	})
+	if err == nil && news && leavesProcess(report) {
+		d.b.Log.Warn("a process may still run and its worker cannot reach it", "run_id", d.run)
+	}
 	return err
 }

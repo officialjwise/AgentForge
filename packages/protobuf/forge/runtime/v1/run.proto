@@ -129,6 +129,10 @@ message Run {
   string reason_code = 16; // registry code when the run failed or its outcome is unknown
   // From the verified decision, never from the caller (FR-POL-004), for example "agent".
   string mode = 17;
+  // True in UNKNOWN_OUTCOME: the worker cannot say whether a process of the run still runs. The run is
+  // neither stopped nor finished, and nobody can use its workspace. Somebody has to look at the
+  // machine of the worker. The cleanup report says what is known.
+  bool needs_attention = 18;
 }
 
 message ListArtifactsResponse {

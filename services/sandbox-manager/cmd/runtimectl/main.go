@@ -33,10 +33,12 @@ const usage = `usage: runtimectl COMMAND [flags]
   roots authorize   -backend ID -root PATH -decision ID
   workspaces create -project ID [-backend ID] [-authorization ID] [-trust trusted|untrusted] [-ttl 30m] -decision ID -key KEY
   workspaces destroy -workspace ID
+  workspaces cleanup -workspace ID
   runs hash         -spec FILE
   runs create       -spec FILE -decision ID -key KEY
   runs get          -run ID
   runs cancel       -run ID [-mode graceful|terminate]
+  runs cleanup      -run ID
   runs events       -run ID [-from N] [-follow]
   contract-test     -backend fake|local [-root PATH]
 
@@ -179,6 +181,13 @@ func run(ctx context.Context, args []string, env func(string) string, out io.Wri
 		r, err := c.client.CancelRun(ctx, request(c, &runtimev1.CancelRunRequest{
 			RunId: *id, Mode: wire.Enum[runtimev1.CancelMode](runtimev1.CancelMode_value, "CANCEL_MODE", *mode),
 		}))
+		return done(c, r, err)
+	case "runs cleanup", "workspaces cleanup":
+		scope := *id
+		if name == "workspaces cleanup" {
+			scope = *workspace
+		}
+		r, err := c.client.GetCleanupReport(ctx, request(c, &runtimev1.GetCleanupReportRequest{ScopeId: scope}))
 		return done(c, r, err)
 	case "runs events":
 		stream, err := c.client.StreamRunEvents(ctx, request(c, &runtimev1.StreamRunEventsRequest{RunId: *id, FromSeq: *first, NoFollow: !*follow}))

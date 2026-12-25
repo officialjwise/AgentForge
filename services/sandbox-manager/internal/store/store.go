@@ -503,7 +503,8 @@ func (tx *Tx) MoveWorkspace(ctx context.Context, w *Workspace, rule string, reas
 }
 
 // Hold puts a workspace on hold or releases it, and keeps who did so and why (W10, W11). A hold makes
-// nothing usable that was not so before: such a workspace has failed after its release (W15).
+// nothing usable that was not so before: such a workspace has failed after its release (W15), and one
+// with a run that is not closed is in use again (W16).
 func (tx *Tx) Hold(ctx context.Context, w *Workspace, hold bool, reason, by string) error {
 	id, err1 := raw(domain.Workspace, w.ID)
 	tenant, err2 := raw(domain.Tenant, tx.Tenant)
@@ -514,9 +515,16 @@ func (tx *Tx) Hold(ctx context.Context, w *Workspace, hold bool, reason, by stri
 	if hold {
 		w.HoldReason, w.HeldBy, w.HeldFrom = reason, by, w.State
 	} else {
+		runs, err := tx.OtherRuns(ctx, w.ID, "")
+		if err != nil {
+			return err
+		}
 		action, rule = "release", "W11"
-		if !w.HeldFrom.Usable() {
+		switch {
+		case !w.HeldFrom.Usable():
 			rule = "W15"
+		case runs > 0:
+			rule = "W16"
 		}
 		w.HoldReason, w.HeldBy, w.HeldFrom = "", "", ""
 	}
@@ -613,15 +621,15 @@ func (tx *Tx) AddCleanup(ctx context.Context, r domain.CleanupReport) error {
 	return err
 }
 
-// LastCleanup returns the newest report about a workspace.
-func (tx *Tx) LastCleanup(ctx context.Context, workspace string) (r domain.CleanupReport, err error) {
-	id, err := raw(domain.Workspace, workspace)
+// LastCleanup returns the newest report about a workspace or a run.
+func (tx *Tx) LastCleanup(ctx context.Context, kind domain.Prefix, scope string) (r domain.CleanupReport, err error) {
+	id, err := raw(kind, scope)
 	if err != nil {
 		return r, err
 	}
 	var body []byte
 	if err := tx.QueryRow(ctx, "SELECT report FROM runtime.cleanup_reports WHERE scope_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1", id).Scan(&body); err != nil {
-		return r, err
+		return r, known(err)
 	}
 	return r, json.Unmarshal(body, &r)
 }

@@ -109,7 +109,9 @@ func (b *Broker) Run(ctx context.Context, tenant, id string) (r store.Run, attem
 }
 
 // CancelRun asks for a stop (4A-F10). It returns when that is stored; the end of the run comes later.
-// A run that has ended stays as it is.
+// A run that has ended stays as it is. One whose outcome is unknown may still have a process: the stop
+// is stored and passed on when the worker is there. If nobody can reach the process, the caller is
+// told so.
 func (b *Broker) CancelRun(ctx context.Context, tenant, id string, mode domain.CancelMode, by string) (store.Run, error) {
 	if mode != domain.Graceful && mode != domain.Terminate {
 		return store.Run{}, domain.Errorf(domain.Invalid, "a run is cancelled gracefully or by termination")
@@ -121,7 +123,13 @@ func (b *Broker) CancelRun(ctx context.Context, tenant, id string, mode domain.C
 		}
 		// Termination replaces a graceful stop, and not the other way round.
 		news := r.CancelMode == "" || r.CancelMode == domain.Graceful && mode == domain.Terminate
-		if !news || r.State != statemachine.RunAccepted && !r.State.Active() {
+		unknown := r.State == statemachine.RunUnknownOutcome
+		if unknown {
+			if err := stillThere(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		if !news || r.State != statemachine.RunAccepted && !r.State.Active() && !unknown {
 			return nil
 		}
 		if r.CancelMode == "" {
@@ -137,6 +145,9 @@ func (b *Broker) CancelRun(ctx context.Context, tenant, id string, mode domain.C
 		return tx.Save(ctx, &r)
 	})
 	if err != nil {
+		if domain.Is(err, domain.OutcomeUnknown) {
+			b.drive(tenant, id) // The process may have ended since. The worker looks again now.
+		}
 		return store.Run{}, err
 	}
 	b.tell(id)
@@ -146,8 +157,23 @@ func (b *Broker) CancelRun(ctx context.Context, tenant, id string, mode domain.C
 	return r, nil
 }
 
+// stillThere refuses if nobody can reach the process of the run, by what was noted last.
+func stillThere(ctx context.Context, tx *store.Tx, run string) error {
+	report, err := tx.LastCleanup(ctx, domain.Run, run)
+	switch {
+	case domain.Is(err, domain.NotFound):
+		return nil
+	case err != nil:
+		return err
+	case leavesProcess(report):
+		return domain.Errorf(domain.OutcomeUnknown, "a process of this run may still run, and its worker cannot stop it any more. The cleanup report names it")
+	}
+	return nil
+}
+
 // ResumeRun starts another attempt of a closed run that did not succeed (4A-F11, R17). It needs a
-// decision of its own. Asking again with the same one returns the run.
+// decision of its own. Asking again with the same one returns the run. While a process of the attempt
+// before may still run, it is refused: two of them would work on the same files.
 func (b *Broker) ResumeRun(ctx context.Context, tenant, id, previous, decision string) (r store.Run, err error) {
 	repeated := func(r store.Run) bool {
 		return r.Last.Decision == decision && r.Last.Parent == previous && previous != ""
@@ -171,6 +197,9 @@ func (b *Broker) ResumeRun(ctx context.Context, tenant, id, previous, decision s
 		if r.Last.ID != previous {
 			return domain.Errorf(domain.PreconditionFailed, "this is not the newest attempt of the run")
 		}
+		if r.State == statemachine.RunUnknownOutcome {
+			return domain.Errorf(domain.OutcomeUnknown, "a process of this run may still run")
+		}
 		if r.State != statemachine.RunClosed || r.Result == domain.Succeeded {
 			return domain.Errorf(domain.InvalidTransition, "only a closed run without success can be resumed")
 		}
@@ -190,6 +219,9 @@ func (b *Broker) ResumeRun(ctx context.Context, tenant, id, previous, decision s
 		}
 		return tx.Resume(ctx, &r, store.Attempt{ID: domain.NewID(domain.Attempt), Decision: decision, Grant: grant.ID, Until: grant.Until})
 	})
+	if domain.Is(err, domain.OutcomeUnknown) {
+		b.drive(tenant, id) // As for a stop.
+	}
 	if err != nil {
 		return store.Run{}, err
 	}

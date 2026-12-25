@@ -307,7 +307,7 @@ func (b *Broker) DestroyWorkspace(ctx context.Context, tenant, id string, versio
 		switch w.State {
 		case statemachine.WorkspaceTerminated:
 			done = true
-			r, err = tx.LastCleanup(ctx, id)
+			r, err = tx.LastCleanup(ctx, domain.Workspace, id)
 			return err
 		case statemachine.WorkspaceQuarantined:
 			done = true
@@ -407,7 +407,7 @@ func checkReason(reason string) error {
 	return nil
 }
 
-// Hold puts a workspace on hold or releases it (W10, W11). Runs that are active go on: whoever holds
+// Hold puts a workspace on hold or releases it (W10, W11, W15, W16). Runs that are active go on: whoever holds
 // a workspace decides about them separately. New ones, and every use of the files, are refused.
 func (b *Broker) Hold(ctx context.Context, tenant, id string, hold bool, reason, by string) (w store.Workspace, t store.Backend, err error) {
 	if err := checkReason(reason); err != nil {
