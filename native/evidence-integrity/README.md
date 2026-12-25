@@ -11,7 +11,7 @@ The ForgeForensics evidence integrity engine (Phase 2A, [prompt 02a](../../promp
 What the library does not do:
 
 - It reads no clock, generates no randomness of its own and does no file or socket I/O. Time, randomness and IDs are injected.
-- It stores nothing, has no ingestion and no API, and holds no production keys. Those belong to 2B and later.
+- It stores nothing, has no ingestion and no API, and holds no production keys. Storage and ingestion are in [forge-forensics](../forge-forensics/README.md).
 - A record that verifies is one whose content matches what its source signed. That does not make it true (threat model R-01, R-02).
 
 ## Targets
@@ -20,9 +20,9 @@ What the library does not do:
 |---|---|
 | `agentforge::evidence_integrity` | The library. Its only dependency is OpenSSL (libcrypto: SHA-256 and Ed25519) |
 | `agentforge::evidence_anchor_local` | `LocalFileAnchorSink`, a development anchor. It does file I/O and its receipts are never independent |
-| `agentforge::evidence_access` | The rules of the evidence access interface (`access/`): case scopes and their digest, signed access requests and their checks at receipt, the nonce window, and the scope registration decisions. Pure functions over given state: no storage, no clock of its own, no network and no custody record. The vault that applies them does not exist yet |
+| `agentforge::evidence_access` | The rules of the evidence access interface (`access/`): case scopes and their digest, signed access requests and their checks at receipt, the nonce window, and the scope registration decisions. Pure functions over given state: no storage, no clock of its own, no network and no custody record. The vault that applies them is [forge-forensics](../forge-forensics/README.md) |
 | `agentforge::evidence_ledger` | The entry format of a vault's chained logs (`ledger/`): identity, hashes, encoding, signature and the check of one entry against the one before it. Pure functions: no storage. A chain does not show that entries are missing from its end; that takes a checkpoint kept elsewhere |
-| `agentforge::evidence_export` | The export manifest and the ledger excerpts of an export bundle (`export/`): rules, encoding, hash, signature, and the walk over an excerpt with elided entries. Pure functions: no files. Nothing writes or reads a bundle yet |
+| `agentforge::evidence_export` | The export manifest and the ledger excerpts of an export bundle (`export/`): rules, encoding, hash, signature, and the walk over an excerpt with elided entries. Pure functions: no files. [forge-forensics](../forge-forensics/README.md) writes bundles; the reader is Phase 2C's |
 | `agentforge::evidence_testing` | Deterministic randomness, a fixed clock, sequential IDs and test keys. Linked only by tests, fuzzers, benchmarks and the generator |
 | `evidence_integrity_tests` | GoogleTest unit, property and concurrency tests (`EvidenceIntegrity.*`) |
 | `evidence_vectors` | The golden-vector generator: `--write` regenerates the fixtures, `--check` fails on drift |

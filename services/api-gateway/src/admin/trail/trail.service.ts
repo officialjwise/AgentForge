@@ -42,7 +42,8 @@ interface FindingRow {
     | "record_missing"
     | "record_overdue"
     | "factor_unknown"
-    | "provider_work_failed";
+    | "provider_work_failed"
+    | "customer_not_told";
   readonly target: string;
   readonly found_at: Date;
   readonly resolved_at: Date | null;
@@ -304,6 +305,7 @@ export class TrailService {
     );
   }
   close(call: Call<typeof closeFinding>) {
+    const { note } = call.body;
     return this.desk.run(
       call,
       async (d) => {
@@ -313,12 +315,16 @@ export class TrailService {
         );
         const [f] = rows;
         if (!f) throw new Problem("resource.not_found");
+        const target = { type: "finding", id: call.params.finding_id };
+        // Whoever has taken over an account could otherwise close what was found about it.
+        const self = external("stf", d.actor);
+        if (f.target === self || f.details.staff_id === self)
+          return d.refuse(target, refuse("policy.separation_of_duties", "own_action"), {
+            reason: note,
+          });
         if (f.resolved_at) throw refuse("resource.conflict", "already_done");
         await d.tx.query("UPDATE platform.findings SET resolved_at=$2 WHERE id=$1", [f.id, d.now]);
-        await d.audit(
-          { type: "finding", id: call.params.finding_id },
-          { outcome: "allowed", reason: call.body.note, details: { kind: f.kind } },
-        );
+        await d.audit(target, { outcome: "allowed", reason: note, details: { kind: f.kind } });
         return wireFinding({ ...f, resolved_at: d.now });
       },
       { wanted: ["change"] },

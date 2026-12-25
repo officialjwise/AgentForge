@@ -73,9 +73,14 @@ export async function administration(f: Setup, w: World) {
           [petra.id, randomUUID()],
         ],
         [
-          `INSERT INTO platform.bootstrap_tokens (id,token_hash,roles,reason,created_at,expires_at)
- VALUES (gen_random_uuid(),$1,'{platform_owner}',$2,now(),now()+interval '1 hour')`,
-          [randomBytes(32), reason],
+          `INSERT INTO platform.bootstrap_tokens (id,token_hash,person,roles,reason,created_at,expires_at)
+ VALUES (gen_random_uuid(),$1,$2,'{platform_owner}',$3,now(),now()+interval '1 hour')`,
+          [randomBytes(32), rene.email, reason],
+        ],
+        [
+          `INSERT INTO platform.recovery_settings (revision,anchor,contacts,adopted_at,audit_id)
+ SELECT 1,'sha256:drill',$1,now(),id FROM platform.audit_events ORDER BY seq DESC LIMIT 1`,
+          [randomBytes(32)],
         ],
         [
           `INSERT INTO platform.recoveries (id,outcome,role,user_id,request_hash,anchor,reason,

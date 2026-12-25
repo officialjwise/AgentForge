@@ -144,12 +144,14 @@ export async function end(tx: PoolClient, id: string, by: "staff" | "platform", 
     [id, by, at],
   );
 }
-// Emergency access of which the customer may hear by now and has not yet.
+// Emergency access of which the customer may hear by now and has not yet. Where nobody could be reached
+// it is tried again after a while, and those that have waited longest come first.
 export async function untold(tx: PoolClient, now: Date) {
   const { rows } = await tx.query<SupportGrant>(
     `SELECT ${columns} FROM control.support_grants g JOIN control.organizations o ON o.id=g.organization_id
- WHERE g.kind='emergency' AND g.told_at IS NULL AND g.tell_at<=$1 ORDER BY g.tell_at LIMIT 100
- FOR UPDATE OF g SKIP LOCKED`,
+ WHERE g.kind='emergency' AND g.told_at IS NULL AND g.tell_at<=$1
+  AND (g.told_tried_at IS NULL OR g.told_tried_at<=$1-interval '10 minutes')
+ ORDER BY coalesce(g.told_tried_at,g.tell_at) LIMIT 100 FOR UPDATE OF g SKIP LOCKED`,
     [now],
   );
   return rows;
@@ -159,6 +161,10 @@ export async function told(tx: PoolClient, id: string, at: Date) {
     id,
     at,
   ]);
+}
+// Nobody there could be told.
+export async function tried(tx: PoolClient, id: string, at: Date) {
+  await tx.query("UPDATE control.support_grants SET told_tried_at=$2 WHERE id=$1", [id, at]);
 }
 // Whether this member of staff already waits for an answer about the same thing, or has it.
 export async function standing(

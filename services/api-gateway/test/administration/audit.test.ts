@@ -426,3 +426,38 @@ test("a finding stays open until somebody has looked into it", async (t) => {
     ],
   );
 });
+
+test("nobody closes what was found about themselves", async (t) => {
+  const { f, guard } = await office(t);
+  const other = await f.colleague(["security_administrator"], "Simon Security");
+  const note = "It is mine, I know about it";
+  const from = await f.last();
+  // Once they are the target, and once they stand in the details.
+  for (const [target, details] of [
+    [guard.wire, { kind: "passkey" }],
+    [external("atr"), { kind: "passkey", staff_id: guard.wire }],
+  ] as const) {
+    const id = uuid(),
+      wire = external("fnd", id);
+    await f.beyond(
+      `INSERT INTO platform.findings (id,kind,target,found_at,details)
+ VALUES ($1,'factor_unknown',$2,now(),$3)`,
+      [id, target, details],
+    );
+    const close = (who: Colleague) =>
+      who.as("POST", `${base}/findings/${wire}/close`, { body: { note } });
+    const own = await close(guard);
+    assert.deepEqual([own.code, own.json.reason], ["policy.separation_of_duties", "own_action"]);
+    const [still] = await f.beyond("SELECT resolved_at FROM platform.findings WHERE id=$1", [id]);
+    assert.equal(still!.resolved_at, null);
+    assert.equal((await close(other)).status, 200);
+    const said = (await f.trail(from)).filter((e) => e.target_id === wire);
+    assert.deepEqual(
+      said.map((e) => [e.actor_id, e.action, e.outcome, e.code, e.reason]),
+      [
+        [guard.wire, "review.complete", "denied", "own_action", note],
+        [other.wire, "review.complete", "allowed", null, note],
+      ],
+    );
+  }
+});

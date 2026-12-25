@@ -14,6 +14,7 @@ export class Declined extends Error {
 export interface Account {
   readonly id: string;
   readonly email?: string;
+  readonly emailVerified?: boolean;
   readonly enabled?: boolean;
 }
 // Something with which somebody signs in: a password, a passkey, an authenticator app and so on.
@@ -28,6 +29,9 @@ export interface Newcomer {
   readonly email: string;
   readonly name: string;
 }
+// How long a link works with which somebody sets up how they sign in, in minutes. It lets in a passkey,
+// so the platform says this with every link and does not leave it to a setting of the realm.
+export const linkMinutes = 240;
 type Method = "GET" | "POST" | "PUT" | "DELETE";
 export type Hands = ReturnType<Operator["during"]>;
 export class Operator extends Connection {
@@ -105,7 +109,7 @@ export class Operator extends Connection {
         return all?.find((a) => a.email?.toLowerCase() === address);
       },
       // Nothing comes back when the address or the name is taken.
-      async create({ email, name }: Newcomer) {
+      async create({ email, name }: Newcomer, enabled = true) {
         const [first, ...rest] = name.trim().split(/\s+/);
         try {
           const made = await send("POST", "/users", {
@@ -113,7 +117,7 @@ export class Operator extends Connection {
             email,
             firstName: first,
             lastName: rest.join(" "),
-            enabled: true,
+            enabled,
             emailVerified: false,
           });
           return made?.headers.get("location")?.split("/").at(-1);
@@ -125,15 +129,21 @@ export class Operator extends Connection {
       // Each of these says whether there is such an account.
       enable: async (id: string, enabled: boolean) => !!(await send("PUT", at(id), { enabled })),
       endSessions: async (id: string) => !!(await send("POST", at(id, "logout"))),
+      // Deletes the account with everything that belongs to it.
+      drop: async (id: string) => !!(await send("DELETE", at(id))),
       // A link by email, with which somebody chooses a password and registers a passkey. Following it
-      // proves that the address is theirs. The realm decides how long it works, and the page at the end
-      // leads to the client named here.
-      setUp: async (id: string, client: string) =>
-        !!(await send(
-          "PUT",
-          at(id, "execute-actions-email") + "?" + new URLSearchParams({ client_id: client }),
-          ["VERIFY_EMAIL", "UPDATE_PASSWORD", "webauthn-register"],
-        )),
+      // proves that the address is theirs, and until then it counts as unproven, whatever was so before.
+      // The page at the end leads to the client named here.
+      async setUp(id: string, client: string) {
+        await send("PUT", at(id), { emailVerified: false });
+        const lifespan = String(linkMinutes * 60);
+        const query = new URLSearchParams({ client_id: client, lifespan });
+        return !!(await send("PUT", at(id, "execute-actions-email") + "?" + query, [
+          "VERIFY_EMAIL",
+          "UPDATE_PASSWORD",
+          "webauthn-register",
+        ]));
+      },
       credentials: (id: string) => read<Factor[]>(at(id, "credentials")),
       remove: async (id: string, factor: string) =>
         !!(await send("DELETE", at(id, "credentials", factor))),

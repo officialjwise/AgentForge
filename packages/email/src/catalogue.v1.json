@@ -4939,6 +4939,64 @@
           "required": true
         }
       ]
+    },
+    {
+      "id": "EM-106",
+      "key": "staff.recovery_changed",
+      "name": "Recovery settings changed",
+      "category": "platform_administration",
+      "purpose": "Says that a recovery now takes another key, or that other people hear of it. Whoever brings a key and contacts of their own could otherwise get a role without anybody noticing.",
+      "family": "security_alert",
+      "audience": "staff",
+      "recipient": "every member of staff, and the contacts that were registered before",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "a command of the recovery is given another key or other contacts than the last one",
+      "status": "active",
+      "subject": "The recovery settings of AgentForge platform administration changed",
+      "preview": "{change}.",
+      "variables": [
+        {
+          "name": "change",
+          "type": "text",
+          "required": true
+        },
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        },
+        {
+          "name": "link",
+          "type": "url",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "EM-107",
+      "key": "staff.address_changed",
+      "name": "Staff email address changed: notice to the previous address",
+      "category": "platform_administration",
+      "purpose": "Tells the previous address of a staff member, the only one an intruder does not control.",
+      "family": "security_alert",
+      "audience": "staff",
+      "recipient": "the previous address",
+      "sensitivity": "security",
+      "channels": ["email", "in_app"],
+      "owner": "platform-administration",
+      "trigger": "the identity provider reports another address for a staff account",
+      "status": "active",
+      "subject": "The email address of your AgentForge staff account was changed",
+      "preview": "Messages about your account no longer go to this address.",
+      "variables": [
+        {
+          "name": "time",
+          "type": "datetime",
+          "required": true
+        }
+      ]
     }
   ]
 }

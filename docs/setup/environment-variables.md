@@ -215,7 +215,7 @@ CI runs `pnpm env:templates --check`. It fails when one of these files is out of
 | `COOLING_OFF_MINUTES` | How long a request waits that its own requester may carry out because nobody else could approve it, in minutes. Without a value such a request is refused. The value for production is open (OD-17). | Whole minutes, set by the owner |  | Administration | No | Owner decision |
 | `EMERGENCY_ACCESS_MINUTES` | Longest emergency access to a customer's content, in minutes. Without a value there is none. The value for production is open (OD-19). | Whole minutes, set by the owner |  | Administration | No | Owner decision |
 | `RECOVERY_WAIT_MINUTES` | How long a recovery of the platform's administration waits before it takes effect, in minutes. Without a value no recovery can start. The value for production is open (OD-18). | Whole minutes, set by the owner |  | Commands | No | Owner decision |
-| `RECOVERY_CONTACTS` | People outside of the staff who hear of every recovery besides them, so nobody who holds a staff account can keep it quiet. Who they are is open (OD-18). Without one no recovery can start. | Up to 20 email addresses, separated by commas |  | Commands | No | Owner decision |
+| `RECOVERY_CONTACTS` | People outside of the staff who hear of every recovery besides them, so nobody who holds a staff account can keep it quiet. At least one has to be somebody who never belonged to the staff. Without one no recovery can start. Who they are is open (OD-18). | Up to 20 email addresses, separated by commas |  | Commands | No | Owner decision |
 
 ### Local services
 
