@@ -153,14 +153,15 @@ Work that cannot succeed is given up. The audit trail has an entry with the outc
 
 | Code | What it means | What to do |
 |---|---|---|
-| `account_in_use` | The invited address belongs to an account that can already sign in | Find out whose it is. If it belongs to the person, they sign in to the console once and get the role there. Otherwise invite another address. Take the role away from the invitation in both cases |
+| `account_in_use` | The invited address belongs to an account that can already sign in | Find out whose it is. If it belongs to the person, they sign in to the console once and get the role there. Otherwise invite another address. Take the role away from the invitation in both cases. After a reset it means that somebody else has an account with the person's address. Look at it in Keycloak and delete it if it is not theirs, then decide again |
 | `account_off` | Somebody switched the account off in Keycloak by hand | Find out why. Switch it on there, then decide again in the console |
-| `absent` | The account is gone in Keycloak | Find out who deleted it. The person needs a new account, and that is a new invitation |
+| `absent` | The account is gone in Keycloak | Find out who deleted it. A member of staff gets a new one when their ways to sign in are reset |
+| `address_changed` | A member of staff who is reset has another address in Keycloak than in AgentForge. The account stays closed there | Find out who changed it. Put the address that the console shows back on the account in Keycloak, then decide again. If the person really has a new address, suspend them and invite the new one |
 | `approval_void` | The approval behind it does not cover this work | Look at the approval. Nothing in the product leads here, so somebody may have changed the database |
 | `taken` | Keycloak refuses the address, and nobody has it there. Or the account belongs to another member of staff here | Look at both accounts in Keycloak |
 | `declined_…` | Keycloak refused the request with this status | Look at the log of the relay and of Keycloak, then decide again |
 
-An approval whose work failed stays approved and is never carried out later by itself. Decide again when the cause is gone.
+An approval whose work failed stays approved and is never carried out later by itself. Decide again when the cause is gone. If it fails again, look at the newest entry in the audit trail: the finding keeps the code of the first failure until the work has succeeded.
 
 A link lets in a passkey, so a second one waits until the first is over. The audit trail says what became of a link that did not go out at once:
 
@@ -178,24 +179,27 @@ Good to know:
 - Whoever lost the email with the link has to wait for the next one: reset their ways to sign in, and it goes out when the first one is over.
 - Send links from the console and not from Keycloak. The platform does not know of the others, so it reports the passkey that comes from them. The first owner is the exception: with their first sign-in the platform takes over what the account has already.
 - Whoever signs in without a passkey reads that they have to add one first, and nothing on the way offers to do it. After three attempts Keycloak takes no more of them for five minutes, also with the right password. The link works all the same, and the first sign-in after it waits until the five minutes are over.
+- From the decision about a reset until the relay has done its work, nobody can sign in to the console as that person. If the work fails, that ends, and what is still open at Keycloak works again. Suspend the person before you look for the cause.
+- A member of staff who is reset gets a new account at Keycloak, and the one from before is deleted. The audit trail names both (`former_account`, `new_account`), because Keycloak's own events know only the account.
 - Resetting the ways to sign in also removes the password. A customer then chooses "Forgot password?" on the sign-in page. Connected Google and GitHub accounts stay connected.
 - A passkey that somebody removes in the console works at Keycloak until the relay has done its work.
 - The two clients for this work (`OIDC_OPERATOR_KEY`, `STAFF_OIDC_OPERATOR_KEY`) can manage accounts in their realm. Only the relay holds their keys.
 
 ### When an account or a link is in the wrong hands
 
-Somebody of the staff has a passkey that is not theirs, or somebody else may have read the email with their link. Resetting their ways to sign in is not enough then. It does not end a link that is still open, and it is refused for somebody who is suspended (`account_disabled`). Take these steps instead:
+Somebody of the staff has a passkey that is not theirs, or somebody else may have read the email with their link. Take these steps:
 
 1. Suspend the person in the console. That counts at once.
-2. Wait until the last link to them is over. That is four hours and a quarter after it went out, and the audit trail says when that was (`provider.link_sent`). Whoever has the link could use it if the person were back earlier.
-3. In Keycloak, in the staff realm, delete everything on the **Credentials** tab of the person's account: the password, every passkey and every authenticator app. The person would come back with whatever is left there.
-4. Make sure that nobody else can read the person's email, because the next link goes there. Then reinstate them. The platform finds no passkey and sends the link by itself.
+2. Reset their ways to sign in while they are suspended. A second person has to agree. The person gets a new account at Keycloak, which stays closed, and the one from before is deleted. Every password, passkey, session and link of it ends with it, and so does a page of Keycloak that somebody still has open.
+3. Make sure that nobody else can read the person's email, because the next link goes there. Then reinstate them. The platform sends the link by itself.
 
-A second reset is no way around this. While a new link waits for an earlier one, another reset is refused (`already_requested`).
+Reinstating somebody without the reset gives them back the account as it was, with whatever somebody else has added to it. The same is true when the reset failed: look at the code in the audit trail and decide it again first ([DC-ADM-016](../planning/deferred-capabilities.md#33-platform-administration-dc-adm)).
+
+If an earlier link went out in the last four hours and a quarter, the new one waits until that time is over, although the earlier one opens nothing any more. Meanwhile another reset is refused (`already_requested`).
 
 **For a customer's account** the reset is refused as well while the account is disabled. Disable it and delete everything on the same tab in the customers' realm. Also remove every connected Google or GitHub account that is not theirs (the identity provider links of the account), because it signs in without a password. Check that the email address on the account is still theirs. Then enable the account again. The customer chooses "Forgot password?" on the sign-in page and sets up a new second factor. That link goes to their address too, so the same is true of their email.
 
-What would make this shorter is in the register: [DC-ADM-012 and DC-ADM-013](../planning/deferred-capabilities.md#33-platform-administration-dc-adm).
+What would make this shorter for both is in the register: [DC-ADM-012 and DC-ADM-013](../planning/deferred-capabilities.md#33-platform-administration-dc-adm).
 
 ## Events and emails that were given up
 

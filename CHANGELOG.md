@@ -21,6 +21,18 @@ releasable artifacts exist; until then entries are grouped by phase.
   than the approved documents ask for ([ADR-0049](docs/adr/ADR-0049-policy-rules-and-evaluation.md)). New dependency for
   tests only: fast-check 5.0.1 (MIT).
 
+### A reset of a member of staff (2026-12-24)
+
+- Whoever is reset gets a new account at Keycloak, and the one from before is deleted. Before, the
+  account stayed, and a page of Keycloak that was still open could add something to it afterwards.
+  Roles and history stay with the person, and the audit trail names both accounts.
+- Nobody can sign in as this person between the decision and the work at Keycloak.
+- It works for somebody who is suspended as well. They get their link when they are reinstated.
+- A setup link explains a new passkey only once somebody has followed it. Any other new passkey is
+  reported, and the person gets an email.
+- Work at Keycloak that failed can be decided again. The console refused that before.
+- No migration, and no change to a request or an answer.
+
 ### Phase 3D-4, sixth slice: the invitation link in the live app
 
 - `/auth/invitation` is the page an invitation's email links to (`#token=…`). The token is read
