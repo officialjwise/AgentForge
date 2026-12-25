@@ -469,14 +469,22 @@ function TrailResult({ check }: { check: Check }) {
         on to check the rest.
       </p>
     );
+  // From a noted head the server compares that entry's stored hash and recomputes the ones after
+  // it; with a consistent check from the oldest entry, an unchanged head shows the trail up to it
+  // was not replaced.
+  const line = !noted
+    ? checked === 0
+      ? "The trail has no entries yet."
+      : `The chain is consistent: ${count} checked, on the server.`
+    : `${
+        checked === 0
+          ? "The head you noted is still in the trail with the same hash, and no entry was added after it."
+          : `The head you noted is still in the trail with the same hash, and the ${count} after it follow from it, checked on the server.`
+      } With a consistent check from the oldest entry, this shows the trail up to that head was not replaced since you noted it.`;
   return (
     <div role="status" className="stack" style={{ gap: "var(--af-space-2)" }}>
       <p className="text-sm" style={{ margin: 0 }}>
-        {noted
-          ? `The head you noted is still in the trail, and the chain is consistent from it on: ${count} checked, on the server.`
-          : checked === 0
-            ? "The trail has no entries yet."
-            : `The chain is consistent: ${count} checked, on the server.`}
+        {line}
       </p>
       {result.head ? (
         <DetailList
