@@ -188,6 +188,14 @@ test("the built client code contains no fixture or preview control", () => {
     "Preview: choose how",
     "Built and reviewed by AgentForge (sample)",
     "mcp.example.test",
+    // The preview's own controls and its sample switch (migration plan, step 12). Each is in the
+    // preview build's client code, so a leak would show here.
+    "af-web-preview-sample",
+    "Preview controls",
+    "setSampleData",
+    "resetData",
+    "simulateConcurrentEdit",
+    "simulateRollback",
   ];
   for (const f of files) {
     const text = readFileSync(f, "utf8");
