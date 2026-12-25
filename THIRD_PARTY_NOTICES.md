@@ -126,6 +126,7 @@ header and `vmlinux.h`; it is a build tool and nothing of it is linked.
 | actions/cache | 4.3.0 | MIT |
 | actions/upload-artifact | 4.6.2 | MIT |
 | pnpm/action-setup | 4.3.0 | MIT |
+| actions/setup-go (Phase 4A) | 6.5.0 | MIT |
 
 ## Identity sign-in theme (infrastructure/identity/themes/agentforge, Phase 3B)
 
@@ -191,6 +192,30 @@ shipped. Details and checksums are in `apps/explainer/README.md`.
 The music is original work synthesised for the film; no samples, loops or presets were used. The
 film renders the website's own fonts (Inter and JetBrains Mono, SIL OFL 1.1) and icons
 (lucide-react, ISC).
+
+## ForgeRuntime (`services/sandbox-manager`, Phase 4A, not distributed)
+
+The licence of each module was read from its source. `services/sandbox-manager/tools/licenses.json`
+holds the list with a digest of every licence file, and CI compares it. The notices have to
+accompany any binary that is handed out later.
+
+| Component | Version | License | Use |
+|---|---|---|---|
+| Go toolchain and standard library | 1.26.12 | BSD-3-Clause | Compiler; the library is part of every program |
+| connectrpc.com/connect | 1.21.1 | Apache-2.0 | Calls between broker, workers and callers |
+| google.golang.org/protobuf | 1.36.12 | BSD-3-Clause | Messages |
+| github.com/jackc/pgx/v5, puddle/v2, pgpassfile, pgservicefile | 5.13.0, 2.2.3, 1.0.0, 2024-06-06 | MIT | PostgreSQL client |
+| github.com/golang-jwt/jwt/v5 | 5.4.0 | MIT | Checking signatures of tokens |
+| github.com/nats-io/nats.go, nkeys, nuid | 1.56.0, 0.4.17, 1.0.1 | Apache-2.0 | Publishing events |
+| github.com/klauspost/compress | 1.20.4 | BSD-3-Clause, with parts under Apache-2.0 and MIT | Needed by nats.go |
+| golang.org/x/crypto, sync, sys, text | 0.58.0, 0.24.0, 0.50.0, 0.43.0 | BSD-3-Clause | Needed by the modules above |
+| github.com/nats-io/nats-server/v2, jwt/v2 | 2.15.3, 2.8.3 | Apache-2.0 | Tests only: the event stream inside the test process |
+| github.com/minio/highwayhash | 1.0.4 | Apache-2.0 | Tests only, needed by nats-server |
+| github.com/antithesishq/antithesis-sdk-go | 0.9.0 (no-op) | MIT | Tests only, needed by nats-server |
+| golang.org/x/time | 0.16.0 | BSD-3-Clause | Tests only, needed by nats-server |
+
+Build tools, used and not distributed: buf 1.76.0 (Apache-2.0), protoc-gen-go (BSD-3-Clause),
+protoc-gen-connect-go (Apache-2.0), staticcheck 0.8.2 (MIT).
 
 ## Upstream references used for design only
 

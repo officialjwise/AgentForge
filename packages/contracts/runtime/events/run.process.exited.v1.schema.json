@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The process of an attempt ended, with a code or by a signal.",
+  "type": "object",
+  "required": ["run_id", "attempt_id", "process_id", "exit"],
+  "additionalProperties": false,
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "pattern": "^run_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "attempt_id": {
+      "type": "string",
+      "pattern": "^att_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "process_id": {
+      "type": "string",
+      "pattern": "^prc_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "exit": {
+      "type": "object",
+      "required": ["exit_code", "signal", "duration_ms", "output_truncated", "cause"],
+      "additionalProperties": false,
+      "properties": {
+        "exit_code": {
+          "type": ["integer", "null"]
+        },
+        "signal": {
+          "type": ["string", "null"],
+          "pattern": "^SIG[A-Z0-9]+$"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output_truncated": {
+          "type": "boolean"
+        },
+        "cause": {
+          "enum": ["self", "cancelled", "timed_out", "killed"]
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "exit_code": {
+              "type": "integer"
+            },
+            "signal": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "exit_code": {
+              "type": "null"
+            },
+            "signal": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

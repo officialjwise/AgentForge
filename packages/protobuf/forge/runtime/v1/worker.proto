@@ -1,0 +1,190 @@
+// WorkerService: the stream a worker opens to the broker. Workers dial out; the broker never dials
+// a worker (prompt 04 section 11, SSRF). In 4A the worker uses a loopback development credential;
+// 4D replaces it with mutual TLS enrollment. The worker's identity, tenant, backend name and kind
+// come from its credential, never from these messages.
+syntax = "proto3";
+
+package forge.runtime.v1;
+
+import "forge/runtime/v1/backend.proto";
+import "forge/runtime/v1/common.proto";
+import "forge/runtime/v1/events.proto";
+import "forge/runtime/v1/files.proto";
+import "forge/runtime/v1/run.proto";
+import "forge/runtime/v1/workspace.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1;runtimev1";
+
+service WorkerService {
+  // One long-lived bidirectional stream per worker process.
+  rpc Connect(stream WorkerMessage) returns (stream BrokerCommand);
+}
+
+message WorkerMessage {
+  // Strictly increasing by one per stream, from 1; the broker ends a stream with a gap or replay.
+  uint64 stream_seq = 1;
+  oneof body {
+    Hello hello = 10;
+    Heartbeat heartbeat = 11;
+    CommandResult result = 12;
+    AttemptEvents attempt_events = 13;
+  }
+}
+
+// First message: what this worker hosts. In 4A the broker records these facts as reported.
+message Hello {
+  string worker_build = 1;
+  // Identity of the worker's durable journal. An attempt that the broker dispatched and this
+  // journal does not know was never started only if the journal is still the same one.
+  string journal_id = 2;
+  CapabilityReport capabilities = 3;
+}
+
+// Every 10 seconds; 30 seconds without one makes the backend unavailable (4A-F03).
+message Heartbeat {
+  google.protobuf.Timestamp sent_at = 1;
+  HealthReport health = 2;
+}
+
+// Reply to one BrokerCommand. Exactly one reply per command.
+message CommandResult {
+  string command_id = 1;
+  RuntimeErrorDetail error = 2; // set when the command failed
+  oneof detail {
+    CleanupReport cleanup = 10;
+    AttemptStatus attempt = 11;
+    ListArtifactsResponse artifacts = 12;
+    ReadFileResponse read_file = 13;
+    ListFilesResponse list_files = 14;
+    StatFileResponse stat_file = 15;
+    CreateFileResponse create_file = 16;
+    EditFileResponse edit_file = 17;
+    DeleteFileResponse delete_file = 18;
+  }
+}
+
+enum AttemptPhase {
+  ATTEMPT_PHASE_UNSPECIFIED = 0;
+  // The journal has no trace of the attempt.
+  ATTEMPT_PHASE_UNKNOWN = 1;
+  ATTEMPT_PHASE_PREPARED = 2;
+  ATTEMPT_PHASE_RUNNING = 3;
+  ATTEMPT_PHASE_FINISHED = 4;
+  // It ended before a process started.
+  ATTEMPT_PHASE_NOT_STARTED = 5;
+  // A start was recorded and its end was not, for example after a crash of the worker.
+  ATTEMPT_PHASE_INDETERMINATE = 6;
+}
+
+message AttemptStatus {
+  string run_id = 1;
+  string attempt_id = 2;
+  AttemptPhase phase = 3;
+  uint64 last_source_seq = 4;
+}
+
+// Events of one attempt, in the worker's order. The broker assigns the per-run seq when it stores
+// them, and stores each source_seq once, so a repeated delivery changes nothing.
+message AttemptEvents {
+  string subscription_id = 1;
+  repeated AttemptEvent events = 2;
+  bool end = 3; // the attempt has no further events
+}
+
+message AttemptEvent {
+  uint64 source_seq = 1; // from 1, without gaps
+  google.protobuf.Timestamp occurred_at = 2;
+  oneof payload {
+    AttemptPrepared prepared = 10;
+    ProcessStarted process_started = 11;
+    OutputRecorded output_recorded = 12;
+    ArtifactCreated artifact_created = 13;
+    AttemptStopping stopping = 14;
+    ProcessExited process_exited = 15;
+    AttemptNotStarted not_started = 16;
+  }
+}
+
+message AttemptPrepared {}
+message AttemptStopping {
+  StopCause cause = 1;
+}
+message AttemptNotStarted {
+  string reason_code = 1;
+  bool cancelled = 2;
+}
+
+message BrokerCommand {
+  string command_id = 1;
+  oneof body {
+    PrepareWorkspace prepare_workspace = 10;
+    DestroyWorkspaceCommand destroy_workspace = 11;
+    StartAttempt start_attempt = 12;
+    CancelAttempt cancel_attempt = 13;
+    QueryAttempt query_attempt = 14;
+    SubscribeAttempt subscribe_attempt = 15;
+    CleanupAttempts cleanup_attempts = 16;
+    ListAttemptArtifacts list_artifacts = 17;
+    ReadFileRequest read_file = 20;
+    ListFilesRequest list_files = 21;
+    StatFileRequest stat_file = 22;
+    CreateFileRequest create_file = 23;
+    EditFileRequest edit_file = 24;
+    DeleteFileRequest delete_file = 25;
+  }
+}
+
+message PrepareWorkspace {
+  string workspace_id = 1;
+  string tenant_id = 2;
+  Trust trust = 3;
+  // Local backend: the authorized root as recorded by the broker (4A-F16). The worker refuses a
+  // root it was not started with.
+  string local_root = 4;
+}
+
+message DestroyWorkspaceCommand {
+  string workspace_id = 1;
+}
+
+// Idempotent per attempt_id: a worker that already knows the attempt answers with its status.
+message StartAttempt {
+  string run_id = 1;
+  string attempt_id = 2;
+  uint64 fencing_token = 3;
+  RunSpec spec = 4;
+  string spec_hash = 5; // the worker recomputes it and refuses a mismatch
+  // Set for a resumed run: the worker refuses while this attempt still has a process.
+  string previous_attempt_id = 6;
+  // The worker refuses if the workspace was prepared for another tenant.
+  string tenant_id = 7;
+}
+
+message CancelAttempt {
+  string run_id = 1;
+  string attempt_id = 2;
+  uint64 fencing_token = 3;
+  CancelMode mode = 4;
+}
+
+message QueryAttempt {
+  string run_id = 1;
+  string attempt_id = 2;
+}
+
+// Sends the events from from_source_seq on, and then new ones as they happen.
+message SubscribeAttempt {
+  string run_id = 1;
+  string attempt_id = 2;
+  uint64 from_source_seq = 3;
+  string subscription_id = 4;
+}
+
+message CleanupAttempts {
+  string run_id = 1;
+}
+
+message ListAttemptArtifacts {
+  string run_id = 1;
+}

@@ -55,13 +55,27 @@ async function back(f: Setup, tenant: string) {
   // What has been sent cannot be released again.
   assert.equal((await f.relayDb.query(release, [id])).rowCount, 0);
 }
+// Does the end in any case. What fails there after a failure often only follows from it, so the first one counts.
+async function ending(work: () => Promise<void>, end: () => unknown) {
+  try {
+    await work();
+  } catch (first) {
+    try {
+      await end();
+    } catch (second) {
+      console.error("After the failure below:", second);
+    }
+    throw first;
+  }
+  await end();
+}
 async function main() {
   const f = await setup();
   const ready = async () => (await f.app.inject({ url: "/readyz" })).statusCode === 200;
-  try {
+  const outages = async () => {
     for (const name of ["nats", "postgres"] as const) {
       let waiting = "";
-      try {
+      const without = async () => {
         stop(name);
         assert.equal(await ready(), false);
         assert.equal((await f.app.inject({ url: "/healthz" })).statusCode, 200);
@@ -70,15 +84,13 @@ async function main() {
           const r = await f.app.inject({ url: "/api/v1/tenants", headers: f.headers });
           assert.equal(r.json().code, "dependency.unavailable");
         }
-      } finally {
-        start(name);
-      }
+      };
+      await ending(without, () => start(name));
       await waitFor(ready);
       if (waiting) await back(f, waiting);
       console.log(name, "degraded and recovered");
     }
-  } finally {
-    await f.close();
-  }
+  };
+  await ending(outages, () => f.close());
 }
 void main();

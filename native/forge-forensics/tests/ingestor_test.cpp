@@ -730,6 +730,41 @@ TEST_F(IngestorTest, EveryAlterationHasItsReason) {
   EXPECT_EQ(store().rejections().counts().listed.size(), 4U);
 }
 
+// ---- An event and its record say the same (DC-EVD-017) ----------------------------------------
+
+// The source signs both, so the signature and the chain are in order. The text of the refusal
+// shows that the comparison gave it, and not a check before it.
+TEST_F(IngestorTest, AnEventThatNamesAnotherPlaceThanItsRecordIsRefusedAndRecorded) {
+  SimulatedSource source;
+  source.produce(1);
+  std::uint32_t number = 0;
+  const auto expect_differs = [&](std::string_view field, std::string_view value) {
+    SCOPED_TRACE(field);
+    auto records = source.part(1, 1);
+    ASSERT_NE(text(records.front().event, field), value);
+    records.front().event.set(field, value);
+    const auto outcome = ingest(source, source.batch(records, ++number));
+    const auto expected =
+        "record 0: " + std::string(field) + ": differs from the record's ordering";
+    EXPECT_EQ(outcome.status, IngestStatus::refused) << to_string(outcome.status);
+    EXPECT_EQ(outcome.reason, "schema_invalid");
+    EXPECT_EQ(outcome.detail, expected);
+    const auto recorded = bodies(layout().rejections);
+    ASSERT_EQ(recorded.size(), number);
+    EXPECT_EQ(text(recorded.back(), "reason"), "schema_invalid");
+    EXPECT_EQ(text(recorded.back(), "detail"), expected);
+  };
+  expect_differs("collector_id", "col-2");
+  expect_differs("boot_id", "00000000-0000-4000-8000-000000000002");
+  expect_differs("stream_epoch", "2");
+  expect_differs("sequence", "2");
+  EXPECT_TRUE(ledger().batches().empty());
+  EXPECT_TRUE(files_->files_under(layout().acquired).empty());
+
+  // The same record with its own event is taken.
+  expect_accepted(source, source.batch(1, 1, ++number));
+}
+
 // ---- Unknown is null, and no raw reference ---------------------------------------------------
 
 /// What a source other than the sensor says about one call of a tool.
@@ -793,7 +828,10 @@ TEST_F(IngestorTest, ARawReferenceIsNeverTakenFromWhatASourceSays) {
   auto records = source.part(1, 2);
   records[0].event.set("raw_object_ref", kNamed);
   records[1].predecessor_hash = evidence::source_record_hash(records[0]).value();
-  expect_refused(source, source.batch(records, 1), "schema_invalid");
+  const auto refused = ingest(source, source.batch(records, 1));
+  EXPECT_EQ(refused.status, IngestStatus::refused) << to_string(refused.status);
+  EXPECT_EQ(refused.reason, "schema_invalid");
+  EXPECT_EQ(refused.detail, "record 0: the document: unknown member");
   EXPECT_TRUE(ledger().batches().empty());
 
   // Members that a later sensor adds are tolerated, and those of another source are not known.

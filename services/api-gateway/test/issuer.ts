@@ -93,6 +93,12 @@ export const account = (extra: Partial<Account> = {}): Account => ({
   name: "Ama Mensah",
   ...extra,
 });
+// Every place in a text where a signed token begins, or its claims. Both are JSON, so in base64url they
+// start with "eyJ". Random values contain these three letters too, so a member's name has to follow.
+export const tokens = (text: string) =>
+  [...text.matchAll(/(?=(eyJ[\w-]+))/g)]
+    .map((m) => Buffer.from(m[1]!, "base64url").toString("latin1"))
+    .filter((json) => /^\{"\w+":/.test(json));
 export async function issuer(parties: Parties, clock = new Clock()) {
   const { web, api, registrar, operator, device } = parties;
   const codes = new Map<string, Code>(),
@@ -100,6 +106,8 @@ export async function issuer(parties: Parties, clock = new Clock()) {
     refreshes = new Map<string, Refresh>(),
     sessions = new Map<string, Session>(),
     programs = new Map<string, Program>();
+  // Every token that somebody got by signing in, and by renewing.
+  const issued: string[] = [];
   const count = { keys: 0, token: 0, introspection: 0, logout: 0, registered: 0, changes: 0 };
   const directory = new Directory();
   // What the next answers look like.
@@ -416,7 +424,7 @@ export async function issuer(parties: Parties, clock = new Clock()) {
   async function grant(s: Session, client: string, nonce?: string) {
     const refresh = randomUUID();
     refreshes.set(refresh, { session: s, client, state: "current" });
-    return {
+    const made = {
       access_token: await access(state.mixed ?? s, state.client ?? client),
       expires_in: 300,
       refresh_expires_in: 1800,
@@ -431,6 +439,8 @@ export async function issuer(parties: Parties, clock = new Clock()) {
       session_state: s.sid,
       scope: "openid email profile",
     };
+    issued.push(made.access_token, made.id_token, made.refresh_token);
+    return made;
   }
   // A person proves who they are. The session stays the same while the browser keeps it.
   function session(who: Account, { second = false } = {}): Session {
@@ -544,6 +554,7 @@ export async function issuer(parties: Parties, clock = new Clock()) {
     revoked,
     directory,
     grant,
+    issued,
     visit,
     confirm,
     abandon,
