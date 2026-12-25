@@ -42,11 +42,16 @@ class RecoveryTest : public testing::VaultFixture {
   };
 
   void SetUp() override {
-    VaultFixture::SetUp();
     source_.produce(12);
     foreign_ = std::make_unique<SimulatedSource>(
         SimulatedSource::Options{.collector_id = "col-9", .source_id = "src-a"});
     foreign_->produce(1);
+    prepare(testing::init_request());
+  }
+  /// The vault that every case begins with: one batch and a checkpoint.
+  void prepare(InitRequest request) {
+    ASSERT_NO_FATAL_FAILURE(build(std::move(request)));
+    before_.clear();
     before_.push_back({.number = 1, .outcome = ingest(source_, source_.batch(1, 2, 1))});
     ASSERT_TRUE(ingestor_->checkpoint(true));
     base_ = files_->after_process_death();
@@ -805,6 +810,22 @@ class AnswerAfterAStopTest : public RecoveryTest {
     }
     return -1;
   }
+  /// A vault whose logs begin a new segment as often as the configuration allows.
+  void prepare_small_segments() {
+    auto request = testing::init_request();
+    request.config.segment_bytes = 4'096;
+    prepare(std::move(request));
+  }
+  struct Segments {
+    std::size_t ledger = 0;
+    std::size_t custody = 0;
+  };
+  [[nodiscard]] Segments segments() const {
+    return {.ledger = files_->files_under(layout().ledger).size(),
+            .custody = files_->files_under(layout().custody).size()};
+  }
+  void expect_answers_after_a_resend_to_survive();
+  void expect_a_batch_answered_after_a_stop_to_survive(SimulatedSource& more, std::uint32_t number);
 };
 
 // The program is stopped after each of its operations: what it wrote stays, and what it did not
@@ -938,7 +959,7 @@ TEST_F(AnswerAfterAStopTest, AFirstBatchAnsweredAfterARestartSurvivesALossOfPowe
 // again, the collector sends everything again and then asks, as a HELLO does, what is held. Then
 // the power fails and nothing unflushed is kept. Everything that was answered, by the stopped
 // program or by the one after it, must be held.
-TEST_F(AnswerAfterAStopTest, WhatWasAnsweredAfterARestartAndAResendSurvivesALossOfPower) {
+void AnswerAfterAStopTest::expect_answers_after_a_resend_to_survive() {
   const auto operations = operations_of_work();
   std::size_t cases = 0;
   for (std::size_t stop = 0; stop < operations; ++stop) {
@@ -974,6 +995,103 @@ TEST_F(AnswerAfterAStopTest, WhatWasAnsweredAfterARestartAndAResendSurvivesALoss
   EXPECT_GT(cases, 0U);
   RecordProperty("stops", static_cast<int>(operations));
   RecordProperty("cases", static_cast<int>(cases));
+}
+
+TEST_F(AnswerAfterAStopTest, WhatWasAnsweredAfterARestartAndAResendSurvivesALossOfPower) {
+  expect_answers_after_a_resend_to_survive();
+}
+
+// The same walk in a vault whose logs change their segment while the program works.
+TEST_F(AnswerAfterAStopTest, WhatWasAnsweredAcrossAChangeOfSegmentSurvivesALossOfPower) {
+  ASSERT_NO_FATAL_FAILURE(prepare_small_segments());
+  start_over();
+  const auto before = segments();
+  work();
+  EXPECT_GT(segments().ledger, before.ledger) << "the work does not change the ledger's segment";
+  EXPECT_GT(segments().custody, before.custody) << "the work does not change custody's segment";
+  expect_answers_after_a_resend_to_survive();
+}
+
+// Batch `number` of `more` on the state in base_, where `number` - 1 batches of it are held.
+void AnswerAfterAStopTest::expect_a_batch_answered_after_a_stop_to_survive(SimulatedSource& more,
+                                                                           std::uint32_t number) {
+  const auto batch = [&more, number] { return more.batch(number, number, 100 + number); };
+  start_over();
+  const auto held_before = ledger().batches().size();
+  const auto before = segments();
+  expect_accepted(more, batch());
+  const auto after = segments();
+  EXPECT_TRUE(after.ledger > before.ledger || after.custody > before.custody);
+  const auto operations = files_->operations().size();
+  for (std::size_t stop = 0; stop < operations; ++stop) {
+    start_over();
+    SCOPED_TRACE("operation " + std::to_string(stop));
+    plan(stop, [](const Operation& operation) {
+      return Fault{.kind = Fault::Kind::crash, .partial_bytes = operation.bytes};
+    });
+    run_until_crash(
+        [this, &more, &batch] { static_cast<void>(ingestor_->ingest(more.submitter(), batch())); });
+    auto left = files_->after_process_death();
+    stop_and_renew_sources(2);
+    ASSERT_NO_FATAL_FAILURE(restart_on(std::move(left)));
+    ASSERT_TRUE(ingestor_->blocked().empty());
+    const auto outcome = ingestor_->ingest(more.submitter(), batch());
+    ASSERT_TRUE(outcome) << why(outcome);
+    ASSERT_NE(outcome.value().status, IngestStatus::refused) << outcome.value().reason;
+
+    auto dark = files_->after_power_loss(0);
+    stop_and_renew_sources(3);
+    ASSERT_NO_FATAL_FAILURE(restart_on(std::move(dark)));
+    ASSERT_TRUE(ingestor_->blocked().empty()) << "after the loss of power the tenant does not open";
+    EXPECT_NE(ledger().batch(SimulatedSource::batch_id(100 + number)), nullptr)
+        << "an answered batch that a loss of power then took";
+    EXPECT_EQ(ledger().batches().size(), held_before + 1);
+    if (HasFailure()) {
+      return;
+    }
+  }
+  RecordProperty("stops", static_cast<int>(operations));
+}
+
+// The second probe again, for a batch that begins a new segment: once of the evidence ledger and
+// once of the custody ledger. The program is stopped after each operation of that batch and started
+// again. The collector sends this one batch again and nothing after it, so that no later flush can
+// hide a name that the answer needed. Then the power fails.
+TEST_F(AnswerAfterAStopTest, ABatchThatBeginsANewSegmentSurvivesALossOfPowerAfterItsAnswer) {
+  ASSERT_NO_FATAL_FAILURE(prepare_small_segments());
+  SimulatedSource more({.epoch = 2, .nonce_digit = 'b'});
+  more.produce(40);
+  struct Turning {
+    std::uint32_t number = 0;
+    std::unique_ptr<MemoryFileSystem> before;
+  };
+  Turning in_ledger;
+  Turning in_custody;
+  for (std::uint32_t number = 1; number <= 40 && (in_ledger.number == 0 || in_custody.number == 0);
+       ++number) {
+    const auto left = files_->after_process_death();
+    const auto before = segments();
+    expect_accepted(more, more.batch(number, number, 100 + number));
+    const auto after = segments();
+    if (in_ledger.number == 0 && after.ledger > before.ledger) {
+      in_ledger = {.number = number, .before = left->after_process_death()};
+    }
+    if (in_custody.number == 0 && after.custody > before.custody) {
+      in_custody = {.number = number, .before = left->after_process_death()};
+    }
+  }
+  ASSERT_GT(in_ledger.number, 0U) << "no batch began a new segment of the evidence ledger";
+  ASSERT_GT(in_custody.number, 0U) << "no batch began a new segment of the custody ledger";
+  {
+    SCOPED_TRACE("a new segment of the evidence ledger");
+    base_ = std::move(in_ledger.before);
+    expect_a_batch_answered_after_a_stop_to_survive(more, in_ledger.number);
+  }
+  {
+    SCOPED_TRACE("a new segment of the custody ledger");
+    base_ = std::move(in_custody.before);
+    expect_a_batch_answered_after_a_stop_to_survive(more, in_custody.number);
+  }
 }
 
 }  // namespace
