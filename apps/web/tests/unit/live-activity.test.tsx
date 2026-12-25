@@ -351,7 +351,7 @@ describe("the live Recent activity page", () => {
     expect(host.textContent).toContain(
       "Owners, admins, security admins and auditors can read the audit trail.",
     );
-    expect(button("Check the trail")).toBeUndefined();
+    expect(button("Check the chain")).toBeUndefined();
   });
 
   it("checks the chain on from each answer's last entry, and shows the head to note", async () => {
@@ -378,11 +378,13 @@ describe("the live Recent activity page", () => {
           });
     };
     await render();
-    await click(button("Check the trail"));
+    await click(button("Check the chain"));
     expect(checks()).toHaveLength(2);
     expect(query(checks()[0]!)).toEqual({});
     expect(query(checks()[1]!)).toEqual({ after: "1000", after_hash: hash("c") });
-    expect(host.textContent).toContain("The trail is whole: 1,005 entries checked.");
+    expect(host.textContent).toContain(
+      "The chain is consistent: 1,005 entries checked, on the server.",
+    );
     expect(host.textContent).toContain(hash("d"));
     expect(button("Check again")).toBeTruthy();
   });
@@ -400,9 +402,9 @@ describe("the live Recent activity page", () => {
           })
         : pageOf([entry(1)]);
     await render();
-    await click(button("Check the trail"));
+    await click(button("Check the chain"));
     const alert = host.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain("The trail is not whole");
+    expect(alert?.textContent).toContain("The chain is not consistent");
     expect(alert?.textContent).toContain("The chain breaks at entry 42, after 41 entries checked.");
     expect(button("Go on checking")).toBeUndefined();
   });
@@ -422,9 +424,11 @@ describe("the live Recent activity page", () => {
       });
     };
     await render();
-    await click(button("Check the trail"));
+    await click(button("Check the chain"));
     expect(checks()).toHaveLength(VERIFY_CALLS_PER_CLICK);
-    expect(host.textContent).toContain("Whole so far: 10,000 entries checked, up to entry 10000.");
+    expect(host.textContent).toContain(
+      "Consistent so far: 10,000 entries checked, up to entry 10000.",
+    );
     await click(button("Go on checking"));
     expect(checks()).toHaveLength(2 * VERIFY_CALLS_PER_CLICK);
     expect(query(checks()[VERIFY_CALLS_PER_CLICK]!)).toEqual({
@@ -438,7 +442,83 @@ describe("the live Recent activity page", () => {
     net.route = (r) =>
       path(r).endsWith("/verification") ? problem(403, "policy.denied") : pageOf([entry(1)]);
     await render();
-    await click(button("Check the trail"));
-    expect(host.textContent).not.toContain("The trail is whole");
+    await click(button("Check the chain"));
+    expect(host.textContent).not.toContain("The chain is consistent");
+  });
+
+  const typeInto = async (id: string, value: string) => {
+    const input = host.querySelector<HTMLInputElement>(`#${id}`)!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+
+  it("says what a consistent chain shows, and that a replaced trail shows only against a noted head", async () => {
+    net.route = () => pageOf([entry(1)]);
+    await render();
+    expect([...host.querySelectorAll("h2")].map((h) => h.textContent)).toContain(
+      "Is the chain consistent?",
+    );
+    expect(host.textContent).toContain(
+      "A consistent chain shows that no entry was changed without changing every later one.",
+    );
+    expect(host.textContent).toContain(
+      "Whether the trail as a whole was replaced can be seen only against a head you noted earlier",
+    );
+    expect(host.textContent).not.toMatch(/trail is whole/i);
+  });
+
+  it("checks from a noted head, sent as after and after_hash, held to the contract before sending", async () => {
+    net.route = (r) =>
+      path(r).endsWith("/verification")
+        ? json(200, {
+            valid: true,
+            checked: 3,
+            last: { sequence: "45", entry_hash: hash("b") },
+            first_invalid_sequence: null,
+            complete: true,
+            head: { sequence: "45", entry_hash: hash("b") },
+          })
+        : pageOf([entry(1)]);
+    await render();
+    await typeInto("trail-noted-sequence", "042");
+    await typeInto("trail-noted-hash", "sha256:ABC");
+    await click(button("Check from this head"));
+    expect(checks()).toHaveLength(0);
+    expect(host.textContent).toContain("Enter the entry's number");
+    expect(host.textContent).toContain("Enter the hash as shown");
+
+    await typeInto("trail-noted-sequence", " 42 ");
+    await typeInto("trail-noted-hash", hash("a"));
+    await click(button("Check from this head"));
+    expect(checks()).toHaveLength(1);
+    expect(query(checks()[0]!)).toEqual({ after: "42", after_hash: hash("a") });
+    expect(host.textContent).toContain(
+      "The head you noted is still in the trail, and the chain is consistent from it on: 3 entries checked, on the server.",
+    );
+  });
+
+  it("says a noted head is not in the trail when the server refuses it at its own number", async () => {
+    // The server's answer for a head that is gone or has another hash: invalid at that entry.
+    net.route = (r) =>
+      path(r).endsWith("/verification")
+        ? json(200, {
+            valid: false,
+            checked: 0,
+            last: null,
+            first_invalid_sequence: "42",
+            complete: false,
+            head: { sequence: "60", entry_hash: hash("c") },
+          })
+        : pageOf([entry(1)]);
+    await render();
+    await typeInto("trail-noted-sequence", "42");
+    await typeInto("trail-noted-hash", hash("a"));
+    await click(button("Check from this head"));
+    const alert = host.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain("The head you noted is not in the trail");
+    expect(alert?.textContent).toContain("Entry 42 is gone or no longer has the hash you noted.");
+    expect(host.textContent).not.toContain("The chain is consistent");
   });
 });
