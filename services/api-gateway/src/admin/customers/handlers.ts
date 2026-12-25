@@ -187,13 +187,16 @@ export function customerHandlers(messages: Messages) {
     async apply(w, p) {
       const u = await userOf(w, p.user_id);
       const { belongs, records } = await concerned(w, u, "account.enabled");
-      await customers.setAccount(w.tx, u.id, "active");
+      const closed = await customers.setAccount(w.tx, u.id, "active");
       await tell(
         w,
         u,
         belongs,
         "The account was enabled again",
-        "You can sign in again. If your password was removed meanwhile, choose “Forgot password?” on the sign-in page, and then set up a new second factor.",
+        // A reset that has not finished, or that failed, still keeps everybody out.
+        closed
+          ? "You cannot sign in yet, because your old ways to sign in are still being removed. After that, choose “Forgot password?” on the sign-in page and set up a new second factor. If that does not work, contact AgentForge support and give the reference above."
+          : "You can sign in again. If your password was removed meanwhile, choose “Forgot password?” on the sign-in page, and then set up a new second factor.",
       );
       await provider(w, u, "enable");
       return { records, unfinished: true };

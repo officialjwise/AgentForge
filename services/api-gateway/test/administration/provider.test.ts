@@ -1251,6 +1251,29 @@ test("whoever is disabled can be reset, hears of it and comes back with nothing 
     former: [ama.account.id],
   });
 });
+test("whoever comes back before a reset is done is not told that they can sign in", async (t) => {
+  const o = await office(t);
+  const ama = await o.customer(),
+    { account } = ama;
+  const next = async () => (await o.c.mails(ama.email)).at(-1)!.values.next_step as string;
+  await o.done(ama.at + "/disable");
+  await o.agreed(ama.at + "/mfa/reset");
+  account.email = account.username = "somebody.else." + ama.email;
+  // The disabling is done, and the reset fails.
+  assert.deepEqual(await o.work(), { done: 1, retried: 0, failed: 1 });
+  await o.agreed(ama.at + "/reinstate");
+  await o.work();
+  assert.match(await next(), /^You cannot sign in yet, .* contact AgentForge support/);
+  assert.deepEqual(await o.knownOf(ama), { subject: account.id, closed: true, former: [] });
+  // The next reset succeeds, and from then on the usual sentence is true.
+  account.email = account.username = ama.email;
+  await o.agreed(ama.at + "/mfa/reset");
+  await o.work();
+  assert.equal((await o.knownOf(ama)).closed, false);
+  await o.done(ama.at + "/disable");
+  await o.agreed(ama.at + "/reinstate");
+  assert.match(await next(), /^You can sign in again\. /);
+});
 test("an address that somebody changes after the decision does not get the account", async (t) => {
   const o = await office(t);
   const ama = await o.customer(),

@@ -145,13 +145,14 @@ export async function memberships(tx: PoolClient, person: string) {
   return rows;
 }
 // Whoever comes back signs in again: what began while the account was disabled does not count either.
-// An account that a reset has closed stays closed.
+// An account that a reset has closed stays closed, and the answer says so.
 export async function setAccount(tx: PoolClient, person: string, to: "active" | "disabled") {
-  await tx.query(
+  const { rows } = await tx.query<{ closed: boolean }>(
     `UPDATE control.users SET status=$2,sessions_from=greatest(sessions_from,clock_timestamp()),
- revision=revision+1,updated_at=now() WHERE id=$1`,
+ revision=revision+1,updated_at=now() WHERE id=$1 RETURNING sessions_from='infinity' AS closed`,
     [person, to],
   );
+  return rows[0]!.closed;
 }
 // Ends every session of a customer that can still be alive, also one that this side has never seen. The
 // provider ends each one after 12 hours. When the account is closed, no new one counts either, until the
