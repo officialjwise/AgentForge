@@ -61,6 +61,7 @@ import {
   LiveProjects,
   projectChange,
   projectFieldErrors,
+  rebaseDraft,
 } from "@/components/live/projects";
 import { liveCrumbs, LiveWorkspaceLayout, projectSlugIn } from "@/components/live/workspace/shell";
 import type { Problem } from "@/lib/problems";
@@ -474,15 +475,17 @@ describe("the live Projects pages", () => {
     expect(host.querySelector("a[href='/team-1/projects']")).not.toBeNull();
   });
 
-  it("changes a project against the revision it read, and sends only what changed", async () => {
+  it("changes a project against the revision it read, and after a 412 against the newer one", async () => {
     const p = project(1, { revision: 4 });
-    let patches = 0;
+    // Somebody else renamed it meanwhile: the server is at revision 5 and refuses any other.
+    const theirs = { ...p, name: "Project One", revision: 5 };
     serve({
       [`GET /api/v1/orgs/${ORG.id}/projects`]: () => page([p]),
-      [`PATCH /api/v1/orgs/${ORG.id}/projects/${p.id}`]: () =>
-        ++patches === 1
-          ? problem(412, "precondition.failed")
-          : json(200, { ...p, description: "Docs", revision: 5 }),
+      [`GET /api/v1/orgs/${ORG.id}/projects/${p.id}`]: () => json(200, theirs),
+      [`PATCH /api/v1/orgs/${ORG.id}/projects/${p.id}`]: (r) =>
+        r.headers.get("If-Match") === '"5"'
+          ? json(200, { ...theirs, description: "Docs", revision: 6 })
+          : problem(412, "precondition.failed"),
     });
     await render("/team-1/projects/project-1", <LiveProject />);
     expect(host.querySelector("h1")?.textContent).toBe("Project 1");
@@ -493,10 +496,40 @@ describe("the live Projects pages", () => {
     const first = posts()[0]!;
     expect(first.headers.get("If-Match")).toBe('"4"');
     expect(JSON.parse(net.bodies[net.seen.indexOf(first)]!)).toEqual({ description: "Docs" });
+    expect(main().textContent).toContain("Changed by someone else");
     expect(main().textContent).not.toContain("Saved.");
+
+    // "Try again" reads the project; their name shows, and the description typed here stays.
+    await act(async () => button("Try again")!.click());
+    await settle();
+    await settle();
+    expect(host.querySelector("h1")?.textContent).toBe("Project One");
+    expect(host.querySelector<HTMLInputElement>("#project-name")?.value).toBe("Project One");
+    expect(host.querySelector<HTMLTextAreaElement>("#project-description")?.value).toBe("Docs");
+    expect(main().textContent).toContain("Updated to the latest version");
+    expect(main().textContent).not.toContain("Changed by someone else");
+
     await act(async () => button("Save changes")!.click());
     await settle();
+    const second = posts()[1]!;
+    expect(second.headers.get("If-Match")).toBe('"5"');
+    // Only the description: the name they gave it is not put back.
+    expect(JSON.parse(net.bodies[net.seen.indexOf(second)]!)).toEqual({ description: "Docs" });
     expect(main().textContent).toContain("Saved.");
+    expect(posts()).toHaveLength(2);
+  });
+
+  it("puts a draft on top of a newer version, keeping only the fields the person changed", () => {
+    const before = { name: "A", slug: "a", description: "", visibility: "private" as const };
+    const after = {
+      name: "B",
+      slug: "b",
+      description: "Theirs",
+      visibility: "organization" as const,
+    };
+    const draft = { ...before, description: "Mine" };
+    expect(rebaseDraft(draft, before, after)).toEqual({ ...after, description: "Mine" });
+    expect(rebaseDraft(before, before, after)).toEqual(after);
   });
 
   it("archives after a confirmation, and an archived project can be restored, not changed", async () => {
