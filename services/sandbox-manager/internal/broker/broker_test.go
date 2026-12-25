@@ -979,6 +979,46 @@ func TestProcessOfCrashedWorker(t *testing.T) {
 	b.closes(run, domain.Killed)
 }
 
+// slow is a backend that waits in the middle of a cleanup.
+type slow struct {
+	backend.Adapter
+	begun, on chan struct{}
+}
+
+func (s slow) Cleanup(ctx context.Context, run string) (domain.CleanupReport, error) {
+	s.begun <- struct{}{}
+	<-s.on
+	return s.Adapter.Cleanup(ctx, run)
+}
+
+// A hold keeps what is there, so it is not accepted while something is being removed.
+func TestHoldDuringCleanup(t *testing.T) {
+	b := newBench(t, nil)
+	s := slow{scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone)), make(chan struct{}, 10), make(chan struct{})}
+	id, _ := b.attach("one", s)
+	w := b.workspace(id)
+	run := b.run(w, "true")
+	<-s.begun
+	held := make(chan error, 1)
+	go func() { held <- b.hold(w, true) }()
+	select {
+	case err := <-held:
+		t.Errorf("the hold was answered while the cleanup went on: %v", err)
+		held <- err
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(s.on)
+	if err := <-held; err != nil {
+		t.Fatal(err)
+	}
+	if r := b.look(run); r.State != statemachine.RunClosed {
+		t.Errorf("the hold was accepted while the run was %s", r.State)
+	}
+	if space, _, err := b.b.Workspace(t.Context(), b.tenant, w); err != nil || space.State != statemachine.WorkspaceQuarantined {
+		t.Errorf("the workspace is %s, %v", space.State, err)
+	}
+}
+
 func (b *bench) spaceIs(w string, want statemachine.WorkspaceState) {
 	b.Helper()
 	if space, _, err := b.b.Workspace(b.Context(), b.tenant, w); err != nil || space.State != want {
