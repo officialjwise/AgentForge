@@ -146,7 +146,7 @@ Checked one by one against the schemas, not the prose (private script; summary h
 | `POST .../{id}/disable` | Revoke | drawn as Revoke (ledger item 14) |
 | `GET /orgs/{org_id}/settings`, `PUT .../settings/{key}` | General and Security policy | live app: Settings → General, the server's five settings (`If-Match` per setting, 412, step-up, `exceeds_restriction`); the preview's keys without a server side are not drawn there (C3) |
 | `GET .../settings/{key}/revisions` | Setting history with reasons (`audit.read`) | not drawn |
-| `GET /orgs/{org_id}/entitlements` | Usage | drawn; only items the server sends |
+| `GET /orgs/{org_id}/entitlements` | Usage | live app: Settings → Usage, only the items the server sends; unknown and unavailable usage never read as zero |
 | `GET /orgs/{org_id}/audit-events` | Recent Activity (filters `outcome`, `action`, `actor_id`, `target_id`, `from`, `to`) | partial: the page has no filters and reads sample activity |
 | `GET .../audit-events/verification` | Check the audit hash chain | not drawn |
 

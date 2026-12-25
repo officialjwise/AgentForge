@@ -6,6 +6,16 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, twelfth slice: Settings → Usage in the live app
+
+- On an organization's page, Settings → Usage opens with `entitlement.read`. It shows what
+  `GET /api/v1/orgs/{org_id}/entitlements` sends, in the approved groups: This period for metered
+  items (there are none yet), Included in your plan for seats, projects, service identities and
+  cases, and Breakdown, marked Planned.
+- Only a measured count is written as a number. Unknown or unavailable usage never reads as zero,
+  and an unknown limit never reads as none or unlimited. A count over its limit is said. There are
+  no sample figures and no amounts.
+
 ### Phase 3D-4, eleventh slice: Settings → General in the live app
 
 - On an organization's page, Settings → General opens with `setting.read`. It shows the
