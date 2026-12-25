@@ -109,3 +109,33 @@ describe("the live app's imports", () => {
     expect([...reached.keys()].some((f) => f.startsWith(join(SRC, "preview") + "/"))).toBe(true);
   });
 });
+
+/**
+ * A JSON module must carry `with { type: "json" }`. Next and Vitest load one without it, but Node's
+ * own loader does not, and Playwright loads the end-to-end specs, which reach `src` through the
+ * preview, with Node's loader: one bare JSON import there stops every spec before it runs.
+ */
+const JSON_IMPORT =
+  /\bimport\s[^;]*?\bfrom\s*["']([^"']+\.json)["']\s*(with\s*\{\s*type:\s*["']json["']\s*\})?/g;
+
+function bareJsonImports(text: string): string[] {
+  return [...text.matchAll(JSON_IMPORT)].filter((m) => !m[2]).map((m) => m[1]!);
+}
+
+describe("JSON imports in the app", () => {
+  it("all carry the json import attribute", () => {
+    const bare = files(SRC, (p) => /\.tsx?$/.test(p)).flatMap((f) =>
+      bareJsonImports(readFileSync(f, "utf8")).map((spec) => `${relative(SRC, f)}: ${spec}`),
+    );
+    expect(bare).toEqual([]);
+  });
+
+  it("would notice one without it", () => {
+    expect(
+      bareJsonImports(
+        'import a from "x/a.v1.json";\nimport b from "./b.json" with { type: "json" };',
+      ),
+    ).toEqual(["x/a.v1.json"]);
+    expect(bareJsonImports("import { c } from './c.json' with {type:'json'};")).toEqual([]);
+  });
+});
