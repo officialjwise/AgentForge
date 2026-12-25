@@ -1,0 +1,497 @@
+{
+  "schema_version": "1.0",
+  "bundle_id": "platform-default",
+  "version": 1,
+  "scope": "platform",
+  "rules": [
+    {
+      "id": "read_workspace",
+      "reason": "Looking at the files of a workspace and at its repository changes nothing.",
+      "effect": "allow",
+      "when": {
+        "actions": ["tool.invoke"],
+        "subjects": ["user", "agent"],
+        "modes": ["ask", "plan", "edit", "agent", "security"],
+        "risks": ["read_only"],
+        "resources": ["workspace", "repository"],
+        "environments": ["none", "development", "test"]
+      },
+      "obligations": {
+        "max_output_bytes": 1048576,
+        "egress_policy": "none"
+      }
+    },
+    {
+      "id": "write_workspace",
+      "reason": "The files of a workspace and a local commit belong to one task. A person sees every change before it leaves the workspace.",
+      "effect": "allow",
+      "when": {
+        "actions": ["tool.invoke"],
+        "subjects": ["user", "agent"],
+        "modes": ["edit", "agent"],
+        "risks": ["workspace_write"],
+        "resources": ["workspace", "repository"],
+        "environments": ["none", "development", "test"]
+      },
+      "obligations": {
+        "max_output_bytes": 1048576,
+        "egress_policy": "none"
+      }
+    },
+    {
+      "id": "run_declared_target",
+      "reason": "Builds and tests run inside the sandbox of the workspace and reach no network.",
+      "effect": "allow",
+      "when": {
+        "actions": ["tool.invoke", "run.create"],
+        "subjects": ["user", "agent"],
+        "modes": ["agent"],
+        "risks": ["process_exec"],
+        "resources": ["workspace", "repository"],
+        "environments": ["none", "development", "test"]
+      },
+      "obligations": {
+        "max_output_bytes": 1048576,
+        "egress_policy": "none"
+      }
+    },
+    {
+      "id": "read_database",
+      "reason": "Reading a database for development or tests changes nothing. Personal data is masked.",
+      "effect": "allow",
+      "when": {
+        "actions": ["tool.invoke"],
+        "subjects": ["user", "agent"],
+        "modes": ["ask", "plan", "edit", "agent", "security"],
+        "risks": ["read_only"],
+        "resources": ["database"],
+        "environments": ["development", "test"]
+      },
+      "obligations": {
+        "redact_output": true,
+        "max_output_bytes": 1048576,
+        "egress_policy": "none"
+      }
+    },
+    {
+      "id": "read_evidence",
+      "reason": "Reading the evidence of a case needs access to that case, which is checked elsewhere as well.",
+      "effect": "allow",
+      "when": {
+        "actions": ["tool.invoke"],
+        "subjects": ["user", "agent"],
+        "modes": ["forensics"],
+        "risks": ["evidence_read"],
+        "resources": ["case"],
+        "environments": ["none"]
+      },
+      "obligations": {
+        "redact_output": true,
+        "max_output_bytes": 1048576,
+        "egress_policy": "none"
+      }
+    },
+    {
+      "id": "change_outside",
+      "reason": "A push, a pull request or a message can be seen outside of the workspace and cannot always be taken back.",
+      "effect": "require_approval",
+      "when": {
+        "actions": ["tool.invoke"],
+        "subjects": ["user", "agent"],
+        "modes": ["agent"],
+        "risks": ["external_side_effect"],
+        "resources": ["repository", "external"],
+        "environments": ["none", "development", "test"]
+      },
+      "obligations": {
+        "max_output_bytes": 1048576,
+        "approver_role": ["project_maintainer", "project_admin", "org_admin", "org_owner"],
+        "approver_count": 1,
+        "separation_of_duties": false,
+        "approval_valid_seconds": 3600,
+        "egress_policy": "declared"
+      }
+    },
+    {
+      "id": "install_dependencies",
+      "reason": "Installing brings foreign code into the workspace and opens the network to the declared registries.",
+      "effect": "require_approval",
+      "when": {
+        "actions": ["tool.invoke"],
+        "subjects": ["user", "agent"],
+        "modes": ["agent"],
+        "risks": ["external_side_effect"],
+        "resources": ["workspace"],
+        "environments": ["none", "development", "test"]
+      },
+      "obligations": {
+        "max_output_bytes": 1048576,
+        "approver_role": ["project_maintainer", "project_admin", "org_admin", "org_owner"],
+        "approver_count": 1,
+        "separation_of_duties": false,
+        "approval_valid_seconds": 3600,
+        "egress_policy": "declared"
+      }
+    },
+    {
+      "id": "protected_files",
+      "reason": "These files decide what runs in the build pipeline, whose code comes in, who has to review, or how the tools behave.",
+      "effect": "require_approval",
+      "when": {
+        "actions": ["tool.invoke"],
+        "subjects": ["user", "agent"],
+        "modes": ["edit", "agent"],
+        "risks": ["workspace_write"],
+        "resources": ["workspace", "repository"],
+        "environments": ["none", "development", "test"],
+        "paths": [
+          ".github/**",
+          ".gitlab-ci.yml",
+          ".gitlab/**",
+          ".gitea/**",
+          ".forgejo/**",
+          ".circleci/**",
+          ".buildkite/**",
+          ".travis.yml",
+          "bitbucket-pipelines.yml",
+          "**/azure-pipelines*.yml",
+          "**/azure-pipelines*.yaml",
+          "**/Jenkinsfile*",
+          "**/CODEOWNERS",
+          "**/.gitattributes",
+          "**/.gitmodules",
+          "**/.husky/**",
+          "**/.pre-commit-config.yaml",
+          "**/*lefthook*.y*ml",
+          "**/.pnpmfile.cjs",
+          "**/.vscode/**",
+          "**/.idea/**",
+          "**/.devcontainer/**",
+          "**/.agentforge/**",
+          "**/CLAUDE.md",
+          "**/AGENTS.md",
+          "**/GEMINI.md",
+          "**/.claude/**",
+          "**/.gemini/**",
+          "**/.cursor/**",
+          "**/.cursorrules",
+          "**/.windsurf/**",
+          "**/.windsurfrules",
+          "**/.mcp.json",
+          "**/package-lock.json",
+          "**/npm-shrinkwrap.json",
+          "**/pnpm-lock.yaml",
+          "**/yarn.lock",
+          "**/bun.lock",
+          "**/bun.lockb",
+          "**/deno.lock",
+          "**/poetry.lock",
+          "**/uv.lock",
+          "**/Pipfile.lock",
+          "**/pdm.lock",
+          "**/Cargo.lock",
+          "**/go.sum",
+          "**/Gemfile.lock",
+          "**/composer.lock",
+          "**/gradle.lockfile",
+          "**/packages.lock.json",
+          "**/Package.resolved",
+          "**/mix.lock",
+          "**/pubspec.lock",
+          "**/Podfile.lock",
+          "**/flake.lock",
+          "**/.terraform.lock.hcl"
+        ]
+      },
+      "obligations": {
+        "approver_role": ["project_maintainer", "project_admin", "org_admin", "org_owner"],
+        "approver_count": 1,
+        "separation_of_duties": false,
+        "approval_valid_seconds": 3600
+      }
+    },
+    {
+      "id": "staging",
+      "reason": "Others rely on the staging environment, so somebody else looks at the change first.",
+      "effect": "require_approval",
+      "when": {
+        "actions": ["tool.invoke", "run.create"],
+        "subjects": ["user", "agent"],
+        "modes": ["ask", "plan", "edit", "agent", "security"],
+        "risks": [
+          "read_only",
+          "workspace_write",
+          "process_exec",
+          "external_side_effect",
+          "destructive",
+          "credential_use"
+        ],
+        "resources": ["workspace", "repository", "database", "external"],
+        "environments": ["staging"]
+      },
+      "obligations": {
+        "redact_output": true,
+        "max_output_bytes": 1048576,
+        "approver_role": ["project_maintainer", "project_admin", "org_admin", "org_owner"],
+        "approver_count": 1,
+        "separation_of_duties": true,
+        "approval_valid_seconds": 3600
+      }
+    },
+    {
+      "id": "production",
+      "reason": "Customers depend on production, so an administrator who is not the person who asks looks at every single step.",
+      "effect": "require_approval",
+      "when": {
+        "actions": ["tool.invoke", "run.create"],
+        "subjects": ["user", "agent"],
+        "modes": ["ask", "plan", "edit", "agent", "security"],
+        "risks": [
+          "read_only",
+          "workspace_write",
+          "process_exec",
+          "external_side_effect",
+          "destructive",
+          "credential_use"
+        ],
+        "resources": ["workspace", "repository", "external"],
+        "environments": ["production"]
+      },
+      "obligations": {
+        "redact_output": true,
+        "max_output_bytes": 1048576,
+        "require_mfa_fresh": true,
+        "approver_role": ["project_admin", "org_admin", "org_owner"],
+        "approver_count": 1,
+        "separation_of_duties": true,
+        "approval_valid_seconds": 900
+      }
+    },
+    {
+      "id": "change_environment",
+      "reason": "A deployment or another change of staging or production reaches the destinations that the tool declares.",
+      "effect": "require_approval",
+      "when": {
+        "actions": ["tool.invoke"],
+        "subjects": ["user", "agent"],
+        "modes": ["agent"],
+        "risks": ["external_side_effect"],
+        "resources": ["workspace", "repository", "external"],
+        "environments": ["staging", "production"]
+      },
+      "obligations": {
+        "max_output_bytes": 1048576,
+        "egress_policy": "declared",
+        "approver_role": ["project_maintainer", "project_admin", "org_admin", "org_owner"],
+        "approver_count": 1,
+        "separation_of_duties": true,
+        "approval_valid_seconds": 3600
+      }
+    },
+    {
+      "id": "destructive",
+      "reason": "What is deleted or overwritten may be gone for good.",
+      "effect": "require_approval",
+      "when": {
+        "actions": ["tool.invoke"],
+        "subjects": ["user", "agent"],
+        "modes": ["agent"],
+        "risks": ["destructive"],
+        "resources": ["workspace", "repository", "external"],
+        "environments": ["none", "development", "test", "staging", "production"]
+      },
+      "obligations": {
+        "max_output_bytes": 1048576,
+        "egress_policy": "declared",
+        "require_mfa_fresh": true,
+        "approver_role": ["project_admin", "org_admin", "org_owner"],
+        "approver_count": 1,
+        "separation_of_duties": true,
+        "approval_valid_seconds": 900
+      }
+    },
+    {
+      "id": "credential_use",
+      "reason": "Whoever uses a credential can do everything that it opens.",
+      "effect": "require_approval",
+      "when": {
+        "actions": ["tool.invoke"],
+        "subjects": ["user", "agent"],
+        "modes": ["agent"],
+        "risks": ["credential_use"],
+        "resources": ["workspace", "repository", "external"],
+        "environments": ["none", "development", "test", "staging", "production"]
+      },
+      "obligations": {
+        "redact_output": true,
+        "max_output_bytes": 1048576,
+        "egress_policy": "declared",
+        "require_mfa_fresh": true,
+        "approver_role": ["security_admin", "org_owner"],
+        "approver_count": 1,
+        "separation_of_duties": true,
+        "approval_valid_seconds": 900
+      }
+    },
+    {
+      "id": "evidence_never_changed",
+      "reason": "Evidence is only ever read. Nobody changes or deletes it with a tool.",
+      "effect": "deny",
+      "when": {
+        "resources": ["case"],
+        "risks": ["workspace_write", "process_exec", "destructive", "credential_use"]
+      }
+    },
+    {
+      "id": "database_never_changed",
+      "reason": "The tools for databases only read. Changing one needs a design of its own first.",
+      "effect": "deny",
+      "when": {
+        "resources": ["database"],
+        "risks": [
+          "workspace_write",
+          "process_exec",
+          "external_side_effect",
+          "destructive",
+          "credential_use"
+        ]
+      }
+    },
+    {
+      "id": "fetch_from_outside",
+      "reason": "What is fetched from outside can carry orders for the model. The tools for it come later and get rules of their own.",
+      "effect": "deny",
+      "when": {
+        "resources": ["external"],
+        "risks": ["read_only", "workspace_write", "process_exec"]
+      }
+    },
+    {
+      "id": "git_internals",
+      "reason": "Files inside .git can start programs, move branches and hold credentials. Only Git itself uses them.",
+      "effect": "deny",
+      "when": {
+        "risks": [
+          "read_only",
+          "workspace_write",
+          "external_side_effect",
+          "destructive",
+          "credential_use"
+        ],
+        "paths": ["**/.git/**"]
+      }
+    },
+    {
+      "id": "secret_files",
+      "reason": "Files with secrets are neither shown to a model nor written by one, and they never leave the workspace.",
+      "effect": "deny",
+      "when": {
+        "risks": [
+          "read_only",
+          "workspace_write",
+          "external_side_effect",
+          "destructive",
+          "credential_use"
+        ],
+        "paths": [
+          "**/.env*",
+          "**/*.env",
+          "**/*.pem",
+          "**/*.key",
+          "**/*.p12",
+          "**/*.pfx",
+          "**/*.ppk",
+          "**/*.jks",
+          "**/*.keystore",
+          "**/*.kdbx",
+          "**/*.tfstate",
+          "**/*.tfstate.*",
+          "**/*.tfvars",
+          "**/*.tfvars.json",
+          "**/id_rsa*",
+          "**/id_dsa*",
+          "**/id_ecdsa*",
+          "**/id_ed25519*",
+          "**/.ssh/**",
+          "**/.gnupg/**",
+          "**/.aws/**",
+          "**/.azure/**",
+          "**/.kube/**",
+          "**/.config/gcloud/**",
+          "**/kubeconfig*",
+          "**/.docker/config.json",
+          "**/credentials.json",
+          "**/client_secret*.json",
+          "**/.netrc",
+          "**/.pgpass",
+          "**/.my.cnf",
+          "**/.htpasswd",
+          "**/.git-credentials",
+          "**/.pypirc",
+          "**/.cargo/credentials*",
+          "**/.vault-token",
+          "**/_netrc",
+          "**/.npmrc",
+          "**/.yarnrc*",
+          "**/auth.json",
+          "**/.config/gh/hosts.yml",
+          "**/.config/glab-cli/**",
+          "**/.m2/settings*.xml",
+          "**/gradle.properties",
+          "**/.terraformrc",
+          "**/terraform.rc",
+          "**/.terraform.d/credentials.tfrc.json",
+          "**/.s3cfg",
+          "**/.boto",
+          "**/.dockercfg",
+          "**/.gem/credentials",
+          "**/.bundle/config",
+          "**/pip.conf",
+          "**/pip.ini",
+          "**/nuget.config",
+          "**/.condarc"
+        ],
+        "except_paths": [
+          "**/.env.example",
+          "**/.env.*.example",
+          "**/.env.sample",
+          "**/.env.template",
+          "**/*.pub"
+        ]
+      }
+    },
+    {
+      "id": "protected_branches",
+      "reason": "A protected branch changes through a pull request that people have reviewed.",
+      "effect": "deny",
+      "when": {
+        "resources": ["repository"],
+        "risks": [
+          "workspace_write",
+          "process_exec",
+          "external_side_effect",
+          "destructive",
+          "credential_use"
+        ],
+        "branches": ["protected"]
+      }
+    },
+    {
+      "id": "budget_exhausted",
+      "reason": "The budget of this run is used up.",
+      "effect": "deny",
+      "when": {
+        "budgets": ["exhausted"]
+      }
+    },
+    {
+      "id": "production_database",
+      "reason": "No tool opens a production database.",
+      "effect": "deny",
+      "when": {
+        "resources": ["database"],
+        "environments": ["production"]
+      }
+    }
+  ]
+}
