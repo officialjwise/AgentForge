@@ -45,7 +45,7 @@ import { LiveOrganizationProvider } from "@/components/live/settings/organizatio
 import { LiveSessionProvider } from "@/components/live/settings/shared";
 import { LiveTeamDetail, LiveTeamsGroup, teamFieldErrors } from "@/components/live/settings/teams";
 import { SettingsNavProvider } from "@/components/settings/settings-context";
-import { sameScreenSettingsLocation } from "@/lib/settings-sections";
+import { parseLocation, sameScreenSettingsLocation } from "@/lib/settings-sections";
 
 const ORIGIN = "http://localhost:3200";
 const id = (prefix: string, n: number) => `${prefix}_0${String(n).padStart(25, "a")}`;
@@ -235,6 +235,12 @@ describe("the live Teams screens", () => {
     expect(host.textContent).toContain("Platform");
     expect(host.textContent).toContain("3 members · Runs the platform");
     expect(host.textContent).not.toMatch(/review assignment|notifications|Simulated/i);
+    // The place in the team's link opens that team, not the section list.
+    const link = host.querySelector<HTMLAnchorElement>("a.sd-row-link")!;
+    const place = new URL(link.getAttribute("href")!, "http://web.test").searchParams.get(
+      "settings",
+    );
+    expect(parseLocation(place)?.item).toEqual(["team", TEAM]);
   });
 
   it("creates a team with an Idempotency-Key, and a taken name shows on the field", async () => {
