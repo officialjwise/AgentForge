@@ -1,0 +1,139 @@
+// Shared types of the ForgeRuntime contract (Phase 4A, ADR-0051).
+// Contract rules: package forge.runtime.v1; field numbers are never reused; removed fields are
+// reserved; enums keep 0 as UNSPECIFIED and readers treat unknown values as not verified.
+// IDs are external, type-prefixed strings (docs/api/conventions.md section 5); the broker
+// rejects a wrong prefix. Tenant, project and principal are never taken from request fields
+// (conventions section 7, 4A-F05).
+syntax = "proto3";
+
+package forge.runtime.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1;runtimev1";
+
+// Verification status of a capability or a reported fact (4A-F02).
+enum VerificationStatus {
+  VERIFICATION_STATUS_UNSPECIFIED = 0;
+  VERIFICATION_STATUS_AVAILABLE = 1;
+  VERIFICATION_STATUS_MISSING = 2;
+  VERIFICATION_STATUS_UNSUPPORTED = 3;
+  VERIFICATION_STATUS_NOT_VERIFIED = 4;
+}
+
+// How a capability is enforced (4A-F02).
+enum Enforcement {
+  ENFORCEMENT_UNSPECIFIED = 0;
+  ENFORCEMENT_ENFORCED = 1;
+  ENFORCEMENT_ADVISORY = 2;
+  ENFORCEMENT_NONE = 3;
+}
+
+// Isolation level of a backend (4A-F02). Ordered from weakest to strongest for comparison.
+enum IsolationLevel {
+  ISOLATION_LEVEL_UNSPECIFIED = 0;
+  ISOLATION_LEVEL_TRUSTED_LOCAL_NONE = 1;
+  ISOLATION_LEVEL_CONTAINER = 2;
+  ISOLATION_LEVEL_CONTAINER_GVISOR = 3;
+  ISOLATION_LEVEL_VM = 4;
+  ISOLATION_LEVEL_MICROVM = 5;
+}
+
+// Tenancy of a backend host (4A-F02, FR-RUN-009).
+enum Tenancy {
+  TENANCY_UNSPECIFIED = 0;
+  TENANCY_SHARED_HOST = 1;
+  TENANCY_SINGLE_TENANT_HOST = 2;
+  TENANCY_DEDICATED_POOL = 3;
+}
+
+// Trust of the code a run executes (4A-F07). Untrusted needs container isolation or stronger.
+enum Trust {
+  TRUST_UNSPECIFIED = 0;
+  TRUST_TRUSTED = 1;
+  TRUST_UNTRUSTED = 2;
+}
+
+// A value with its own verification status, for facts that placement depends on.
+message VerifiedIsolation {
+  IsolationLevel value = 1;
+  VerificationStatus status = 2;
+  google.protobuf.Timestamp verified_at = 3;
+  string evidence_ref = 4;
+}
+
+message VerifiedTenancy {
+  Tenancy value = 1;
+  VerificationStatus status = 2;
+  google.protobuf.Timestamp verified_at = 3;
+  string evidence_ref = 4;
+}
+
+message VerifiedArchitecture {
+  // GOARCH-style value as observed, for example "arm64" or "amd64". Never inferred.
+  string value = 1;
+  VerificationStatus status = 2;
+  google.protobuf.Timestamp verified_at = 3;
+  string evidence_ref = 4;
+}
+
+// Resource limits requested per run (4A-F06). Unset means "no request". A limit marked
+// required fails the run with backend.capability_unsatisfied when the backend cannot enforce it.
+message ResourceLimits {
+  message Limit {
+    // Unsigned 64-bit; in the canonical run-spec projection it is a decimal string.
+    uint64 value = 1;
+    bool required = 2;
+  }
+  Limit cpu_millis = 1;
+  Limit memory_bytes = 2;
+  Limit pids = 3;
+  Limit disk_bytes = 4;
+  Limit open_files = 5;
+  Limit output_bytes = 6;
+  google.protobuf.Duration wall_timeout = 7;
+  bool wall_timeout_required = 8;
+}
+
+// Reference to a compute profile in the versioned catalogue (4A-F18). 9C-1 builds the catalogue.
+message ComputeProfileRef {
+  string profile_id = 1;
+  string catalogue_version = 2;
+}
+
+// What a catalogue entry states: the workload's allocation, never the host's overhead (4A-F18,
+// FR-MEX-002). 4A defines the shape only. No catalogue exists until 9C-1.
+message ComputeProfile {
+  ComputeProfileRef ref = 1;
+  ResourceLimits allocation = 2;
+  // "none", "restricted" or "approved_destinations". An unknown class is refused.
+  string network_class = 3;
+  repeated IsolationLevel allowed_isolation_levels = 4;
+  repeated string allowed_architectures = 5;
+  // Lowest sensor coverage the profile accepts, for example "process". Empty means none is needed.
+  string minimum_coverage = 6;
+}
+
+// Reference to a content-addressed artifact (4A-F14). Content is never inline.
+message ArtifactRef {
+  string artifact_id = 1; // art_
+  string sha256 = 2; // "sha256:" and 64 lowercase hex digits of the raw bytes
+  uint64 size_bytes = 3;
+  string media_type = 4;
+}
+
+// W3C Trace Context carried on requests and events (DEC-1D-201: foundational observability only).
+message TraceContext {
+  string traceparent = 1;
+  string tracestate = 2;
+}
+
+// Error detail attached to RPC errors. reason is the registry code, for example
+// "policy.decision_required"; clients act on reason, never on the message.
+message RuntimeErrorDetail {
+  string reason = 1;
+  string domain = 2; // "runtime.agentforge"
+  map<string, string> metadata = 3;
+  string correlation_id = 4;
+}

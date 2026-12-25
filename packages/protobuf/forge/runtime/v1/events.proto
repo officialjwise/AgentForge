@@ -1,0 +1,81 @@
+// Run events on the RPC stream (4A-F12). The same events go
+// to the runtime outbox in envelope v2 (packages/contracts/events/envelope.v2.schema.json) with
+// event types following conventions section 4.2; the mapping is in ADR-0051 decision 6.
+// A change made through the file API belongs to the workspace, not to a run: it is published as
+// workspace.file.changed and is not on this stream.
+// Heartbeats are not events: they travel on the worker stream only (worker.proto).
+syntax = "proto3";
+
+package forge.runtime.v1;
+
+import "forge/runtime/v1/common.proto";
+import "forge/runtime/v1/run.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1;runtimev1";
+
+message RunEvent {
+  string run_id = 1;
+  string attempt_id = 2;
+  // Per-run, strictly increasing, persisted before streaming; the outbox envelope carries it as
+  // aggregate_sequence. Resume with from_seq gives no gap and no duplicate (4A-N03).
+  uint64 seq = 3;
+  string event_id = 4; // evt_; the consumer deduplication key
+  google.protobuf.Timestamp occurred_at = 5;
+  string tenant_id = 6;
+  TraceContext trace_context = 7;
+  oneof payload {
+    RunStateChanged state_changed = 10; // run.state.changed
+    ProcessStarted process_started = 11; // run.process.started
+    OutputRecorded output_recorded = 12; // run.output.recorded
+    ProcessExited process_exited = 13; // run.process.exited
+    ArtifactCreated artifact_created = 14; // run.artifact.created
+    CleanupCompleted cleanup_completed = 15; // runtime.cleanup.completed
+  }
+}
+
+message RunStateChanged {
+  RunState from_state = 1;
+  RunState to_state = 2;
+  RunResult result = 3; // set when to_state is EXITED
+  string reason_code = 4; // registry code when the change is caused by an error
+}
+
+message ProcessStarted {
+  string process_id = 1; // prc_; runtime-assigned, never the OS PID
+  // Observed attributes, never identity keys alone (PID reuse, prompt 04 section 8).
+  int64 os_pid = 2;
+  string boot_id = 3; // empty when not observable (macOS)
+}
+
+// A bounded chunk of output, referenced, never unbounded inline text (4A-F12).
+message OutputRecorded {
+  string process_id = 1;
+  enum Stream {
+    STREAM_UNSPECIFIED = 0;
+    STREAM_STDOUT = 1;
+    STREAM_STDERR = 2;
+  }
+  Stream stream = 2;
+  uint64 byte_offset = 3;
+  uint64 byte_length = 4;
+  ArtifactRef artifact = 5;
+  bool truncated = 6; // output_bytes limit reached; later output is dropped and counted
+}
+
+message ProcessExited {
+  string process_id = 1;
+  ExitStatus exit = 2;
+}
+
+message ArtifactCreated {
+  ArtifactRef artifact = 1;
+  string kind = 2;
+}
+
+message CleanupCompleted {
+  string cleanup_id = 1; // cln_; the report itself is read through the API
+  uint32 removed = 2;
+  uint32 retained = 3;
+  uint32 failed = 4;
+}

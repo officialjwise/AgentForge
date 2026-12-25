@@ -1,0 +1,71 @@
+// Backend registration, capability report and health
+// (4A-F01 to 4A-F03, FR-RUN-001, FR-RUN-009).
+syntax = "proto3";
+
+package forge.runtime.v1;
+
+import "forge/runtime/v1/common.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1;runtimev1";
+
+enum BackendKind {
+  BACKEND_KIND_UNSPECIFIED = 0;
+  BACKEND_KIND_LOCAL = 1;
+  BACKEND_KIND_DOCKER = 2;
+  BACKEND_KIND_REMOTE_VM = 3;
+  BACKEND_KIND_MANAGED_SANDBOX = 4;
+  BACKEND_KIND_FAKE = 5;
+}
+
+// One capability, for example "limit.memory_bytes", "network.egress_deny" or "fs.read_only_root".
+// Keys are additive; a reader that does not know a key treats it as not verified.
+message Capability {
+  string key = 1;
+  VerificationStatus status = 2;
+  Enforcement enforcement = 3;
+  google.protobuf.Timestamp verified_at = 4;
+  string evidence_ref = 5;
+  string note = 6;
+}
+
+message CapabilityReport {
+  repeated Capability capabilities = 1;
+  VerifiedIsolation isolation_level = 2;
+  VerifiedTenancy tenancy = 3;
+  VerifiedArchitecture architecture = 4;
+  string os = 5; // as observed, for example "darwin" or "linux"
+  string kernel = 6; // as observed; empty when unknown
+  uint32 max_concurrent_runs = 7;
+  // Compute profiles this backend can serve (4A-F18). Empty until 9C-1 builds the catalogue.
+  repeated ComputeProfileRef profiles = 8;
+  // Human-readable statement shown to callers, for example
+  // "Trusted local execution, no isolation." Never claims more than the fields above.
+  string guarantee_statement = 9;
+}
+
+enum HealthState {
+  HEALTH_STATE_UNSPECIFIED = 0;
+  HEALTH_STATE_HEALTHY = 1;
+  HEALTH_STATE_DEGRADED = 2;
+  HEALTH_STATE_UNAVAILABLE = 3;
+}
+
+message HealthReport {
+  HealthState state = 1;
+  repeated string reason_codes = 2;
+  google.protobuf.Timestamp last_heartbeat_at = 3;
+}
+
+message Backend {
+  string backend_id = 1; // bke_
+  string tenant_id = 2; // tnt_; set by the broker from the registering identity
+  BackendKind kind = 3;
+  string name = 4; // unique per tenant; registration is idempotent by (tenant, name)
+  CapabilityReport capabilities = 5;
+  HealthReport health = 6;
+  google.protobuf.Timestamp registered_at = 7;
+  uint64 version = 8; // optimistic concurrency
+  // True while a worker holds a stream for this backend.
+  bool connected = 9;
+}
