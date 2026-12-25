@@ -397,6 +397,107 @@ describe("the live API Access panel", () => {
     expect(link?.getAttribute("href")).toContain("acr=mfa");
   });
 
+  it("never writes the secret to storage, the address, the console or another request", async () => {
+    const SECRET = "synthetic-secret-value";
+    const logged: unknown[] = [];
+    const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) =>
+      vi.spyOn(console, m).mockImplementation((...args: unknown[]) => {
+        logged.push(...args);
+      }),
+    );
+    const before = window.location.href;
+    try {
+      net.route = (r) => (r.method === "GET" ? page([]) : json(201, issued(3, SECRET)));
+      await render();
+      await click(button("New key"));
+      await typeInto("#service-name", "CI pipeline");
+      await click(button("Create key"));
+      expect(host.textContent).toContain(SECRET);
+      const at = net.seen.length;
+      await click(button("I’ve stored the secret"));
+      expect(JSON.stringify(localStorage)).not.toContain(SECRET);
+      expect(JSON.stringify(sessionStorage)).not.toContain(SECRET);
+      expect(document.cookie).not.toContain(SECRET);
+      expect(window.location.href).toBe(before);
+      expect(JSON.stringify(logged)).not.toContain(SECRET);
+      // Only the list and the create went out: nothing reports the answer anywhere.
+      expect(net.seen.map((r) => `${r.method} ${path(r)}`)).toEqual([
+        `GET ${LIST}`,
+        `POST ${LIST}`,
+      ]);
+      // Nothing sent after the answer carries it, in an address or a body.
+      for (const [i, r] of net.seen.entries()) {
+        if (i < at) continue;
+        expect(r.url).not.toContain(SECRET);
+        expect(net.bodies[i]).not.toContain(SECRET);
+      }
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+  });
+
+  it("keeps the secret only while the panel is open", async () => {
+    const SECRET = "synthetic-secret-value";
+    net.route = (r) => (r.method === "GET" ? page([]) : json(201, issued(3, SECRET)));
+    await render();
+    await click(button("New key"));
+    await typeInto("#service-name", "CI pipeline");
+    await click(button("Create key"));
+    expect(host.textContent).toContain(SECRET);
+    // Closing Settings or opening another page unmounts the panel; opening it again reads afresh.
+    act(() => root?.unmount());
+    root = null;
+    expect(host.innerHTML).not.toContain(SECRET);
+    net.route = () => page([identity(3)]);
+    await render();
+    expect(host.innerHTML).not.toContain(SECRET);
+  });
+
+  it("offers no copy action that could put the secret anywhere else", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    try {
+      net.route = (r) =>
+        r.method === "GET" ? page([]) : json(201, issued(3, "synthetic-secret-value"));
+      await render();
+      await click(button("New key"));
+      await typeInto("#service-name", "CI pipeline");
+      await click(button("Create key"));
+      expect(
+        [...host.querySelectorAll("button")].some((b) => /copy/i.test(b.textContent ?? "")),
+      ).toBe(false);
+      expect(writeText).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
+  });
+
+  it("sends nothing to rotate or disable until it is confirmed", async () => {
+    net.route = () => page([identity(1)]);
+    await render();
+    await click(button("Disable"));
+    await click(button("Cancel"));
+    await click(button("Rotate…"));
+    await click(button("Cancel"));
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("leaves the last word on a public key to the server", async () => {
+    net.route = (r) => (r.method === "GET" ? page([]) : problem(422, "request.validation_failed"));
+    await render();
+    await click(button("New key"));
+    await typeInto("#service-name", "Signer");
+    await act(async () => {
+      host.querySelectorAll<HTMLInputElement>('input[name="service-credential"]')[1]!.click();
+    });
+    // The form's check passes (the right shape), and the server still refuses the key.
+    await typeInto("#service-publicKey", JWK);
+    await click(button("Create key"));
+    expect(posts()).toHaveLength(1);
+    expect(host.textContent).not.toContain("Signer created");
+    expect(host.querySelector('[role="alert"], [role="status"]')).toBeTruthy();
+  });
+
   it("is read-only without the manage and disable actions", async () => {
     net.route = () => page([identity(1)]);
     await render(membership({ role: "auditor", permissions: ["service_identity.read"] }));
