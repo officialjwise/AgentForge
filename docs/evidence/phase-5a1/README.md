@@ -53,7 +53,7 @@ It was not so at first. On 2026-12-24, 20 of them went unnoticed. The tests for 
 
 ## How long a decision takes
 
-`pnpm --filter @agentforge/policy-engine measure`, on the same computer, on 2026-12-25 at 01:19 UTC, with the editor open and nothing else of this project running. Milliseconds. 5A-N01 asks for less than 5 for 95 of 100.
+`pnpm --filter @agentforge/policy-engine measure`, on the same computer, on 2026-12-25 at 01:19 UTC, with the editor open. Milliseconds. 5A-N01 asks for less than 5 for 95 of 100.
 
 | What | Times | Call | Half | 95 of 100 | 99 of 100 | Slowest |
 |---|---|---|---|---|---|---|
@@ -74,7 +74,7 @@ It was not so at first. On 2026-12-24, 20 of them went unnoticed. The tests for 
 
 Checking the facts before the decision takes up to 1.0 ms for 95 of 100 calls, and making the fingerprint after it up to 0.21 ms. Both are slowest for the call with 500 files.
 
-It was the second measurement. During the first, a minute earlier, another program of this project ran for 11 seconds. Its results are nearly the same: no value for 95 of 100 by the default rules differs by more than 0.002 ms.
+This is the second of two measurements. In both, another small program of this project ran for a part of the time: for 11 seconds in the first, a minute earlier, and for the last 5 seconds in the second. The cases run in the order of the table, so by their number and length the default rules were done before those 5 seconds. Both measurements agree: no value for 95 of 100 by the default rules differs by more than 0.002 ms. The largest difference is in "Deep folders", with 24.0 ms in the first and 28.6 ms in the second.
 
 "A full bundle of an organization" is as large as the engine accepts: 500 rules, and 300 names and stars in the globs. The last two rows are rules and names of files that were made to be slow, the slowest that we found. On a busy computer, on 2026-12-24, the slowest of them took 0.23 s. Nobody can store such rules before 5A.2, which has to keep organizations from slowing each other down.
 

@@ -59,7 +59,7 @@ Evidence files: [docs/evidence/phase-5a1/README.md](../../evidence/phase-5a1/REA
 | Review of the default rules by a session that did not write them | NOT RUN | A reviewer. It has to come before a merge | |
 | Fingerprint of a real run | BLOCKED | `spec_hash` of 4A | `pnpm --filter @agentforge/policy-engine test`, with vectors of 4A |
 | Enforcement, approvals, evidence of decisions | NOT RUN | 5A.2 to 5A.4 and the normal prerequisites of 5A | |
-| A slow decision (about 0.1 s) with rules and names of files that were made for it | Accepted for a library | 5A.2 has to keep organizations apart | `pnpm --filter @agentforge/policy-engine measure` |
+| A slow decision (about 0.1 s) with rules and names of files that were made for it | Known. Nothing calls the library yet | 5A.2 has to keep organizations apart | `pnpm --filter @agentforge/policy-engine measure` |
 
 ## 6A. Deferred capabilities review
 
