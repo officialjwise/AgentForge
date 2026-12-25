@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -359,5 +360,57 @@ func TestWorkspaceSwappedWhileOpened(t *testing.T) {
 	a.openRoot = os.OpenRoot
 	if _, err := a.Files(w.ID); err != nil {
 		t.Errorf("the right one again: %v", err)
+	}
+}
+
+// The worker may be started without a root that it had before. What is there is then out of its reach.
+func TestRootTakenAway(t *testing.T) {
+	first, second := directory(t), directory(t)
+	config := Config{State: t.TempDir(), Roots: []string{first, second}}
+	a, err := New(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := workspace(t, a) // In the first one.
+	req := start(t, a, w, nil, "true")
+	events(t, a, req)
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	precious := filepath.Join(first, w.ID, "precious")
+	if err := os.WriteFile(precious, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	config.Roots = []string{second}
+	b, err := New(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Files(w.ID); !domain.Is(err, domain.LocalRootNotAuthorized) {
+		t.Errorf("files: %v", err)
+	}
+	if err := b.CreateWorkspace(t.Context(), w); !domain.Is(err, domain.LocalRootNotAuthorized) {
+		t.Errorf("making it again: %v", err)
+	}
+	again := req
+	again.Run, again.Attempt = domain.NewID(domain.Run), domain.NewID(domain.Attempt)
+	if _, err := b.StartRun(t.Context(), again); !domain.Is(err, domain.LocalRootNotAuthorized) {
+		t.Errorf("a run: %v", err)
+	}
+	r, err := b.DestroyWorkspace(t.Context(), w.ID)
+	if want := (domain.CleanupItem{Kind: "file_tree", Ref: w.ID, Reason: "root_not_authorized"}); err != nil || len(r.Removed) != 0 || !slices.Contains(r.Retained, want) {
+		t.Errorf("destroying it: %+v %v", r, err)
+	}
+	if _, err := os.Stat(precious); err != nil {
+		t.Errorf("a file in a root that was taken away is gone: %v", err)
+	}
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	config.Roots = []string{first}
+	if r, err := adapter(t, config).DestroyWorkspace(t.Context(), w.ID); err != nil || len(r.Removed) != 1 {
+		t.Errorf("with the root again: %+v %v", r, err)
 	}
 }

@@ -600,6 +600,13 @@ func TestWorkerNeverReturns(t *testing.T) {
 	}
 }
 
+func (b *bench) spaceIs(w string, want statemachine.WorkspaceState) {
+	b.Helper()
+	if space, _, err := b.b.Workspace(b.Context(), b.tenant, w); err != nil || space.State != want {
+		b.Errorf("the workspace is %s and not %s, %v", space.State, want, err)
+	}
+}
+
 func (b *bench) hold(w string, hold bool) error {
 	_, _, err := b.b.Hold(b.Context(), b.tenant, w, hold, "a reason", "svc_test")
 	return err
@@ -872,6 +879,34 @@ func TestLocalRoot(t *testing.T) {
 	refuses(t, "a run after that", err, domain.LocalRootNotAuthorized)
 	if r, err := b.b.DestroyWorkspace(t.Context(), b.tenant, space.ID, 0); err != nil || len(r.Failed) != 0 {
 		t.Errorf("destroying it after that: %+v, %v", r, err)
+	}
+
+	// The permission is taken back while a workspace waits to be made, as after a crash of the broker.
+	if permission, err = allow(root); err != nil {
+		t.Fatal(err)
+	}
+	waiting := store.Workspace{
+		ID: domain.NewID(domain.Workspace), Project: space.Project, Backend: space.Backend, Trust: space.Trust, IdleTTL: space.IdleTTL,
+		Authorization: permission.ID, CreatedBy: space.CreatedBy, Key: newKey(), RequestHash: space.RequestHash,
+		Correlation: space.Correlation, Traceparent: space.Traceparent,
+	}
+	err = b.b.Store.In(t.Context(), b.tenant, func(tx *store.Tx) error {
+		if err := tx.AddWorkspace(t.Context(), &waiting); err != nil {
+			return err
+		}
+		_, err := tx.RevokeAuthorization(t.Context(), permission.ID, "svc_test")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.until("the workspace is given up", func() bool {
+		w, _, err := b.b.Workspace(t.Context(), b.tenant, waiting.ID)
+		return err == nil && w.State != statemachine.WorkspaceRequested && w.State != statemachine.WorkspaceProvisioning
+	})
+	b.spaceIs(waiting.ID, statemachine.WorkspaceFailed)
+	if _, err := os.Lstat(filepath.Join(root, waiting.ID)); !os.IsNotExist(err) {
+		t.Errorf("it was made in the directory: %v", err)
 	}
 }
 
