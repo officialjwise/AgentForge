@@ -38,8 +38,11 @@ bool MemoryLink::severed() const {
 }
 
 MemoryConnection::MemoryConnection(std::shared_ptr<MemoryLink> link, bool client_end,
-                                   std::string peer_identity)
-    : link_(std::move(link)), client_end_(client_end), identity_(std::move(peer_identity)) {}
+                                   std::string peer_identity, std::string peer_key_sha256)
+    : link_(std::move(link)),
+      client_end_(client_end),
+      identity_(std::move(peer_identity)),
+      key_(std::move(peer_key_sha256)) {}
 
 MemoryConnection::~MemoryConnection() { close(); }
 
@@ -128,12 +131,13 @@ void MemoryConnection::close() noexcept {
 }
 
 MemoryConnectionPair make_memory_connection_pair(std::string collector_identity,
-                                                 std::string server_identity,
-                                                 std::size_t capacity) {
+                                                 std::string server_identity, std::size_t capacity,
+                                                 std::string collector_key_sha256) {
   auto link = std::make_shared<MemoryLink>(capacity);
   MemoryConnectionPair pair;
   pair.client = std::make_unique<MemoryConnection>(link, true, std::move(server_identity));
-  pair.server = std::make_unique<MemoryConnection>(link, false, std::move(collector_identity));
+  pair.server = std::make_unique<MemoryConnection>(link, false, std::move(collector_identity),
+                                                   std::move(collector_key_sha256));
   pair.link = std::move(link);
   return pair;
 }
@@ -151,8 +155,9 @@ class MemoryNetwork::MemoryConnector final : public Connector {
       if (network_.refusing_ || network_.listener_closed_) {
         return R::failure(error(ConnectionErrorCode::network, "connection refused"));
       }
-      auto pair = make_memory_connection_pair(network_.collector_identity_,
-                                              network_.server_identity_, network_.capacity_);
+      auto pair =
+          make_memory_connection_pair(network_.collector_identity_, network_.server_identity_,
+                                      network_.capacity_, network_.collector_key_);
       network_.links_.push_back(pair.link);
       network_.pending_.push_back(std::move(pair.server));
       client = std::move(pair.client);
@@ -238,6 +243,11 @@ void MemoryNetwork::refuse_connections(bool refuse) {
 void MemoryNetwork::set_collector_identity(std::string identity) {
   const std::lock_guard lock(mutex_);
   collector_identity_ = std::move(identity);
+}
+
+void MemoryNetwork::set_collector_key(std::string key_sha256) {
+  const std::lock_guard lock(mutex_);
+  collector_key_ = std::move(key_sha256);
 }
 
 void MemoryNetwork::set_capacity(std::size_t capacity) {

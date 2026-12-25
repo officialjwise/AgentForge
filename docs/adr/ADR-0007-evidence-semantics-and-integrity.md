@@ -115,7 +115,7 @@ Phase 1A implemented sensor-side sequencing (`native/forge-sensor/include/agentf
 
 - Phase 0B (done on branch `chore/phase-0b-engineering-foundation`): sensor process event contract v1 (draft) and the contract drift check. The envelope schema and fixture moved to 2A (REC-0B-01).
 - Phase 2A: draft evidence-envelope JSON Schema and synthetic fixture matching the conventions field list, with a real content hash (FR-EVD-001); choose canonical form, domain tags, signature algorithm and key hierarchy; publish golden vectors; implement rotation and revocation; update this ADR to Accepted or supersede it.
-- Phase 2B: append-only ingestion, dev vault, custody log, chain and checkpoint storage.
+- Phase 2B: append-only ingestion, dev vault, custody log, chain and checkpoint storage. [ADR-0040](ADR-0040-development-evidence-vault.md) decides it for the development vault and `native/forge-forensics` implements it; not accepted. The vault takes the tenant from the enrollment of the authenticated collector, as this ADR requires, and records a gap without a cause unless a signed statement names one. Its checkpoints go to a local anchor, so the choice of an independent one stays open below.
 - Phase 2C: provenance graph, timeline, offline verifier, lab end-to-end.
 - Phase 9B: production vault with Object Lock and CloudTrail digest validation.
 
