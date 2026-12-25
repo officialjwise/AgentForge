@@ -181,7 +181,7 @@ What was run for the acceptance, on 2026-12-25 on macOS (arm64) with a throwaway
 | Tests of `packages/contracts` | 0 | PASS, 766 tests |
 | 4A-N05, 4A-N06, 4A-N07, with `fsync` off | 0 | 74 of 74 paths refused and no read left the workspace during 2,499 swaps; 2.7 s and 2.0 s; at most 11.3 MiB |
 
-An independent check of the acceptance then asked for a test of the two marks that are stored with an artifact. Two more gaps were found on the way: no test showed that a degraded backend still gets work, or that a backend whose tenancy or architecture is not verified is never chosen by itself. The code was right in all three cases and is unchanged. The second part was run with these tests, at `da836f0a`, on mains power.
+An independent check of the acceptance then asked for a test of the two marks that are stored with an artifact. Two more gaps were found on the way: no test showed that a degraded backend still gets work, or that a backend whose tenancy or architecture is not verified is never chosen by itself. The code was right in all three cases and is unchanged. The second part was run with these tests, at `da836f0a`, on AC (charging).
 
 | Check | Exit code | Result |
 | --- | --- | --- |
