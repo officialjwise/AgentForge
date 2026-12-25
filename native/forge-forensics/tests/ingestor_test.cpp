@@ -730,6 +730,89 @@ TEST_F(IngestorTest, EveryAlterationHasItsReason) {
   EXPECT_EQ(store().rejections().counts().listed.size(), 4U);
 }
 
+// ---- Unknown is null, and no raw reference ---------------------------------------------------
+
+/// What a source other than the sensor says about one call of a tool.
+[[nodiscard]] JsonValue tool_call(std::string_view run_id) {
+  return JsonValue::object({{"run_id", run_id}, {"tool", "synthetic-tool"}});
+}
+
+// Each of these passes the schemas of the event and of the envelope. The text of the refusal shows
+// that the check for placeholders gave it, and not a check before it.
+TEST_F(IngestorTest, AValueThatStandsInForUnknownIsRefusedAndRecorded) {
+  SimulatedSource source;
+  source.produce(1);
+  std::uint32_t number = 0;
+  const auto expect_named = [&](std::string_view field,
+                                const std::function<void(evidence::SourceRecord&)>& change) {
+    SCOPED_TRACE(field);
+    auto records = source.part(1, 1);
+    change(records.front());
+    const auto outcome = ingest(source, source.batch(records, ++number));
+    const auto expected =
+        "record 0: placeholders: " + std::string(field) + " holds a placeholder; unknown is null";
+    EXPECT_EQ(outcome.status, IngestStatus::refused) << to_string(outcome.status);
+    EXPECT_EQ(outcome.reason, "schema_invalid");
+    EXPECT_EQ(outcome.detail, expected);
+    const auto recorded = bodies(layout().rejections);
+    ASSERT_EQ(recorded.size(), number);
+    EXPECT_EQ(text(recorded.back(), "reason"), "schema_invalid");
+    EXPECT_EQ(text(recorded.back(), "detail"), expected);
+  };
+  expect_named("boot_id", [](evidence::SourceRecord& record) {
+    constexpr std::string_view kNoBoot = "00000000-0000-0000-0000-000000000000";
+    record.ordering.boot_id = std::string(kNoBoot);
+    record.event.set("boot_id", kNoBoot);
+  });
+  expect_named("observed_time_utc", [](evidence::SourceRecord& record) {
+    record.event.set("observed_time_utc", "1970-01-01T00:00:00Z");
+  });
+  expect_named("run_id", [](evidence::SourceRecord& record) {
+    record.event_type = "agent.tool_call";
+    record.event = tool_call("unknown");
+  });
+  EXPECT_TRUE(ledger().batches().empty());
+  EXPECT_TRUE(files_->files_under(layout().acquired).empty());
+
+  // The same record with a run that is known.
+  auto known = source.part(1, 1);
+  known.front().event_type = "agent.tool_call";
+  known.front().event = tool_call("run-7");
+  expect_accepted(source, source.batch(known, ++number));
+  const auto stored = read_held(store().derived(), ledger().batches().front());
+  ASSERT_TRUE(stored) << why(stored);
+  EXPECT_EQ(text(stored.value().records.at(0).envelope, "run_id"), "run-7");
+}
+
+// The vault takes no raw evidence, so no envelope of it names any, whatever a source says.
+TEST_F(IngestorTest, ARawReferenceIsNeverTakenFromWhatASourceSays) {
+  constexpr std::string_view kNamed = "synthetic-raw-object-0001";
+  SimulatedSource source;
+  source.produce(2);
+  // The sensor's contract has no such member.
+  auto records = source.part(1, 2);
+  records[0].event.set("raw_object_ref", kNamed);
+  records[1].predecessor_hash = evidence::source_record_hash(records[0]).value();
+  expect_refused(source, source.batch(records, 1), "schema_invalid");
+  EXPECT_TRUE(ledger().batches().empty());
+
+  // Members that a later sensor adds are tolerated, and those of another source are not known.
+  records[0].event.set("schema_version", "1.999");
+  records[1].event_type = "agent.tool_call";
+  records[1].event = tool_call("run-7");
+  records[1].event.set("raw_object_ref", kNamed);
+  records[1].predecessor_hash = evidence::source_record_hash(records[0]).value();
+  expect_accepted(source, source.batch(records, 2));
+  const auto stored = read_held(store().derived(), ledger().batches().front());
+  ASSERT_TRUE(stored) << why(stored);
+  ASSERT_EQ(stored.value().records.size(), 2U);
+  for (const auto& record : stored.value().records) {
+    EXPECT_EQ(*record.envelope.find("raw_object_ref"), JsonValue());
+    // What the source said stays in the event, as it said it.
+    EXPECT_EQ(text(*record.envelope.find("metadata"), "raw_object_ref"), kNamed);
+  }
+}
+
 // ---- Every reason of the registry -----------------------------------------------------------
 
 /// One refusal for each reason: the typed reason, its audit record, a copy where the registry asks
