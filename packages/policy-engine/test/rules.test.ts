@@ -14,7 +14,14 @@ import type {
   Risk,
   Subject,
 } from "@agentforge/contracts/policy/v1";
-import { engineCodes, loadBundle, type Facts, type PathUse, type Resource } from "../src/index.ts";
+import {
+  engineCodes,
+  loadBundle,
+  modes,
+  type Facts,
+  type PathUse,
+  type Resource,
+} from "../src/index.ts";
 import { glob, means, name } from "../src/paths.ts";
 import {
   bundle,
@@ -224,8 +231,10 @@ test("a used-up budget ends everything, and so does one that nobody knows", () =
 test("starting a run is judged like running a program", () => {
   each((c) => {
     if (c.risk !== "process_exec") return;
-    const { tool: _, arguments: __, action: ___, ...rest } = facts({ ...c, subject: "agent" });
-    assert.deepEqual(decide(create(rest)), decide(facts({ ...c, subject: "agent" })));
+    const one = facts({ ...c, subject: "agent" }),
+      { tool: _, arguments: __, action: ___, ...rest } = one;
+    for (const budget of ["within", "exhausted"] as const)
+      assert.deepEqual(decide(create({ ...rest, budget })), decide({ ...one, budget }));
   });
 });
 
@@ -372,32 +381,33 @@ test("several resources count together", () => {
   const push = call("external_side_effect", on(repository(), repository(main)));
   assert.deepEqual(codes(decide(invoke(push))), ["protected_branches"]);
 });
-test("what is closed for good stays closed, even if a later rule opens far too much", () => {
-  const careless = loadBundle({
-    ...bundle,
-    rules: [
-      ...bundle.rules,
-      {
-        id: "everything",
-        reason: "A mistake.",
-        effect: "require_approval",
-        when: {
-          actions: ["tool.invoke", "run.create"],
-          subjects: ["user", "agent", "service"],
-          modes: keys(permitted),
-          risks: keys(meant),
-          resources: ["workspace", "repository", "database", "case", "external"],
-          environments: ["none", "development", "test", "staging", "production"],
-        },
-        obligations: {
-          approver_role: team,
-          approver_count: 1,
-          separation_of_duties: true,
-          approval_valid_seconds: 3600,
-        },
+// A later rule that opens far too much.
+const careless = loadBundle({
+  ...bundle,
+  rules: [
+    ...bundle.rules,
+    {
+      id: "everything",
+      reason: "A mistake.",
+      effect: "require_approval",
+      when: {
+        actions: ["tool.invoke", "run.create"],
+        subjects: ["user", "agent", "service"],
+        modes: keys(permitted),
+        risks: keys(meant),
+        resources: ["workspace", "repository", "database", "case", "external"],
+        environments: ["none", "development", "test", "staging", "production"],
       },
-    ],
-  });
+      obligations: {
+        approver_role: team,
+        approver_count: 1,
+        separation_of_duties: true,
+        approval_valid_seconds: 3600,
+      },
+    },
+  ],
+});
+test("what is closed for good stays closed, even if a later rule opens far too much", () => {
   for (const [title, [change, effect, why]] of Object.entries(examples)) {
     const decision = decide(invoke(change), undefined, careless);
     // What nobody closed is open now. That shows that the new rule does what it says.
@@ -405,6 +415,44 @@ test("what is closed for good stays closed, even if a later rule opens far too m
     assert.equal(decision.effect, held.length ? "deny" : "require_approval", title);
     for (const code of held) assert.ok(codes(decision).includes(code), title + ": " + code);
   }
+});
+
+test("the same in every combination, and nothing else is closed for good", () => {
+  const changes: readonly Risk[] = [
+    "workspace_write",
+    "process_exec",
+    "destructive",
+    "credential_use",
+  ];
+  const forGood = ({ risk, files: about, place, environment: env }: Omit<Case, "subject">) => {
+    const { type } = places[place];
+    const branch = place === "a protected branch" || place === "an unknown branch";
+    if (type === "case" && changes.includes(risk)) return true;
+    if (
+      type === "database" &&
+      (env === "production" || !["read_only", "evidence_read"].includes(risk))
+    )
+      return true;
+    if (type === "external" && ["read_only", "workspace_write", "process_exec"].includes(risk))
+      return true;
+    if (branch && risk !== "read_only" && risk !== "evidence_read") return true;
+    const closed = ["a secret file", "a file of Git", "a whole folder", "unknown"].includes(about);
+    return closed && risk !== "process_exec" && risk !== "evidence_read";
+  };
+  each((c) => {
+    // The careless rule wants somebody else to agree, and it needs to know the environment.
+    if (c.kind === "personal" || c.environment === "unknown") return;
+    if (!modes[c.mode].includes(c.risk)) return;
+    const effect = forGood(c) ? "deny" : "require_approval";
+    const one = facts({ ...c, subject: "agent" }),
+      other = facts({ ...c, subject: "user" });
+    assert.equal(decide(one, undefined, careless).effect, effect, JSON.stringify(c));
+    const untracked = { ...other, budget: "not_tracked" } as const;
+    assert.equal(decide(untracked, undefined, careless).effect, effect, JSON.stringify(c));
+    if (c.risk !== "process_exec") return;
+    const { tool: _, arguments: __, action: ___, ...rest } = one;
+    assert.equal(decide(create(rest), undefined, careless).effect, effect, JSON.stringify(c));
+  });
 });
 
 const words = (text: string) => text.trim().split(/\s+/);
