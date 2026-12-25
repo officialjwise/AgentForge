@@ -48,7 +48,8 @@ releasable artifacts exist; until then entries are grouped by phase.
   power, and a collector deletes what the service calls durable. A hold keeps every batch it
   protects when its case is narrowed, closed or revoked; a test now shows it. The service's log
   says once that a vault or a tenant is full, and once that it is over: a collector is only told
-  `storage_unavailable`.
+  `storage_unavailable`. A session no longer waits for ever when a job of the writer ends by an
+  exception: it ends with an error, and the collector sends the batch again.
 - **Tools.** `forge-evidence` with 22 commands, a synthetic test client, a benchmark and a fuzz harness.
 - **Kill test.** `native/forge-forensics/tests/kill/kill_points.py` ends the real ingestion service with
   SIGKILL at seeded random points and follows every answered batch in the ledger file. It shows what
