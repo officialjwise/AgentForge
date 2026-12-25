@@ -3,10 +3,12 @@
 package artifacts
 
 import (
+	"bytes"
 	"crypto/rand"
 	"errors"
 	"io/fs"
 	"os"
+	"path"
 	"regexp"
 	"strings"
 
@@ -55,18 +57,51 @@ func (s *Store) Put(tenant, mediaType string, content []byte) (domain.ArtifactRe
 	if err != nil {
 		return ref, err
 	}
-	if _, err := s.root.Lstat(dir + "/" + name); err == nil {
-		return ref, nil
+	// What is there is read before it is trusted. A damaged one is replaced below.
+	if info, err := s.root.Lstat(dir + "/" + name); err == nil && info.Mode().IsRegular() && info.Size() == int64(len(content)) {
+		if there, err := s.root.ReadFile(dir + "/" + name); err == nil && bytes.Equal(there, content) {
+			return ref, nil
+		}
 	}
-	if err := s.root.MkdirAll(dir, 0o700); err != nil {
-		return ref, err
+	if _, err := s.root.Lstat(dir); err != nil {
+		if err := s.root.MkdirAll(dir, 0o700); err != nil {
+			return ref, err
+		}
+		if err := errors.Join(s.sync("."), s.sync(path.Dir(dir))); err != nil {
+			return ref, err
+		}
 	}
 	temporary := dir + "/." + rand.Text()
-	if err := s.root.WriteFile(temporary, content, 0o400); err != nil {
+	if err := s.write(temporary, content); err != nil {
 		return ref, errors.Join(err, s.root.Remove(temporary))
 	}
 	// Two writers of the same content replace one file by an equal one.
-	return ref, s.root.Rename(temporary, dir+"/"+name)
+	if err := s.root.Rename(temporary, dir+"/"+name); err != nil {
+		return ref, errors.Join(err, s.root.Remove(temporary))
+	}
+	return ref, s.sync(dir)
+}
+
+// write makes a file and returns when its content is on disk. The name of it is not yet.
+func (s *Store) write(name string, content []byte) error {
+	f, err := s.root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o400)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(content)
+	if err == nil {
+		err = f.Sync()
+	}
+	return errors.Join(err, f.Close())
+}
+
+// sync returns when the names in a folder are on disk.
+func (s *Store) sync(dir string) error {
+	f, err := s.root.Open(dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(f.Sync(), f.Close())
 }
 
 // Get returns content and checks it against its digest.
