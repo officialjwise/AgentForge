@@ -169,7 +169,8 @@ func (b *Broker) place(ctx context.Context, tx *store.Tx, r WorkspaceRequest) (s
 		}
 		for _, t := range page {
 			after = t.Name
-			if !t.Report.Selectable() || fits(t) != nil {
+			// A fake backend isolates nothing, whatever its report says.
+			if !t.Report.Selectable() || fits(t) != nil || t.Kind == domain.Fake && !b.ChooseFake {
 				continue
 			}
 			if _, err := b.usable(ctx, t.ID); err == nil {

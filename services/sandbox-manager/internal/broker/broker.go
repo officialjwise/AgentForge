@@ -23,6 +23,9 @@ type Config struct {
 	Store  *store.Store
 	Policy policy.DecisionVerifier
 	Log    *slog.Logger
+	// ChooseFake lets the broker choose a fake backend by itself, which is for tests. Otherwise somebody
+	// has to name it, as they have to for the local one.
+	ChooseFake bool
 	// PerTenant limits the active runs of one tenant.
 	PerTenant int
 	// Patience is how long an accepted run waits for a backend that is not there.
@@ -167,7 +170,7 @@ func (b *Broker) Attach(ctx context.Context, w auth.Worker, adapter backend.Adap
 		return "", err
 	}
 	// Until 4D enrolls workers, nothing but its own word supports what a worker reports. A local one
-	// that claims isolation is wrong in any case.
+	// that claims isolation is wrong in any case. A fake one may, since tests need it (see ChooseFake).
 	if w.Kind == domain.Local && r.Capabilities.Isolation.Value != domain.TrustedLocalNone {
 		return "", domain.Errorf(domain.Invalid, "a local backend has no isolation")
 	}

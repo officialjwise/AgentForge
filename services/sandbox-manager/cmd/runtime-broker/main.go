@@ -181,7 +181,7 @@ func serve(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 	defer relay()
-	b, err := broker.Start(ctx, broker.Config{Store: s, Policy: decisions, Log: log})
+	b, err := broker.Start(ctx, broker.Config{Store: s, Policy: decisions, Log: log, ChooseFake: stage == "test"})
 	if err != nil {
 		return err
 	}
