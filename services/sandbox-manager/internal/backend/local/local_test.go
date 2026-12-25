@@ -3,6 +3,7 @@ package local
 import (
 	"errors"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/attemptlog"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/exec"
 )
@@ -298,7 +300,14 @@ func TestStopDuringRemoval(t *testing.T) {
 	}
 }
 
-// After a crash of the worker nobody can say how a process ended, and nothing starts it again.
+// following is a resume of the run of req.
+func following(req domain.StartRequest) domain.StartRequest {
+	req.Previous, req.Attempt, req.Token = req.Attempt, domain.NewID(domain.Attempt), req.Token+1
+	return req
+}
+
+// After a crash of the worker nobody can say how a process ended, and nothing starts it again. While it
+// may run, no other attempt of the run starts beside it.
 func TestCrash(t *testing.T) {
 	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
 	a, err := New(config)
@@ -324,9 +333,15 @@ func TestCrash(t *testing.T) {
 	if s, err := b.StartRun(t.Context(), req); err != nil || s.Phase != domain.PhaseIndeterminate {
 		t.Errorf("the same start again: %+v %v", s, err)
 	}
-	r, err := b.Cleanup(t.Context(), req.Run)
-	if err != nil || len(r.Retained) != 1 || r.Retained[0].Reason != "may_still_run" || r.Retained[0].Ref != started.Process {
-		t.Errorf("the process that may still run is not reported: %+v %v", r, err)
+	next := following(req)
+	for _, when := range []string{"before a cleanup", "after one", "after two"} {
+		if s, err := b.ResumeRun(t.Context(), next); !domain.Is(err, domain.OutcomeUnknown) {
+			t.Errorf("a second process beside the first, %s: %+v %v", when, s, err)
+		}
+		r, err := b.Cleanup(t.Context(), req.Run)
+		if err != nil || len(r.Retained) != 1 || r.Retained[0].Reason != "may_still_run" || r.Retained[0].Ref != started.Process || len(r.Removed) != 0 {
+			t.Errorf("the process that may still run is not reported, %s: %+v %v", when, r, err)
+		}
 	}
 	if files, err := b.Files(w.ID); err != nil {
 		t.Errorf("the workspace is lost: %v", err)
@@ -337,6 +352,79 @@ func TestCrash(t *testing.T) {
 	if syscall.Kill(int(started.PID), 0) == nil {
 		t.Error("closing a worker leaves its process behind")
 	}
+	// What it can say is that nobody is left in the group. A child outside of it is seen by nobody.
+	gone := []domain.CleanupItem{{Kind: "process_outside_group", Ref: started.Process, Reason: "cannot_be_seen"}}
+	if r, err := b.Cleanup(t.Context(), req.Run); err != nil || !slices.Equal(r.Retained, gone) || len(r.Removed) != 1 {
+		t.Errorf("after the end of the process: %+v %v", r, err)
+	}
+	if _, err := b.ResumeRun(t.Context(), next); err != nil {
+		t.Errorf("a resume after the end of the process: %v", err)
+	}
+}
+
+// A child that outlives the process that was started counts as well.
+func TestCrashLeavesChild(t *testing.T) {
+	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
+	first := osexec.Command("sh", "-c", "sleep 30 & sleep 0.1")
+	first.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := first.Run(); err != nil {
+		t.Fatal(err)
+	}
+	group := first.Process.Pid
+	defer syscall.Kill(-group, syscall.SIGKILL)
+	if syscall.Kill(group, 0) == nil {
+		t.Fatal("the first process has not ended")
+	}
+	log, err := attemptlog.Open(config.State)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := domain.StartRequest{Tenant: domain.NewID(domain.Tenant), Run: domain.NewID(domain.Run), Attempt: domain.NewID(domain.Attempt), Token: 1}
+	_, _, begun := log.Begin(req, 1)
+	_, recorded := log.Append(req.Attempt, domain.AttemptEvent{Kind: domain.ProcessStarted, Process: "prc", PID: int64(group), BootID: bootID()})
+	if err := errors.Join(begun, log.Intend(req.Attempt), recorded, log.Close()); err != nil {
+		t.Fatal(err)
+	}
+	b := adapter(t, config)
+	want := domain.CleanupItem{Kind: "process", Ref: "prc", Reason: "may_still_run"}
+	if r, err := b.Cleanup(t.Context(), req.Run); err != nil || !slices.Contains(r.Retained, want) {
+		t.Errorf("%+v %v", r, err)
+	}
+	syscall.Kill(-group, syscall.SIGKILL)
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if r, err := b.Cleanup(t.Context(), req.Run); err == nil && !slices.Contains(r.Retained, want) {
+			break
+		} else if time.Now().After(end) {
+			t.Fatalf("after its end: %+v %v", r, err)
+		}
+	}
+}
+
+// A crash between the intent and the start leaves no number to look for. The report says so all the same.
+func TestCrashWhileStarting(t *testing.T) {
+	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
+	s := slow{make(chan struct{}), make(chan struct{})}
+	first := config
+	first.Executor = s
+	a, err := New(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := start(t, a, workspace(t, a), nil, "sleep", "30")
+	<-s.reached
+	if err := a.log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	b := adapter(t, config)
+	r, err := b.Cleanup(t.Context(), req.Run)
+	if want := (domain.CleanupItem{Kind: "process", Ref: req.Attempt, Reason: "may_still_run"}); err != nil || len(r.Retained) != 1 || r.Retained[0] != want {
+		t.Errorf("%+v %v", r, err)
+	}
+	if _, err := b.ResumeRun(t.Context(), following(req)); !domain.Is(err, domain.OutcomeUnknown) {
+		t.Errorf("a resume beside a process that nobody can look for: %v", err)
+	}
+	close(s.go_)
+	a.Close()
 }
 
 // The directory of a workspace is not another one that takes its place while it is being opened.
