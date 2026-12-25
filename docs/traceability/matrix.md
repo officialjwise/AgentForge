@@ -83,7 +83,7 @@ Counts include both FR and NFR rows. Phases without rows (for example 2, 5, 9 ov
 | 2C | [02c-provenance-timeline-verifier.md](../../prompts/02c-provenance-timeline-verifier.md) | 4 | Planned |
 | 3A | [03a-api-foundation-persistence.md](../../prompts/03a-api-foundation-persistence.md) | 5 | Implemented (Phase 3A, [PR #18](https://github.com/officialjwise/AgentForge/pull/18), [PR #19](https://github.com/officialjwise/AgentForge/pull/19); three of them completed in 3B); not formally accepted |
 | 3B | [03b-identity-authorization-evidence-api.md](../../prompts/03b-identity-authorization-evidence-api.md) | 8 | 6 Implemented (Phase 3B, [PR #30](https://github.com/officialjwise/AgentForge/pull/30)), not formally accepted; FR-IDN-007 and FR-SEC-007 In progress |
-| 3C | [03c-platform-administration-foundation.md](../../prompts/03c-platform-administration-foundation.md) | 28 | 25 Implemented (Phase 3C), not formally accepted; FR-ADM-024, FR-ADM-028 and NFR-ADM-002 In progress |
+| 3C | [03c-platform-administration-foundation.md](../../prompts/03c-platform-administration-foundation.md) | 28 | 25 Implemented (Phase 3C), accepted for development only, 2026-12-25; FR-ADM-024, FR-ADM-028 and NFR-ADM-002 In progress |
 | 4A | [04a-backend-contract-workspace-lifecycle.md](../../prompts/04a-backend-contract-workspace-lifecycle.md) | 5 | Planned |
 | 4B | [04b-forgeterminal-execution.md](../../prompts/04b-forgeterminal-execution.md) | 5 | Planned |
 | 4C | [04c-container-isolation-egress.md](../../prompts/04c-container-isolation-egress.md) | 3 | Planned |
