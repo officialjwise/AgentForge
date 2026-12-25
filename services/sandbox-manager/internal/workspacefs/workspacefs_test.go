@@ -102,6 +102,11 @@ func TestLimits(t *testing.T) {
 	if content, _, truncated, err := f.Read("big", 1000); err != nil || len(content) != 10 || !truncated {
 		t.Errorf("%d bytes, %v, %v", len(content), truncated, err)
 	}
+	_, err = f.Stat("big", true)
+	want(t, "the digest of a large file", err, domain.FileTooLarge)
+	if info, err := f.Stat("big", false); err != nil || info.Size != 11 {
+		t.Errorf("without its digest: %+v, %v", info, err)
+	}
 }
 
 func TestListPages(t *testing.T) {

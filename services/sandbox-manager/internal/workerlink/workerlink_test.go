@@ -19,6 +19,7 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	runtimev1 "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1/runtimev1connect"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/workspacefs"
 )
 
 type service struct {
@@ -155,6 +156,102 @@ func TestSlowReader(t *testing.T) {
 	}
 	if last.Kind != domain.ProcessExited || want != lines+4 {
 		t.Errorf("the events end with %s, next number %d", last.Kind, want)
+	}
+}
+
+// stuck is a backend whose file calls wait, as on a disk that does not answer.
+type stuck struct {
+	backend.Adapter
+	on chan struct{}
+}
+
+type stuckFiles struct {
+	backend.Files
+	on chan struct{}
+}
+
+func (s stuck) Files(workspace string) (backend.Files, error) {
+	f, err := s.Adapter.Files(workspace)
+	return stuckFiles{f, s.on}, err
+}
+
+func (f stuckFiles) Stat(ctx context.Context, path string, withHash bool) (workspacefs.Info, error) {
+	<-f.on
+	return f.Files.Stat(ctx, path, withHash)
+}
+
+// However many calls work with files, a stop reaches its run.
+func TestStopPassesFileCalls(t *testing.T) {
+	a := stuck{scripted(t), make(chan struct{})}
+	s, address := listen(t, 0)
+	link, _ := join(t, s, address, a, 0)
+	stat := func(ctx context.Context, workspace string) error {
+		f, err := link.Files(workspace)
+		if err == nil {
+			_, err = f.Stat(ctx, "", false)
+		}
+		return err
+	}
+	stop := func(req domain.StartRequest) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		if err := link.CancelRun(ctx, domain.CancelRequest{Run: req.Run, Attempt: req.Attempt, Token: 1, Mode: domain.Terminate}); err != nil {
+			t.Fatalf("the stop waits for the files: %v", err)
+		}
+	}
+	first, second := launch(t, link, "sleep", "300"), launch(t, link, "sleep", "300")
+
+	// More than there are places. The rest waits at the broker and is served later.
+	const calls = parallel + 10
+	answers := make(chan error, calls)
+	impatient, leave := context.WithCancel(t.Context())
+	for range calls {
+		go func() { answers <- stat(t.Context(), first.Spec.WorkspaceID) }()
+	}
+	time.Sleep(200 * time.Millisecond)
+	stop(first)
+	for range calls {
+		a.on <- struct{}{}
+	}
+	for range calls {
+		if err := <-answers; err != nil {
+			t.Errorf("a call that waited: %v", err)
+		}
+	}
+
+	// The callers give up, and the worker is still at it.
+	for range parallel {
+		go func() { answers <- stat(impatient, first.Spec.WorkspaceID) }()
+	}
+	time.Sleep(200 * time.Millisecond)
+	leave()
+	for range parallel {
+		<-answers
+	}
+	if err := stat(t.Context(), second.Spec.WorkspaceID); !domain.Is(err, domain.BackendUnavailable) {
+		t.Errorf("a call that the worker has no place for: %v", err)
+	}
+	stop(second)
+	close(a.on)
+	for _, req := range []domain.StartRequest{first, second} {
+		events, err := link.Events(t.Context(), req.Run, req.Attempt, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var last domain.AttemptEvent
+		for last = range events {
+		}
+		if last.Exit == nil || last.Exit.Result() != domain.Killed {
+			t.Errorf("%+v", last)
+		}
+	}
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if err := stat(t.Context(), second.Spec.WorkspaceID); err == nil {
+			break
+		} else if time.Now().After(end) {
+			t.Fatalf("no place is free again: %v", err)
+		}
 	}
 }
 

@@ -273,6 +273,29 @@ func TestCancelWhileStarting(t *testing.T) {
 	}
 }
 
+// Removing a large tree takes long. A stop of another run does not wait for it.
+func TestStopDuringRemoval(t *testing.T) {
+	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}})
+	req := start(t, a, workspace(t, a), nil, "sleep", "30")
+	a.changing.Lock() // As DestroyWorkspace has it while it removes.
+	defer a.changing.Unlock()
+	stopped := make(chan error, 1)
+	go func() {
+		stopped <- a.CancelRun(t.Context(), domain.CancelRequest{Run: req.Run, Attempt: req.Attempt, Token: 1, Mode: domain.Terminate})
+	}()
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stop waits")
+	}
+	if all, _ := events(t, a, req); all[len(all)-1].Exit == nil && !all[len(all)-1].Cancelled {
+		t.Errorf("%+v", all[len(all)-1])
+	}
+}
+
 // After a crash of the worker nobody can say how a process ended, and nothing starts it again.
 func TestCrash(t *testing.T) {
 	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
