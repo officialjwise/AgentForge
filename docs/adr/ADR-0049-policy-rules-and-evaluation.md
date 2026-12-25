@@ -83,12 +83,12 @@ The default rules, one by one, stand in the [README of the package](../../packag
 - That a harmless name leads to a protected file through a link is the business of the workspace (4A), not of these rules.
 - In a personal workspace nobody can agree to anything destructive, not even to deleting a folder.
 - A credential in staging or production needs an `org_owner`, because that is the only role in both lists.
-- Rules of an organization and names of files that were made to be slow still take about 0.2 s for one decision. Nobody can store such rules before 5A.2.
+- Rules of an organization and names of files that were made to be slow still take about 0.1 s for one decision, and twice as long on a busy computer. Nobody can store such rules before 5A.2.
 - The lists of protected files and of files with secrets are provisional. Prompt 05c leaves the final list to the owner.
 
 ## Follow-ups
 
-- 5A.2: store decisions and approvals, and judge again right before a call is carried out. Before an organization can store rules of its own, make sure that they cannot slow down the decisions of others.
+- 5A.2: store decisions and approvals, and judge again right before a call is carried out. Whether an approval is there (5A-F03) is looked up at that moment, so it is not a fact that a rule can use. Before an organization can store rules of its own, make sure that they cannot slow down the decisions of others.
 - 5C: two requirements of prompt 05c need a tool that is cut to fit. Deleting more than one file or a folder needs approval (5C-F08), but the rules cannot count, so that is a tool of its own with the risk `destructive`. One write may have 8 MiB (5C-F07), but arguments have at most 256 KiB (5A-F14), so larger contents come by reference, with their digest in the arguments.
 - 5B and 5C: register the first tools. Reading a database in production, merging into a protected branch and asking for a copy of evidence stay closed until their phases open them.
 - 6E: rules for fetching from the internet. `credential_use` in a browser is denied by default there (6E-F08) and needs approval here. One of the two has to change.

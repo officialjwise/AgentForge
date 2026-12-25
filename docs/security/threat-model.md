@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.7 (after the corrections to Phase 3C were read again: two points in 10H.3; 1.6: after the security review of Phase 3C: section 10H updated, threat I-36; 1.5: Phase 3C: section 10H, threats I-20 to I-35, residual risk R-21; 1.4: Phases 3A and 3B: section 10G, boundary TB-16, residual risk R-20; 1.3: documentation correction, DEC-1D-66: D-04 no longer calls the loss ledger authenticated; 10F.3 adds its integrity limits, DC-SEN-044; 1.2: Phase 1D boundary: D-04, D-07, D-11 and 10F.3 updated; 1.1: Phase 1D section 10F: transport, spool and delivery, threats D-01 to D-12; 1.0: platform administration and managed execution planning amendment: actors T-A13 to T-A15, boundaries TB-13 to TB-15, threats TH-14 to TH-30, residual risks R-14 to R-19, section 10E; 0.9: Phase 1C accepted, section 10C statuses; 0.8 added the Phase 1C live results; 0.7 added the temporary public repository visibility, section 10D; 0.6 added the Phase 1C ForgeSensor file and network metadata; 0.5 the Phase 1B eBPF process events) |
+| Version | 1.8 (Phase 5A.1: section 10I, threats P-01 to P-09, a library that enforces nothing yet; after the corrections to Phase 3C were read again: two points in 10H.3; 1.6: after the security review of Phase 3C: section 10H updated, threat I-36; 1.5: Phase 3C: section 10H, threats I-20 to I-35, residual risk R-21; 1.4: Phases 3A and 3B: section 10G, boundary TB-16, residual risk R-20; 1.3: documentation correction, DEC-1D-66: D-04 no longer calls the loss ledger authenticated; 10F.3 adds its integrity limits, DC-SEN-044; 1.2: Phase 1D boundary: D-04, D-07, D-11 and 10F.3 updated; 1.1: Phase 1D section 10F: transport, spool and delivery, threats D-01 to D-12; 1.0: platform administration and managed execution planning amendment: actors T-A13 to T-A15, boundaries TB-13 to TB-15, threats TH-14 to TH-30, residual risks R-14 to R-19, section 10E; 0.9: Phase 1C accepted, section 10C statuses; 0.8 added the Phase 1C live results; 0.7 added the temporary public repository visibility, section 10D; 0.6 added the Phase 1C ForgeSensor file and network metadata; 0.5 the Phase 1B eBPF process events) |
 | Status | Draft; owner review pending; reviewed at every phase gate and fully in Phase 13 |
 | Date | 2026-12-24 (version 0.1: 2026-12-06) |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
@@ -833,6 +833,44 @@ All of it runs on development machines and in CI only, with synthetic staff, a s
 - **Custody is not tried.** Who keeps the recovery key, and how the contacts are reached, is open (OD-18). The tests make their own keys and throw them away.
 - **What is meant as evidence waits.** Bootstrap, recovery, grants and emergency access also belong into the evidence vault. They wait in a table until one is connected.
 
+## 10I. Phase 5A.1: the policy engine as a library
+
+This section covers the first part of Phase 5A: the rules, the decision about one call and the fingerprint of a call. How they work is in [ADR-0049](../adr/ADR-0049-policy-rules-and-evaluation.md) and [ADR-0050](../adr/ADR-0050-canonical-form-and-fingerprint-of-a-call.md). It refines TB-05 and TB-06.
+
+**Nothing calls the library yet, so it stops nobody.** The rows below say what the library answers, not what the platform enforces. Everything runs in tests with made-up organizations, people and calls. Files are in `packages/policy-engine/test`. Results are in the [Phase 5A.1 evidence](../evidence/phase-5a1/README.md).
+
+### 10I.1 Trust boundaries touched
+
+| Boundary | What crosses it | Controls |
+|---|---|---|
+| Caller to policy engine (TB-05) | Facts about one call, and the arguments that a model wrote | One reading that checks everything and gives back an object that nobody can change. Facts come from the caller's own records. "Unknown" is a value of its own |
+| Rules to policy engine | The bundle of the platform and that of an organization | A closed schema; a bundle that could hide a mistake is refused; the hash of each bundle is in every decision |
+| Tool registry to policy engine | The schema and the risk of a tool | An administrator states them. A listed part of JSON Schema only; the hash of the schema is part of the fingerprint |
+
+### 10I.2 Threats and mitigations
+
+| ID | STRIDE | Threat | Mitigation | Verifiable check | Requirement | Status |
+|---|---|---|---|---|---|---|
+| P-01 | E | A model that was told what to do by a web page or a file talks its way past the rules | No text is judged, only facts and names of files. The mode, the risk and the resources never come from the model | `purity.test.ts`; `call.test.ts`: "refuses facts that are missing, unknown or not possible" | FR-POL-001, FR-POL-004 | In progress |
+| P-02 | E | A mistake in a rule opens too much | No rule means no, and a denial always wins. An opening rule has to name everything it is about. The default rules are compared with the documents for every combination of facts, and what is closed for good stays closed even beside a rule that opens everything | `rules.test.ts`: "the default rules say what the documents say", "the same in every combination, and nothing else is closed for good"; `bundle.test.ts`: "refuses what could hide a mistake" | FR-POL-001 | In progress |
+| P-03 | E | An organization's administrator, or whoever took over their account, opens what the platform keeps closed | The format of an organization's rules has no `allow`. They count only for calls of that organization | `evaluate.test.ts`: "one more denial, or a bundle of the organization, never makes a decision weaker", "the rules of another organization never judge a call, and it is denied" | FR-POL-001 | In progress |
+| P-04 | E | Something that nobody knows is taken as harmless | A rule that holds back counts as soon as it may apply, one that opens only when it surely applies | `evaluate.test.ts`: "knowing less never makes a decision weaker" | FR-POL-001 | In progress |
+| P-05 | T, E | A protected file is named in another spelling | One spelling of a path; every other one is refused. Holding back ignores upper and lower case and looks through other forms of a character | `paths.test.ts`: "catches a protected file however it is written", "no character has a form that looks like another file" | FR-POL-001 | In progress |
+| P-06 | T | Another call is carried out than the one that somebody agreed to | The decision, the fingerprint and the arguments for the tool come from one object. Any change gives another fingerprint | `binding.test.ts`: "5A-N02: 10,000 calls, in any order of members, and with any one thing changed"; `call.test.ts`: "what is judged and what is fingerprinted come from one reading" | FR-POL-002 | In progress. Comparing it right before the call comes with 5A.2 |
+| P-07 | T | A tool changes after it was approved | The hash of its schema, its server and its version are part of the fingerprint | `binding.test.ts`: "another tool, another version of it or another action is another fingerprint"; `tool.test.ts`: "only a tool that was pinned here can be called" | FR-POL-002, FR-MCP-002 | In progress. The registry comes with 5A.3 |
+| P-08 | D | Rules, a schema or arguments are made to keep the engine busy | Limits for every input; no regular expression from outside; the time grows in step with the input | `evaluate.test.ts`: "nobody can make it stand still, with whatever rules and files"; `paths.test.ts`: "bounds the work, whatever a path or a glob looks like" | FR-POL-001 | In progress. The worst case measured is about 0.2 s |
+| P-09 | I | A secret in the arguments shows up in a refusal or a log | A refusal names the place and what is wrong, and never the value | `call.test.ts`: "a refusal never repeats a value" | FR-POL-005 | In progress |
+
+### 10I.3 Residual risks and open items
+
+- **The library enforces nothing.** Until 5A.2 to 5A.4 and the runtime of Phase 4 use its decisions, no rule protects anything.
+- **The facts are only as good as the caller.** A caller that states a wrong risk, mode or branch gets a wrong decision.
+- **Names of files are judged, not files.** A link with a harmless name can lead to a protected file. The workspace of 4A has to refuse it.
+- **Nobody knows which files a program touches.** The sandbox of 4C holds programs, not these rules.
+- **The lists of protected files and of files with secrets are provisional**, and so is who may agree to what. The owner decides about both.
+- **One decision can still take about 0.1 s** with rules of an organization and names of files that were made for that. No organization can store rules before 5A.2, which has to make sure that one organization cannot slow down another.
+- **The default rules have not been reviewed by somebody who did not write them.** That has to happen before the library is merged.
+
 ## 11. Maintenance
 
 - Each phase prompt adds a slice threat model, updates the relevant module table, and changes the status of mitigations only with evidence.
@@ -858,3 +896,4 @@ All of it runs on development machines and in CI only, with synthetic staff, a s
 | 1.5 | 2026-12-23 | Phase 3C, section 10H: trust boundaries of the administration API, the support path, the relay's work at the identity provider and the ceremonies; threats I-20 to I-35 with checks, Implemented at most (development machines and CI, synthetic staff, software passkey); residual risk R-21 (the relay process and the staff accounts), owner acknowledgment pending; I-06 updated after the first try with Google and GitHub. I-19, added with Phase 3B, was missing in the row for 1.4 |
 | 1.6 | 2026-12-24 | After an independent security review of Phase 3C: I-24, I-25, I-26, I-29, I-30 and I-33 updated and I-36 added; section 10H.1 says what the tables' checks of approvals stop and what not; three residual risks added to 10H.3. I-21 had changed with the rule that only a link adds a first passkey. The owner acknowledged R-14, R-18 and R-21 for development only. No status changed |
 | 1.7 | 2026-12-24 | The reviewer of Phase 3C read the corrections and named three more points of low weight: a setup link that is still open, a reset for somebody who is suspended, and a customer's connected accounts, which a reset leaves. Added to 10H.3. No status changed |
+| 1.8 | 2026-12-25 | Phase 5A.1, section 10I: the policy engine as a library; threats P-01 to P-09 with checks, In progress at most, because nothing calls it yet |
