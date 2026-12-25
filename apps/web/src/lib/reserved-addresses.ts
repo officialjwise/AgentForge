@@ -1,4 +1,4 @@
-import reserved from "@agentforge/contracts/addresses/reserved.v1.json";
+import reserved from "@agentforge/contracts/addresses/reserved.v1.json" with { type: "json" };
 
 /**
  * The addresses this app uses for its own routes, so no organization or project can have them. The
