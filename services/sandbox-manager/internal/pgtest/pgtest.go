@@ -4,6 +4,7 @@ package pgtest
 
 import (
 	"context"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -16,8 +17,11 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/migrations"
 )
 
-// Database has a pool per role.
-type Database struct{ Owner, Runtime, Relay *pgxpool.Pool }
+// Database has a pool per role, and the addresses for programs that connect by themselves.
+type Database struct {
+	Owner, Runtime, Relay          *pgxpool.Pool
+	OwnerURL, RuntimeURL, RelayURL string
+}
 
 // password is that of the two roles on the disposable server.
 const password = "synthetic-test-password"
@@ -82,5 +86,17 @@ func New(t testing.TB) Database {
 		t.Fatal(err)
 	}
 	d.Runtime, d.Relay = open("af_runtime"), open("af_runtime_relay")
+	at := func(role string) string {
+		u, err := url.Parse(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		u.Path = "/" + name
+		if role != "" {
+			u.User = url.UserPassword(role, password)
+		}
+		return u.String()
+	}
+	d.OwnerURL, d.RuntimeURL, d.RelayURL = at(""), at("af_runtime"), at("af_runtime_relay")
 	return d
 }

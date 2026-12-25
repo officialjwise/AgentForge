@@ -13,6 +13,7 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/fake"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/events"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/natstest"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/pgtest"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/store"
 )
@@ -63,7 +64,7 @@ func waiting(t *testing.T, db pgtest.Database) (open, dead int) {
 
 func TestRelay(t *testing.T) {
 	db := pgtest.New(t)
-	_, js := queue(t)
+	_, js := natstest.New(t)
 	if err := Setup(t.Context(), js, "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +130,7 @@ func TestRelay(t *testing.T) {
 // somebody can see them.
 func TestRelayWithoutStream(t *testing.T) {
 	db := pgtest.New(t)
-	_, js := queue(t)
+	_, js := natstest.New(t)
 	fill(t, db, 1)
 	r := relay(db, js)
 	for attempt := 1; attempt <= 3; attempt++ {
@@ -168,7 +169,7 @@ func TestRelayWithoutStream(t *testing.T) {
 // An event that is not the one of its row goes nowhere, and does not hold up the others.
 func TestRelayRefusesWrongEvent(t *testing.T) {
 	db := pgtest.New(t)
-	_, js := queue(t)
+	_, js := natstest.New(t)
 	if err := Setup(t.Context(), js, "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -186,5 +187,39 @@ func TestRelayRefusesWrongEvent(t *testing.T) {
  FROM runtime.outbox_events`).Scan(&good, &bad)
 	if err != nil || good != 2 || bad != 1 {
 		t.Errorf("%d published and %d refused, %v", good, bad, err)
+	}
+}
+
+func TestSetupTwice(t *testing.T) {
+	_, js := natstest.New(t)
+	for range 2 {
+		if err := Setup(t.Context(), js, "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stream, err := js.Stream(t.Context(), Stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := stream.CachedInfo().Config
+	if c.MaxBytes != 256<<20 || c.MaxAge != 14*24*time.Hour || c.Discard != jetstream.DiscardNew || c.Subjects[0] != "af.test.runtime.>" {
+		t.Errorf("%+v", c)
+	}
+}
+
+// What the relay asks before it starts: a stream that is not there or takes other subjects is refused.
+func TestCheck(t *testing.T) {
+	_, js := natstest.New(t)
+	if err := Check(t.Context(), js, "test"); err == nil || !strings.Contains(err.Error(), "does not exist") {
+		t.Errorf("without a stream: %v", err)
+	}
+	if err := Setup(t.Context(), js, "dev"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Check(t.Context(), js, "test"); err == nil || !strings.Contains(err.Error(), "another environment") {
+		t.Errorf("with the stream of another environment: %v", err)
+	}
+	if err := Check(t.Context(), js, "dev"); err != nil {
+		t.Error(err)
 	}
 }
