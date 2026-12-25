@@ -600,11 +600,124 @@ func TestWorkerNeverReturns(t *testing.T) {
 	}
 }
 
+// realBackend is a bench with a local backend that starts real processes, and one workspace on it.
+// Connect connects a worker as this backend once nobody else is connected as it.
+func realBackend(t *testing.T, change func(*Config)) (b *bench, a *local.Adapter, config local.Config, connect func(backend.Adapter) *cable, workspace string) {
+	t.Helper()
+	b = newBench(t, change)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	config = local.Config{State: t.TempDir(), Roots: []string{root}, Path: []string{"/bin", "/usr/bin"}, Build: "test"}
+	if a, err = local.New(config); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Close() })
+	var id string
+	connect = func(a backend.Adapter) *cable {
+		c := plug(a)
+		t.Cleanup(c.cut)
+		b.until("the backend is free", func() bool {
+			var err error
+			id, err = b.b.Attach(t.Context(), auth.Worker{Tenant: b.tenant, Name: "mac", Kind: domain.Local}, c, c.gone)
+			return err == nil
+		})
+		return c
+	}
+	connect(a).cut()
+	hash, err := RootHash(id, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	permission, err := b.b.AuthorizeRoot(t.Context(), b.tenant, id, root, b.decide(policy.AuthorizeRoot, id, hash))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := connect(a)
+	q := b.workspaceRequest(id, domain.Trusted)
+	q.Authorization = permission.ID
+	hash, _ = q.Hash()
+	q.Decision = b.decide(policy.CreateWorkspace, b.project, hash)
+	space, err := b.b.CreateWorkspace(t.Context(), b.tenant, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.cut()
+	return b, a, config, connect, space.ID
+}
+
 func (b *bench) spaceIs(w string, want statemachine.WorkspaceState) {
 	b.Helper()
 	if space, _, err := b.b.Workspace(b.Context(), b.tenant, w); err != nil || space.State != want {
 		b.Errorf("the workspace is %s and not %s, %v", space.State, want, err)
 	}
+}
+
+// A worker that has lost its records has removed nothing. Neither the report nor the state looks as if
+// it had, and the one that made the workspace can still remove it.
+func TestDestroyWithoutRecords(t *testing.T) {
+	b := newBench(t, nil)
+	dir := t.TempDir()
+	a := scripted(t, dir, fake.Report(domain.TrustedLocalNone))
+	id, c := b.attach("one", a)
+	w, other := b.workspace(id), b.workspace(id)
+	gone := func(w string) {
+		t.Helper()
+		r, err := b.b.DestroyWorkspace(t.Context(), b.tenant, w, 0)
+		if err != nil || len(r.Removed) != 1 || len(r.Retained) != 0 {
+			t.Errorf("by the worker that made it: %+v %v", r, err)
+		}
+		b.spaceIs(w, statemachine.WorkspaceTerminated)
+	}
+	gone(other)
+	c.cut()
+	a.Close()
+	_, c = b.attach("one", scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone))) // With another journal.
+	for _, when := range []string{"the first time", "again"} {
+		r, err := b.b.DestroyWorkspace(t.Context(), b.tenant, w, 0)
+		want := domain.CleanupItem{Kind: "file_tree", Ref: w, Reason: "may_still_exist"}
+		if err != nil || len(r.Removed) != 0 || !slices.Contains(r.Retained, want) {
+			t.Errorf("%s: %+v %v", when, r, err)
+		}
+		b.spaceIs(w, statemachine.WorkspaceFailed)
+	}
+	for _, hold := range []bool{true, false} {
+		if err := b.hold(w, hold); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.spaceIs(w, statemachine.WorkspaceFailed) // And not usable.
+	c.cut()
+	b.attach("one", scripted(t, dir, fake.Report(domain.TrustedLocalNone)))
+	gone(w)
+}
+
+// The same if the files could not be removed.
+func TestDestroyThatFails(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("nothing stops root from removing a file")
+	}
+	b, a, config, connect, w := realBackend(t, nil)
+	connect(a)
+	locked := filepath.Join(config.Roots[0], w, "locked")
+	for _, err := range []error{os.Mkdir(locked, 0o700), os.WriteFile(filepath.Join(locked, "file"), nil, 0o600), os.Chmod(locked, 0o500)} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer os.Chmod(locked, 0o700)
+	if r, err := b.b.DestroyWorkspace(t.Context(), b.tenant, w, 0); err != nil || len(r.Failed) != 1 || len(r.Removed) != 0 {
+		t.Errorf("%+v %v", r, err)
+	}
+	b.spaceIs(w, statemachine.WorkspaceFailed)
+	if err := os.Chmod(locked, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := b.b.DestroyWorkspace(t.Context(), b.tenant, w, 0); err != nil || len(r.Removed) != 1 {
+		t.Errorf("once it can be removed: %+v %v", r, err)
+	}
+	b.spaceIs(w, statemachine.WorkspaceTerminated)
 }
 
 func (b *bench) hold(w string, hold bool) error {
