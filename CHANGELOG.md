@@ -32,6 +32,10 @@ releasable artifacts exist; until then entries are grouped by phase.
 - A test of the library failed by chance in about one of five runs. It now tries the same made-up calls
   every time, and new ones with `THOROUGH` above 1. The
   [evidence page](docs/evidence/phase-5a1/README.md#a-test-that-could-fail-by-chance) has the numbers.
+- Its speed tests failed twice on a busy hosted computer. They now count the time in which a processor worked
+  for them, with the same limits. `pnpm measure` still goes by the clock. The
+  [evidence page](docs/evidence/phase-5a1/README.md#a-speed-test-that-failed-on-a-busy-computer) says what
+  they find and what they do not.
 
 ### Addresses that AgentForge uses itself (2026-12-24)
 
