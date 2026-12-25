@@ -32,6 +32,7 @@ lint-proto: tools
 # AGAINST is a Git reference of this repository, for example a commit or branch.
 AGAINST ?= origin/main
 breaking: tools
+	@git cat-file -e "$(AGAINST)^{commit}" || { echo "$(AGAINST) cannot be read, so nothing was compared" >&2; exit 1; }
 	@if git cat-file -e "$(AGAINST):packages/protobuf/buf.yaml" 2>/dev/null; then \
 	  gitdir=$$(cd "$$(git rev-parse --git-common-dir)" && pwd) && commit=$$(git rev-parse "$(AGAINST)") && \
 	  cd $(PROTO) && $(BIN)/buf breaking --against "$$gitdir#format=git,ref=$$commit,subdir=packages/protobuf"; \
