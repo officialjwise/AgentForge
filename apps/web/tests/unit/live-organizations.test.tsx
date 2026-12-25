@@ -558,6 +558,33 @@ describe("the live organization pages", () => {
     expect(host.textContent).not.toMatch(/Sample|simulat|Preview|Northwind/i);
   });
 
+  it("says who may create the first project, as the permission matrix has it", async () => {
+    nav.pathname = "/team-1";
+    const m = membership(1, { role: "auditor", permissions: [] });
+    serve({
+      "GET /api/v1/me/organizations": () => page([m]),
+      [`GET /api/v1/orgs/${m.id}`]: () => json(200, organization(m)),
+    });
+    await render(
+      <LiveWorkspaceLayout slug="team-1">
+        <LiveOrganizationStart />
+      </LiveWorkspaceLayout>,
+    );
+    await settle();
+    // project.create belongs to owners, admins and members: the same words as the Projects pages.
+    const matrix = JSON.parse(
+      readFileSync(
+        resolve(process.cwd(), "../../packages/contracts/authz/permission-matrix.v1.json"),
+        "utf8",
+      ),
+    ) as { actions: Record<string, { allow: string[] }> };
+    expect(matrix.actions["project.create"]!.allow).toEqual(["org_owner", "org_admin", "member"]);
+    expect(host.querySelector("main")?.textContent).toContain(
+      "An owner, admin or member can create one",
+    );
+    expect(host.querySelector("main a[href='/team-1/projects/new']")).toBeNull();
+  });
+
   it("shows a suspended organization as closed", async () => {
     nav.pathname = "/team-1";
     const m = membership(1, { status: "suspended" });

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import {
+  Alert,
   Avatar,
   Badge,
   Button,
@@ -321,6 +322,23 @@ export function ProjectEnvironments({ project }: { project: Project }) {
   const [problem, setProblem] = useState<Problem | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  // The name typed in the rename form, kept here so it survives reading the list again.
+  const [renameDraft, setRenameDraft] = useState("");
+  // Whether the list was read again because a rename was refused as out of date.
+  const [reread, setReread] = useState(false);
+  const startRename = (env: Environment) => {
+    setRenaming(env.id);
+    setRenameDraft(env.name);
+    setReread(false);
+  };
+  // After a 412 the list is read again from the start, so the next rename sends the new revision.
+  const readAgain = () => {
+    setRows(null);
+    setCursor(undefined);
+    setProblem(null);
+    setReread(true);
+    reload();
+  };
 
   const body = () => {
     if (first.state === "loading") return <Loading what="the environments" />;
@@ -364,8 +382,13 @@ export function ProjectEnvironments({ project }: { project: Project }) {
                   <RenameEnvironment
                     project={project}
                     environment={env}
+                    name={renameDraft}
+                    onName={setRenameDraft}
+                    reread={reread}
+                    onStale={readAgain}
                     onDone={(renamed) => {
                       setRenaming(null);
+                      setReread(false);
                       if (renamed) setRows(shown.map((x) => (x.id === env.id ? renamed : x)));
                     }}
                   />
@@ -387,7 +410,7 @@ export function ProjectEnvironments({ project }: { project: Project }) {
                             size="sm"
                             variant="ghost"
                             disabled={busy !== null}
-                            onClick={() => setRenaming(env.id)}
+                            onClick={() => startRename(env)}
                           >
                             Rename<span className="af-sr-only"> {env.name}</span>
                           </Button>
@@ -526,17 +549,28 @@ function NewEnvironment({
   );
 }
 
+/**
+ * Renaming against the revision the list was read at; a newer one is a 412, and "Try again" reads
+ * the list again (`onStale`). The typed name is the list's (`name`), so it is kept meanwhile.
+ */
 function RenameEnvironment({
   project,
   environment,
+  name,
+  onName,
+  reread,
+  onStale,
   onDone,
 }: {
   project: Project;
   environment: Environment;
+  name: string;
+  onName: (name: string) => void;
+  reread: boolean;
+  onStale: () => void;
   onDone: (renamed: Environment | null) => void;
 }) {
   const org = useLiveOrganization();
-  const [name, setName] = useState(environment.name);
   const [error, setError] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
@@ -568,7 +602,7 @@ function RenameEnvironment({
         maxLength={ENVIRONMENT_NAME_MAX}
         autoComplete="off"
         autoFocus
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => onName(e.target.value)}
       />
       <Button type="submit" variant="secondary" pending={busy}>
         {busy ? "Saving…" : "Save"}
@@ -576,7 +610,18 @@ function RenameEnvironment({
       <Button variant="ghost" disabled={busy} onClick={() => onDone(null)}>
         Cancel
       </Button>
-      {problem ? <LiveProblem problem={problem} /> : null}
+      {reread && !problem ? (
+        <Alert tone="info" title="Updated to the latest version">
+          Someone else changed this environment. The list now shows its current name, and the name
+          you typed is kept. Save again to rename it.
+        </Alert>
+      ) : null}
+      {problem ? (
+        <LiveProblem
+          problem={problem}
+          onRetry={problem.code === "precondition.failed" ? onStale : undefined}
+        />
+      ) : null}
     </form>
   );
 }

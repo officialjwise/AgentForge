@@ -61,6 +61,7 @@ import {
   LiveProjects,
   projectChange,
   projectFieldErrors,
+  rebaseDraft,
 } from "@/components/live/projects";
 import { liveCrumbs, LiveWorkspaceLayout, projectSlugIn } from "@/components/live/workspace/shell";
 import type { Problem } from "@/lib/problems";
@@ -170,13 +171,22 @@ describe("the projects API", () => {
         : page([project(1, { slug: "web-app" })], "c1");
     };
     const found = await findProject(client, ORG.id, "web");
-    expect(found.ok && found.data?.id).toBe(id("prj", 2));
+    expect(found.ok && found.data).toEqual({
+      project: expect.objectContaining({ id: id("prj", 2) }),
+      complete: true,
+    });
     expect(new URL(net.seen[0]!.url).searchParams.get("q")).toBe("web");
 
+    // Every matching project read, none at this address: there is none.
+    net.route = () => page([project(1, { slug: "web-app" })]);
+    const none = await findProject(client, ORG.id, "web");
+    expect(none.ok && none.data).toEqual({ project: null, complete: true });
+
+    // Stopped at the limit with more to read: not found among those read, which is not "none".
     net.seen = [];
     net.route = () => page([project(1, { slug: "web-app" })], "more");
     const missing = await findProject(client, ORG.id, "web");
-    expect(missing.ok && missing.data).toBeNull();
+    expect(missing.ok && missing.data).toEqual({ project: null, complete: false });
     expect(net.seen).toHaveLength(PROJECT_LOOKUP_PAGES);
   });
 
@@ -278,7 +288,12 @@ describe("the workspace frame's project", () => {
       { label: "Projects", href: "/team-1/projects" },
       { label: "New project" },
     ]);
-    const scope = (loaded: never) => ({ slug: "web", project: loaded, reload: () => {} });
+    const scope = (loaded: never) => ({
+      slug: "web",
+      project: loaded,
+      complete: true,
+      reload: () => {},
+    });
     expect(liveCrumbs("/projects/web", "/team-1", scope({ state: "loading" } as never))).toEqual([
       { label: "Projects", href: "/team-1/projects" },
       { label: "web" },
@@ -474,15 +489,32 @@ describe("the live Projects pages", () => {
     expect(host.querySelector("a[href='/team-1/projects']")).not.toBeNull();
   });
 
-  it("changes a project against the revision it read, and sends only what changed", async () => {
+  it("says the search stopped, not that there is no project, when it reached its limit", async () => {
+    // Every page is full and has another after it, and none holds the exact address.
+    serve({
+      [`GET /api/v1/orgs/${ORG.id}/projects`]: () =>
+        page([project(1, { slug: "far-away-2" })], "more"),
+    });
+    await render("/team-1/projects/far-away", <LiveProject />);
+    expect(host.querySelector("h1")?.textContent).toBe("Couldn't find this project");
+    expect(main().textContent).toContain(
+      `It isn't among the first ${PROJECT_LOOKUP_PAGES * 100} projects whose name or address matches`,
+    );
+    expect(main().textContent).not.toContain("Project not found");
+    expect(main().querySelector("a[href='/team-1/projects']")?.textContent).toBe("All projects");
+  });
+
+  it("changes a project against the revision it read, and after a 412 against the newer one", async () => {
     const p = project(1, { revision: 4 });
-    let patches = 0;
+    // Somebody else renamed it meanwhile: the server is at revision 5 and refuses any other.
+    const theirs = { ...p, name: "Project One", revision: 5 };
     serve({
       [`GET /api/v1/orgs/${ORG.id}/projects`]: () => page([p]),
-      [`PATCH /api/v1/orgs/${ORG.id}/projects/${p.id}`]: () =>
-        ++patches === 1
-          ? problem(412, "precondition.failed")
-          : json(200, { ...p, description: "Docs", revision: 5 }),
+      [`GET /api/v1/orgs/${ORG.id}/projects/${p.id}`]: () => json(200, theirs),
+      [`PATCH /api/v1/orgs/${ORG.id}/projects/${p.id}`]: (r) =>
+        r.headers.get("If-Match") === '"5"'
+          ? json(200, { ...theirs, description: "Docs", revision: 6 })
+          : problem(412, "precondition.failed"),
     });
     await render("/team-1/projects/project-1", <LiveProject />);
     expect(host.querySelector("h1")?.textContent).toBe("Project 1");
@@ -493,10 +525,40 @@ describe("the live Projects pages", () => {
     const first = posts()[0]!;
     expect(first.headers.get("If-Match")).toBe('"4"');
     expect(JSON.parse(net.bodies[net.seen.indexOf(first)]!)).toEqual({ description: "Docs" });
+    expect(main().textContent).toContain("Changed by someone else");
     expect(main().textContent).not.toContain("Saved.");
+
+    // "Try again" reads the project; their name shows, and the description typed here stays.
+    await act(async () => button("Try again")!.click());
+    await settle();
+    await settle();
+    expect(host.querySelector("h1")?.textContent).toBe("Project One");
+    expect(host.querySelector<HTMLInputElement>("#project-name")?.value).toBe("Project One");
+    expect(host.querySelector<HTMLTextAreaElement>("#project-description")?.value).toBe("Docs");
+    expect(main().textContent).toContain("Updated to the latest version");
+    expect(main().textContent).not.toContain("Changed by someone else");
+
     await act(async () => button("Save changes")!.click());
     await settle();
+    const second = posts()[1]!;
+    expect(second.headers.get("If-Match")).toBe('"5"');
+    // Only the description: the name they gave it is not put back.
+    expect(JSON.parse(net.bodies[net.seen.indexOf(second)]!)).toEqual({ description: "Docs" });
     expect(main().textContent).toContain("Saved.");
+    expect(posts()).toHaveLength(2);
+  });
+
+  it("puts a draft on top of a newer version, keeping only the fields the person changed", () => {
+    const before = { name: "A", slug: "a", description: "", visibility: "private" as const };
+    const after = {
+      name: "B",
+      slug: "b",
+      description: "Theirs",
+      visibility: "organization" as const,
+    };
+    const draft = { ...before, description: "Mine" };
+    expect(rebaseDraft(draft, before, after)).toEqual({ ...after, description: "Mine" });
+    expect(rebaseDraft(before, before, after)).toEqual(after);
   });
 
   it("archives after a confirmation, and an archived project can be restored, not changed", async () => {
@@ -700,6 +762,50 @@ describe("the live Projects pages", () => {
       await settle();
       expect(posts()[3]!.method).toBe("DELETE");
       expect(main().textContent).not.toContain("qa-2");
+    });
+
+    it("renames an environment after a 412 against the revision read again, keeping the typed name", async () => {
+      const p = project(1, { permissions: MANAGE });
+      let reads = 0;
+      serve({
+        ...base(p),
+        // Somebody else renamed it meanwhile: the server is at revision 3 and refuses any other.
+        [`GET /api/v1/orgs/${ORG.id}/projects/${p.id}/environments`]: () =>
+          ++reads === 1
+            ? page([env(1, { name: "prod", class: "production" })])
+            : page([env(1, { name: "prod-eu", class: "production", revision: 3 })]),
+        [`PATCH /api/v1/orgs/${ORG.id}/projects/${p.id}/environments/${id("env", 1)}`]: (r) =>
+          r.headers.get("If-Match") === '"3"'
+            ? json(200, env(1, { name: "prod-2", class: "production", revision: 4 }))
+            : problem(412, "precondition.failed"),
+      });
+      await render("/team-1/projects/project-1", <LiveProject />);
+      const renameProd = [...host.querySelectorAll("button")].find(
+        (b) => b.textContent === "Rename prod",
+      )!;
+      await act(async () => renameProd.click());
+      const field = `#environment-rename-${id("env", 1)}`;
+      await typeInto(field, "prod-2");
+      await act(async () => button("Save")!.click());
+      await settle();
+      expect(posts()[0]!.headers.get("If-Match")).toBe('"1"');
+      expect(main().textContent).toContain("Changed by someone else");
+
+      await act(async () => button("Try again")!.click());
+      await settle();
+      expect(reads).toBe(2);
+      expect(main().textContent).toContain("Updated to the latest version");
+      expect(host.querySelector<HTMLInputElement>(field)?.value).toBe("prod-2");
+      expect(main().textContent).toContain("New name for prod-eu");
+
+      await act(async () => button("Save")!.click());
+      await settle();
+      expect(posts()).toHaveLength(2);
+      expect(posts()[1]!.headers.get("If-Match")).toBe('"3"');
+      expect(JSON.parse(net.bodies[net.seen.indexOf(posts()[1]!)]!)).toEqual({ name: "prod-2" });
+      expect(host.querySelector(field)).toBeNull();
+      expect(main().textContent).toContain("prod-2");
+      expect(main().textContent).not.toContain("Changed by someone else");
     });
 
     it("shows both read-only in an archived project", async () => {
