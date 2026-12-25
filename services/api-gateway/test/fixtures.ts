@@ -1,7 +1,7 @@
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { Writable } from "node:stream";
 import type { Authenticator, Principal } from "../src/common/auth";
-import { external, uuid } from "../src/common/ids";
+import { uuid } from "../src/common/ids";
 import { logger } from "../src/common/logging";
 import type { Environment } from "../src/config/config";
 const secret = () => randomBytes(32).toString("hex");
@@ -53,7 +53,8 @@ export const user = (extra: Partial<Principal> = {}): Principal => ({
   id: uuid(),
   client: "forge-web",
   via: "bearer",
-  sessionRef: external("sid"),
+  // In the form that sessions.ts gives it.
+  sessionRef: randomBytes(32).toString("base64url"),
   authTime: now(),
   ...extra,
 });
