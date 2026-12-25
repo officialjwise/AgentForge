@@ -1,0 +1,90 @@
+// Path-safe workspace file API (4A-F13). Every operation goes
+// through os.Root; writes never follow symlinks; files with a link count above 1 are not written
+// on the local backend. Default size limit 8 MiB per call.
+syntax = "proto3";
+
+package forge.runtime.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1;runtimev1";
+
+enum EntryType {
+  ENTRY_TYPE_UNSPECIFIED = 0;
+  ENTRY_TYPE_FILE = 1;
+  ENTRY_TYPE_DIRECTORY = 2;
+  ENTRY_TYPE_SYMLINK = 3; // reported as such; never followed for writes
+  ENTRY_TYPE_OTHER = 4;
+}
+
+message FileInfo {
+  string path = 1; // relative, forward slashes, no "..", no leading "/"
+  EntryType type = 2;
+  uint64 size_bytes = 3;
+  string sha256 = 4; // files only, when requested
+  google.protobuf.Timestamp modified_at = 5;
+  string symlink_target = 6; // as stored; not resolved
+  uint32 link_count = 7;
+}
+
+message ReadFileRequest {
+  string workspace_id = 1;
+  string path = 2;
+  uint64 max_bytes = 3; // capped at the server limit
+}
+message ReadFileResponse {
+  bytes content = 1;
+  string sha256 = 2;
+  bool truncated = 3;
+}
+
+message ListFilesRequest {
+  string workspace_id = 1;
+  string path = 2;
+  string page_token = 3;
+  uint32 page_size = 4;
+}
+message ListFilesResponse {
+  repeated FileInfo entries = 1;
+  string next_page_token = 2;
+}
+
+message StatFileRequest {
+  string workspace_id = 1;
+  string path = 2;
+  bool with_hash = 3; // only for a file within the size limit (workspace.file_too_large otherwise)
+}
+message StatFileResponse {
+  FileInfo info = 1;
+}
+
+message CreateFileRequest {
+  string workspace_id = 1;
+  string path = 2;
+  bytes content = 3;
+  bool create_parents = 4;
+}
+message CreateFileResponse {
+  string sha256 = 1;
+}
+
+// Atomic replace that requires the hash of the current content (workspace.expected_hash_mismatch
+// otherwise).
+message EditFileRequest {
+  string workspace_id = 1;
+  string path = 2;
+  string expected_sha256 = 3;
+  bytes content = 4;
+}
+message EditFileResponse {
+  string new_sha256 = 1;
+  uint32 lines_added = 2;
+  uint32 lines_removed = 3;
+}
+
+message DeleteFileRequest {
+  string workspace_id = 1;
+  string path = 2;
+  string expected_sha256 = 3; // optional guard; empty means no guard
+}
+message DeleteFileResponse {}

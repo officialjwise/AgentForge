@@ -1,0 +1,85 @@
+{
+  "$comment": "The license of each Go module that the programs or tests are built from, read by a person, with the SHA-256 of its license files. tools/check-licenses.mjs compares.",
+  "modules": {
+    "connectrpc.com/connect": {
+      "license": "Apache-2.0",
+      "sha256": "595c92e7a9bc933c07da143f527d199e2fc3010e2afd8a8c0654c1f43bfa076c"
+    },
+    "github.com/antithesishq/antithesis-sdk-go": {
+      "license": "MIT",
+      "sha256": "c83c984b103721df0fbbab8b2d9a8d03453476e543003b00f1d0e67f94fed425"
+    },
+    "github.com/golang-jwt/jwt/v5": {
+      "license": "MIT",
+      "sha256": "fe26ca41577b9b2b4448050a24b25e5753af66b5d5945d5d36094e7790bfcb2f"
+    },
+    "github.com/jackc/pgpassfile": {
+      "license": "MIT",
+      "sha256": "adb1663fda031df8f4344aa68f299fd87d80353e31339406742ded21dae65702"
+    },
+    "github.com/jackc/pgservicefile": {
+      "license": "MIT",
+      "sha256": "fc505773403fe869ed64cc2235cdd13988a427bb7e3a7e7004a3f4b27420f8fc"
+    },
+    "github.com/jackc/pgx/v5": {
+      "license": "MIT",
+      "sha256": "467f95e074fe23079a5623ed652619682692041b8551da27e3c2ddb9659a1507"
+    },
+    "github.com/jackc/puddle/v2": {
+      "license": "MIT",
+      "sha256": "2d50e98a4900b4d6457a38d39c1432fdc156fc2f7b365f2e33ec9344acbb0057"
+    },
+    "github.com/klauspost/compress": {
+      "license": "BSD-3-Clause AND Apache-2.0 AND MIT",
+      "sha256": "0d9e582ee4bff57bf1189c9e514e6da7ce277f9cd3bc2d488b22fbb39a6d87cf"
+    },
+    "github.com/minio/highwayhash": {
+      "license": "Apache-2.0",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    "github.com/nats-io/jwt/v2": {
+      "license": "Apache-2.0",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    "github.com/nats-io/nats-server/v2": {
+      "license": "Apache-2.0",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    "github.com/nats-io/nats.go": {
+      "license": "Apache-2.0",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    "github.com/nats-io/nkeys": {
+      "license": "Apache-2.0",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    "github.com/nats-io/nuid": {
+      "license": "Apache-2.0",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    "golang.org/x/crypto": {
+      "license": "BSD-3-Clause",
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+    },
+    "golang.org/x/sync": {
+      "license": "BSD-3-Clause",
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+    },
+    "golang.org/x/sys": {
+      "license": "BSD-3-Clause",
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+    },
+    "golang.org/x/text": {
+      "license": "BSD-3-Clause",
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+    },
+    "golang.org/x/time": {
+      "license": "BSD-3-Clause",
+      "sha256": "911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad"
+    },
+    "google.golang.org/protobuf": {
+      "license": "BSD-3-Clause",
+      "sha256": "4835612df0098ca95f8e7d9e3bffcb02358d435dbb38057c844c99d7f725eb20"
+    }
+  }
+}

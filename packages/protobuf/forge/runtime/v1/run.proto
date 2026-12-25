@@ -1,0 +1,141 @@
+// Runs and attempts (4A-F04 to 4A-F07, 4A-F09 to 4A-F11).
+// Transition tables: docs/architecture/runtime-state-machines.md sections 1 and 2.
+syntax = "proto3";
+
+package forge.runtime.v1;
+
+import "forge/runtime/v1/common.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1;runtimev1";
+
+enum RunState {
+  RUN_STATE_UNSPECIFIED = 0;
+  RUN_STATE_ACCEPTED = 1;
+  RUN_STATE_PROVISIONING = 2;
+  RUN_STATE_READY = 3;
+  RUN_STATE_RUNNING = 4;
+  RUN_STATE_STOPPING = 5;
+  RUN_STATE_EXITED = 6;
+  RUN_STATE_LOST = 7;
+  RUN_STATE_RECONCILING = 8;
+  RUN_STATE_UNKNOWN_OUTCOME = 9;
+  RUN_STATE_FAILED = 10;
+  RUN_STATE_CLEANING_UP = 11;
+  RUN_STATE_CLOSED = 12;
+}
+
+// Terminal result carried by EXITED (prompt 04 section 8).
+enum RunResult {
+  RUN_RESULT_UNSPECIFIED = 0;
+  RUN_RESULT_SUCCEEDED = 1;
+  RUN_RESULT_FAILED = 2;
+  RUN_RESULT_CANCELLED = 3;
+  RUN_RESULT_TIMED_OUT = 4;
+  RUN_RESULT_KILLED = 5;
+}
+
+enum AttemptState {
+  ATTEMPT_STATE_UNSPECIFIED = 0;
+  ATTEMPT_STATE_CREATED = 1;
+  ATTEMPT_STATE_DISPATCHED = 2; // persisted before the adapter is called (persist first)
+  ATTEMPT_STATE_STARTED = 3; // the adapter confirmed the start
+  ATTEMPT_STATE_FINISHED = 4; // terminal, with an exit
+  ATTEMPT_STATE_LOST = 5;
+  ATTEMPT_STATE_UNKNOWN_OUTCOME = 6; // terminal; never replayed automatically
+  ATTEMPT_STATE_NOT_STARTED = 7; // terminal; the adapter confirmed it never started
+  ATTEMPT_STATE_SUPERSEDED = 8; // terminal; a newer attempt holds the fencing token
+}
+
+enum CancelMode {
+  CANCEL_MODE_UNSPECIFIED = 0;
+  CANCEL_MODE_GRACEFUL = 1; // signal, wait grace (default 10 s), then terminate
+  CANCEL_MODE_TERMINATE = 2; // immediate kill
+}
+
+// The command of a run. 4A's basic executor uses argv only; shell mode and PTY are 4B.
+message Command {
+  repeated string argv = 1; // argv[0] is resolved inside the workspace or allowlist
+  string working_directory = 2; // relative to the workspace root
+  // Environment passed to the child: an explicit allowlist. The worker's own environment is never
+  // inherited (4A-F16).
+  map<string, string> environment = 3;
+}
+
+// Everything that determines what a run does. spec_hash is computed over the canonical
+// projection defined in docs/architecture/runtime-state-machines.md section 6.
+message RunSpec {
+  string workspace_id = 1; // wsp_
+  Trust trust = 2;
+  Command command = 3;
+  ResourceLimits limits = 4;
+  ComputeProfileRef profile = 5;
+  // Minimum isolation the caller requires. Untrusted implies at least CONTAINER (4A-F07).
+  IsolationLevel required_isolation = 6;
+}
+
+// Why a process ended. A stop that arrives after the process ended by itself changes nothing, so
+// SELF stays the truth in that case.
+enum StopCause {
+  STOP_CAUSE_UNSPECIFIED = 0;
+  STOP_CAUSE_SELF = 1;
+  STOP_CAUSE_CANCELLED = 2; // ended within the grace period of a graceful cancel
+  STOP_CAUSE_TIMED_OUT = 3; // wall timeout
+  STOP_CAUSE_KILLED = 4; // terminate mode, or the grace period ran out
+}
+
+message ExitStatus {
+  // Exactly one of exit_code or signal is set.
+  oneof outcome {
+    int32 exit_code = 1;
+    string signal = 2; // for example "SIGKILL"
+  }
+  google.protobuf.Duration duration = 3;
+  bool output_truncated = 4;
+  StopCause cause = 5;
+}
+
+message Attempt {
+  string attempt_id = 1; // att_
+  string run_id = 2;
+  uint32 attempt_no = 3; // 1, 2, ...
+  string parent_attempt_id = 4; // empty for the first attempt
+  string backend_id = 5;
+  AttemptState state = 6;
+  uint64 fencing_token = 7; // strictly increasing per run (ADR-0051 decision 7)
+  google.protobuf.Timestamp started_at = 8;
+  google.protobuf.Timestamp ended_at = 9;
+  ExitStatus exit = 10;
+  string decision_ref = 11; // pdc_; every attempt has a decision of its own
+}
+
+message Run {
+  string run_id = 1; // run_
+  string tenant_id = 2; // from the verified decision
+  string project_id = 3; // from the verified decision
+  string principal_id = 4; // from the verified decision
+  string workspace_id = 5;
+  string backend_id = 6;
+  string idempotency_key = 7;
+  string spec_hash = 8; // "sha256:" and 64 lowercase hex digits
+  string decision_ref = 9; // pdc_; of the newest attempt
+  RunState state = 10;
+  RunResult result = 11; // set only in EXITED and later
+  repeated Attempt attempts = 12;
+  google.protobuf.Timestamp created_at = 13;
+  google.protobuf.Timestamp updated_at = 14;
+  uint64 version = 15;
+  string reason_code = 16; // registry code when the run failed or its outcome is unknown
+  // From the verified decision, never from the caller (FR-POL-004), for example "agent".
+  string mode = 17;
+  // True in UNKNOWN_OUTCOME: the worker cannot say whether a process of the run still runs. The run is
+  // neither stopped nor finished, and nobody can use its workspace. Somebody has to look at the
+  // machine of the worker. The cleanup report says what is known.
+  bool needs_attention = 18;
+}
+
+message ListArtifactsResponse {
+  repeated ArtifactRef artifacts = 1;
+  string next_page_token = 2;
+}
