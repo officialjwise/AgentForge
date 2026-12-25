@@ -6,6 +6,19 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### The API's side of the vault connection (2026-12-25)
+
+- The customer API can ask an evidence vault: one signed request, one answer, and nothing is shown
+  without the vault's custody record and the API's own record of the outcome. **No real vault is
+  connected.** It is tested against a made-up one, and by default the settings name none.
+- A vault that is slow, busy, stopped or not verified for more than 26 hours ends in the same clear
+  refusal, 503 `evidence.store_unavailable`. A call is ended after 8 seconds and never repeated.
+- When nobody knows how a release ended, the record says so, and a job tells the vault.
+- `pnpm evidence:keys` makes the keys for a workstation. Six new settings, `EVIDENCE_*`; with those of
+  staging or production the API refuses to start when they name a vault. Migration 0025.
+  [ADR-0052](docs/adr/ADR-0052-reading-evidence-through-the-vault.md) has the decisions and what is
+  still missing.
+
 ### Three more cases of a staff reset (2026-12-25)
 
 - Tests only. `live/staff.test.ts` now also covers a setup link that nobody had opened before the

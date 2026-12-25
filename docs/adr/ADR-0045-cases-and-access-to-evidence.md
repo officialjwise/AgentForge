@@ -12,7 +12,7 @@
 
 Evidence may be read only by people who work on a case, for the purpose of that case, and every access must be on record (FR-IDN-007). Two components are involved. The API knows people, roles and cases. The evidence vault (Phase 2B) keeps the evidence and a custody record that nobody can rewrite. They have separate databases, so no transaction spans both.
 
-The vault is not on `main` yet. Phase 3B therefore builds everything on the API's side against an interface and answers "unavailable" where the vault is missing.
+When this was written, the vault was not on `main`. Phase 3B therefore built everything on the API's side against an interface and answers "unavailable" where the vault is missing. The vault is on `main` since 2026-12-25; how the API asks it is in [ADR-0052](ADR-0052-reading-evidence-through-the-vault.md).
 
 ## Decision
 
@@ -69,7 +69,7 @@ The vault is not on `main` yet. Phase 3B therefore builds everything on the API'
 
 ### Negative and risks
 
-- **Not connected yet.** All tests use a synthetic store. Reading real evidence, confirming a scope and comparing both records are open until Phase 2B is on `main`.
+- **Not connected yet.** All tests use a synthetic store or a made-up vault. Reading from the real vault process, confirming a scope and comparing both records are open ([ADR-0052](ADR-0052-reading-evidence-through-the-vault.md), follow-ups).
 - In a managed organization with one member nobody can read evidence, because nobody can add them to a case. An owner who opens a case cannot see it either until they are let in. Somebody who works alone uses a personal workspace ([ADR-0048](ADR-0048-personal-workspaces.md)).
 - A scope cannot name a workload or a run, and it cannot be "this source, or that period". A case that needs that takes wider conditions than necessary.
 - The API cannot offer a list of sources. People type the identifier, and a mistyped one simply finds nothing.
@@ -79,7 +79,7 @@ The vault is not on `main` yet. Phase 3B therefore builds everything on the API'
 
 | Item | Where |
 |---|---|
-| Connect the vault: confirm scopes, sign requests, compare records | Joint slice of Phases 2B and 3B |
+| Connect the vault. Signed requests and the records around them are built ([ADR-0052](ADR-0052-reading-evidence-through-the-vault.md)); confirming scopes, comparing records and reading from the real process are open | Joint slice of Phases 2B and 3B |
 | Export bundles, and what the redaction profile `standard` removes from them | Phase 2B; verified in Phase 2C |
 | Timeline and verification with real evidence. The vault's interface has neither yet | Phase 2C |
 | Full case management: findings, notes, assignments, legal hold requests | Phase 8B, on top of this case |

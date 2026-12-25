@@ -62,8 +62,8 @@ Decisions above DEC-1D-95, and register entries that the published register does
 | G-1 (CI action pins) | Open; CI hygiene, which does not hold up the gate |
 | Live sign-in with Google and GitHub | In verification: some steps passed, others not run |
 | Formal acceptance of 3A and 3B | Not given; not a condition for starting 4A |
-| Evidence part | **Blocked.** [Prompt 03 section 17](../../prompts/03-identity-control-plane.md) needs 2B merged and a vault behind the evidence API (timelines and verification reports are not part of it; they belong to the 2C gate). PR #34 merged the contracts and pure rules; PR #39 merged the vault on 2026-12-25. No vault is connected to the evidence API yet: the connection is not built, and traceability row FR-IDN-007 still says so |
-| The joint vault slice of ADR-0040 section 12.5 | Not started; needed for the full gate |
+| Evidence part | **Blocked.** [Prompt 03 section 17](../../prompts/03-identity-control-plane.md) needs 2B merged and a vault behind the evidence API (timelines and verification reports are not part of it; they belong to the 2C gate). PR #34 merged the contracts and pure rules; PR #39 merged the vault on 2026-12-25. No vault is connected to the evidence API yet. The API's side is built and tested against a made-up vault ([ADR-0052](../adr/ADR-0052-reading-evidence-through-the-vault.md)); confirming scopes, the vault process that stays open and the first real reads are missing |
+| The joint vault slice of ADR-0040 section 12.5 | Begun on the API's side ([ADR-0052](../adr/ADR-0052-reading-evidence-through-the-vault.md)); needed for the full gate |
 
 **The evidence dependency, settled on 2026-12-24.** Daniel decided that evidence timelines and verification reports belong to the 2C gate. Prompts 03 and 04 now say so. The evidence part of the Phase 3 gate can pass once the vault is merged and connected (2B); the timeline and verification items are verified at the 2C gate, and the Phase 3 gate report lists them as "2C gate", not as Blocked.
 
