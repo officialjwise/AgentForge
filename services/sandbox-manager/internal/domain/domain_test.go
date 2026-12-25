@@ -116,6 +116,16 @@ func TestSatisfies(t *testing.T) {
 	if isolated(TrustedLocalNone).Selectable() || unverified.Selectable() || !isolated(Container).Selectable() {
 		t.Error("only verified isolation may be selected without being named")
 	}
+	// FR-RUN-009. Isolation alone is not enough.
+	for name, change := range map[string]func(*CapabilityReport){
+		"tenancy":      func(r *CapabilityReport) { r.Tenancy.Status = NotVerified },
+		"architecture": func(r *CapabilityReport) { r.Architecture.Status = NotVerified },
+	} {
+		r := isolated(Container)
+		if change(&r); r.Selectable() {
+			t.Errorf("a backend whose %s is not verified was selected without being named", name)
+		}
+	}
 }
 
 func TestReportsThatClaimTooMuch(t *testing.T) {

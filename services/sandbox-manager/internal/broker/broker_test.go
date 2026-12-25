@@ -69,6 +69,12 @@ func TestRunToTheEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 4A-F14. Nobody has looked through the output yet, and nobody has asked for it to be kept longer.
+	var marks []string
+	if err := b.db.Owner.QueryRow(t.Context(), "SELECT array_agg(redaction_state||'/'||retention_class) FROM runtime.artifacts").Scan(&marks); err != nil {
+		t.Fatal(err)
+	}
+	same(t, "what is stored about the artifact", marks, "not_reviewed/standard")
 	if space, _, err := b.b.Workspace(t.Context(), b.tenant, w); err != nil || space.State != statemachine.WorkspaceIdle {
 		t.Errorf("the workspace is %s, %v", space.State, err)
 	}
@@ -1621,6 +1627,16 @@ func TestAttach(t *testing.T) {
 	_, err = b.b.Attach(t.Context(), auth.Worker{Tenant: b.tenant, Name: "empty", Kind: domain.Fake}, wire, wire.gone)
 	refuses(t, "an empty report", err, domain.Invalid)
 
+	// 4A-F03. A backend that is not quite well says so, and still takes work.
+	a.SetHealth(domain.Health{State: domain.Degraded, ReasonCodes: []string{"test.slow"}})
+	b.until("it is stored as degraded", func() bool {
+		var state string
+		err := b.db.Owner.QueryRow(t.Context(), "SELECT status||':'||connected FROM runtime.backends WHERE name='one'").Scan(&state)
+		return err == nil && state == "degraded:true"
+	})
+	if _, err := b.b.CreateWorkspace(t.Context(), b.tenant, b.workspaceRequest(id, domain.Trusted)); err != nil {
+		t.Errorf("a workspace on a degraded backend: %v", err)
+	}
 	a.SetHealth(domain.Health{State: domain.Unavailable, ReasonCodes: []string{"test"}})
 	_, err = b.b.CreateWorkspace(t.Context(), b.tenant, b.workspaceRequest(id, domain.Trusted))
 	refuses(t, "a workspace on a backend that is not well", err, domain.BackendUnavailable)
