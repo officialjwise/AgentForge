@@ -2,7 +2,7 @@
 
 What was run for Phase 2B, where, and with which result. Last updated 2026-12-25.
 
-**The vault is implemented for development. The phase is not complete and not accepted.** An independent review of commit `18409103` found nothing critical or high; what was changed after it, and what was run on the changed commit, is in section 15. The same reviewer then checked these changes and found the vault ready to merge for development (section 16). Pull request #39 was merged on 2026-12-25. Sections 2 to 9 ran on one Mac, with synthetic data and test keys. The hosted jobs of the pull request ran the same tests on Linux x86-64 with GCC 13 and Clang 18, under AddressSanitizer and ThreadSanitizer, and passed (section 2). Nothing here shows what a real loss of power does to a real disk.
+**The vault is implemented for development. The phase is not complete and not accepted.** An independent review of commit `18409103` found nothing critical or high; what was changed after it, and what was run on the changed commit, is in section 15. The same reviewer then checked these changes and found the vault ready to merge for development (section 16). What was done with its nine low findings is in section 17. Pull request #39 was merged on 2026-12-25. Sections 2 to 9 ran on one Mac, with synthetic data and test keys. The hosted jobs of the pull request ran the same tests on Linux x86-64 with GCC 13 and Clang 18, under AddressSanitizer and ThreadSanitizer, and passed (section 2). Nothing here shows what a real loss of power does to a real disk.
 
 The wire protocol is unchanged: transport 1.0, with the same messages, fields and limits as before. The design is [ADR-0040](../../adr/ADR-0040-development-evidence-vault.md), adopted for development only; its section 15 lists where the code does not follow it yet. How to use the vault is in the [module's README](../../../native/forge-forensics/README.md). The contracts and pure rules came first and have [a record of their own](foundation.md), with their hosted runs, fuzzing and deliberate mistakes.
 
@@ -85,7 +85,7 @@ Earlier: run 51385006169 on `8cbff66b`: 20 of 20 passed. So did run 51403758491 
 | 6. Custody for every operation; tampering is found | Local: section 7 |
 | 7. Isolation matrix; a hold blocks a disposition; tombstone | Local: section 8 |
 | 8. Full and redacted bundles that verify with the library of 2A | Local: section 9 |
-| 9. Sanitizers, fuzzing, benchmarks | AddressSanitizer and ThreadSanitizer: the hosted jobs, section 2. Fuzzing: section 11. The throughput benchmarks and the time to open at 100, 1,000 and 10,000 batches: section 10, measured on the Mac only. **Open:** whether the measured times to open are acceptable is the owner's decision with the design of ADR-0040, section 15 |
+| 9. Sanitizers, fuzzing, benchmarks | AddressSanitizer and ThreadSanitizer: the hosted jobs, section 2. Fuzzing: section 11. The throughput benchmarks and the time to open at 100, 1,000 and 10,000 batches: section 10, measured on the Mac only; on `e0b92f91` at 100 and 1,000 batches only, on battery. **Open:** whether the measured times to open are acceptable is the owner's decision with the design of ADR-0040, section 15 |
 | 10. Documents updated, pull request merged | Documents: done in this change. The pull request of the vault, [#39](https://github.com/officialjwise/AgentForge/pull/39), was merged on 2026-12-25 at 05:20Z as `3bc977a1`, under the owner's authorization of the night before, after the independent reviewer had confirmed its final commit `56ee4384` (section 16). The merge accepts nothing: the phase is the owner's to accept |
 
 ## 4. Crash matrix
@@ -134,7 +134,7 @@ What is checked:
 
 Check 6 is the one that cannot be talked round. The others rest on what the service says and on counts, and the client goes on from the number the service names. A batch that was lost and then sent again would look the same to them as a batch that stayed. An entry that is written again has another hash.
 
-**The script was changed four times on the day, each time after a result. All runs are listed. Runs 1 to 4 do not count. Run 5 was the first complete one; runs 6 and 7 repeat it with the same script: run 6 on the code that the independent review read, run 7 on the code after the corrections that followed it.**
+**The script was changed four times on the day, each time after a result. All runs are listed. Runs 1 to 4 do not count. Run 5 was the first complete one; runs 6, 7 and 8 repeat it with the same script: run 6 on the code that the independent review read, run 7 on the code after the corrections that followed it, run 8 on the code after the two corrections of section 17.**
 
 | Run | Script | Seeds | Result |
 |---|---|---|---|
@@ -146,8 +146,12 @@ Check 6 is the one that cannot be talked round. The others rest on what the serv
 | 6 | `110f4b34`, unchanged | The same six: all complete, none stopped | **No breach.** 48 vaults, 1,200 kills: 311 while starting, 889 while a client was sending |
 | 7, first start | `110f4b34`, unchanged | 20261223 begun; how far it came is not known | Cut off on 2026-12-24 when the Mac was shut down because of heat. The log was lost with it. Not counted. It ran on `59e93827` |
 | 7 | `110f4b34`, unchanged | The same six: all complete, none stopped | **No breach.** 48 vaults, 1,200 kills: 307 while starting, 893 while a client was sending |
+| 8, first start | `110f4b34`, unchanged | None started | Stopped after 10 seconds, at 15:04Z on 2026-12-25, before any kill. The author's private script checks first that the build is complete, and that check was wrong: it could never pass. One line of that private script was changed; the kill test itself was not |
+| 8 | `110f4b34`, unchanged | The same six: all complete, none stopped | **No breach.** 48 vaults, 1,200 kills: 307 while starting, 893 while a client was sending |
 
 Runs 3 to 5 used the programs built from `8cbff66b`. The three later commits change only the script. Run 6 used the programs built from the code of `ba81fd85`, with the checkout at `efe728c0`, on 2026-12-24 from 02:04Z.
+
+**Run 8 in numbers.** On the programs and the checkout of `e0b92f91`, 2026-12-25, 15:04Z to 15:58Z, with three minutes' rest between two seeds. The service had answered 9,714 batches before it was killed. At the closings the vaults held 10,168: those, 129 that were stored but not answered yet when the kill came, and the 325 batches of the closings themselves. All 10,168 were followed in the ledger files, in 133 streams. Of the 1,200 kills, 604 were followed at once by a verification: 559 said "pass" and 45 "incomplete"; none said "fail". In 22 rounds the kill came before the client had connected, and in 11 the client learned nothing from the service. The Mac went on battery at 15:19Z, during the rest after the second seed, and the seeds after that took longer (section 10). The whole run took 54 minutes, run 7 took 46.
 
 **Run 7 in numbers.** On the programs and the checkout of `f34be329`, 2026-12-25, 00:22Z to 01:08Z, with three minutes' rest between two seeds. The service had answered 10,723 batches before it was killed. At the closings the vaults held 11,190: those, 148 that were stored but not answered yet when the kill came, and the 319 batches of the closings themselves. All 11,190 were followed in the ledger files, in 127 streams. Of the 1,200 kills, 593 were followed at once by a verification: 547 said "pass" and 46 "incomplete"; none said "fail". In 16 rounds the kill came before the client had connected, and in 7 the client learned nothing from the service.
 
@@ -306,7 +310,27 @@ One-minute load average at the start of the series: 2.78, 3.62, 3.16, 2.21, 2.69
 
 Exit status 4 is the command line's status for "the vault cannot be opened, read or written now". A command waits at most 5 seconds for the tenant's lock and then ends with `lock_timeout`, which is a refusal code of the access contract. A refused query wrote nothing on standard output and one line on standard error. No query was answered as a success wrongly.
 
-**The earlier measurement**, on 2026-12-23 between 18:44Z and 18:51Z, with the Release build of `49daaf88` (code of the product of `8cbff66b`) and the machine under load (one-minute load average 6 to 11): at 100 batches `vault status` took 0.32 s to 0.42 s and a query 0.73 s to 0.76 s; at 1,000 batches 3.1 s to 3.2 s and 6.3 s to 8.3 s; of three queries at once at 1,000 batches one was answered and two were refused after 5.03 s. The tables above replace it: they are on the final code and a quieter machine. The two measurements differ in the code of the product and in the load of the machine; which of the two made the difference was not examined.
+**The earlier measurement**, on 2026-12-23 between 18:44Z and 18:51Z, with the Release build of `49daaf88` (code of the product of `8cbff66b`) and the machine under load (one-minute load average 6 to 11): at 100 batches `vault status` took 0.32 s to 0.42 s and a query 0.73 s to 0.76 s; at 1,000 batches 3.1 s to 3.2 s and 6.3 s to 8.3 s; of three queries at once at 1,000 batches one was answered and two were refused after 5.03 s. The tables above replace it: they are on the final code and a quieter machine. The two measurements differ in the code of the product and in the load of the machine; which of the two made the difference was not examined. Seen since: they differ in the power source as well (next paragraph).
+
+**Measured again on `e0b92f91`, on battery**, on 2026-12-25 between 11:34Z and 11:45Z, after the two corrections of section 17. Same machine, Release build, 100 and 1,000 batches. This time the Mac ran on its battery, and macOS had its low power mode on; that was seen only after the run. By the log of macOS it ran on the charger during the measurements of 2026-12-24 and on battery during the one of 2026-12-23. **10,000 batches were not measured on this commit. The repeat on mains power has not been run.**
+
+| Case | Flush | Batches | Repetitions | Records per second | Time per batch: p50 | p95 | p99 | Median of the first tenth and of the last tenth | Stored | Opening the vault again |
+|---|---|---|---|---|---|---|---|---|---|---|
+| loopback | full | 100 | 3 | 1,789, 1,813, 1,897 | 54, 54, 52 ms | 72, 67, 61 ms | 84, 80, 79 ms | 56 and 55 ms; 52 and 56 ms; 52 and 54 ms | 35 MB | 0.64 s, 0.64 s, 0.63 s |
+| signed | full | 100 | 3 | 1,791, 1,283, 1,688 | 54, 61, 53 ms | 61, 110, 72 ms | 68, 311, 113 ms | 55 and 59 ms; 58 and 56 ms; 55 and 51 ms | 40 MB | 0.65 s, 0.65 s, 0.64 s |
+| loopback | full | 1,000 | 3 | 1,871, 1,691, 1,688 | 52, 53, 54 ms | 67, 79, 81 ms | 78, 187, 197 ms | 53 and 52 ms; 55 and 51 ms; 54 and 54 ms | 353 to 354 MB | 6.11 s, 6.49 s, 6.11 s |
+| signed | full | 1,000 | 3 | 1,726, 1,816, 1,779 | 53, 53, 54 ms | 64, 60, 61 ms | 149, 65, 67 ms | 54 and 53 ms; 54 and 54 ms; 54 and 53 ms | 398 MB | 6.17 s, 6.22 s, 6.27 s |
+
+| Batches | Size of the vault | Time to fill it | `vault status` | `query` | `custody verify` | `ledger verify` |
+|---|---|---|---|---|---|---|
+| 100 | 35 MB | 6 s | 0.32 s, 0.32 s, 0.33 s | 0.67 s, 0.68 s, 0.67 s | 0.33 s, 0.34 s, 0.37 s | 1.22 s |
+| 1,000 | 352 MB | 58 s | 3.16 s, 3.02 s, 3.05 s | 6.50 s, 6.39 s, 6.19 s | 3.01 s, 3.01 s, 3.11 s | 11.44 s |
+
+Three queries at the same time for one tenant, at 100 batches: Round 1: 3 answered, after 0.68 s, 1.34 s, 2.00 s. Round 2: 3 answered, after 1.33 s, 1.99 s, 1.99 s. At 1,000 batches: Round 1: 1 answered, after 6.25 s; 2 refused after 5.03 s, 5.04 s. Round 2: 1 answered, after 6.19 s; 2 refused after 5.03 s, 5.04 s, each with exit status 4, `lock_timeout` on standard error and nothing on standard output. One-minute load average at the start of the series: 3.39, 3.47, 3.53, 4.21; memory pressure level 2.
+
+- **Storing** was about as fast as on 2026-12-24, with a median of 52 to 61 ms for a batch. The second repetition of "signed, 100" was slower than the others (1,283 records per second); why was not examined.
+- **Reading and verifying** took about 1.6 to 1.8 times as long as on 2026-12-24. The code behind `vault status`, `query`, `custody verify` and `ledger verify` is the same in `22a86fd8` and `e0b92f91`, so the corrections do not explain it. The low power mode fits: the measurement of 2026-12-23, also on battery, gave similar times. So does run 8 of the kill test, with the same programs from start to end: its first two seeds, on external power, took 313 s and 296 s, about as long as in run 7 (320 s and 317 s); the four after the Mac went on battery took 1.4 to 1.5 times as long as in run 7. That is not proof for the times in this table; the repeat on mains power would show it.
+- **What it means for an access call:** on battery one query of 1,000 batches took longer than the 6 seconds that a call from the API gets. Derived, and not measured with `access` itself: such a call would then be refused for a tenant of more than roughly 900 such batches, not 1,500.
 
 **What a caller receives when a lock is not free**, run on 2026-12-23 at 22:16Z with the Debug programs of `ba81fd85`, on a new small vault, while another process held the lock:
 
@@ -391,7 +415,8 @@ No collector in this repository knows the wider meanings, so none was tested wit
 | The error path of a certificate whose key cannot be hashed | NOT RUN on the server's side |
 | An independent review of the order of ingestion and of the integrity rules, which the owner asked for | Done on 2026-12-24 on commit `18409103` by a separate, read-only session: no critical and no high finding (section 15). On 2026-12-25 the same reviewer checked the corrections made after it: nothing critical, high or medium is open (section 16) |
 | The benchmarks ran on one Mac only, with other programs idle beside them, each size from one vault | A known limit. No number here is a capacity claim. Nothing was measured on Linux, on another disk, with several tenants or streams at once, or with batches of another size |
-| The time to open a tenant grows in step with the number of its batches (section 10) | A known limit, the measured side of the deviation of ADR-0040, section 15. At 10,000 batches of 100 records a query took 37 s on this Mac. Derived, and not measured with `access` itself: an access call with the API's limit of 6 seconds would be refused for a tenant of more than roughly 1,500 such batches, and with the highest limit of 30 seconds for more than roughly 8,000. For the owner, with the design of ADR-0040, section 15 |
+| The benchmarks on `e0b92f91` with the Mac on mains power, and at 10,000 batches on that commit | NOT RUN. The numbers for 10,000 batches are those of `22a86fd8` |
+| The time to open a tenant grows in step with the number of its batches (section 10) | A known limit, the measured side of the deviation of ADR-0040, section 15. At 10,000 batches of 100 records a query took 37 s on this Mac. Derived, and not measured with `access` itself: an access call with the API's limit of 6 seconds would be refused for a tenant of more than roughly 1,500 such batches, and with the highest limit of 30 seconds for more than roughly 8,000. With the Mac on battery a query at 1,000 batches took 6.2 s to 6.5 s, so there the first number is roughly 900. For the owner, with the design of ADR-0040, section 15 |
 | A development vault with the default quota of 2 GiB holds about 6,100 batches of 100 records | A known limit of the default, observed once (section 10). The quota is raised with `forge-evidence policy set`. A full vault refuses and removes nothing |
 | One of the 83 deliberate mistakes of the third campaign is noticed by no test: a second flush of a kept end of a log | By the author's reading no result depends on it (section 11). The 67 mistakes that were noticed on `a9fd917a` were not run again on `efe728c0` |
 | The test file system refuses every use of a file after a failed write or flush, which is stricter than a real disk | A known limit of the tests. It hid one missing check of a safeguard, which now has a test (section 11). Other places where the test file system is stricter than a real disk were not searched for; for the independent review |
@@ -434,7 +459,7 @@ The owner decided the open points of the review the same day (DEC-1D-300, record
 | F9, low, against a claim | A manifest that names withheld batches does not pass the released 1.0 schema | **Document corrected**, and since 1.2 a manifest names its minor version and a reader refuses a later one than it knows ([DC-EVD-030](../../planning/deferred-capabilities.md)) |
 | F5, low, against a claim | "A late call leaves one `release_refused` record" held for one of two cases | **Document and a comment corrected.** The third case, an answer that left and is recorded as failed, is open ([DC-EVD-020](../../planning/deferred-capabilities.md)) |
 | F3, low | Registering a case reads every tenant's custody ledger | **Document corrected** ([DC-EVD-029](../../planning/deferred-capabilities.md)) |
-| F7, low | A session could wait for ever for the answer to a batch whose job ended in an exception | **Fixed** (`8a2118f4`). The session gets an ERROR `internal_error` and ends, the collector sends the batch again, and the log says `job_failed`. Open ([DC-EVD-022](../../planning/deferred-capabilities.md)): what the state above the log does after such an exception is not tested |
+| F7, low | A session could wait for ever for the answer to a batch whose job ended in an exception | **Fixed** (`8a2118f4`). The session gets an ERROR `internal_error` and ends, the collector sends the batch again, and the log says `job_failed`. The same for the answer to a HELLO was corrected on 2026-12-25 (section 17). Open ([DC-EVD-022](../../planning/deferred-capabilities.md)): what the state above the log does after such an exception is not tested |
 | F4, F6, F8, F10, F12, note N3 | Low: the time limit is checked for reads only; a move into place is two steps on a real disk; quotas are counted by each process; the newest custody record can go as a torn end; the kill test cannot tell "no welcome" from "a welcome that names nothing"; two clocks in one call | **Not changed.** One register entry each: DC-EVD-019, DC-EVD-021, DC-EVD-023 to DC-EVD-025 and DC-EVD-027 |
 
 **What a reader of bundles must know.** The released schemas of 1.0 and 1.1 are unchanged, their vectors keep their bytes, and the reader of this repository reads all three versions. Every bundle the vault writes from now on carries the two new members, so it needs a 1.2 reader: the released 1.0 and 1.1 schemas allow no other member and do not pass it.
@@ -492,8 +517,53 @@ The session that made the independent review checked the corrections of section 
 
 **`56ee4384` is `5ce82d8e` with main at `7f76992d` merged in.** The merge had conflicts in three documents and changed no code of the vault: `native/`, `scripts/`, `cmake/`, `.github/` and the root build files are the same objects in both. The reviewer built and ran nothing on this commit and relied on that. Hosted run 51724929523 on it passed 20 of 20 jobs. One of them, "Native Linux (gcc-13)", passed at its second attempt; its first was cancelled after 30 minutes while tools were still being installed, before anything was built.
 
-**Findings of this check: nine, all low or notes.** None of them can lose, change or wrongly acknowledge evidence, and none had to be fixed before the merge. One says that the correction of F7 is not complete. The others are about one tenant that slows the others in rarer cases, what is recorded while a lock is held, one check in the reader of bundles, missing tests, the service's log, and wording. They are **open** at the commit that adds this section. Corrections and tests are being prepared in a change of their own; what is not corrected goes into the register.
+**Findings of this check: nine, all low or notes.** None of them can lose, change or wrongly acknowledge evidence, and none had to be fixed before the merge. One says that the correction of F7 is not complete. The others are about one tenant that slows the others in rarer cases, what is recorded while a lock is held, one check in the reader of bundles, missing tests, the service's log, and wording. They are **open** at the commit that adds this section. What was done with each of them is in section 17.
 
 **The merge.** Pull request #39 was merged on 2026-12-25 at 05:20:25Z as `3bc977a1`, whose tree is that of `56ee4384`. Hosted run 51731067690 on that merge passed 20 of 20 jobs at the first attempt.
 
 **Not shown by this check.** A real loss of power and a real full disk were not tried, and the crash matrix did not run under ThreadSanitizer. The benchmarks of section 10 were not run again on the corrected code. Linux was tested by the hosted jobs only.
+
+## 17. What followed from the reviewer's check (2026-12-25)
+
+The check of section 16 left nine findings open, all low or notes. This section says what was done with each. The change was written with Claude Opus 5.6 by the author's session, after pull request #39 was merged. It is reviewed by the session that made the check, before it is merged. That session read `e0b92f91` on 2026-12-25 and asked for no change of code. It found that ADR-0040 and DC-EVD-032 said too little about which programs keep two of the vault's locks, and for how long; both are corrected. It also found that no test would notice a start that reads the log of refusals without its lock; that test is registered in DC-EVD-032 and not written.
+
+| Finding | What it is | What was done |
+|---|---|---|
+| G1 | The correction of F7 was not complete. A session could still wait for ever for the answer to its HELLO when the writer's job for it ended in an exception | **Fixed.** Only the job holds the promise of an answer now, so the wait ends with the job. The session gets an error and ends, the service goes on, and the collector comes again. One new test ([DC-EVD-022](../../planning/deferred-capabilities.md)) |
+| G2 | A program that opened the vault kept the lock of the log of refusals without a tenant until it had opened all tenants, and the service waited for that lock the usual 5 seconds | **Half fixed.** The lock is given back as soon as that log is read. One new test. Open: the service's own wait for this lock is not shorter. A refusal that cannot be written at once would need a bounded place to wait in, because the contract's summaries count something else ([DC-EVD-032](../../planning/deferred-capabilities.md)). It has to be settled before the vault process that stays open is merged |
+| G3 | A large tenant that is opened after the start holds up the others while it is read | **Stated** in ADR-0040 and [DC-EVD-031](../../planning/deferred-capabilities.md). Not changed |
+| G4 | No test of this repository noticed six of the reviewer's mistakes in the code that opens a tenant later and in the waits for locks | **Five tests added**; they notice all six (below) |
+| G5 | The service's log does not say what a later opening repaired, nor which tenants were never opened | Registered ([DC-EVD-033](../../planning/deferred-capabilities.md)) |
+| G6, G7 | ADR-0040 did not say that the waits of several held tenants add up, nor what a held lock costs the records of refusals and of signs of life | **Stated** in ADR-0040 |
+| G8 | The reader of bundles accepts a manifest of version 1.2 that does not name what is not redacted | Registered ([DC-EVD-034](../../planning/deferred-capabilities.md)). The vault always writes both members |
+| G9 | Records that spoke of the review as something to come | Corrected with pull request [#69](https://github.com/officialjwise/AgentForge/pull/69) |
+
+**Run on the Mac of section 1**, Debug build, on 2026-12-25 from 09:45Z to 09:57Z. The run was made before the change was committed; the files under `native/` are those of the commits `58b112d0` and `8f0c755a`, compared by checksum. The merge of `main` at `ac540631` after them changes nothing under `native/`.
+
+| Check | Result |
+|---|---|
+| All native tests except the crash matrix | **PASS**: 1,493 passed, 0 failed, 2 skipped by design (they need logs of the Linux lab) |
+| Crash matrix, now with six tests of `AnswerAfterAStopTest` | **PASS**: 37 of 37 |
+| `clang-tidy` 18 and `clang-format` 18 on the five changed sources; portability script | **PASS**, no finding. `clang-tidy` ran on `ingestor_test.cpp` in this run; the other four files had no finding in the call of 07:21Z and have not changed since |
+| Nine deliberate mistakes, each taken out again | **All nine noticed**, by the tests named below. The checksum of the change was the same after each of them |
+| Kill test, six seeds, on `e0b92f91` | **PASS**: no breach in 48 vaults and 1,200 kills, all six seeds complete, none stopped (run 8 in section 4A). A first start ended in the author's own check of the build, before any kill |
+| Benchmarks of section 10, on `e0b92f91` | **RUN on battery** at 100 and 1,000 batches: storing about as fast as before, reading took about 1.6 to 1.8 times as long (section 10). **NOT RUN**: 10,000 batches on this commit, and the repeat on mains power |
+| Hosted jobs, with Linux and the sanitizers | Run 51766847615 on `e0b92f91`: **20 of 20 jobs passed at the first attempt** |
+
+**Two earlier calls of this run stopped, and both are named here.**
+
+- The first, from 07:21Z to 07:31Z, ended with exit 8, which means that a check failed and the mistakes were not begun. The check was `clang-tidy`: a new test copied a string where it should have moved it. All tests had passed. The test was corrected; no product code and no rule was changed.
+- The second, from 07:32Z to 07:34Z, ended with exit 7, which means that a deliberate mistake could not be taken out again. Six of the nine had been put in by then, and all six were noticed. The private tool looked for a text that stood in the file three times. The file was restored from Git, and the tool now keeps a copy of each file and compares checksums. The run in the table above began again with the first mistake.
+
+| Deliberate mistake | Noticed by |
+|---|---|
+| A HELLO for a tenant that is not free is answered with "nothing held" instead of an error (reviewer) | `AHelloForATenantThatIsNotFreeIsAnErrorAndNeverNothingHeld` |
+| A later opening that finds damage does not close the tenant (reviewer) | `DamageBehindALockThatWasHeldAtTheStartClosesTheTenantWhenItIsOpened` |
+| A later opening skips recovery (reviewer) | `ATenantThatIsOpenedLaterIsRecoveredAndFlushedAsAtAStart`, in the crash matrix |
+| The shortened wait stays in force afterwards (reviewer) | `AHelloForATenantThatIsNotFreeIsAnErrorAndNeverNothingHeld` |
+| The last upkeep before a stop does not wait for a lock (reviewer; two places, one mistake each) | `TheLastUpkeepWaitsForATenantThatIsNotFree` |
+| The check for silent streams waits for a lock again (reviewer) | `TheCheckForSilentStreamsDoesNotWaitForATenantThatIsNotFree` |
+| The session keeps the promise of the answer to a HELLO beside the job (G1) | `ASessionWhoseHelloEndedInAnExceptionEndsAndTheCollectorComesAgain`, as a time-out: the session waits for ever, which was the fault |
+| The lock of the log of refusals is kept while the tenants are opened (G2) | `AStartDoesNotKeepTheLogWithoutATenantWhileItOpensTheTenants` |
+
+The tests were written with the mistakes known. The reviewer had written tests of its own for the first three; these were adapted, not copied.
