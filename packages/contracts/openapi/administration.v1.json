@@ -5971,8 +5971,8 @@
       "post": {
         "operationId": "resetUserMfa",
         "tags": ["Customers"],
-        "summary": "Remove a customer's password and second factor",
-        "description": "Class C: a second person has to approve it in every case. The password goes as well, because whoever knew only that could register a second factor of their own. The way back is “Forgot password?” on the sign-in page, whose link goes to the person's address. The person and the administrators of their organizations are told. The request stays in state approved until the identity provider has done it. The reason is shown to whoever it concerns: it stands in their own audit trail and in the email about it.",
+        "summary": "Remove every way in which a customer signs in",
+        "description": "Class C: a second person has to approve it in every case. The person gets a new account at the identity provider, with the same name and address and nothing else. So the password, the second factor and connected Google and GitHub accounts are gone, every session is over, and no page or link from before works any more. In AgentForge everything stays as it is. The way back is “Forgot password?” on the sign-in page, whose link goes to the person's address. A disabled account can be reset as well, and stays disabled. Nobody can sign in to the account before the identity provider has done its part, and until then the request stays in state approved. The reason is shown to whoever it concerns: it stands in their own audit trail and in the email about it.",
         "x-agentforge-duty": { "user.mfa.reset": "C" },
         "security": [{ "session": [], "csrf": [] }],
         "parameters": [

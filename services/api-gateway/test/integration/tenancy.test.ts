@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import reserved from "@agentforge/contracts/addresses/reserved.v1.json";
 import { matrix, permissions } from "../../src/authz/engine";
 import { external, internal, uuid } from "../../src/common/ids";
 import { scoped } from "../../src/db/transaction";
@@ -126,6 +127,46 @@ test("organizations", async (t) => {
     assert.equal(r.status, 429);
     assert.equal(r.code, "quota.exceeded");
   });
+  await t.test(
+    "an address of the app's own pages is refused, and whoever has one keeps it",
+    async () => {
+      const owner = await f.person(),
+        org = await f.organization(owner);
+      const mine = async () => (await owner.as("GET", "/api/v1/me/organizations")).json.data.length;
+      for (const slug of reserved.organization) {
+        const body = { name: "Lookalike", slug };
+        const created = await owner.as("POST", "/api/v1/orgs", { body });
+        const moved = await owner.as("PATCH", org.url, { body: { slug }, revision: 1 });
+        for (const r of [created, moved]) {
+          assert.equal(r.status, 409, slug);
+          assert.equal(r.code, "resource.conflict");
+          assert.equal(r.json.reason, "address_reserved");
+        }
+      }
+      assert.equal(await mine(), 1);
+      assert.equal((await owner.as("GET", org.url)).json.slug, org.slug);
+      // The list is about whole addresses. One that only begins like an entry is free.
+      const near = "api-" + randomUUID();
+      assert.equal(
+        (await owner.as("POST", "/api/v1/orgs", { body: { name: "Near", slug: near } })).status,
+        201,
+      );
+      // An organization from before the list keeps its address and can be renamed, also by a client
+      // that sends the address along.
+      const [early, another] = reserved.organization as [string, string];
+      await f.beyond("UPDATE control.organizations SET slug=$2 WHERE id=$1", [org.uuid, early]);
+      const same = { name: "Same address", slug: early };
+      const renamed = await owner.as("PATCH", org.url, { body: same, revision: 1 });
+      assert.equal(renamed.status, 200, JSON.stringify(renamed.json));
+      assert.equal(renamed.json.slug, early);
+      const swapped = await owner.as("PATCH", org.url, { body: { slug: another }, revision: 2 });
+      assert.equal(swapped.json.reason, "address_reserved");
+      const left = await owner.as("PATCH", org.url, { body: { slug: org.slug }, revision: 2 });
+      assert.equal(left.status, 200);
+      const back = await owner.as("PATCH", org.url, { body: { slug: early }, revision: 3 });
+      assert.equal(back.json.reason, "address_reserved");
+    },
+  );
   await t.test("changes need the current version, the role and a second factor", async () => {
     const { org, admin, member, owner } = await staffed(f);
     const body = { name: "Northwind" };
@@ -547,6 +588,26 @@ test("projects and environments", async (t) => {
     );
     const events = await f.events(org);
     assert.equal(events.filter((e) => e.event_type === "project.created").length, 1);
+  });
+  await t.test("a project cannot have the address of the page that creates one", async () => {
+    const p = await create(owner, {});
+    for (const slug of reserved.project) {
+      const created = await owner.as("POST", url, { body: { name: "New", slug } });
+      const moved = await owner.as("PATCH", p.url, { body: { slug }, revision: 1 });
+      for (const r of [created, moved]) {
+        assert.equal(r.status, 409, slug);
+        assert.equal(r.code, "resource.conflict");
+        assert.equal(r.json.reason, "address_reserved");
+      }
+      // One that already has it keeps it.
+      await f.beyond("UPDATE control.projects SET slug=$2 WHERE id=$1", [
+        internal("prj", p.id),
+        slug,
+      ]);
+      const same = await owner.as("PATCH", p.url, { body: { name: "Kept", slug }, revision: 1 });
+      assert.equal(same.status, 200, JSON.stringify(same.json));
+      assert.equal(same.json.slug, slug);
+    }
   });
   await t.test("a private project exists only for its people and for oversight roles", async () => {
     const p = await create(member, { visibility: "private" });

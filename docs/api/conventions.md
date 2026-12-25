@@ -109,7 +109,7 @@ Errors use Problem Details (RFC 9457) with AgentForge extension members. `code` 
 - `type` stays `about:blank` until the documentation has a public origin, which is an owner decision (OD-03).
 - `title` is the name of the status. There is no free text: nothing in an error repeats input, SQL, a stack trace, an internal host name or another tenant's data.
 - `errors[].code` is the JSON Schema keyword that failed, or `invalid` for a rule that a schema cannot express.
-- `reason` is present when one code covers several situations that a person has to handle differently, for example `resource.conflict` with `case_closed` or `already_member`. The OpenAPI document lists the values. Clients branch on `code` and use `reason` for the wording; an unknown reason is treated like none.
+- `reason` is present when one code covers several situations that a person has to handle differently, for example `resource.conflict` with `case_closed`, `already_member` or `address_reserved`. The OpenAPI document lists the values. Clients branch on `code` and use `reason` for the wording; an unknown reason is treated like none.
 - `retryable` states whether the same request may be retried (with the same idempotency key where one applies).
 - `correlation_id` equals the request ID of section 3.7.
 

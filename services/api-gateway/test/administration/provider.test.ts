@@ -12,11 +12,13 @@ import { Operator } from "../../src/admin/worker/operator";
 import { Vault } from "../../src/common/crypto";
 import { external, internal, uuid } from "../../src/common/ids";
 import { operations } from "../../src/config/config";
-import { pool } from "../../src/db/transaction";
+import { pool, transaction } from "../../src/db/transaction";
 import { Mailer } from "../../src/mail/queue";
 import { way, type Held } from "../directory";
-import { issuer } from "../issuer";
-import { parties as clients, setup, sink, worker } from "../integration/setup";
+import { account, issuer } from "../issuer";
+import { Browser } from "../integration/browser";
+import { uncounted } from "../integration/plans";
+import { cfg, parties as clients, setup, sink, worker, type Person } from "../integration/setup";
 import { failing } from "./faults";
 import { bureau, id, parties, type Colleague } from "./staff";
 const own = operations(process.env);
@@ -147,6 +149,33 @@ async function office(t: TestContext) {
         [who],
       )
     ).rows;
+  // What AgentForge knows about a customer's account at the provider, now and from before.
+  const knownOf = async (who: Pick<Person, "id">) => {
+    const [row] = await f.beyond(
+      `SELECT u.subject,u.sessions_from='infinity' AS closed,
+ array(SELECT o.subject FROM control.former_accounts o WHERE o.user_id=u.id ORDER BY o.replaced_at) AS former
+ FROM control.users u WHERE u.id=$1`,
+      [who.id],
+    );
+    return row as { subject: string; closed: boolean; former: string[] };
+  };
+  // A customer who has an account at the provider, with everything that such an account can have.
+  const customer = async (held: Partial<Held> = {}) => {
+    const who = await c.person("Ama Mensah");
+    const { subject } = await knownOf(who);
+    const account = customers.directory.put({
+      id: subject,
+      email: who.email,
+      firstName: "Ama",
+      lastName: "Mensah",
+      // Somebody has asked for another address, and has not opened the link yet.
+      attributes: { "kc.email.pending": ["somebody.else@northwind.test"] },
+      ways: [way("password"), way("otp"), way("recovery-authn-codes")],
+      connected: ["google", "github"],
+      ...held,
+    });
+    return { ...who, account, at: "/users/" + who.wire };
+  };
   // Our copy of somebody's factors that are still there.
   const copyOf = async (who: Colleague) =>
     (
@@ -188,6 +217,8 @@ async function office(t: TestContext) {
   async function everywhere<T>(
     prepare: () => Promise<T>,
     check: (made: T, broken: string) => Promise<void>,
+    // How things are between the attempt that broke off and the next one.
+    meanwhile: (made: T, broken: string) => Promise<void> = async () => undefined,
   ) {
     const tried = { database: 0, provider: 0 };
     for (const when of ["before", "after"] as const) {
@@ -197,6 +228,7 @@ async function office(t: TestContext) {
         await work(broken.db).catch((e: { code?: string }) => assert.equal(e.code, "08006"));
         more = broken.failed !== undefined;
         if (more) tried.database++;
+        await meanwhile(made, `${when} statement ${at}: ${broken.failed}`);
         await due();
         await work();
         await check(made, `${when} statement ${at}: ${broken.failed}`);
@@ -209,6 +241,7 @@ async function office(t: TestContext) {
         more = lost.at <= 0;
         if (more) tried.provider++;
         for (const idp of [staff, customers]) idp.state.lost = undefined;
+        await meanwhile(made, `${when} request ${at}`);
         await due();
         await work();
         await check(made, `${when} request ${at}`);
@@ -235,6 +268,7 @@ async function office(t: TestContext) {
       done,
     },
     ...{ stateOf, invited, jobsOf, said, open, copyOf, gone, reading, everywhere },
+    ...{ customer, knownOf },
     ...{ accountOf, knownAs },
   };
 }
@@ -853,15 +887,13 @@ test("somebody who registers factors faster than they go is not left with one", 
     ways: [way("password")],
   });
   const { approval } = await o.agreed(`/users/${ama.wire}/mfa/reset`);
-  o.customers.state.changing = (what) => {
-    if (what.endsWith("/logout")) account.ways.push(way("otp"));
-  };
-  assert.deepEqual(await o.work(), { done: 0, retried: 1, failed: 0 });
-  assert.equal(await o.stateOf(approval), "approved");
+  // They add one at every step of the work, and each of them goes with the account from before.
+  o.customers.state.changing = () => void account.ways.push(way("otp"));
+  assert.deepEqual(await o.work(), { done: 1, retried: 0, failed: 0 });
   o.customers.state.changing = undefined;
-  await o.due();
-  await o.work();
-  assert.deepEqual([account.ways, await o.stateOf(approval)], [[], "executed"]);
+  const [now, ...others] = o.customers.directory.at(ama.email);
+  assert.ok(account.ways.length > 2 && now && now.id !== account.id);
+  assert.deepEqual([now.ways, others, await o.stateOf(approval)], [[], [], "executed"]);
 });
 test("whoever removes one of their own passkeys hears of it", async (t) => {
   const o = await office(t);
@@ -1110,14 +1142,8 @@ test("everybody who has an account is looked at once an hour", async (t) => {
 });
 test("a customer's account follows what was decided about it", async (t) => {
   const o = await office(t);
-  const ama = await o.c.person("Ama Mensah");
-  const [row] = await o.f.beyond("SELECT subject FROM control.users WHERE id=$1", [ama.id]);
-  const account = o.customers.directory.put({
-    id: row!.subject,
-    email: ama.email,
-    ways: [way("password"), way("otp"), way("recovery-authn-codes")],
-  });
-  const at = "/users/" + ama.wire;
+  const ama = await o.customer(),
+    { at, account } = ama;
   await o.done(at + "/disable");
   assert.deepEqual(await o.work(), { done: 1, retried: 0, failed: 0 });
   assert.deepEqual([account.enabled, account.ended], [false, 1]);
@@ -1126,20 +1152,69 @@ test("a customer's account follows what was decided about it", async (t) => {
   assert.deepEqual([account.enabled, await o.stateOf(back.approval)], [true, "executed"]);
   await o.done(at + "/sessions/revoke");
   await o.work();
-  assert.deepEqual([account.ended, account.ways.length], [2, 3]);
+  assert.deepEqual([account.ended, account.ways.length, account.connected.length], [2, 3, 2]);
+  const { asked, accounts } = o.customers.directory;
+  asked.length = 0;
   const reset = await o.agreed(at + "/mfa/reset");
-  await o.work();
-  // The way back is the link that they ask for themselves on the sign-in page.
-  assert.deepEqual([account.ways, account.links], [[], []]);
+  assert.equal((await o.knownOf(ama)).closed, true, "AgentForge does not wait for the provider");
+  assert.deepEqual(await o.work(), { done: 1, retried: 0, failed: 0 });
+  // The account is gone with everything that belonged to it, and she has a new one with her name and
+  // address. The way back is the link that she asks for herself on the sign-in page.
+  assert.equal(accounts.has(account.id), false);
+  const [{ id: subject, ...made }, ...more] = o.customers.directory.at(ama.email) as [Held];
+  assert.deepEqual(
+    [made, more],
+    [
+      {
+        username: ama.email,
+        email: ama.email,
+        firstName: "Ama",
+        lastName: "Mensah",
+        emailVerified: false,
+        enabled: true,
+        ways: [],
+        connected: [],
+        links: [],
+        ended: 0,
+      },
+      [],
+    ],
+  );
+  assert.deepEqual(await o.knownOf(ama), { subject, closed: false, former: [account.id] });
+  assert.deepEqual(asked, [
+    // First nobody gets in any more.
+    "PUT users :id",
+    "POST users :id logout",
+    "GET users :id",
+    "GET users :id federated-identity",
+    "POST users",
+    "GET users :id",
+    "DELETE users :id",
+    // Last of all the new one gets the address and is switched on.
+    "GET users :id",
+    "PUT users :id",
+  ]);
   assert.equal(await o.stateOf(reset.approval), "executed");
   assert.deepEqual(await o.said(ama.wire), [
     ["provider.account_disabled", "allowed", "disabled"],
     ["provider.account_enabled", "allowed", "enabled"],
     ["provider.sessions_ended", "allowed", "ended"],
-    ["provider.factors_reset", "allowed", "removed"],
+    ["provider.factors_reset", "allowed", "replaced"],
   ]);
-  const told = await o.c.mails(ama.email);
-  assert.ok(told.length === 0 || told.every((m) => m.template !== "staff.authenticator_changed"));
+  const [entry] = await o.f.beyond(
+    `SELECT details FROM platform.audit_events WHERE target=$1 AND action='provider.factors_reset'`,
+    [ama.wire],
+  );
+  assert.deepEqual(entry!.details, {
+    operation: "reset_factors",
+    result: "replaced",
+    former_account: account.id,
+    new_account: subject,
+    connected_accounts: ["github", "google"],
+  });
+  // She hears of each decision, and nothing of what the relay does.
+  const told = await o.f.mails(ama.email);
+  assert.deepEqual([...new Set(told.map((m) => m.template))], ["account.security_intervention"]);
   // The staff realm was never asked about a customer.
   assert.deepEqual(o.staff.directory.asked, []);
   const seen = await o.owner.as("GET", "/admin/v1/approvals/" + reset.approval);
@@ -1148,8 +1223,324 @@ test("a customer's account follows what was decided about it", async (t) => {
     [
       ["password", "removed"],
       ["second_factor", "removed"],
+      ["connected_accounts", "removed"],
     ],
   );
+});
+test("whoever is disabled can be reset, hears of it and comes back with nothing from before", async (t) => {
+  const o = await office(t);
+  const ama = await o.customer();
+  await o.done(ama.at + "/disable");
+  await o.agreed(ama.at + "/mfa/reset");
+  await o.work();
+  const [made] = o.customers.directory.at(ama.email);
+  assert.deepEqual([made!.enabled, made!.ways, made!.connected], [false, [], []]);
+  assert.notEqual(made!.id, ama.account.id);
+  const said = (await o.f.mails(ama.email)).map((m) => m.values.next_step as string);
+  assert.equal(
+    said.at(-1),
+    "The account stays disabled. We write to you as soon as you can use it again.",
+  );
+  // This is the moment to give the account the right address, if the one from before was not hers.
+  made!.email = made!.username = "new." + ama.email;
+  await o.agreed(ama.at + "/reinstate");
+  await o.work();
+  assert.deepEqual([made!.enabled, made!.ways, made!.email], [true, [], "new." + ama.email]);
+  assert.deepEqual(await o.knownOf(ama), {
+    subject: made!.id,
+    closed: false,
+    former: [ama.account.id],
+  });
+});
+test("whoever comes back before a reset is done is not told that they can sign in", async (t) => {
+  const o = await office(t);
+  const ama = await o.customer(),
+    { account } = ama;
+  const next = async () => (await o.f.mails(ama.email)).at(-1)!.values.next_step as string;
+  await o.done(ama.at + "/disable");
+  await o.agreed(ama.at + "/mfa/reset");
+  account.email = account.username = "somebody.else." + ama.email;
+  // The disabling is done, and the reset fails.
+  assert.deepEqual(await o.work(), { done: 1, retried: 0, failed: 1 });
+  await o.agreed(ama.at + "/reinstate");
+  await o.work();
+  assert.match(await next(), /^You cannot sign in yet, .* contact AgentForge support/);
+  assert.deepEqual(await o.knownOf(ama), { subject: account.id, closed: true, former: [] });
+  // The next reset succeeds, and from then on the usual sentence is true.
+  account.email = account.username = ama.email;
+  await o.agreed(ama.at + "/mfa/reset");
+  await o.work();
+  assert.equal((await o.knownOf(ama)).closed, false);
+  await o.done(ama.at + "/disable");
+  await o.agreed(ama.at + "/reinstate");
+  assert.match(await next(), /^You can sign in again\. /);
+});
+test("an address that somebody changes after the decision does not get the account", async (t) => {
+  const o = await office(t);
+  const ama = await o.customer(),
+    { account } = ama;
+  const reset = await o.agreed(ama.at + "/mfa/reset");
+  // A page or a link from before was still good at the provider for this one moment.
+  account.email = account.username = "somebody.else." + ama.email;
+  assert.deepEqual(await o.work(), { done: 0, retried: 0, failed: 1 });
+  assert.deepEqual([account.enabled, account.ended], [false, 1]);
+  assert.deepEqual(await o.knownOf(ama), { subject: account.id, closed: true, former: [] });
+  assert.equal(await o.stateOf(reset.approval), "approved");
+  assert.deepEqual(await o.open(ama.wire), [
+    {
+      kind: "provider_work_failed",
+      details: { operation: "reset_factors", code: "address_changed" },
+    },
+  ]);
+  // Somebody has found out which address is hers and has put it back.
+  account.email = account.username = ama.email;
+  await o.agreed(ama.at + "/mfa/reset");
+  assert.deepEqual(await o.work(), { done: 1, retried: 0, failed: 0 });
+  const [made, ...more] = o.customers.directory.at(ama.email);
+  assert.deepEqual([made!.enabled, made!.connected, more], [true, [], []]);
+  assert.notEqual(made!.id, account.id);
+  assert.deepEqual(await o.open(ama.wire), []);
+});
+test("a lost connection never leaves a customer with the account from before", async (t) => {
+  const o = await office(t);
+  const { accounts } = o.customers.directory;
+  const halves = { "both are there": 0, "only the new one is there": 0 };
+  const tried = await o.everywhere(
+    async () => {
+      const ama = await o.customer();
+      return { ama, ...(await o.agreed(ama.at + "/mfa/reset")) };
+    },
+    async ({ ama, approval }, broken) => {
+      const [made, ...more] = o.customers.directory.at(ama.email);
+      assert.deepEqual(more, [], broken);
+      assert.deepEqual(
+        [made?.enabled, made?.ways, made?.connected, made?.firstName],
+        [true, [], [], "Ama"],
+        broken,
+      );
+      assert.equal(accounts.has(ama.account.id), false, broken);
+      assert.deepEqual(
+        await o.knownOf(ama),
+        { subject: made!.id, closed: false, former: [ama.account.id] },
+        broken,
+      );
+      assert.equal(await o.stateOf(approval), "executed", broken);
+      assert.deepEqual(
+        await o.said(ama.wire),
+        [["provider.factors_reset", "allowed", "replaced"]],
+        broken,
+      );
+    },
+    // Half done, it lets nobody in.
+    async ({ ama }, broken) => {
+      const { closed } = await o.knownOf(ama);
+      const [job] = await o.jobsOf(ama.wire);
+      assert.equal(closed, job!.state !== "done", broken);
+      const former = accounts.get(ama.account.id);
+      const others = [...accounts.values()].filter(
+        (a) => a !== former && a.email.startsWith(ama.email),
+      );
+      assert.ok(others.length <= 1, broken);
+      const [other] = others;
+      // The one from before is switched off before anything else happens, and never comes back.
+      if (former?.enabled) assert.deepEqual([former.ended, other], [0, undefined], broken);
+      if (other && former) {
+        halves["both are there"]++;
+        assert.deepEqual([former.enabled, other.enabled], [false, false], broken);
+      }
+      // The new one is switched on last of all, and it has nothing with which somebody could sign in.
+      if (other && !former && closed) halves["only the new one is there"]++;
+      if (other) assert.deepEqual([other.ways, other.connected], [[], []], broken);
+    },
+  );
+  assert.ok(tried.database >= 20 && tried.provider >= 18, JSON.stringify(tried));
+  assert.ok(
+    Object.values(halves).every((n) => n > 0),
+    JSON.stringify(halves),
+  );
+  // Nothing is left of an attempt that was given up.
+  const waiting = [...accounts.values()].filter((a) => a.email.endsWith(".invalid"));
+  assert.deepEqual(waiting, []);
+  await o.f.trail();
+});
+test("somebody who takes the address in between does not get the customer's place", async (t) => {
+  const o = await office(t);
+  const ama = await o.customer();
+  const { directory, state } = o.customers;
+  // The one moment in which nobody has the address: the account from before is gone, and the new one does
+  // not have it yet.
+  let stranger: Held | undefined;
+  state.changing = (what) => {
+    if (what.startsWith("PUT ") && !directory.at(ama.email).length)
+      stranger = directory.put({ email: ama.email, emailVerified: false, ways: [way("password")] });
+  };
+  await o.agreed(ama.at + "/mfa/reset");
+  assert.deepEqual(await o.work(), { done: 0, retried: 0, failed: 1 });
+  state.changing = undefined;
+  // She is nobody else, and nobody gets in as her until somebody has looked at it.
+  const { subject, closed, former } = await o.knownOf(ama);
+  assert.deepEqual([closed, former], [true, [ama.account.id]]);
+  assert.notEqual(subject, stranger!.id);
+  assert.equal(directory.accounts.get(subject)!.enabled, false);
+  const [finding] = await o.open(ama.wire);
+  assert.deepEqual(finding, {
+    kind: "provider_work_failed",
+    details: { operation: "reset_factors", code: "taken" },
+  });
+  directory.accounts.delete(stranger!.id);
+  // Decided again, it works, and the address is hers and not the one that stood in for it.
+  await o.agreed(ama.at + "/mfa/reset");
+  assert.deepEqual(await o.work(), { done: 1, retried: 0, failed: 0 });
+  const [made, ...more] = directory.at(ama.email);
+  assert.deepEqual([made!.enabled, made!.ways, more], [true, [], []]);
+  assert.deepEqual(await o.knownOf(ama), {
+    subject: made!.id,
+    closed: false,
+    former: [ama.account.id, subject],
+  });
+  assert.deepEqual(await o.open(ama.wire), []);
+});
+test("the relay changes whose account it is only for a customer whose reset it works on", async (t) => {
+  const o = await office(t);
+  const ama = await o.customer(),
+    kofi = await o.customer();
+  const change = async (who: Pick<Person, "id">) =>
+    (
+      await o.relay.query(
+        "UPDATE control.users SET subject=$2,sessions_from=now() WHERE id=$1 RETURNING id",
+        [who.id, randomUUID()],
+      )
+    ).rowCount;
+  const remember = (who: Pick<Person, "id">, job: string) =>
+    o.relay.query(
+      `INSERT INTO control.former_accounts (issuer,subject,user_id,job_id,connected)
+ VALUES ($1,$2,$3,$4,'{}')`,
+      [customersRealm, randomUUID(), who.id, job],
+    );
+  // What these two may not even ask has no plan.
+  const [relay, app] = [uncounted(pool(worker)), uncounted(pool(cfg))];
+  t.after(() => Promise.all([relay.end(), app.end()]));
+  const refused = { code: "42501" };
+  const newest = async (who: Pick<Person, "id">) =>
+    (
+      await o.f.beyond(
+        "SELECT id FROM platform.provider_jobs WHERE subject_id=$1 ORDER BY id DESC LIMIT 1",
+        [who.id],
+      )
+    )[0]!.id as string;
+  // Other work about her opens nothing, and the relay cannot ask itself for a reset.
+  await o.done(ama.at + "/sessions/revoke");
+  assert.equal(await change(ama), 0);
+  await assert.rejects(remember(ama, await newest(ama)), refused);
+  await assert.rejects(
+    relay.query(
+      `INSERT INTO platform.provider_jobs (id,realm,kind,subject_id,correlation_id,created_at,available_at)
+ VALUES ($1,'customers','reset_factors',$2,'req_test',now(),now())`,
+      [uuid(), ama.id],
+    ),
+    refused,
+  );
+  await o.work();
+  await o.agreed(ama.at + "/mfa/reset");
+  const reset = await newest(ama);
+  await assert.rejects(remember(kofi, reset), refused);
+  assert.deepEqual([await change(kofi), await change(ama)], [0, 1]);
+  // The customer API sees only the one that somebody presents, and not whose it was.
+  await o.f.beyond("UPDATE control.users SET subject=$2 WHERE id=$1 RETURNING 1", [
+    ama.id,
+    ama.account.id,
+  ]);
+  await o.work();
+  const seen = (login: string) =>
+    transaction(o.c.db, async (tx) => {
+      await tx.query("SELECT set_config('app.login',$1,true)", [login]);
+      return (await tx.query("SELECT issuer,subject FROM control.former_accounts")).rows;
+    });
+  const hers = { issuer: customersRealm, subject: ama.account.id };
+  assert.deepEqual(await seen(`${hers.issuer} ${hers.subject}`), [hers]);
+  assert.deepEqual(await seen(`${hers.issuer} ${kofi.account.id}`), []);
+  assert.deepEqual(await seen(""), []);
+  await assert.rejects(app.query("SELECT user_id FROM control.former_accounts"), refused);
+  // What was written down stays as it is, whoever asks.
+  for (const change of [
+    "UPDATE control.former_accounts SET replaced_at=now()",
+    "DELETE FROM control.former_accounts",
+  ]) {
+    for (const db of [relay, app]) await assert.rejects(db.query(change), refused);
+    await assert.rejects(o.f.root.query(change), { code: "AF003" });
+  }
+});
+// The whole way of an attacker who has connected an account of their own, with the provider and both APIs.
+test("after a reset the account from before is nobody, and the new one is the same person", async (t) => {
+  const f = await bureau();
+  const idp = await issuer({ ...clients, operator: own.customers.operator });
+  const c = await setup({ issuer: idp });
+  const relay = pool(worker);
+  t.after(async () => {
+    await relay.end();
+    await Promise.all([f.close(), c.close()]);
+  });
+  const log = sink(() => undefined);
+  const operator = new Operator({ issuer: idp.url, timeout: 2000 }, own.customers.operator, log);
+  const messages = new Messages(new Mailer(new Vault(own.mailSecrets), own.webOrigin));
+  const side = { issuer: idp.url, operator };
+  const jobs = new Jobs(
+    relay,
+    worker,
+    { staff: { ...side, console: own.staff.console }, customers: side },
+    messages,
+    log,
+  );
+  const guard = await f.colleague(["super_administrator"], "Sam Super"),
+    owner = await f.colleague(["platform_owner"], "Petra Owner");
+  const ama = account({ name: "Ama Mensah" });
+  const former = idp.directory.put({ id: ama.sub, email: ama.email, connected: ["github"] });
+  const { page } = await new Browser(c, idp).signIn(ama);
+  const user = page.json.user.id as string;
+  // Somebody else signs in with the GitHub account that they have connected, here and on a command line.
+  const elsewhere = async () => {
+    const session = idp.session(ama, { second: true });
+    return { session, token: await idp.access(session, "forge-cli") };
+  };
+  const refused = async (
+    { session, token }: Awaited<ReturnType<typeof elsewhere>>,
+    when: string,
+  ) => {
+    assert.equal(
+      (await c.ask(token, "GET", "/api/v1/auth/session")).code,
+      "auth.session_revoked",
+      when,
+    );
+    const b = new Browser(c, idp);
+    const start = await b.ask("GET", "/api/v1/auth/login");
+    await b.ask("GET", idp.visit(String(start.headers.location), session).url);
+    assert.equal(b.session, undefined, when);
+  };
+  const before = await elsewhere();
+  assert.equal((await c.ask(before.token, "GET", "/api/v1/auth/session")).status, 200);
+  const asked = await guard.as("POST", `/admin/v1/users/${user}/mfa/reset`, { body: { reason } });
+  const agreed = `/admin/v1/approvals/${asked.json.approval_id}/approve`;
+  assert.equal((await owner.as("POST", agreed, { body: {} })).json.state, "approved");
+  await refused(before, "a session from before");
+  // The provider has not heard of it yet, so it still lets them in. AgentForge does not.
+  idp.clock.pass(2);
+  await refused(await elsewhere(), "a sign-in before the provider has done its part");
+  while (await jobs.step());
+  assert.deepEqual([jobs.metrics.done, jobs.metrics.failed], [1, 0]);
+  assert.equal(idp.directory.accounts.has(former.id), false);
+  // A token of the account from before is good for some minutes more, wherever it came from. It opens
+  // nothing, and it makes nobody new either.
+  idp.clock.pass(2);
+  await refused(before, "a token from before the reset");
+  await refused(await elsewhere(), "a token of the account from before");
+  const people = await f
+    .beyond("SELECT count(*)::int AS n FROM control.users WHERE subject=$1", [former.id])
+    .then(([row]) => row!.n);
+  assert.equal(people, 0);
+  // Whoever has the address is the person from before, with everything that was theirs.
+  const [made] = idp.directory.at(ama.email);
+  const back = await new Browser(c, idp).signIn({ ...ama, sub: made!.id });
+  assert.deepEqual([back.page.status, back.page.json.user.id], [200, user]);
 });
 test("nothing happens without the approval that asked for it", async (t) => {
   const o = await office(t);

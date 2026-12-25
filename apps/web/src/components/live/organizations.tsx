@@ -31,6 +31,7 @@ import { SettingsLink } from "@/components/settings/links";
 import { ListRow } from "@/components/workspace/page-parts";
 import {
   destinationFor,
+  isReservedOrgSlug,
   suggestOrgSlug,
   validateOrganization,
   type OrganizationDraft,
@@ -123,33 +124,37 @@ function SelectOrganization() {
       ) : mine.length ? (
         <>
           <ul className="org-rows" aria-label="Your organizations">
-            {mine.map((m) => (
-              <li key={m.id}>
-                <Link
-                  href={destinationFor(m.slug, ret)}
-                  className="org-row"
-                  aria-busy={opening === m.id || undefined}
-                  onClick={(e) => {
-                    if (!plainClick(e)) return;
-                    e.preventDefault();
-                    if (opening === null) void open(m);
-                  }}
-                >
-                  <OrgAvatar membership={m} />
-                  <span className="org-row-text">
-                    <span className="org-row-name">{m.name}</span>
-                    <span className="org-row-meta">
-                      {m.governance === "personal"
-                        ? "Personal · only you"
-                        : ORG_ROLE_LABELS[m.role]}
-                      {orgStatusNote(m.status)}
-                      {opening === m.id ? " · Opening…" : ""}
+            {mine.map((m) =>
+              isReservedOrgSlug(m.slug) ? (
+                <ReservedAddressRow key={m.id} membership={m} />
+              ) : (
+                <li key={m.id}>
+                  <Link
+                    href={destinationFor(m.slug, ret)}
+                    className="org-row"
+                    aria-busy={opening === m.id || undefined}
+                    onClick={(e) => {
+                      if (!plainClick(e)) return;
+                      e.preventDefault();
+                      if (opening === null) void open(m);
+                    }}
+                  >
+                    <OrgAvatar membership={m} />
+                    <span className="org-row-text">
+                      <span className="org-row-name">{m.name}</span>
+                      <span className="org-row-meta">
+                        {m.governance === "personal"
+                          ? "Personal · only you"
+                          : ORG_ROLE_LABELS[m.role]}
+                        {orgStatusNote(m.status)}
+                        {opening === m.id ? " · Opening…" : ""}
+                      </span>
                     </span>
-                  </span>
-                  <ChevronRight size={16} aria-hidden="true" className="org-row-chevron" />
-                </Link>
-              </li>
-            ))}
+                    <ChevronRight size={16} aria-hidden="true" className="org-row-chevron" />
+                  </Link>
+                </li>
+              ),
+            )}
           </ul>
           {orgs.data.nextCursor ? (
             <p className="auth-note">
@@ -192,6 +197,27 @@ function SelectOrganization() {
         </ul>
       </section>
     </>
+  );
+}
+
+/**
+ * An organization whose address the app now uses for a route of its own: its page cannot open at
+ * that address, so the row is not a link and says why. It keeps its address until an owner changes
+ * it; nothing is renamed on anyone's behalf.
+ */
+function ReservedAddressRow({ membership: m }: { membership: Membership }) {
+  return (
+    <li>
+      <div className="org-row" data-static="">
+        <OrgAvatar membership={m} />
+        <span className="org-row-text">
+          <span className="org-row-name">{m.name}</span>
+          <span className="org-row-meta">
+            Its address, {m.slug}, is now reserved, so it can’t open here until it has a new one.
+          </span>
+        </span>
+      </div>
+    </li>
   );
 }
 
@@ -398,7 +424,12 @@ export function LiveCreateOrganization() {
 /** The server's refusals that belong beside a field; everything else is shown under the form. */
 export function createOrganizationFieldErrors(problem: Problem): OrganizationErrors | null {
   if (problem.code === "resource.conflict")
-    return { slug: "This address is taken. Choose another." };
+    return {
+      slug:
+        problem.reason === "address_reserved"
+          ? "This address is reserved. Choose another."
+          : "This address is taken. Choose another.",
+    };
   const fields = describeProblem(problem).fields;
   if (problem.code !== "request.validation_failed" || fields.length === 0) return null;
   const out: OrganizationErrors = {};

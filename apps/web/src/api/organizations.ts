@@ -1,6 +1,7 @@
 import type { components } from "@agentforge/sdk-typescript";
 import { getMe, listMyOrganizations, type Me, type Membership, type Organization } from "./account";
 import { call, newIdempotencyKey, type ApiClient, type ApiResult } from "./client";
+import { isReservedOrgSlug } from "@/lib/org-address";
 import { pendingInvitation } from "./invitations";
 
 /**
@@ -85,7 +86,7 @@ export function firstDestination(me: Me, memberships: readonly Membership[]): st
   const last = me.last_organization_id
     ? memberships.find((m) => m.id === me.last_organization_id)
     : undefined;
-  return last ? `/${last.slug}` : SELECT_ORGANIZATION;
+  return last && !isReservedOrgSlug(last.slug) ? `/${last.slug}` : SELECT_ORGANIZATION;
 }
 
 /**
