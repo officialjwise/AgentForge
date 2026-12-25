@@ -183,18 +183,20 @@ function ProfileForm({ me, onReload }: { me: Me; onReload: () => void }) {
         noValidate
         className="sd-form"
       >
+        {/* The name is read-only here, kept by the identity provider: a full-width row like the
+            email's, not a cell of the field grid, where its text and button have no room. */}
+        <Row
+          label="Full name"
+          hint={
+            <>
+              <span className="break-anywhere">{current.name ?? "Not given"}</span>. Kept by your
+              identity provider.
+            </>
+          }
+        >
+          <AccountActionLink action="update_profile" />
+        </Row>
         <div className="sd-fields">
-          <Row
-            label="Full name"
-            hint={
-              <>
-                <span className="break-anywhere">{current.name ?? "Not given"}</span>. Kept by your
-                identity provider.
-              </>
-            }
-          >
-            <AccountActionLink action="update_profile" />
-          </Row>
           <TextField
             id="profile-display_name"
             label="Display name (optional)"

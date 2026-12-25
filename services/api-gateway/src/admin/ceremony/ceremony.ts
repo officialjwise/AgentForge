@@ -3,6 +3,7 @@
 // is done here. Every attempt is in the audit trail, the refused ones as well.
 import type { Pool, PoolClient } from "pg";
 import { context, type Context } from "../../common/correlation/context";
+import type { Vault } from "../../common/crypto";
 import { external, uuid } from "../../common/ids";
 import { transaction } from "../../db/transaction";
 import { append } from "../audit";
@@ -22,6 +23,8 @@ export const refusals = {
   other_platform: "The request was signed for another platform.",
   request_expired: "The request is too old.",
   request_used: "This request was used before. Another recovery needs another signature.",
+  contacts_are_staff:
+    "Everybody in RECOVERY_CONTACTS belongs to the staff, or did once. Name at least one person outside of it.",
   already_requested: "Another recovery is under way.",
   anchor_replaced:
     "The request was signed with a key that no longer counts. Cancel the recovery and ask for another one.",
@@ -33,7 +36,7 @@ export const refusals = {
   not_an_owner: "Only an owner can be allowed to decide alone.",
   nothing_to_restore: "No action takes two people only because there were two once.",
   replaced_unknown: "Nobody else with this address is an active owner.",
-  person_mismatch: "Somebody else has signed in than the request names.",
+  person_mismatch: "Somebody else has signed in than the person it is for.",
   nothing_open: "No recovery is under way.",
   recovery_waiting: "The waiting period is not over.",
   recovery_lapsed: "Nobody completed the recovery in time. Another one needs another signature.",
@@ -85,6 +88,8 @@ export class Ceremony {
     // Where the staff sign in.
     readonly issuer: string,
     readonly messages: Messages,
+    // Seals what only a ceremony reads again.
+    readonly vault: Vault,
     // The database's clock counts. This many seconds a test is ahead of it.
     private readonly ahead: () => number = () => 0,
   ) {}

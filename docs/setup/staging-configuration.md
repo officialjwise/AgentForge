@@ -52,6 +52,8 @@ A GitHub OAuth app takes a single callback address, so staging needs an app of i
 | `STAFF_OIDC_ISSUER` | `https://auth.STAGING/realms/agentforge-staff` |
 | `STAFF_FACTOR` | Leave it out. A server accepts nothing but a passkey for staff |
 
+The staff realm asks for a passkey as well. `STAFF_MINIMUM_ACR` in its [file](../../infrastructure/identity/staff-realm.json) lowers that for a developer's machine, and no other environment may set it.
+
 ## Email through Resend
 
 Resend has an SMTP server, so nothing in the code changes. The relay and Keycloak both send through it, each with a key of its own.
@@ -107,5 +109,6 @@ Nothing in this list has ever been done with a real address.
 - Registration, sign-in and connecting an account with Google and with GitHub, and giving up halfway
 - A second factor after either of them, and signing out everywhere
 - That a session of the customer realm opens nothing for staff, and the other way round
+- That a staff password, alone or with a code from an app, opens nothing and adds nothing
 - That each message arrives at Gmail, Outlook and Apple, looks right in light and dark mode, and passes SPF, DKIM and DMARC
 - That Keycloak's `/admin` does not answer from outside

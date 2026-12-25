@@ -4,7 +4,7 @@
 |---|---|
 | Version | 1.1 |
 | Status | Design approved by the owner on 2026-12-08 (DEC-PAM-02 to DEC-PAM-08, DEC-PAM-18, DEC-PAM-37, DEC-PAM-39). Phase 3C builds it as an API, tested on development machines: [what is built](#what-is-built). There is no console yet (Phase 11C), no deployment and no formal acceptance. ADR-0016 and ADR-0017 are Accepted; ADR-0018 and ADR-0047 are Proposed. The final durations for production and every item in section 12 are open owner decisions |
-| Date | 2026-12-08, last changed 2026-12-23 |
+| Date | 2026-12-08, last changed 2026-12-24 |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Requirements | [SRS-AF-001](../srs/SRS-AF-001.md) section 10.35 (FR-ADM-001 to FR-ADM-030), NFR-ADM-001 to NFR-ADM-006, FR-IDN-009, FR-COM-013, CON-019, ASM-015 |
 | Decisions | [ADR-0016](../adr/ADR-0016-administration-surface-and-api-boundary.md), [ADR-0017](../adr/ADR-0017-platform-identity-roles-and-privileged-access.md), [ADR-0018](../adr/ADR-0018-platform-configuration-and-versioned-activation.md), [ADR-0047](../adr/ADR-0047-administration-entry-point.md) |
@@ -14,7 +14,7 @@ This document is the design record behind the platform administration requiremen
 
 ## What is built
 
-State on 2026-12-23, after Phase 3C. "Tested" means with synthetic people on development machines and in CI. The tests and their results are in the [Phase 3C evidence](../evidence/phase-3c/README.md), and how the parts work together is in [ADR-0047](../adr/ADR-0047-administration-entry-point.md).
+State on 2026-12-24, after Phase 3C and the corrections that followed [its security review](../evidence/phase-3c/README.md#the-security-review). "Tested" means with synthetic people on development machines and in CI. The tests and their results are in the [Phase 3C evidence](../evidence/phase-3c/README.md), and how the parts work together is in [ADR-0047](../adr/ADR-0047-administration-entry-point.md).
 
 | Section | State | Open |
 |---|---|---|
@@ -24,8 +24,8 @@ State on 2026-12-23, after Phase 3C. "Tested" means with synthetic people on dev
 | Section 4, action classes | Built and tested, with the mode for a person who is still alone | The final duration for production (OD-17) |
 | Section 5, separation of duties | Built and tested for everything that exists | Releases (Phase 14D) and deployment identities (Phase 9) |
 | Section 6, matrix | Rows 1 to 9, 27 to 30, 35, 36 and 43 to 52 have operations | The other rows belong to modules of later phases. They have no operation, so nobody can do them |
-| Section 7, first owner | Built and tested | Who runs it in production (OD-18) |
-| Section 8, recovery | Built and tested with keys made for the test, all three outcomes | Custody, contacts and the final waiting period for production (OD-18) |
+| Section 7, first owner | Built and tested. The token is for one named person | Who runs it in production (OD-18) |
+| Section 8, recovery | Built and tested with keys made for the test, all three outcomes. One contact at least has to be somebody outside of the staff | Custody, contacts and the final waiting period for production (OD-18). A recovery that waits until somebody was told, before staging ([DC-ADM-011](../planning/deferred-capabilities.md#33-platform-administration-dc-adm)) |
 | Section 9, support access | Built and tested for an organization, its teams and its projects | Runs, workspaces and attachments do not exist yet |
 | Section 10, break-glass | Built and tested on the same path | The final duration for production, the legal procedure and the wording for customers (OD-19) |
 | Section 11, audit | Built and tested: chain, offline check, anchors in a file, copies for customers, comparison | An independent target for the anchors (OD-07). What is meant as evidence waits in a table until an evidence vault is connected |
@@ -231,7 +231,7 @@ The API needs a rule for some actions that no row names. Each one was derived fr
 Requirements: FR-ADM-010. No hard-coded privileged credential and no master account exist.
 
 1. Migrations create the role catalogue and no principal, no grant, no password and no token.
-2. A command run with deployment-level access to the environment mints a single-use bootstrap token. It refuses to run when any Platform Owner grant exists.
+2. A command run with deployment-level access to the environment mints a single-use bootstrap token for one named person (the owner's written decision, 24 December 2026, DEC-1D-296, recorded in coordination records not yet published). It refuses to run when any Platform Owner grant exists.
 3. Only a hash of the token is stored, and the token expires after a short window.
 4. The first owner signs in through the staff realm with a phishing-resistant factor and redeems the token. Redemption binds the Platform Owner grant to that identity.
 5. The ceremony may also grant a **declared initial set of operational roles**. This is how a sole founder comes to hold operational roles without a self-grant through the API. The set is stated when the ceremony is run and recorded as a bootstrap exception.

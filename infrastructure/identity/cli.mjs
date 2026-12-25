@@ -30,6 +30,9 @@ export const variables = {
   ADMIN_API_ORIGIN: env.ADMIN_API_ORIGIN ?? "http://127.0.0.1:" + (env.ADMIN_PORT ?? "3002"),
   API_CONTAINER_ORIGIN: "http://host.docker.internal:" + (env.API_PORT ?? "3001"),
   ADMIN_API_CONTAINER_ORIGIN: "http://host.docker.internal:" + (env.ADMIN_PORT ?? "3002"),
+  // The example staff have an authenticator app and no passkey, so on this machine the console lets an
+  // app do. The realm file asks for a passkey wherever this is not set.
+  STAFF_MINIMUM_ACR: "mfa",
 };
 // What the mail catcher accepts, as the one regular expression it takes: every reserved .test
 // address, and the owner's own ones for trying a real Google or GitHub account.
@@ -196,6 +199,19 @@ const commands = {
     const a = account(name ?? "");
     if (!a.totp) throw Error("This account has no generated authenticator");
     console.log(totp(a.totp) + `  (valid for ${30 - (Math.floor(Date.now() / 1000) % 30)} s)`);
+  },
+  // Only a link adds somebody's first passkey. On the platform it follows an approval. Nobody has
+  // invited the example staff, so on a developer's machine this sends them one.
+  async "setup-link"([email]) {
+    const [, { realm, users: list }] = realms();
+    if (!list.some((u) => u.email === email))
+      throw Error("Give the address of an example member of staff, see `pnpm identity:users`");
+    const kc = admin();
+    const [who] = await kc.get(`/${realm}/users?exact=true&email=${encodeURIComponent(email)}`);
+    if (!who) throw Error("This account is gone. `pnpm identity:provision --force` adds it again.");
+    const at = `/${realm}/users/${who.id}/execute-actions-email?client_id=forge-admin-console`;
+    await kc.put(at, ["webauthn-register"]);
+    console.log("A link that adds a passkey is in the local inbox: " + mail);
   },
   providers() {
     const s = secrets();

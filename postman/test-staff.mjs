@@ -70,6 +70,15 @@ export async function prepare({ customers, arriving, guest, spare }, environment
         return json.state === "executed";
       });
     },
+    // It finds that somebody can still have a link open, and puts the next one off.
+    async held({ run_approval_id }) {
+      const pavel = await here.visit(address("pavel"));
+      const about = `/admin/v1/audit/entries?outcome=held&authority=${run_approval_id}`;
+      await until("Putting the link off", async () => {
+        const { json } = await pavel.ask("GET", about);
+        return json.data.length > 0;
+      });
+    },
     // The customer agrees, in the customers' application.
     async consent({ run_org_id, run_grant_id }) {
       const hana = await customers.visit(address("hana"));

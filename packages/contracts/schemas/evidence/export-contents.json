@@ -1,6 +1,6 @@
 {
   "registry_version": "1",
-  "description": "File roles of an export bundle and the reasons for withholding original bytes, in registry order. Append-only: a name is never renamed, removed or given another meaning. path is the one place of a file with this role; {hash} stands for the 64 hexadecimal digits of the file's own hash, and only that role may occur more than once. mode says in which exports the role may occur; required whether every such export has it. content names the contract: one document, or one per line (lines). An entry here states the contract, not that a vault writes bundles.",
+  "description": "File roles of an export bundle and the reasons for withholding original bytes, in registry order. Append-only: a name is never renamed, removed or given another meaning. path is the one place of a file with this role; {hash} stands for the 64 hexadecimal digits of the file's own hash, and only that role may occur more than once. mode says in which exports the role may occur; required whether every such export has it. content names the contract: one document, or one per line (lines). The custody ledger is never redacted: its records name actors and reasons as they were given, also in a redacted export. An entry here states the contract, not that a vault writes bundles.",
   "roles": {
     "case_scope": {
       "path": "case-scope.json",
@@ -77,6 +77,6 @@
   },
   "withheld_reasons": {
     "partly_outside_export": "The batch also holds records that are not part of the export, which its bytes would show.",
-    "original_disposed": "The original was disposed of. The ledger excerpt holds its tombstone."
+    "original_disposed": "The original was disposed of. The ledger excerpt holds its tombstone, except for an unsigned batch that also holds records outside the export."
   }
 }

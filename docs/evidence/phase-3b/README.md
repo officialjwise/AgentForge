@@ -2,7 +2,7 @@
 
 What was checked for identity, organizations, personal workspaces, authorization, cases, evidence access and email, with which result, and what was not checked. How to run the backend and its tests is in [Local development](../../setup/local-development.md).
 
-**State on 2026-12-23.** Phase 3B is implemented and passes all its tests on one machine, also in a fresh clone. It is not formally accepted. No evidence vault is connected yet, and no message went to a real mailbox. The owner tried GitHub and Google afterwards, on the same day: [what passed and what is open](#trying-google-and-github-for-real).
+**State on 2026-12-23.** Phase 3B is implemented and passes all its tests on one machine, also in a fresh clone. It is not formally accepted. No evidence vault is connected yet, and no message went to a real mailbox. The owner tried GitHub and Google afterwards, on 2026-12-23 and 2026-12-24: [what passed and what is open](#trying-google-and-github-for-real).
 
 ## Results
 
@@ -141,20 +141,30 @@ The complete run for Phase 3C found a mistake in the code of this phase on 2026-
 
 ## Trying Google and GitHub for real
 
-The owner tried both on 2026-12-23 with accounts of their own, on one Mac: the API at commit `cd71fc8`, Keycloak 26.8.4 and the local inbox. The results are what Keycloak's events and AgentForge's audit entries say about each step. No address, name or credential is kept here.
+The owner tried both on 2026-12-23 and 2026-12-24 with accounts of their own, on one Mac: the API at commit `cd71fc8`, Keycloak 26.8.4 and the local inbox. The results are what Keycloak's events and AgentForge's audit entries say about each step. No address, name or credential is kept here.
 
 | Step | GitHub | Google |
 |---|---|---|
-| Somebody new signs in at the provider, confirms the address through the message, and arrives in AgentForge | PASS | PASS as far as Keycloak: the account exists, its address is confirmed, and it signed in on Keycloak's own account page. Arriving in AgentForge with it: NOT RUN |
+| Somebody new signs in at the provider, confirms the address through the message, and arrives in AgentForge | PASS | PASS, in two parts: the account with its confirmed address on 2026-12-23, arriving in AgentForge with it on 2026-12-24 |
 | Setting up an authenticator app | PASS | NOT RUN |
 | Connecting it to an account that already uses the same address | NOT RUN | PASS: "You already have an account", a message, the code of the authenticator app, and then signed in to AgentForge |
-| Signing in again later | NOT RUN | NOT RUN |
+| Signing in again later | NOT RUN | PASS |
+| Signing out, in AgentForge and at Keycloak | NOT RUN | PASS, twice |
 | Turning back at the provider | NOT RUN | NOT RUN |
-| Signing out, and disconnecting the provider | NOT RUN | NOT RUN |
+| Disconnecting the provider from an account that has another way to sign in | NOT RUN | NOT RUN |
+| Disconnecting the only way to sign in is refused | NOT RUN | PASS, with a message that was hard to understand |
+| Connecting an account of the provider that is already connected to another AgentForge account is refused | PASS | NOT RUN |
 
-**Why the new Google account never arrived in AgentForge.** Nothing was broken. The first attempt began in AgentForge and ended at "We couldn't send the email", because the local mail server did not take that address yet. Once it did, the sign-in was started on Keycloak's own account page, so it also ended there. AgentForge learns of an account when somebody signs in to AgentForge with it. The test "somebody who began on Keycloak's own page" repeats this with a simulated Google.
+**The two refusals** on 2026-12-24 were right, and neither of them changed an account. Neither message names an account or an address, so nobody can learn from it whose account it is.
 
-What is NOT RUN here passes with the simulated providers of `test/live/providers.test.ts`. The staff realm has no provider at all, which was looked up in the running Keycloak that day, and `identity.test.mjs` keeps it so.
+- Google was the only way to sign in to an account, so Keycloak did not disconnect it, and said so in technical words. The page now says: "This is your only way to sign in. Add a password or connect another account first." `test/live/providers.test.ts`: "the only way to sign in stays, and the page says what to do first".
+- A GitHub account was already connected to one AgentForge account and could not be connected to another one. Its message was clear.
+
+**Two attempts to sign in with Google** on 2026-12-24 ended with an error, because Keycloak could not reach Google from that Mac. Minutes later it worked with the same settings.
+
+**Why the new Google account did not arrive in AgentForge on the first day.** Nothing was broken. The first attempt began in AgentForge and ended at "We couldn't send the email", because the local mail server did not take that address yet. Once it did, the sign-in was started on Keycloak's own account page, so it also ended there. AgentForge learns of an account when somebody signs in to AgentForge with it. The test "somebody who began on Keycloak's own page" repeats this with a simulated Google.
+
+What is NOT RUN here passes with the simulated providers of `test/live/providers.test.ts`. The staff realm has no provider at all, which was looked up in the running Keycloak on 2026-12-23, and `identity.test.mjs` keeps it so.
 
 ## Event subjects
 

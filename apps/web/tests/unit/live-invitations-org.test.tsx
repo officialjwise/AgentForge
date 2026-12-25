@@ -248,7 +248,7 @@ describe("the live Invitations group", () => {
     await render();
     await typeEmail("nobody");
     await send();
-    expect(host.textContent).toContain("Enter an email address like name@example.test.");
+    expect(host.textContent).toContain("Enter a complete email address, with an @ and a domain.");
     expect(posts()).toHaveLength(0);
   });
 

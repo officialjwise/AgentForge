@@ -2,6 +2,7 @@
 // customer API opens the administration, and nothing opens the other way round.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { operations as administration } from "../../src/admin/app.module";
 import { operations as customers } from "../../src/app.module";
 import type { Role } from "../../src/admin/authz/engine";
@@ -64,19 +65,13 @@ test("staff sign in", async (t) => {
     assert.match(entries[1]!.session_ref!, /^[\w-]{20,}$/);
   });
   await t.test("not with less than a passkey, whatever the provider lets through", async () => {
+    // A password alone, and one with an authenticator app. Nobody is sent back for a second round, in
+    // which they could add a passkey: the first one comes from a link that somebody approved.
     for (const second of [false, true]) {
       const b = new Console(f, idp),
         kofi = account();
-      const { page, session, ...first } = await b.signIn(kofi, { second, less: true });
+      const { page, to } = await b.signIn(kofi, { second, less: true });
       assert.equal(page.status, 401);
-      let { to } = first;
-      if (second) {
-        // They may have added their first passkey just now, so they are asked to use it. Only once.
-        assert.equal(new URL(to).searchParams.get("prompt"), "login");
-        assert.equal(b.jar.has(cookie), false);
-        const next = await b.ask("GET", idp.visit(to, session, { less: true }).url);
-        to = String(next.headers.location);
-      }
       assert.equal(to, id.webOrigin + "/auth/sign-in?error=failed&return=%2Foverview");
       assert.equal(b.jar.size, 0);
       const { rows } = await f.root.query("SELECT 1 FROM platform.users WHERE subject=$1", [
@@ -84,14 +79,6 @@ test("staff sign in", async (t) => {
       ]);
       assert.equal(rows.length, 0);
     }
-  });
-  await t.test("whoever added their first passkey on the way uses it next", async () => {
-    const b = new Console(f, idp);
-    const { to, session } = await b.signIn(account(), { second: true, less: true });
-    const next = await b.ask("GET", idp.visit(to, session).url);
-    assert.equal(next.headers.location, id.webOrigin + "/overview");
-    const page = await b.ask("GET", "/admin/v1/auth/session");
-    assert.deepEqual([page.status, page.json.acr], [200, "phr"]);
   });
   await t.test("a tab that waited while another one finished the same sign-in", async () => {
     const b = new Console(f, idp);
@@ -335,6 +322,46 @@ test("staff sign in", async (t) => {
       await f.empty();
     },
   );
+  await t.test("nobody signs in between a reset and the work at the provider", async () => {
+    const acting = async (role: Role) => {
+      const b = new Console(f, idp),
+        { page } = await b.signIn(account());
+      await f.appoint(internal("stf", page.json.staff.id)!, role);
+      return b;
+    };
+    const chief = await acting("super_administrator"),
+      owner = await acting("platform_owner");
+    const esi = account(),
+      { page } = await new Console(f, idp).signIn(esi);
+    const url = `/admin/v1/staff/${page.json.staff.id}/authenticators/reset`;
+    const body = { reason: "Their passkey is in the hands of somebody else" };
+    const asked = await chief.ask("POST", url, { body });
+    assert.equal(asked.json.outcome, "proposed", JSON.stringify(asked.json));
+    // Asking for it changes nothing yet.
+    clock.pass(2);
+    assert.equal((await new Console(f, idp).signIn(esi)).page.status, 200);
+    const approve = `/admin/v1/approvals/${asked.json.approval_id}/approve`;
+    assert.equal((await owner.ask("POST", approve, { body: {} })).status, 200);
+    clock.pass(2);
+    const meanwhile = new Console(f, idp);
+    const { to } = await meanwhile.signIn(esi);
+    assert.match(to, /\/auth\/sign-in\?error=failed&/);
+    assert.equal(meanwhile.jar.has(cookie), false);
+    const person = internal("stf", page.json.staff.id);
+    const { rows } = await f.root.query(
+      "SELECT 1 FROM platform.auth_sessions WHERE user_id=$1 AND revoked_at IS NULL",
+      [person],
+    );
+    assert.equal(rows.length, 0);
+    // The relay has done it.
+    await f.beyond(
+      `UPDATE platform.provider_jobs SET state='done',finished_at=now()
+ WHERE subject_id=$1 AND kind='reset_factors' AND state='queued'`,
+      [person],
+    );
+    assert.equal((await new Console(f, idp).signIn(esi)).page.status, 200);
+    await f.empty();
+  });
   await t.test("a role that has run out is gone, and nothing had to be done for it", async () => {
     const b = new Console(f, idp),
       ada = account();
@@ -352,6 +379,31 @@ test("staff sign in", async (t) => {
     assert.equal((await me()).roles.length, 1);
     clock.pass(2);
     assert.deepEqual((await me()).roles, []);
+  });
+  await t.test("the former address hears that another one took its place", async () => {
+    const who = account({ name: "Adwoa Nkansah" }),
+      b = new Console(f, idp),
+      former = who.email;
+    const { page, session } = await b.signIn(who);
+    const from = await f.last();
+    const told = () => f.mails(former, "staff.address_changed");
+    // A new name alone is no reason to write, and neither is the same address in capitals.
+    Object.assign(who, { name: "Adwoa Mensah", email: former.toUpperCase() });
+    clock.pass(2);
+    await b.signIn(session);
+    assert.deepEqual(await told(), []);
+    who.email = randomUUID() + "@staff.example.test";
+    clock.pass(2);
+    const { page: next } = await b.signIn(session);
+    assert.deepEqual([next.json.staff.id, next.json.staff.email], [page.json.staff.id, who.email]);
+    const [message, ...more] = await told();
+    assert.deepEqual([message!.to.name, more], ["Adwoa Mensah", []]);
+    assert.deepEqual(await f.mails(who.email, "staff.address_changed"), []);
+    const entries = (await f.trail(from)).filter((e) => e.action === "staff.address_changed");
+    assert.deepEqual(
+      entries.map((e) => [e.actor_id, e.target_id, e.details]),
+      [[page.json.staff.id, page.json.staff.id, {}]],
+    );
   });
 });
 

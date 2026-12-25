@@ -68,6 +68,18 @@ describe("apiReturn", () => {
       "https://evil.example/x",
       "//evil.example",
       "/auth/sign-in",
+      "/AUTH/sign-in",
+      "/Auth",
+      "/auth?step=x",
+      "/./auth/sign-in",
+      "/x/../auth/sign-in",
+      "/x/../api/v1/me",
+      "/x/%2E%2E/api/v1/me",
+      "/x%2f..%2fapi/v1/me",
+      "/%2f%2fevil.example",
+      "/%5cevil.example",
+      "///evil.example",
+      "HTTP://evil.example/x",
       "/api/v1/me",
       "/API/v1/me",
       "/api?x=1",
@@ -76,6 +88,7 @@ describe("apiReturn", () => {
       expect(apiReturn(bad), String(bad)).toBeNull();
     }
     expect(apiReturn("/apiary")).toBe("/apiary");
+    expect(apiReturn("/authors/projects")).toBe("/authors/projects");
   });
 });
 
