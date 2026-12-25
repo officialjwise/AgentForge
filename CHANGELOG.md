@@ -6,6 +6,15 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, sixteenth slice: leaving an organization in the live app
+
+- Settings → Account's Leave now says "You left <name>" once the server has agreed. Before, the row
+  only disappeared. An owner has to invite the person again for them to return.
+- Leaving the organization whose page is open behind the Settings dialog goes to the organization
+  choice, because that page can no longer be read.
+- The leave action is now tested: the question before anything is sent, the request, the last
+  owner's refusal and the personal workspace, which has no Leave.
+
 ### Phase 3D-4, fifteenth slice: pages that are not available yet, in the live app
 
 - The preview has workspace pages at seventeen addresses that no service provides yet: tasks,
