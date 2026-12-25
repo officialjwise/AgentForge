@@ -20,7 +20,8 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 
-function page<T>(result: ApiResult<{ data: T[]; page: { next_cursor: string | null } }>) {
+/** A cursor page of the API as the screens use it. */
+export function page<T>(result: ApiResult<{ data: T[]; page: { next_cursor: string | null } }>) {
   return result.ok
     ? ({
         ok: true,

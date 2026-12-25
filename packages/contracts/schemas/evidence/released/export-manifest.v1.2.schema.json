@@ -1,0 +1,375 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence:export-manifest:v1",
+  "title": "AgentForge export manifest v1 (draft)",
+  "description": "export-manifest.json of an export bundle: what a vault exported for one case, for whom and why, and the hash of every file. The signature covers canonical(manifest) (agentforge-jcs-1) under agentforge/evidence/v1/sig/export-manifest, by a key with the purpose export_signing; manifest_hash = H(agentforge/evidence/v1/export-manifest, canonical(manifest)). It shows that the holder of the vault's export key made this statement. It does not show that the export holds everything the case covers: that a left-out ledger entry lies outside the case or the selection, or would let a reader confirm guesses about content the bundle leaves out, is the vault's statement too. A reader takes trusted keys from elsewhere, never from the bundle. Readers also enforce what a schema cannot: decimal strings at most 18446744073709551615; files sorted by path, unique, each at the path of its role, allowed in the mode, and every required role present; an acquired object at the path of its own hash; the excerpts' logs those of vault_id and tenant_id, with last_position after after_position, no more elided entries than entries, and the log's genesis hash at position 0; redaction_policy set exactly for a redacted export; records and batches both zero or records at least as many as batches; for a full export, acquired objects and withheld batches together as many as the batches; batch_ids, where present, sorted, exactly batch_count of them, and no batch under two reasons; not_redacted, where present, sorted; schema_minor, where present, no later than the reader knows; the signature's key_id and alg equal the manifest's.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/. A new file role or reason is an additive change: a new line in export-contents.json.",
+  "type": "object",
+  "required": ["manifest", "signature"],
+  "additionalProperties": false,
+  "properties": {
+    "manifest": {
+      "type": "object",
+      "required": [
+        "export_version",
+        "export_id",
+        "vault_id",
+        "tenant_id",
+        "case_id",
+        "scope_version",
+        "scope_digest",
+        "purpose",
+        "reason",
+        "approval_id",
+        "actor",
+        "mode",
+        "selection",
+        "redaction_policy",
+        "created_at_utc",
+        "tool",
+        "evidence_count",
+        "batch_count",
+        "withheld",
+        "excerpts",
+        "files",
+        "key_id",
+        "alg"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "export_version": {
+          "const": "1"
+        },
+        "export_id": {
+          "type": "string",
+          "pattern": "^exp_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "vault_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,64}$"
+        },
+        "tenant_id": {
+          "type": "string",
+          "pattern": "^tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "case_id": {
+          "type": "string",
+          "pattern": "^case_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "scope_version": {
+          "description": "The registered case scope the export was made under.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "scope_digest": {
+          "description": "H(agentforge/evidence/v1/case-scope, canonical(scope)) of the document in case-scope.json.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "purpose": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "reason": {
+          "description": "Why the export was made. Never credentials or personal data.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+        },
+        "approval_id": {
+          "description": "The approval the export rests on, or null when it was made without one, which only a development vault allows.",
+          "type": ["string", "null"],
+          "pattern": "^apr_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "actor": {
+          "description": "Who had the export made, as in the custody record of the export.",
+          "type": "object",
+          "required": ["type", "id", "authentication"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["user", "service", "vault"]
+            },
+            "id": {
+              "description": "An opaque identifier. Never a name or an email address.",
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+            },
+            "authentication": {
+              "description": "How the actor is known, as in the custody record.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            }
+          }
+        },
+        "mode": {
+          "description": "full: original envelopes, and what they were derived from. redacted: envelopes derived by redaction_policy, and no source material. In both modes the custody records are as they were written, with the actors and reasons they name.",
+          "type": "string",
+          "enum": ["full", "redacted"]
+        },
+        "selection": {
+          "description": "whole_case: every record of the case up to the end of the evidence excerpt. selected_records: only the records that were asked for; the case can have others, and their entries are elided like those outside the case.",
+          "type": "string",
+          "enum": ["whole_case", "selected_records"]
+        },
+        "redaction_policy": {
+          "description": "The export redaction policy, from export-redaction.json. Set for a redacted export, null for a full one.",
+          "type": ["object", "null"],
+          "required": ["policy_id", "policy_version", "policy_hash"],
+          "additionalProperties": false,
+          "properties": {
+            "policy_id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+            },
+            "policy_version": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "policy_hash": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        },
+        "created_at_utc": {
+          "description": "By the vault's clock. Not proven by the signature.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "tool": {
+          "description": "The program that wrote the bundle.",
+          "type": "object",
+          "required": ["name", "version"],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:+-]{1,128}$"
+            }
+          }
+        },
+        "evidence_count": {
+          "description": "Evidence records exported.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "batch_count": {
+          "description": "Batches these records come from.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "withheld": {
+          "description": "Full exports: batches whose original bytes are not in the bundle, by reason, sorted by reason. Empty for a redacted export, which never has any.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "required": ["reason", "batch_count"],
+            "additionalProperties": false,
+            "properties": {
+              "reason": {
+                "description": "Listed in export-contents.json. Open set.",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              "batch_count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "batch_ids": {
+                "description": "Which batches: all of them, sorted. Absent in manifests made before schema 1.1, which only count them.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 16384,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^bat_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+                }
+              }
+            }
+          }
+        },
+        "excerpts": {
+          "type": "object",
+          "required": ["evidence", "custody"],
+          "additionalProperties": false,
+          "properties": {
+            "evidence": {
+              "description": "The part of the tenant's evidence ledger in evidence-ledger.jsonl.",
+              "type": "object",
+              "required": [
+                "ledger_id",
+                "after_position",
+                "after_entry_hash",
+                "last_position",
+                "last_entry_hash",
+                "elided_count"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "ledger_id": {
+                  "type": "string",
+                  "pattern": "^evidence:[A-Za-z0-9._-]{1,64}:tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+                },
+                "after_position": {
+                  "description": "The position before the first line. 0 when the excerpt starts with the log's first entry.",
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "after_entry_hash": {
+                  "description": "The entry hash at after_position; for 0, H(agentforge/evidence/v1/log-genesis, ledger_id).",
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                },
+                "last_position": {
+                  "description": "The position of the last line. The excerpt has no holes between the two.",
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{0,19}$"
+                },
+                "last_entry_hash": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                },
+                "elided_count": {
+                  "description": "How many of the lines are elided entries.",
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                }
+              }
+            },
+            "custody": {
+              "description": "The part of the tenant's custody ledger in custody-ledger.jsonl.",
+              "type": "object",
+              "required": [
+                "ledger_id",
+                "after_position",
+                "after_entry_hash",
+                "last_position",
+                "last_entry_hash",
+                "elided_count"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "ledger_id": {
+                  "type": "string",
+                  "pattern": "^custody:[A-Za-z0-9._-]{1,64}:tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+                },
+                "after_position": {
+                  "description": "The position before the first line. 0 when the excerpt starts with the log's first entry.",
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                },
+                "after_entry_hash": {
+                  "description": "The entry hash at after_position; for 0, H(agentforge/evidence/v1/log-genesis, ledger_id).",
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                },
+                "last_position": {
+                  "description": "The position of the last line. The excerpt has no holes between the two.",
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{0,19}$"
+                },
+                "last_entry_hash": {
+                  "type": "string",
+                  "pattern": "^sha256:[0-9a-f]{64}$"
+                },
+                "elided_count": {
+                  "description": "How many of the lines are elided entries.",
+                  "type": "string",
+                  "pattern": "^(0|[1-9][0-9]{0,19})$"
+                }
+              }
+            }
+          }
+        },
+        "files": {
+          "description": "Every file of the bundle except export-manifest.json, sorted by path in byte order.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4096,
+          "items": {
+            "type": "object",
+            "required": ["path", "role", "bytes", "file_hash"],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "description": "Relative to the bundle, with / between parts. Lowercase only, so that no two files collide on a file system that ignores case.",
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]*(\\.[a-z0-9_-]+)*(/[a-z0-9][a-z0-9_-]*(\\.[a-z0-9_-]+)*){0,3}$",
+                "maxLength": 200
+              },
+              "role": {
+                "description": "Listed in export-contents.json, which fixes the path of each role. Open set: a reader reports a file whose role it does not know and never takes it for another.",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              "bytes": {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,19})$"
+              },
+              "file_hash": {
+                "description": "H(agentforge/evidence/v1/raw-object, the file's bytes). For an acquired object this is its address in the vault.",
+                "type": "string",
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
+        "key_id": {
+          "type": "string",
+          "pattern": "^kid_[0-9a-f]{64}$"
+        },
+        "alg": {
+          "const": "ed25519"
+        },
+        "not_redacted": {
+          "description": "The parts of the bundle that are as they were written whatever the mode, sorted. custody_records: every custody record in the bundle, with the actors, reasons, purposes and identifiers it names. manifest_names: this manifest's own actor, purpose, reason and approval_id. A redacted export redacts the evidence records alone. Absent in manifests made before schema 1.2, which do not say; that the member is absent does not mean that these parts were redacted.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["custody_records", "manifest_names"]
+          }
+        },
+        "schema_minor": {
+          "description": "The minor version of schema v1 that this manifest was written to. Absent in manifests made before schema 1.2. A reader refuses a manifest of a later minor version than it knows.",
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "required": ["key_id", "alg", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "key_id": {
+          "type": "string",
+          "pattern": "^kid_[0-9a-f]{64}$"
+        },
+        "alg": {
+          "const": "ed25519"
+        },
+        "value": {
+          "description": "64 bytes, base64url without padding.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{85}[AQgw]$"
+        }
+      }
+    }
+  }
+}

@@ -24,4 +24,9 @@ std::string_view to_string(ConnectionErrorCode code) noexcept {
   return "unknown";
 }
 
+const std::string& Connection::peer_key_sha256() const noexcept {
+  static const std::string not_available;
+  return not_available;
+}
+
 }  // namespace agentforge::sensor::transport

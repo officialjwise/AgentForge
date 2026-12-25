@@ -49,6 +49,7 @@
     "./schemas/transport/heartbeat.v1.schema.json": "./schemas/transport/heartbeat.v1.schema.json",
     "./schemas/transport/hello-ack.v1.schema.json": "./schemas/transport/hello-ack.v1.schema.json",
     "./schemas/transport/hello.v1.schema.json": "./schemas/transport/hello.v1.schema.json",
+    "./addresses/*": "./addresses/*",
     "./authz/*": "./authz/*",
     "./errors/*": "./errors/*",
     "./events/*": "./events/*",

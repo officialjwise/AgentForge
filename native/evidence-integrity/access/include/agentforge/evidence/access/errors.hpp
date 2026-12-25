@@ -69,8 +69,11 @@ inline constexpr std::array<std::string_view, 20> kAccessErrorCodeNames{
 /// version the vault has registered. The detail is not sent to the caller.
 struct AccessRefusal {
   AccessErrorCode code{AccessErrorCode::internal_error};
-  std::string detail;
-  std::optional<std::uint64_t> registered_scope_version;
+  // A member that may be left out has an initializer, or compilers on Linux warn about it.
+  // NOLINTBEGIN(readability-redundant-member-init)
+  std::string detail{};
+  std::optional<std::uint64_t> registered_scope_version{};
+  // NOLINTEND(readability-redundant-member-init)
 
   friend bool operator==(const AccessRefusal&, const AccessRefusal&) = default;
 };

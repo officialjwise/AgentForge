@@ -28,6 +28,7 @@ const SHARED = [
   "components/settings/settings-context.tsx",
   "components/settings/layout.tsx",
   "components/settings/links.tsx",
+  "components/workspace/controls.tsx",
 ].map((p) => join(SRC, p));
 
 /** The live entry points: live routes, the shared root files, the live components and SHARED. */
@@ -87,9 +88,54 @@ describe("the live app's imports", () => {
     expect(leaks).toEqual([]);
   });
 
+  it("hold none of the sample markers that the isolation run looks for in the build", () => {
+    // The same list as e2e/isolation.spec.ts, read from there, so that hosted CI, which runs no
+    // isolation build, notices a sample address or label in live source too.
+    const spec = readFileSync(resolve(__dirname, "../../e2e/isolation.spec.ts"), "utf8");
+    const list = /const needles = \[([^\]]*)\]/.exec(spec)?.[1] ?? "";
+    const needles = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+    expect(needles.length).toBeGreaterThan(5);
+    expect(needles).toContain("example.test");
+    const found = [...reach(entryPoints()).keys()].flatMap((file) => {
+      const text = readFileSync(file, "utf8");
+      return needles.filter((n) => text.includes(n)).map((n) => `${n} in ${relative(SRC, file)}`);
+    });
+    expect(found).toEqual([]);
+  });
+
   it("would notice an import of the preview", () => {
     // The walker itself: the preview's Settings dialog does reach the preview.
     const reached = reach([join(SRC, "components/settings/SettingsDialog.tsx")]);
     expect([...reached.keys()].some((f) => f.startsWith(join(SRC, "preview") + "/"))).toBe(true);
+  });
+});
+
+/**
+ * A JSON module must carry `with { type: "json" }`. Next and Vitest load one without it, but Node's
+ * own loader does not, and Playwright loads the end-to-end specs, which reach `src` through the
+ * preview, with Node's loader: one bare JSON import there stops every spec before it runs.
+ */
+const JSON_IMPORT =
+  /\bimport\s[^;]*?\bfrom\s*["']([^"']+\.json)["']\s*(with\s*\{\s*type:\s*["']json["']\s*\})?/g;
+
+function bareJsonImports(text: string): string[] {
+  return [...text.matchAll(JSON_IMPORT)].filter((m) => !m[2]).map((m) => m[1]!);
+}
+
+describe("JSON imports in the app", () => {
+  it("all carry the json import attribute", () => {
+    const bare = files(SRC, (p) => /\.tsx?$/.test(p)).flatMap((f) =>
+      bareJsonImports(readFileSync(f, "utf8")).map((spec) => `${relative(SRC, f)}: ${spec}`),
+    );
+    expect(bare).toEqual([]);
+  });
+
+  it("would notice one without it", () => {
+    expect(
+      bareJsonImports(
+        'import a from "x/a.v1.json";\nimport b from "./b.json" with { type: "json" };',
+      ),
+    ).toEqual(["x/a.v1.json"]);
+    expect(bareJsonImports("import { c } from './c.json' with {type:'json'};")).toEqual([]);
   });
 });

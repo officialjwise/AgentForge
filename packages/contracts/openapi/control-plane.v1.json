@@ -2133,7 +2133,7 @@
         "operationId": "createOrganization",
         "tags": ["Organizations"],
         "summary": "Create an organization",
-        "description": "Creates the tenant, the organization, your owner role and the development entitlements together. The address (slug) is unique across AgentForge.",
+        "description": "Creates the tenant, the organization, your owner role and the development entitlements together. The address (slug) is unique across AgentForge. One that AgentForge uses for its own pages is refused with the reason address_reserved.",
         "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
         "parameters": [
           {
@@ -2565,6 +2565,7 @@
         "operationId": "updateOrganization",
         "tags": ["Organizations"],
         "summary": "Rename an organization or change its address",
+        "description": "An address that AgentForge uses for its own pages is refused with the reason address_reserved. An organization that already has one keeps it until you change it.",
         "x-agentforge-action": "organization.update",
         "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
         "parameters": [
@@ -6547,7 +6548,7 @@
         "operationId": "createProject",
         "tags": ["Projects"],
         "summary": "Create a project",
-        "description": "A person who creates a project becomes its admin.",
+        "description": "A person who creates a project becomes its admin. An address (slug) that AgentForge uses for its own pages is refused with the reason address_reserved.",
         "x-agentforge-action": "project.create",
         "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
         "parameters": [
@@ -6874,6 +6875,7 @@
         "operationId": "updateProject",
         "tags": ["Projects"],
         "summary": "Change a project",
+        "description": "An address that AgentForge uses for its own pages is refused with the reason address_reserved. A project that already has one keeps it until you change it.",
         "x-agentforge-action": "project.update",
         "security": [{ "bearer": [] }, { "session": [], "csrf": [] }],
         "parameters": [
@@ -16998,6 +17000,7 @@
             "type": "string",
             "enum": [
               "account_disabled",
+              "address_reserved",
               "already_decided",
               "already_invited",
               "already_member",

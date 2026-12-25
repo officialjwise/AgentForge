@@ -44,6 +44,9 @@ async function complete(f: Setup, tenant: string) {
  (id,tenant_id,organization_id,type,issuer,domain)
  SELECT id,tenant_id,id,'oidc','https://idp.test','northwind.test'
  FROM control.organizations WHERE tenant_id=$1 RETURNING 1`,
+    `INSERT INTO control.former_accounts (issuer,subject,user_id,job_id,connected)
+ SELECT 'https://idp.test',gen_random_uuid(),created_by,gen_random_uuid(),'{google}'
+ FROM control.projects WHERE tenant_id=$1 LIMIT 1 RETURNING 1`,
     `INSERT INTO control.inbox_processed (tenant_id,consumer,event_id)
  VALUES ($1,'drill',gen_random_uuid()) RETURNING 1`,
     `INSERT INTO control.evidence_access_open (tenant_id,access_id,attempt)

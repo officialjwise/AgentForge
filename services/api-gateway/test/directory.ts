@@ -10,13 +10,16 @@ export interface Way {
 }
 export interface Held {
   readonly id: string;
-  readonly username: string;
-  readonly email: string;
+  username: string;
+  email: string;
   readonly firstName?: string;
   readonly lastName?: string;
+  readonly attributes?: Readonly<Record<string, readonly string[]>>;
   emailVerified: boolean;
   enabled: boolean;
   ways: Way[];
+  // The providers at which an account is connected.
+  connected: string[];
   readonly links: {
     readonly client: string | null;
     // How long it works.
@@ -44,6 +47,7 @@ export class Directory {
       enabled: true,
       emailVerified: true,
       ways: [],
+      connected: [],
       links: [],
       ended: 0,
       ...account,
@@ -67,9 +71,7 @@ export class Directory {
       case "GET ":
         return [200, this.wire(held)];
       case "PUT ":
-        held.enabled = (body as Partial<Held>).enabled ?? held.enabled;
-        held.emailVerified = (body as Partial<Held>).emailVerified ?? held.emailVerified;
-        return [204];
+        return this.change(held, body as Partial<Held>);
       case "DELETE ":
         this.accounts.delete(id);
         return [204];
@@ -92,11 +94,30 @@ export class Directory {
         held.ways = left;
         return [204];
       }
+      case "GET federated-identity":
+        return [
+          200,
+          held.connected.map((identityProvider) => ({
+            identityProvider,
+            userId: "1",
+            userName: held.email,
+          })),
+        ];
     }
     return [404];
   }
-  private wire({ id, username, email, firstName, lastName, emailVerified, enabled }: Held) {
-    return { id, username, email, firstName, lastName, emailVerified, enabled };
+  private wire({ ways, connected, links, ended, ...account }: Held) {
+    return account;
+  }
+  // Only what the request names. An address belongs to one account, and the user name follows it.
+  private change(held: Held, { email, emailVerified, enabled }: Partial<Held>): Answer {
+    const address = email?.toLowerCase();
+    if (address && this.at(address).some((a) => a !== held))
+      return [409, { errorMessage: "User exists with same username or email" }];
+    if (address) held.email = held.username = address;
+    held.emailVerified = emailVerified ?? held.emailVerified;
+    held.enabled = enabled ?? held.enabled;
+    return [204];
   }
   private search(q: URLSearchParams): Answer {
     const email = q.get("email") ?? "";
@@ -105,13 +126,15 @@ export class Directory {
     );
     return [200, all.map((a) => this.wire(a))];
   }
-  private create({ username, email, firstName, lastName, enabled, emailVerified }: Held): Answer {
+  private create(asked: Held): Answer {
+    const { email, firstName, lastName, attributes, enabled, emailVerified } = asked;
     if (this.at(email).length) return [409, { errorMessage: "User exists with same username" }];
     const { id } = this.put({
-      username: username.toLowerCase(),
+      username: email.toLowerCase(),
       email: email.toLowerCase(),
       ...(firstName ? { firstName } : {}),
       ...(lastName ? { lastName } : {}),
+      ...(attributes ? { attributes } : {}),
       enabled,
       emailVerified,
     });
