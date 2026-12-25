@@ -1,6 +1,7 @@
 package artifacts
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -47,5 +48,38 @@ func TestStore(t *testing.T) {
 	}
 	if _, err := s.Get(one, first.SHA256); !domain.Is(err, domain.Internal) {
 		t.Errorf("altered content: %v", err)
+	}
+}
+
+// Content that is damaged is not taken for what it should be when it is stored again.
+func TestDamagedContentIsReplaced(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	tenant := domain.NewID(domain.Tenant)
+	for name, damage := range map[string]string{"cut off": "out", "altered": "OUTPUT", "empty": ""} {
+		ref, err := s.Put(tenant, "text/plain", []byte("output"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, _ := filepath.Glob(filepath.Join(dir, tenant, "*", "*"))
+		if len(files) != 1 {
+			t.Fatalf("%v", files)
+		}
+		if err := errors.Join(os.Chmod(files[0], 0o600), os.WriteFile(files[0], []byte(damage), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Get(tenant, ref.SHA256); err == nil {
+			t.Errorf("%s: the damage is not noticed", name)
+		}
+		if _, err := s.Put(tenant, "text/plain", []byte("output")); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if content, err := s.Get(tenant, ref.SHA256); err != nil || string(content) != "output" {
+			t.Errorf("%s: %q %v", name, content, err)
+		}
 	}
 }
