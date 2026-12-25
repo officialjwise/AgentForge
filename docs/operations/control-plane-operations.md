@@ -205,7 +205,7 @@ The reset ends every way to sign in as this person, also for somebody else who w
 
 The reset undoes nothing that somebody else did as this person before it, such as new service identities, invitations and roles. The organization's own audit trail shows that, and the console does not. Ask somebody who answers for the organization to go through it and to undo what is not theirs.
 
-The customer gets an email. They choose "Forgot password?" on the sign-in page and connect their accounts again afterwards. That link goes to the address on their account, so look at the address in the console before you ask for the reset:
+The customer gets an email. They choose "Forgot password?" on the sign-in page and connect their accounts again afterwards. Keycloak sends them two messages for that: the first link leads to a page that asks them to confirm their address, and the link in the second one leads to the new password. Both go to the address on their account, so look at the address in the console before you ask for the reset:
 
 - **It is theirs, and nobody else reads their email.** Reset them. A disabled account can be reset too, and it stays disabled.
 - **Somebody has changed it.** Disable the account, then reset it. When the request is `executed`, put the right email address on the account in Keycloak, in the customers' realm, and check it there again. Then enable the account in the console. The new address stands in the console once the customer has signed in.

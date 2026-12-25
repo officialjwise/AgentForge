@@ -86,7 +86,7 @@ Three questions decided most of the design:
 | Reading customers' content in the administration API | Its database role would need the right to read every customer |
 | Anchors in the same database | Whoever can rewrite the trail could rewrite them too |
 | Recovery through the console | It would depend on the session, the roles and the process that may just have been lost |
-| Removing everything from the account of somebody who is reset, and keeping the account | It was built that way at first. A page of the provider that is already open belongs to the account, and it can add something again after the removal, for a customer also a connected Google or GitHub account. Waiting until such pages are over would keep the person out as well |
+| Removing everything from the account of somebody who is reset, and keeping the account | It was built that way at first. A page of the provider that is already open belongs to the account, and it can add something again after the removal, for a customer also a connected Google or GitHub account. Waiting until such pages are over would keep the person out as well. For customers both were tried against the same attacks on 2026-12-25: on a cleaned account the page behind a link that was already open still took a new password ([evidence](../evidence/phase-3c/README.md#a-customers-reset)) |
 | A workflow engine for approvals | A table and a timer are enough here. ADR-0006 plans Temporal for long workflows of agents |
 
 ## Consequences
