@@ -434,7 +434,10 @@ test("a lost connection never makes a second account and never loses the link", 
     // The first link had gone out before the connection broke, so two of them work, and only one is known.
     // When both are used, one passkey has its reason and the other one is found.
     both++;
-    accounts[0]!.ways.push(way("password"), way("webauthn", "Laptop"), way("webauthn", "Stranger"));
+    follow(
+      accounts[0]!,
+      ...[way("password"), way("webauthn", "Laptop"), way("webauthn", "Stranger")],
+    );
     await o.reading({ id: internal("stf", target)! });
     await o.work();
     assert.deepEqual(
@@ -859,7 +862,12 @@ test("a reset gives the account to nobody else", async (t) => {
   await o.agreed(reset);
   assert.deepEqual(await o.work(), { done: 0, retried: 0, failed: 1 });
   assert.deepEqual([other.enabled, other.ways.length, other.links], [true, 1, []]);
-  assert.deepEqual(await codes(), ["account_in_use"]);
+  // The finding stays open with the first cause, and the trail names each of them.
+  assert.deepEqual(await codes(), ["address_changed"]);
+  assert.deepEqual(await o.said(rene.wire), [
+    ["provider.factors_reset", "failed", "address_changed"],
+    ["provider.factors_reset", "failed", "account_in_use"],
+  ]);
   // Work that was given up does not come back by itself. Once the cause is gone, the same is decided again.
   directory.accounts.delete(other.id);
   const again = await o.agreed(reset);
