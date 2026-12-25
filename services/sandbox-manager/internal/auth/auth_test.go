@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -196,5 +197,74 @@ func TestDirectory(t *testing.T) {
 		if _, _, err := create(t, "test", content); err == nil {
 			t.Errorf("accepted: %s", what)
 		}
+	}
+}
+
+// The same cases are put to the control plane's own check in packages/contracts/test/service-tokens.test.ts.
+// If Phase 3B changes what a token says, one of the two fails.
+func TestSharedCases(t *testing.T) {
+	content, err := os.ReadFile("../../../../packages/contracts/fixtures/runtime/service-tokens/cases.v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Now              int64
+		Issuer, Audience string
+		Good             jwt.MapClaims
+		Cases            []struct {
+			Name, Algorithm string
+			Header, Set     map[string]any
+			Remove          []string
+			Accepted        *struct{ Client string }
+		}
+	}
+	if err := json.Unmarshal(content, &f); err != nil {
+		t.Fatal(err)
+	}
+	if f.Audience != Audience || len(f.Cases) < 30 {
+		t.Fatalf("%q, %d cases", f.Audience, len(f.Cases))
+	}
+	i := authtest.New(t)
+	d := Directory{}
+	if err := json.Unmarshal([]byte(strings.Replace(directory(), "harness", f.Good["azp"].(string), 1)), &d); err != nil {
+		t.Fatal(err)
+	}
+	a, err := build(f.Issuer, NewKeys(i.URL), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.now = func() time.Time { return time.Unix(f.Now, 0) }
+	for _, c := range f.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			claims := maps.Clone(f.Good)
+			maps.Copy(claims, c.Set)
+			for _, name := range c.Remove {
+				delete(claims, name)
+			}
+			var token string
+			switch c.Algorithm {
+			case "ES256":
+				token = authtest.Sign(jwt.SigningMethodES256, "ec", i.EC, c.Header, claims)
+			case "PS256":
+				token = authtest.Sign(jwt.SigningMethodPS256, "rsa", i.RSA, c.Header, claims)
+			case "RS384":
+				token = authtest.Sign(jwt.SigningMethodRS384, "rsa", i.RSA, c.Header, claims)
+			case "":
+				token = authtest.Sign(jwt.SigningMethodRS256, "rsa", i.RSA, c.Header, claims)
+			default:
+				t.Fatalf("unknown algorithm %s", c.Algorithm)
+			}
+			got, err := a.Caller(t.Context(), "Bearer "+token)
+			if c.Accepted == nil {
+				if domain.CodeOf(err) != domain.Unauthenticated || got.Service != "" {
+					t.Errorf("accepted: %+v %v", got, err)
+				}
+				return
+			}
+			// The directory knows this client only, so an answer proves which one was read.
+			if err != nil || got.Service != service || c.Accepted.Client != f.Good["azp"] {
+				t.Errorf("%+v %v", got, err)
+			}
+		})
 	}
 }
