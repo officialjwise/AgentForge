@@ -167,7 +167,8 @@ async function office(t: TestContext) {
       email: who.email,
       firstName: "Ama",
       lastName: "Mensah",
-      attributes: { locale: ["en"] },
+      // Somebody has asked for another address, and has not opened the link yet.
+      attributes: { "kc.email.pending": ["somebody.else@northwind.test"] },
       ways: [way("password"), way("otp"), way("recovery-authn-codes")],
       connected: ["google", "github"],
       ...held,
@@ -1168,7 +1169,6 @@ test("a customer's account follows what was decided about it", async (t) => {
         email: ama.email,
         firstName: "Ama",
         lastName: "Mensah",
-        attributes: { locale: ["en"] },
         emailVerified: false,
         enabled: true,
         ways: [],

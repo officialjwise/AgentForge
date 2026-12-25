@@ -16,7 +16,6 @@ export interface Account {
   readonly email?: string;
   readonly firstName?: string;
   readonly lastName?: string;
-  readonly attributes?: Readonly<Record<string, readonly string[]>>;
   readonly emailVerified?: boolean;
   readonly enabled?: boolean;
 }
@@ -139,16 +138,17 @@ export class Operator extends Connection {
         const [firstName, ...rest] = name.trim().split(/\s+/);
         return make(email, { firstName, lastName: rest.join(" "), enabled });
       },
-      // An account with the same name that is switched off, and with a placeholder for the address. After
-      // an answer that got lost, the same work finds the one that it made.
-      async successor({ email, firstName, lastName, attributes }: Account, work: string) {
+      // An account with the same name that is switched off, and with a placeholder for the address. It gets
+      // nothing else from the one before: somebody may have asked there for another address, and the provider
+      // keeps that as an attribute. After an answer that got lost, the same work finds the one that it made.
+      async successor({ email, firstName, lastName }: Account, work: string) {
         if (!email) return undefined;
         const held = placeholder(email, work);
-        const made = await make(held, { firstName, lastName, attributes, enabled: false });
+        const made = await make(held, { firstName, lastName, enabled: false });
         return made ? account(made) : byAddress(held);
       },
-      // Puts the address in the place of the placeholder. Nobody has proven yet that it is theirs, and the
-      // link to a new password does. After an answer that got lost there is nothing left to change.
+      // Puts the address in the place of the placeholder. Nobody has proven yet that it is theirs, so the
+      // provider asks for that when they come back. After an answer that got lost there is nothing to change.
       async release(id: string, enabled: boolean) {
         const held = (await account(id))?.email;
         if (!held) return undefined;
