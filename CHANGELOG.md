@@ -14,10 +14,13 @@ releasable artifacts exist; until then entries are grouped by phase.
 - Nobody can sign in to the account from the decision until the work is done, also if it fails
   halfway. If somebody put another address on the account in the meantime, the work stops and says
   so (`address_changed`).
-- The customer gets an email that says what was removed and how to come back.
+- The customer gets an email that says what was removed and how to come back. Somebody who is
+  reinstated while a reset is not done, or after it failed, is no longer told that they can sign in.
 - A disabled customer can be reset and stays disabled. Before, that was refused
   (`account_disabled`).
-- Migration 0024. The contracts have no new operation, field or error code.
+- Migration 0024. With it the staff console's API can also read since when a customer's sign-ins
+  count, so that no later decision opens an account that a reset has closed. The contracts have no
+  new operation, field or error code.
 - The [operations page](docs/operations/control-plane-operations.md#a-customers-account) says what to
   do when the address on the account is not the customer's any more.
 
