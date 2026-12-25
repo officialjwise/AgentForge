@@ -22,7 +22,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/capacity-health-test.XXXXXX")"
 . "$here/../../../../scripts/testing/scenario-ledger.sh"
 # shellcheck disable=SC2016 # expanded at exit, when the ledger runs it
 ledger_on_exit 'rm -rf -- "$work"'
-ledger_init capacity-health.test.sh 1 2 3 4 5 6 7
+ledger_init capacity-health.test.sh 1 2 3 4 5 6 7 8
 passed=0
 failed=0
 
@@ -229,6 +229,38 @@ for bad in 0 -5 1.5 3600001; do
   expect_jq "interval $bad rejected" '.valid == false and (.reason | test("interval_ms"))' "$(figures "$s" "$bad")"
 done
 ledger_end 7
+
+ledger_begin 8
+# 8. at_stop (schema 1.1): the last valid record's state, identity and exact counters, copied.
+stop_rec() { # stop_rec <uptime_ms> <state> <normalized> <sequenced> <exhausted> <generated>
+  rec "$1" 0 1 10 10 10 10 | jq -c --arg st "$2" --arg n "$3" --arg q "$4" --arg x "$5" --arg g "$6" '
+    . + {state: $st} | .counters += {normalizer: {normalized: $n},
+      sequencer: {sequenced: $q, exhausted_drops: $x}, lifecycle: {generated: $g}}'
+}
+s="$work/stop.ndjson"
+{ stop_rec 1000 running 5 7 0 2; stop_rec 2000 stopped 10023 10039 0 16; } >"$s"
+f="$(figures "$s")"
+expect_jq "schema 1.1" '.schema_version == "1.1"' "$f"
+expect_jq "at_stop copied from the last record" '.at_stop == {valid: true, label: "exact", state: "stopped",
+  boot_id: "b0", stream_epoch: "1", normalized: "10023", sequenced: "10039", exhausted_drops: "0",
+  lifecycle_generated: "16"}' "$f"
+{ stop_rec 1000 stopped 10023 10039 0 16; stop_rec 2000 running 5 7 0 2; } >"$s"
+expect_jq "at_stop is the last record even when it is not stopped" \
+  '.at_stop.state == "running" and .at_stop.lifecycle_generated == "2"' "$(figures "$s")"
+{ stop_rec 1000 running 5 7 0 2; stop_rec 2000 stopped 10023 10039 0 16 | jq -c 'del(.uptime_ns)'; } >"$s"
+expect_jq "a last record without a valid uptime_ns is skipped: the earlier record is taken" \
+  '.at_stop.state == "running"' "$(figures "$s")"
+stop_rec 1000 stopped 10023 10039 0 16 | jq -c '.counters.lifecycle.generated = 16' >"$s"
+expect_jq "a counter that is not a decimal string becomes null, never zero" \
+  '.at_stop.valid == true and .at_stop.lifecycle_generated == null and .at_stop.normalized == "10023"' "$(figures "$s")"
+stop_rec 1000 stopped 10023 10039 0 16 | jq -c 'del(.counters.sequencer)' >"$s"
+expect_jq "a missing counter becomes null" \
+  '.at_stop.sequenced == null and .at_stop.exhausted_drops == null' "$(figures "$s")"
+stop_rec 1000 stopped 10023 10039 0 16 | jq -c 'del(.state)' >"$s"
+expect_jq "a missing state becomes null" '.at_stop.state == null' "$(figures "$s")"
+rec 1000 0 1 10 10 10 10 | jq -c 'del(.uptime_ns)' >"$s"
+expect_jq "no valid record: at_stop invalid" '.at_stop.valid == false' "$(figures "$s")"
+ledger_end 8
 
 printf 'capacity-health tests: %d passed, %d failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

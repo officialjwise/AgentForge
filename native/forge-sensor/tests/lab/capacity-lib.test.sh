@@ -466,15 +466,18 @@ done
 ledger_end 9
 
 ledger_begin 10
-# 10. Delivery steps (I2, step schema 1.4): the spool is the sink, and delivery losses count.
+# 10. Delivery steps (I2, step schema 1.5): the spool is the sink, and delivery losses count.
 # The collector sequences 16 lifecycle records of its own besides the kernel's 30025 data events,
-# as it does in delivery mode (the correction of section 11).
-dl='.schema_version = "1.4" | .configuration = "I2" |
+# as it does in delivery mode, and reports them in its last health record (section 11).
+dl='.schema_version = "1.5" | .configuration = "I2" |
   .sensor_counters.pipeline.sequenced = "30041" | .sensor_counters.pipeline.sink_accepted = "30041" |
   .delivery = {
   drained: true, spool_loss: "0", transport_loss: "0", receiver_events: "30025",
-  receiver_lifecycle_records: 16,
-  sender: {pending_records: 0, quarantined_events: 0, unsendable_records: 0, settle_failures: 0}}'
+  receiver_lifecycle_records: 16, stream: {boot_id: "boot-a", stream_epoch: "1"},
+  sender: {pending_records: 0, quarantined_events: 0, unsendable_records: 0, settle_failures: 0}} |
+  .health_figures.at_stop = {valid: true, label: "exact", state: "stopped", boot_id: "boot-a",
+    stream_epoch: "1", normalized: "30025", sequenced: "30041", exhausted_drops: "0",
+    lifecycle_generated: "16"}'
 expect_class "I2 with every delivery count zero and the receiver complete" loss_free "$(fixture "$dl")"
 expect_class "I1 step without a delivery member is unchanged" loss_free "$(fixture '.schema_version = "1.4" | .configuration = "I1"')"
 expect_class "I2 spool loss" lossy "$(fixture "$dl | .delivery.spool_loss = \"3\"")" "spool loss"
@@ -503,7 +506,8 @@ expect_class "I2 delivery member not an object is invalid" invalid "$(fixture '.
 expect_class "I2 kernel loss still counts with delivery complete" lossy \
   "$(fixture "$dl | $sc.pipeline.queue_dropped = \"5\" | $sc.pipeline.sequenced = \"30046\" |
      $sc.kernel_groups.seq_allocated = \"30030\" | $sc.source_counters.received = \"30030\" |
-     $sc.pipeline.parser_accepted = \"30030\"")" "queue drops"
+     $sc.pipeline.parser_accepted = \"30030\" | .health_figures.at_stop.normalized = \"30030\" |
+     .health_figures.at_stop.sequenced = \"30046\"")" "queue drops"
 
 ledger_end 10
 
@@ -513,17 +517,34 @@ ledger_begin 11
 # 10,023 data events, the collector sequenced 16 lifecycle records besides them (sink accepted
 # 10,039), and the receiver stored 10,023 events and 16 lifecycle records. The classifier of
 # 28f14892 called it lossy because it compared the receiver's events and the kernel's count with
-# sink_accepted, which includes the lifecycle records. Both kinds are now counted on both sides.
+# sink_accepted, which includes the lifecycle records. Both kinds are now counted on both sides,
+# and the lifecycle side from the collector's own count in its last health record (step schema
+# 1.5). The published step file is the run's original record (schema 1.4, kept unchanged with its
+# checksum): it has no such count, so it is invalid now. The derived record is that file with the
+# health figures computed by this commit's capacity-health.jq from the run's published
+# health.ndjson; it is what the corrected harness would have written for the same run.
 evidence="$here/../../../../docs/evidence/phase-1d-p/lab-runs"
-pf="$evidence/20261225T143720Z-file-net-capacity-delivery/capacity-step.json"
-[[ -s "$pf" ]] || fail "the P-f step file is missing: $pf"
+pf_dir="$evidence/20261225T143720Z-file-net-capacity-delivery"
+pf_original="$pf_dir/capacity-step.json"
+[[ -s "$pf_original" ]] || fail "the P-f step file is missing: $pf_original"
+[[ -s "$pf_dir/health.ndjson" ]] || fail "the P-f health stream is missing: $pf_dir/health.ndjson"
+expect_class "P-f original record (schema 1.4, no lifecycle count at stop) is invalid" invalid \
+  "$pf_original" "no lifecycle count at stop"
+pf="$work/pf-derived.json"
+jq -c -s --argjson interval_ms 1000 -f "$here/capacity-health.jq" "$pf_dir/health.ndjson" >"$work/pf-health.json"
+jq --slurpfile hf "$work/pf-health.json" '.schema_version = "1.5" | .health_figures = $hf[0]' \
+  "$pf_original" >"$pf"
+expect_jq "P-f health stream: the last record is the stop record" \
+  '.health_figures.at_stop.valid == true and .health_figures.at_stop.state == "stopped"' "$(cat "$pf")"
+expect_eq "P-f health stream: lifecycle records the collector generated" 16 \
+  "$(jq -r .health_figures.at_stop.lifecycle_generated "$pf")"
 pf_variant() {
   local file
   file="$(mktemp "$work/pf.XXXXXX")"
   jq "$1" "$pf" >"$file"
   printf '%s\n' "$file"
 }
-expect_class "P-f run 20261225T143720Z (real, I2, 16 lifecycle records) is loss-free" loss_free "$pf"
+expect_class "P-f run 20261225T143720Z (real, I2, 16 lifecycle records, derived) is loss-free" loss_free "$pf"
 got="$(capacity_classify "$pf")"
 expect_eq "P-f run: lifecycle records the collector sequenced" 16 \
   "$(jq -r .counters.lifecycle_sequenced <<<"$got")"
@@ -539,8 +560,42 @@ expect_class "P-f run with one event lost and hidden by one extra lifecycle reco
 expect_class "the hidden loss is also seen on the lifecycle side" lossy \
   "$(pf_variant '.delivery.receiver_events = "10022" | .delivery.receiver_lifecycle_records = 17')" \
   "receiver stored lifecycle records"
-expect_class "P-f run with one more lifecycle record at the receiver than the collector sequenced" lossy \
+expect_class "P-f run with one more lifecycle record at the receiver than the collector generated" lossy \
   "$(pf_variant '.delivery.receiver_lifecycle_records = 17')" "receiver stored lifecycle records"
+expect_class "P-f run whose summary disagrees with the collector's counts at stop is invalid" invalid \
+  "$(pf_variant '.delivery.receiver_lifecycle_records = 15 | .sensor_counters.pipeline.sequenced = "10038" |
+     .sensor_counters.pipeline.sink_accepted = "10038" | .health_figures.at_stop.sequenced = "10038"')" \
+  "normalized + lifecycle generated != sequenced"
+expect_class "P-f run with sequence numbers exhausted" lossy \
+  "$(pf_variant '.health_figures.at_stop.exhausted_drops = "1" | .health_figures.at_stop.lifecycle_generated = "17"')" \
+  "exhausted"
+# The receiver's lifecycle records are compared with the collector's own count, not with the
+# count derived from the summary: they differ only when sequence numbers ran out (17 generated, 16
+# sequenced, 16 stored), and that lost record must be named on the lifecycle side as well.
+expect_class "P-f run with a lifecycle record lost to exhaustion is short on the lifecycle side" lossy \
+  "$(pf_variant '.health_figures.at_stop.exhausted_drops = "1" | .health_figures.at_stop.lifecycle_generated = "17"')" \
+  "receiver stored lifecycle records != lifecycle records the collector generated"
+# The count at stop is taken only from the run's own stop record.
+expect_class "P-f run without the count at stop is invalid" invalid \
+  "$(pf_variant 'del(.health_figures.at_stop)')" "at_stop missing"
+expect_class "P-f run whose count at stop is not valid is invalid" invalid \
+  "$(pf_variant '.health_figures.at_stop = {valid: false}')" "at_stop missing or not valid"
+expect_class "P-f run whose last health record is not the stop record is invalid" invalid \
+  "$(pf_variant '.health_figures.at_stop.state = "running"')" "not in state stopped"
+expect_class "P-f run whose last health record is of another boot is invalid" invalid \
+  "$(pf_variant '.health_figures.at_stop.boot_id = "other"')" "not of the delivered stream"
+expect_class "P-f run whose last health record is of another stream epoch is invalid" invalid \
+  "$(pf_variant '.health_figures.at_stop.stream_epoch = "2"')" "not of the delivered stream"
+expect_class "P-f run without the delivered stream's identity is invalid" invalid \
+  "$(pf_variant 'del(.delivery.stream)')" "not of the delivered stream"
+expect_class "P-f run whose count at stop disagrees with the summary's sequenced is invalid" invalid \
+  "$(pf_variant '.health_figures.at_stop.sequenced = "10040"')" "the summary's sequenced"
+expect_class "P-f run with a malformed lifecycle count at stop is invalid" invalid \
+  "$(pf_variant '.health_figures.at_stop.lifecycle_generated = null')" "at_stop.lifecycle_generated"
+expect_class "P-f run whose normalized count differs from the data handed to the sequencer is invalid" invalid \
+  "$(pf_variant '.health_figures.at_stop.normalized = "10022"')" "normalized at stop"
+expect_class "P-f run as a schema 1.4 record with a count at stop is still invalid" invalid \
+  "$(pf_variant '.schema_version = "1.4"')" "needs 1.5"
 expect_class "P-f run whose sink accepted one data event fewer than the kernel numbered" lossy \
   "$(pf_variant '.sensor_counters.pipeline.sink_accepted = "10038" | .sensor_counters.pipeline.sink_rejected = "1"')" \
   "sink accepted != records numbered by the kernel"
@@ -549,7 +604,8 @@ expect_class "P-f run without the receiver's lifecycle count is invalid, never l
 expect_class "P-f run with the lifecycle count as a string is invalid" invalid \
   "$(pf_variant '.delivery.receiver_lifecycle_records = "16"')" "receiver_lifecycle_records"
 expect_class "P-f run with fewer records sequenced than data handed to the sequencer is invalid" invalid \
-  "$(pf_variant '.sensor_counters.pipeline.sequenced = "10022" | .sensor_counters.pipeline.sink_accepted = "10022"')" \
+  "$(pf_variant '.sensor_counters.pipeline.sequenced = "10022" | .sensor_counters.pipeline.sink_accepted = "10022" |
+     .health_figures.at_stop.sequenced = "10022"')" \
   "sequenced < data records"
 # I1: a step without delivery has no lifecycle records; any it has is unexplained.
 expect_class "I1 step with records sequenced beyond its data records is invalid" invalid \

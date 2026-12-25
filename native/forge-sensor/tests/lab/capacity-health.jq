@@ -8,6 +8,12 @@
 # summary (capacity-classify.jq). Everything derived from interval samples is labelled "sampled":
 # a sample shows the state at one instant, so saturation or a burst between two samples is not seen.
 #
+# - at_stop (schema 1.1, correction of 2026-12-25 before any pilot repetition): the last valid
+#   record's state, boot ID, stream epoch and its exact counters normalizer.normalized,
+#   sequencer.sequenced, sequencer.exhausted_drops and lifecycle.generated, copied as they are (a
+#   malformed counter becomes null). The collector writes its last record after the stop, so these
+#   are the run's totals only when its state is "stopped"; capacity-classify.jq checks that, and
+#   that the boot ID and epoch are the delivered stream's and sequenced equals the summary's.
 # - queue.high_watermark and queue.capacity are copied from the last valid record. The watermark
 #   is the collector's own maximum since start, so it is labelled "exact"; it stays a decimal
 #   string, as in the health contract (DEC-0B-09).
@@ -38,10 +44,10 @@ def stages: [
 
 if ($interval_ms | type) != "number" or $interval_ms != ($interval_ms | floor)
    or $interval_ms < 1 or $interval_ms > 3600000 then
-  {schema: "agentforge.capacity.health-figures", schema_version: "1.0", valid: false,
+  {schema: "agentforge.capacity.health-figures", schema_version: "1.1", valid: false,
    reason: "interval_ms must be an integer from 1 to 3600000"}
 elif (type != "array") or length == 0 then
-  {schema: "agentforge.capacity.health-figures", schema_version: "1.0", valid: false,
+  {schema: "agentforge.capacity.health-figures", schema_version: "1.1", valid: false,
    reason: "no health records"}
 else
   . as $all
@@ -60,9 +66,18 @@ else
   | ([ $pairs[] | select(.break != null) | .break ] | unique) as $breaks
   | ($all | length) as $n_all
   | ($recs | length) as $n_valid
-  | ({schema: "agentforge.capacity.health-figures", schema_version: "1.0",
+  | ({schema: "agentforge.capacity.health-figures", schema_version: "1.1",
       interval_ms: $interval_ms, records: $n_all, valid_records: $n_valid,
       gaps: ([ $pairs[] | select(.break == "missing sample") ] | length)})
+  + {at_stop: (
+      ($recs | last) as $last
+      | if $last == null then {valid: false, reason: "no record with a valid uptime_ns"}
+        else {valid: true, label: "exact", state: ($last.state // null),
+              boot_id: ($last.boot_id // null), stream_epoch: ($last | at(["stream_epoch"])),
+              normalized: ($last | at(["counters", "normalizer", "normalized"])),
+              sequenced: ($last | at(["counters", "sequencer", "sequenced"])),
+              exhausted_drops: ($last | at(["counters", "sequencer", "exhausted_drops"])),
+              lifecycle_generated: ($last | at(["counters", "lifecycle", "generated"]))} end)}
   + {queue: (
       ($recs | last) as $last
       | if $last == null then {valid: false, reason: "no record with a valid uptime_ns"}

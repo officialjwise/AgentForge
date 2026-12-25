@@ -479,7 +479,7 @@ if [[ "$mode" == "file-net-capacity" ]]; then
   health_figures="$(jq -c -s --argjson interval_ms "$health_interval_ms" -f "$here/capacity-health.jq" \
     "$run_dir/health.ndjson" 2>/dev/null)" ||
     health_figures='{"valid":false,"reason":"health stream missing or not JSON"}'
-  # Delivery (configuration I2, step schema 1.4): the collector's delivery member as reported and
+  # Delivery (configuration I2, step schema 1.5): the collector's delivery member as reported and
   # the receiver's stored event count, as a decimal string; a missing value stays null, so the
   # classifier calls the step invalid rather than loss-free (capacity-classify.jq). "spool" is the
   # summary's delivery.spool (lab summary 1.3, I-3): the commit-state counters, a measurement for
@@ -491,7 +491,7 @@ if [[ "$mode" == "file-net-capacity" ]]; then
     delivery_member="$(jq -c -n --slurpfile s "$run_dir/summary.json" \
       --slurpfile e "$run_dir/export-report.json" '
       ($s[0].delivery // {}) as $d | ($e[0].records.events // null) as $ev |
-      {drained: ($d.drained // null), spool_loss: ($d.spool_loss // null),
+      {drained: (if ($d | has("drained")) then $d.drained else null end), spool_loss: ($d.spool_loss // null),
        transport_loss: ($d.transport_loss // null), sender: ($d.sender // null),
        receiver_events: (if ($ev | type) == "number" then ($ev | tostring) else null end),
        receiver_lifecycle_records: ($e[0].records.lifecycle // null),
@@ -516,7 +516,7 @@ if [[ "$mode" == "file-net-capacity" ]]; then
       {af_programs: .[0], af_maps: .[1], links_all: .[2]};
     ($summary[0]) as $s | mem($mem_start) as $m0 | mem($mem_end) as $m1 |
     (cpu($cpu_start) | map({(.tid): .ticks}) | add // {}) as $a |
-    {schema: "agentforge.sensor.lab_capacity_step", schema_version: "1.4", commit: $commit,
+    {schema: "agentforge.sensor.lab_capacity_step", schema_version: "1.5", commit: $commit,
      kernel: $kernel, configuration: $configuration, ring_bytes: ($ring | tonumber), format: $format,
      requested_rate_per_second: ($rate | tonumber), requested_seconds: ($seconds | tonumber),
      burst_opens: ($burst | tonumber),
@@ -610,7 +610,8 @@ fi
 if [[ $delivery -eq 1 ]]; then
   delivery_report="$run_dir/delivery-check.txt"
   facts="$(delivery_facts "$run_dir/summary.json" 2>/dev/null || echo '{}')"
-  delivery_report_run "$facts" "$run_dir/lifecycle.ndjson" 1 r1 >"$delivery_report" || true
+  delivery_report_run "$facts" "$run_dir/lifecycle.ndjson" 1 r1 "$(delivery_expectation "$mode")" \
+    >"$delivery_report" || true
   # The session-end checks (profile file-net: one receiver up throughout, one collector run).
   last_run_facts=null
   [[ -s "$run_dir/summary.json" ]] && last_run_facts=$facts

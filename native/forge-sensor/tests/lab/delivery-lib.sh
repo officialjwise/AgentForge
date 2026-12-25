@@ -366,6 +366,18 @@ delivery_finish() {
   return 0
 }
 
+# delivery_expectation MODE: the loss expectation of the delivery check for a run-file-net.sh
+# mode. A capacity step measures loss ("measured": capacity-classify.jq classes the step, and a
+# counted, marked loss does not fail the harness; pilot pre-registration revision 4); every other
+# mode expects none. Prints the expectation.
+delivery_expectation() {
+  if [[ "${1:-}" == file-net-capacity ]]; then
+    echo measured
+  else
+    echo none
+  fi
+}
+
 # delivery_report_run FACTS LIFECYCLE MIN_HEARTBEATS RECEIVER_NAME [EXPECT]: the lines of a run's
 # delivery report: what delivery_finish did, the last receiver instance's summary
 # (delivery_check_receiver) and the reconciliation (delivery_check, with EXPECT). Returns 1 when

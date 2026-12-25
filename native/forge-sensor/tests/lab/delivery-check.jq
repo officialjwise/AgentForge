@@ -7,7 +7,17 @@
 #   $l               the exported lifecycle records (--rawfile: NDJSON)
 #   $min_heartbeats  heartbeats the stream must hold (0 for a run shorter than one interval)
 #   $expect          "none": no loss anywhere; "spool": the spool dropped records (a full spool), and
-#                    that loss, and no other, must be reported and marked exactly
+#                    that loss, and no other, must be reported and marked exactly; "measured": a
+#                    capacity step (correction of 2026-12-25, before any pilot repetition), where a
+#                    counted and marked loss is a result for capacity-classify.jq, not a failure
+#                    of the harness (delivery_expectation in delivery-lib.sh chooses it)
+# Under "measured" only real loss reports become "MEASURED <name>: <values>" lines: a spool loss
+# above zero, loss marked in the stream, and losses above zero at stages other than the spool and
+# the transport in the stop record. Everything else still fails: the spool not drained, any
+# transport loss (its only source is a refused or unsendable batch), a stream that is not
+# contiguous or whose events, lifecycle records and loss-marked sequences do not add up to the
+# last sequence (records missing without a marker), and a stop record whose spool loss differs
+# from the collector's.
 # Prints one line per check: "PASS <name>" or "FAIL <name>: <what was found>". Every 64-bit value
 # is compared as a canonical decimal string, never through tonumber (DC-SEN-038): the receiver's
 # documents and delivery_facts both give strings, so two values that differ above 2^53 - 1 never
@@ -47,7 +57,13 @@ def check(name; ok; detail): if ok then "PASS \(name)" else "FAIL \(name): \(det
         $f.drained == true and $f.sender.pending_records == 0 and $f.sender.quarantined == 0
         and $f.sender.unsendable_records == 0 and $f.sender.settle_failures == 0;
         "drained \($f.drained | tojson), sender \($f.sender | tojson)"),
-  if $expect == "spool" then
+  if $expect == "measured" then
+    check("the collector reports no transport loss (capacity step: a spool loss is measured)";
+          ($f.spool_loss | dec_canonical) and $f.transport_loss == "0";
+          "spool \($f.spool_loss | tojson), transport \($f.transport_loss | tojson)"),
+    (if ($f.spool_loss | dec_canonical) and $f.spool_loss != "0"
+     then "MEASURED the collector reports a spool loss: \($f.spool_loss)" else empty end)
+  elif $expect == "spool" then
     check("the collector reports spool loss and no transport loss";
           ($f.spool_loss | dec_canonical) and $f.spool_loss != "0" and $f.transport_loss == "0";
           "spool \($f.spool_loss | tojson), transport \($f.transport_loss | tojson)")
@@ -72,7 +88,13 @@ def check(name; ok; detail): if ok then "PASS \(name)" else "FAIL \(name): \(det
         and (($exported[0].events + $exported[0].lifecycle + $exported[0].loss_marked_sequences)
              | dec_of_count) == $last;
         "exported \($exported | tojson), last sequence \($last | tojson)"),
-  if $expect == "spool" then
+  if $expect == "measured" then
+    (if ($exported | length) == 1 and $exported[0].loss_marked_sequences == 0
+        and count("loss_marker") == 0
+     then "PASS no loss was marked in the stream"
+     else "MEASURED loss marked in the stream: \($exported | map(.loss_marked_sequences) | tojson) sequences, loss_marker records by stage \($loss_records | map(.loss_marker.stage) | tojson)"
+     end)
+  elif $expect == "spool" then
     check("the loss marked in the stream is the spool's and covers exactly the records the collector reports lost";
           ($exported | length) == 1 and $e.loss_markers.truncated == false
           and ($markers | length) >= 1 and ($markers | all(.stage == "spool"))
@@ -95,7 +117,16 @@ def check(name; ok; detail): if ok then "PASS \(name)" else "FAIL \(name): \(det
   check("heartbeats were stored while the collector ran (at least \($min_heartbeats))";
         count("heartbeat") >= $min_heartbeats;
         "\(count("heartbeat")) heartbeats"),
-  if $expect == "spool" then
+  if $expect == "measured" then
+    check("the stop record reports the collector's spool loss and no transport loss (capacity step)";
+          $stop != null and ($stop.loss | type) == "object"
+          and $stop.loss.spool == $f.spool_loss and $stop.loss.transport == "0";
+          "sensor_stop loss \($stop.loss | tojson), collector's spool loss \($f.spool_loss | tojson)"),
+    (if $stop != null and ($stop.loss | type) == "object"
+        and ([$stop.loss | to_entries[] | select(.value != null and .value != "0")] | length) > 0
+     then "MEASURED the stop record reports loss: \([$stop.loss | to_entries[] | select(.value != null and .value != "0") | {(.key): .value}] | add | tojson)"
+     else empty end)
+  elif $expect == "spool" then
     check("the stop record reports the collector's spool loss and zero loss at every other stage";
           $stop != null and ($stop.loss | type) == "object"
           and $stop.loss.spool == $f.spool_loss and $stop.loss.transport == "0"
