@@ -1,6 +1,7 @@
 package local
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -334,5 +335,29 @@ func TestCrash(t *testing.T) {
 	a.Close()
 	if syscall.Kill(int(started.PID), 0) == nil {
 		t.Error("closing a worker leaves its process behind")
+	}
+}
+
+// The directory of a workspace is not another one that takes its place while it is being opened.
+func TestWorkspaceSwappedWhileOpened(t *testing.T) {
+	root, outside := directory(t), directory(t)
+	a := adapter(t, Config{State: t.TempDir(), Roots: []string{root}})
+	w := workspace(t, a)
+	path := filepath.Join(root, w.ID)
+	a.openRoot = func(name string) (*os.Root, error) {
+		if err := errors.Join(os.Rename(path, path+".old"), os.Symlink(outside, path)); err != nil {
+			t.Error(err)
+		}
+		return os.OpenRoot(name)
+	}
+	if _, err := a.Files(w.ID); !domain.Is(err, domain.WorkspaceNotReady) {
+		t.Errorf("another directory was opened: %v", err)
+	}
+	if err := errors.Join(os.Remove(path), os.Rename(path+".old", path)); err != nil {
+		t.Fatal(err)
+	}
+	a.openRoot = os.OpenRoot
+	if _, err := a.Files(w.ID); err != nil {
+		t.Errorf("the right one again: %v", err)
 	}
 }
