@@ -10,7 +10,7 @@ import { operations } from "../../src/app.module";
 import { sha256 } from "../../src/common/crypto";
 import { external, internal, uuid } from "../../src/common/ids";
 import { scoped } from "../../src/db/transaction";
-import { account, issuer } from "../issuer";
+import { account, issuer, tokens } from "../issuer";
 import { Browser } from "./browser";
 import { cfg, id, parties, setup, type Setup } from "./setup";
 const LOGIN = "/api/v1/auth/login",
@@ -94,9 +94,12 @@ test("signing in with a browser", async (t) => {
     );
     assert.equal(rows.length, 1);
     assert.deepEqual(rows[0].token_hash, sha256(b.session!));
-    for (const secret of [session.sid, ama.sub, "eyJ"]) {
-      assert.ok(!seen.includes(secret), secret);
-      assert.ok(!rows[0].text.includes(secret), secret);
+    assert.equal(idp.issued.length, 3);
+    assert.equal(tokens(idp.issued.join()).length, 4, "Two of them are signed, each in two parts");
+    for (const [where, text] of Object.entries({ seen, stored: rows[0].text as string })) {
+      for (const secret of [session.sid, ama.sub, ...idp.issued])
+        assert.ok(!text.includes(secret), where + ": " + secret);
+      assert.deepEqual(tokens(text), [], where);
     }
     assert.ok(!JSON.stringify(rows).includes(b.session!));
     // It is their first sign-in, and they hear about it once.
