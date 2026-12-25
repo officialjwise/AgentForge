@@ -600,7 +600,9 @@ describe("the live Projects pages", () => {
       await act(async () => button("Remove")!.click());
       await settle();
       expect(posts()[2]!.method).toBe("DELETE");
-      expect(main().textContent).not.toContain("Person 2");
+      // Gone from the list; the person can be given a role again.
+      const listed = [...main().querySelectorAll(".sd-list-row")].map((r) => r.textContent);
+      expect(listed.some((t) => t?.includes("Person 2"))).toBe(false);
     });
 
     it("adds, renames and deletes an environment, with a name the project already has at its field", async () => {
