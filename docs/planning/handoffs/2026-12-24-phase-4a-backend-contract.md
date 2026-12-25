@@ -7,7 +7,7 @@
 | Environment           | macOS local (arm64) with a disposable PostgreSQL 16; hosted CI on x86-64 Linux with PostgreSQL 17.12. Not the lab         |
 | Branch                | `feat/runtime-backend-contract`                                                                                           |
 | Starting `main` SHA   | `c5ff7423`                                                                                                                |
-| Ending state          | A draft pull request, [#57](https://github.com/officialjwise/AgentForge/pull/57). Not merged, not accepted. See section 8 |
+| Ending state          | Merged on 2026-12-25 with [#57](https://github.com/officialjwise/AgentForge/pull/57). Merging is not acceptance. See section 8 |
 | Model and effort used | `opus`; see section 10                                                                                                    |
 
 ## 1. Scope executed and scope not executed
@@ -98,7 +98,7 @@ Known limits:
 
 ## 6B. Findings of the independent review
 
-The review of `558b1dbf` found defects that this handoff had not named. Those below are fixed on the same branch. The owner decided on 2026-12-25 which findings have to be fixed before a merge, and author and reviewer agreed on the split of the low ones: T12, T15, T16 and T19 are recorded in the known limits above, with their texts corrected. T21 to T25 were found when the reviewer looked at the fixes, at `f7cdcfc3`.
+The review of `558b1dbf` found defects that this handoff had not named. Those below are fixed on the same branch. The owner decided on 2026-12-25 which findings have to be fixed before a merge, and author and reviewer agreed on the split of the low ones: T12, T15, T16 and T19 are recorded in the known limits above, with their texts corrected. T21 to T25 were found when the reviewer looked at the fixes, at `f7cdcfc3`, and T26 in the hosted run of their commit, `d4be1d4f`.
 
 | Finding | What was wrong                                                                                                                                                                                                                                                                                                                                                                                    | Now                                                                                                                                                                                                                                                                                                              |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -123,6 +123,7 @@ The review of `558b1dbf` found defects that this handoff had not named. Those be
 | T23     | A workspace could be put on hold and lose its files all the same, if the broker still had to repeat its removal and was busy with another one. It stayed on hold, and no report said that the files were gone                                                                                                                                                                                     | The broker reads a workspace again before it goes on with it, and removes files only while the state is `terminating`. A hold that arrives while the files of the same workspace are being removed waits and is then refused |
 | T24 | Nine protections worked, but no test failed when one of them was taken away: the permission that each call needs; a stop that failed at the worker is passed on again; a stop from before a reconnect shows as such; a lost run keeps its place in the limits; a workspace is not removed while one of its runs is being cleaned up; a process that the worker may not signal counts as running; and three checks of the file API against changes that somebody else makes at the same moment | Each of the nine has a test, and none of them depends on luck: the test itself puts the change of somebody else between the look and the use. The file API has a point for that, which only tests use. Nothing else in the code changed |
 | T25 | Now and then a broker was refused right after another one had stopped, since the database still held its lock | The lock is given back before the connection is closed. The old test noticed the fault in 2 of 60 rounds; a new one looks at the lock at the moment of the close |
+| T26 | A test of the relay expected its second look at an event within a pause of 37 to 50 ms, so it failed on a slow machine. One hosted job failed for it | The test sets the times itself. The relay was right and is unchanged |
 
 What was run after the fixes of T1 to T20, on 2026-12-25 on macOS (arm64) with a throwaway PostgreSQL 16, at `f7cdcfc3`. The results in section 4 are those of the commits named there.
 
@@ -152,6 +153,18 @@ What was run after the fixes of T21 to T25, on the same day and machine, with th
 | `packages/contracts` | | NOT RUN again, nothing in it changed |
 | `aarch64` Linux | | NOT RUN |
 
+What was run for T26, on the same day and machine, with the code of its commit, `106e4032`. It changes one test and nothing else.
+
+| Check | Exit code | Result |
+| --- | --- | --- |
+| `go vet ./...` and `go test -race -count=1 -v ./...` | 0 | PASS, 447 tests and subtests, none skipped |
+| The tests of the outbox five times with and five times without the race detector | 0 | PASS |
+| The old test with 60 ms of delay added | 1 | It fails, as in the hosted run |
+| The new test with 60 ms of delay eight times, and with 2 s | 0 | PASS |
+| Three parts of the relay taken away, one at a time: the pause, keeping the event, and the end after the last try | 1 each | PASS, a test fails every time |
+
+Hosted CI on x86-64 Linux passed on `f7cdcfc3`, `106e4032` and the merged head `e01acdb6`, each at the first attempt, with all 21 jobs. On `d4be1d4f` the runtime job failed for T26, and that job was not repeated.
+
 ## 6A. Deferred capabilities review
 
 Not reconciled here: the register belongs to the coordinating session. Proposed for it: `DC-SEN-052` names "the sandbox rule at Phase 4A", but 4A has no sandbox, so the rule about `io_uring` belongs to 4C. The limits of section 6 need entries.
@@ -162,11 +175,11 @@ NOT APPLICABLE. The lab was not used. The disposable PostgreSQL cluster on the M
 
 ## 8. Commit and PR status
 
-| PR                                                         | Head SHA                                             | CI on head           | Merge method | Merge SHA | State                               |
-| ---------------------------------------------------------- | ---------------------------------------------------- | -------------------- | ------------ | --------- | ----------------------------------- |
-| [#57](https://github.com/officialjwise/AgentForge/pull/57) | See the pull request | See the pull request |              |           | Draft, waits for the owner's review |
+| PR | Head SHA | CI on head | Merge method | Merge SHA | State |
+| --- | --- | --- | --- | --- | --- |
+| [#57](https://github.com/officialjwise/AgentForge/pull/57) | `e01acdb6` | [21 of 21 jobs passed](https://github.com/officialjwise/AgentForge/actions/runs/51847721759), first attempt | Merge commit | `a8fb9750`, with the same files as the head | Merged on 2026-12-25, not accepted |
 
-This session does not merge it.
+The coordinating session merged it, after an independent review of this head. Since then `main` has Protobuf contracts, so `make breaking` compares with them.
 
 ## 9. Open owner decisions
 
@@ -193,4 +206,4 @@ For 4B: `opus` at `high`, as in `prompts/MODEL-STRATEGY.md`.
 
 ## 12. Next-session instruction
 
-> Review the pull request of Phase 4A. Do not start 4B before Daniel has accepted 4A.
+> Phase 4B starts only once the whole Phase 3 gate has passed, evidence items included, and an independent check has confirmed it. The exception that let 4A start early does not cover it. Until 4C every run is synthetic test work, and nothing is isolated.
