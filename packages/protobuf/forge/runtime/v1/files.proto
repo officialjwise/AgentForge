@@ -52,7 +52,7 @@ message ListFilesResponse {
 message StatFileRequest {
   string workspace_id = 1;
   string path = 2;
-  bool with_hash = 3;
+  bool with_hash = 3; // only for a file within the size limit (workspace.file_too_large otherwise)
 }
 message StatFileResponse {
   FileInfo info = 1;

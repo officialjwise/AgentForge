@@ -20,7 +20,7 @@ type WorkerStream interface {
 	Receive() (*runtimev1.BrokerCommand, error)
 }
 
-// At most this many commands of a broker are worked on at the same time.
+// At most this many commands that work with files are done at the same time.
 const parallel = 64
 
 type worker struct {
@@ -51,23 +51,44 @@ func Serve(ctx context.Context, stream WorkerStream, adapter backend.Adapter, ev
 	defer busy.Wait()
 	defer cancel()
 	busy.Go(func() { w.beat(every) })
-	slots := make(chan struct{}, parallel)
+	places := make(chan struct{}, parallel)
 	for {
 		command, err := stream.Receive()
 		if err != nil {
 			return err
 		}
-		slots <- struct{}{}
+		// This loop never waits, or it would not get to the command that stops a run. The broker keeps to
+		// the number of places, so they are full only if work goes on that nobody waits for any more.
+		limited := usesFiles(command)
+		if limited {
+			select {
+			case places <- struct{}{}:
+			default:
+				full := domain.Errorf(domain.BackendUnavailable, "this worker is busy with files")
+				busy.Go(func() { w.answer(command.CommandId, &runtimev1.CommandResult{Error: wire.Error(full)}) })
+				continue
+			}
+		}
 		busy.Go(func() {
-			defer func() { <-slots }()
 			result := w.work(command)
-			result.CommandId = command.CommandId
-			w.send(&runtimev1.WorkerMessage{Body: &runtimev1.WorkerMessage_Result{Result: result}})
+			if limited {
+				<-places // Before the answer, since the next call may follow at once.
+			}
+			w.answer(command.CommandId, result)
 			if s := command.GetSubscribeAttempt(); s != nil && result.Error == nil {
 				busy.Go(func() { w.pass(s) })
 			}
 		})
 	}
+}
+
+func usesFiles(command *runtimev1.BrokerCommand) bool {
+	switch command.Body.(type) {
+	case *runtimev1.BrokerCommand_ReadFile, *runtimev1.BrokerCommand_ListFiles, *runtimev1.BrokerCommand_StatFile,
+		*runtimev1.BrokerCommand_CreateFile, *runtimev1.BrokerCommand_EditFile, *runtimev1.BrokerCommand_DeleteFile:
+		return true
+	}
+	return false
 }
 
 func hello(r domain.Registration) *runtimev1.Hello {
@@ -81,6 +102,11 @@ func (w *worker) send(m *runtimev1.WorkerMessage) error {
 	w.seq++
 	m.StreamSeq = w.seq
 	return w.stream.Send(m)
+}
+
+func (w *worker) answer(command string, result *runtimev1.CommandResult) {
+	result.CommandId = command
+	w.send(&runtimev1.WorkerMessage{Body: &runtimev1.WorkerMessage_Result{Result: result}})
 }
 
 func (w *worker) beat(every time.Duration) {

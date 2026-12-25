@@ -417,7 +417,7 @@ type StatFileRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
 	Path          string                 `protobuf:"bytes,2,opt,name=path,proto3" json:"path,omitempty"`
-	WithHash      bool                   `protobuf:"varint,3,opt,name=with_hash,json=withHash,proto3" json:"with_hash,omitempty"`
+	WithHash      bool                   `protobuf:"varint,3,opt,name=with_hash,json=withHash,proto3" json:"with_hash,omitempty"` // only for a file within the size limit (workspace.file_too_large otherwise)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

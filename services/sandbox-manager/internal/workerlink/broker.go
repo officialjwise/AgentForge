@@ -37,6 +37,7 @@ type Link struct {
 	silence      time.Duration
 	sending      sync.Mutex
 	done         chan struct{}
+	places       chan struct{} // Of the calls that work with files.
 
 	mu      sync.Mutex
 	health  domain.Health
@@ -71,7 +72,7 @@ func Accept(stream BrokerStream, silence time.Duration) (*Link, error) {
 		return nil, err
 	}
 	return &Link{
-		stream: stream, silence: silence, done: make(chan struct{}),
+		stream: stream, silence: silence, done: make(chan struct{}), places: make(chan struct{}, parallel),
 		registration: domain.Registration{Build: hello.WorkerBuild, JournalID: hello.JournalId, Capabilities: report},
 		health:       domain.Health{State: domain.Healthy, ReasonCodes: []string{}, LastHeartbeat: time.Now().UTC()},
 		pending:      map[string]chan *runtimev1.CommandResult{}, subs: map[string]*subscription{},
@@ -374,8 +375,21 @@ type files struct {
 	workspace string
 }
 
+// call waits for one of the places that the worker has for these calls.
+func (f files) call(ctx context.Context, command *runtimev1.BrokerCommand) (*runtimev1.CommandResult, error) {
+	select {
+	case f.link.places <- struct{}{}:
+	case <-f.link.done:
+		return nil, gone()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-f.link.places }()
+	return f.link.call(ctx, command)
+}
+
 func (f files) Read(ctx context.Context, path string, max int64) ([]byte, string, bool, error) {
-	r, err := f.link.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_ReadFile{
+	r, err := f.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_ReadFile{
 		ReadFile: &runtimev1.ReadFileRequest{WorkspaceId: f.workspace, Path: path, MaxBytes: uint64(max)},
 	}})
 	v := r.GetReadFile()
@@ -383,7 +397,7 @@ func (f files) Read(ctx context.Context, path string, max int64) ([]byte, string
 }
 
 func (f files) List(ctx context.Context, path, after string, limit int) ([]workspacefs.Info, bool, error) {
-	r, err := f.link.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_ListFiles{
+	r, err := f.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_ListFiles{
 		ListFiles: &runtimev1.ListFilesRequest{WorkspaceId: f.workspace, Path: path, PageToken: after, PageSize: uint32(limit)},
 	}})
 	var entries []workspacefs.Info
@@ -394,21 +408,21 @@ func (f files) List(ctx context.Context, path, after string, limit int) ([]works
 }
 
 func (f files) Stat(ctx context.Context, path string, withHash bool) (workspacefs.Info, error) {
-	r, err := f.link.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_StatFile{
+	r, err := f.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_StatFile{
 		StatFile: &runtimev1.StatFileRequest{WorkspaceId: f.workspace, Path: path, WithHash: withHash},
 	}})
 	return wire.FromInfo(r.GetStatFile().GetInfo()), err
 }
 
 func (f files) Create(ctx context.Context, path string, content []byte, parents bool) (string, error) {
-	r, err := f.link.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_CreateFile{
+	r, err := f.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_CreateFile{
 		CreateFile: &runtimev1.CreateFileRequest{WorkspaceId: f.workspace, Path: path, Content: content, CreateParents: parents},
 	}})
 	return r.GetCreateFile().GetSha256(), err
 }
 
 func (f files) Edit(ctx context.Context, path, expected string, content []byte) (string, int, int, error) {
-	r, err := f.link.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_EditFile{
+	r, err := f.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_EditFile{
 		EditFile: &runtimev1.EditFileRequest{WorkspaceId: f.workspace, Path: path, ExpectedSha256: expected, Content: content},
 	}})
 	v := r.GetEditFile()
@@ -416,7 +430,7 @@ func (f files) Edit(ctx context.Context, path, expected string, content []byte) 
 }
 
 func (f files) Delete(ctx context.Context, path, expected string) error {
-	_, err := f.link.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_DeleteFile{
+	_, err := f.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_DeleteFile{
 		DeleteFile: &runtimev1.DeleteFileRequest{WorkspaceId: f.workspace, Path: path, ExpectedSha256: expected},
 	}})
 	return err

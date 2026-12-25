@@ -307,7 +307,8 @@ func (f *FS) Read(path string, max int64) (content []byte, digest string, trunca
 	return content, Digest(content), false, nil
 }
 
-// Stat describes an entry. A symbolic link at the end of the path is reported, not followed.
+// Stat describes an entry. A symbolic link at the end of the path is reported, not followed. A digest
+// is made of files within the limit only.
 func (f *FS) Stat(path string, withHash bool) (Info, error) {
 	if err := domain.CleanPath(path); err != nil {
 		return Info{}, err
@@ -342,8 +343,12 @@ func (f *FS) Stat(path string, withHash bool) (Info, error) {
 		}
 		defer file.Close()
 		h := sha256.New()
-		if _, err := io.Copy(h, file); err != nil {
+		n, err := io.Copy(h, io.LimitReader(file, f.limit+1))
+		if err != nil {
 			return Info{}, refused(err)
+		}
+		if n > f.limit {
+			return Info{}, domain.Errorf(domain.FileTooLarge, "a digest is made of files up to %d bytes", f.limit)
 		}
 		out.SHA256 = "sha256:" + hex.EncodeToString(h.Sum(nil))
 	}

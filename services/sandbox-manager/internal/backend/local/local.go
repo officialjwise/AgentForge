@@ -55,9 +55,13 @@ type Adapter struct {
 	artifacts *artifacts.Store
 	running   sync.WaitGroup
 
-	mu    sync.Mutex
-	files map[string]*workspacefs.FS
-	live  map[string]*attempt
+	// changing is held while workspaces and attempts come and go, and guards files. Removing a large
+	// tree takes long, so a stop never waits for it. Whoever needs both takes it before mu.
+	changing sync.Mutex
+	files    map[string]*workspacefs.FS
+
+	mu   sync.Mutex
+	live map[string]*attempt
 }
 
 // attempt is one that this process of the worker started. mu guards it.
@@ -132,8 +136,8 @@ func (a *Adapter) Close() error {
 	}
 	a.mu.Unlock()
 	a.running.Wait()
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.changing.Lock()
+	defer a.changing.Unlock()
 	for id, f := range a.files {
 		f.Close()
 		delete(a.files, id)
@@ -205,8 +209,8 @@ func (a *Adapter) CreateWorkspace(_ context.Context, spec domain.WorkspaceSpec) 
 	if err := CheckRoot(spec.LocalRoot); err != nil {
 		return err
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.changing.Lock()
+	defer a.changing.Unlock()
 	known, ours := a.log.Workspace(spec.ID)
 	if ours && known != spec {
 		return domain.Errorf(domain.Conflict, "this workspace is known with another root, tenant or trust")
@@ -229,8 +233,8 @@ func (a *Adapter) CreateWorkspace(_ context.Context, spec domain.WorkspaceSpec) 
 
 func (a *Adapter) DestroyWorkspace(_ context.Context, id string) (domain.CleanupReport, error) {
 	report := domain.NewCleanupReport("workspace", id)
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.changing.Lock()
+	defer a.changing.Unlock()
 	spec, ours := a.log.Workspace(id)
 	if !ours {
 		return report, nil
@@ -266,8 +270,8 @@ func (a *Adapter) Files(workspace string) (backend.Files, error) {
 
 // open returns the one FS of a workspace, and its directory.
 func (a *Adapter) open(workspace string) (*workspacefs.FS, string, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.changing.Lock()
+	defer a.changing.Unlock()
 	spec, ours := a.log.Workspace(workspace)
 	path := filepath.Join(spec.LocalRoot, workspace)
 	if ours && a.files[workspace] != nil {
@@ -316,7 +320,9 @@ func (a *Adapter) StartRun(ctx context.Context, req domain.StartRequest) (domain
 		return none, domain.Errorf(domain.WorkspaceNotReady, "this backend does not have the workspace")
 	}
 
-	a.mu.Lock()
+	a.changing.Lock()
+	defer a.changing.Unlock()
+	a.mu.Lock() // A stop that finds the attempt has to find it among the live ones too.
 	defer a.mu.Unlock()
 	status, fresh, err := a.log.Begin(req, a.config.MaxRuns)
 	if err != nil || !fresh {
@@ -552,8 +558,8 @@ func (a *Adapter) Artifacts(_ context.Context, run string) ([]domain.ArtifactRef
 
 func (a *Adapter) Cleanup(_ context.Context, run string) (domain.CleanupReport, error) {
 	report := domain.NewCleanupReport("run", run)
-	a.mu.Lock()
-	defer a.mu.Unlock()
+	a.changing.Lock()
+	defer a.changing.Unlock()
 	attempts := a.log.Attempts(func(at attemptlog.Attempt) bool { return at.Run == run })
 	for _, at := range attempts {
 		if at.Active() {
