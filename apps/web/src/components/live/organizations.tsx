@@ -662,7 +662,7 @@ export function LiveOrganizationStart() {
                 <Plus size={16} aria-hidden="true" /> New project
               </Link>
             ) : (
-              <span className="text-sm subtle">Ask an owner or admin</span>
+              <span className="text-sm subtle">An owner, admin or member can create one</span>
             )}
           </li>
           <li>
