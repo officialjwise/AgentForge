@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/golang-jwt/jwt/v5"
 
@@ -144,43 +145,49 @@ func bearer(header string) (string, bool) {
 	return token, ok && strings.EqualFold(scheme, "Bearer") && token != "" && len(token) <= longest
 }
 
-type claims struct {
-	jwt.RegisteredClaims
-	Type   string `json:"typ"`
-	Azp    string `json:"azp"`
-	Client string `json:"client_id"`
-	Nonce  any    `json:"nonce"`
-	Events any    `json:"events"`
+// text is a claim that is a name. Its length is that of JavaScript, as in 3B.
+func text(claim any) string {
+	s, _ := claim.(string)
+	if len(utf16.Encode([]rune(s))) > 255 {
+		return ""
+	}
+	return s
 }
 
-// Caller checks the Authorization header of a service.
+// Caller checks the Authorization header of a service. It reads the claims as
+// services/api-gateway/src/identity/tokens.ts does, and both are tested with the cases in
+// packages/contracts/fixtures/runtime/service-tokens. A map keeps what a struct would lose: a claim of
+// null is there, and the case of a name counts.
 func (a *Authenticator) Caller(ctx context.Context, header string) (Caller, error) {
 	token, ok := bearer(header)
 	if !ok {
 		return Caller{}, refused()
 	}
-	var c claims
-	parsed, err := jwt.ParseWithClaims(token, &c, func(t *jwt.Token) (any, error) { return a.key(ctx, t) },
+	c := jwt.MapClaims{}
+	parsed, err := jwt.ParseWithClaims(token, c, func(t *jwt.Token) (any, error) { return a.key(ctx, t) },
 		jwt.WithValidMethods([]string{"RS256", "PS256", "ES256"}), jwt.WithIssuer(a.issuer), jwt.WithAudience(Audience),
 		jwt.WithLeeway(skew), jwt.WithTimeFunc(a.now), jwt.WithExpirationRequired(), jwt.WithIssuedAt(), jwt.WithStrictDecoding())
 	if domain.Is(err, domain.DependencyUnavailable) {
 		return Caller{}, domain.Errorf(domain.DependencyUnavailable, "the identity provider is not available")
 	}
-	if err != nil || c.IssuedAt == nil {
+	if _, issued := c["iat"]; err != nil || !issued {
 		return Caller{}, refused()
 	}
 	// It has to say that it is an access token. ID tokens are signed with the same keys.
 	header, _ = parsed.Header["typ"].(string)
 	header = strings.ToLower(header)
-	marked := c.Type == "" && (header == "at+jwt" || header == "application/at+jwt")
-	if c.Type != "Bearer" && !marked || c.Nonce != nil || c.Events != nil {
+	typ, typed := c["typ"]
+	_, nonce := c["nonce"]
+	_, events := c["events"]
+	marked := !typed && (header == "at+jwt" || header == "application/at+jwt")
+	if typ != "Bearer" && !marked || nonce || events {
 		return Caller{}, refused()
 	}
-	client := c.Azp
+	client := text(c["azp"])
 	if client == "" {
-		client = c.Client
+		client = text(c["client_id"])
 	}
-	if c.Subject == "" || client == "" || c.Client != "" && c.Client != client {
+	if stated, there := c["client_id"]; text(c["sub"]) == "" || client == "" || there && stated != client {
 		return Caller{}, refused()
 	}
 	caller, ok := a.services[client]
