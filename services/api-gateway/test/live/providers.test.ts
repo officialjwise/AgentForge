@@ -55,6 +55,31 @@ test("signing in with Google and GitHub", async (t) => {
     await people.kc.del("/" + realm).finally(() => f.close());
   });
   assert.deepEqual(made.providers, { google: "configured", github: "configured" });
+  // Keycloak sends one person a link to a new password only every 30 seconds. That is a limit on messages,
+  // and here one person asks for several, so this realm goes without it.
+  const flow = `/${realm}/authentication`;
+  const steps: { id: string; providerId?: string }[] = await people.kc.get(
+    `${flow}/flows/agentforge-reset-credentials-v2/executions`,
+  );
+  const sends = steps.filter((s) => s.providerId === "reset-credential-email");
+  assert.equal(sends.length, 1);
+  await people.kc.post(`${flow}/executions/${sends[0]!.id}/config`, {
+    alias: "several-messages",
+    config: { emailResendCooldownSeconds: "0" },
+  });
+  // A code of an app works once, and here one person needs many. So this realm takes them long before
+  // their time, and each one is the next that nobody has used.
+  const { otpPolicyLookAheadWindow: _, ...policy } = Object.fromEntries(
+    Object.entries(await people.kc.get("/" + realm)).filter(([k]) => k.startsWith("otpPolicy")),
+  );
+  await people.kc.put("/" + realm, { ...policy, otpPolicyLookAheadWindow: 40 });
+  assert.equal((await people.kc.get("/" + realm)).otpPolicyLookAheadWindow, 40);
+  let step = 0;
+  const code = () => {
+    const now = Math.floor(Date.now() / 30_000);
+    step = Math.max(step + 1, now);
+    return people.code(undefined, step - now);
+  };
   const account = (name: string, options = {}) =>
     people.account(name, { client: { realm }, ...options });
   let last = 1000;
@@ -86,8 +111,7 @@ test("signing in with Google and GitHub", async (t) => {
   }
   async function password(who: { email: string; password: string }, at: { page: any }) {
     await at.page.submit("kc-form-login", { username: who.email, password: who.password });
-    if (at.page.id === "login-otp")
-      await at.page.submit("kc-otp-login-form", { otp: people.code() });
+    if (at.page.id === "login-otp") await at.page.submit("kc-otp-login-form", { otp: code() });
   }
 
   // What Keycloak's own account page does for whoever is signed in there.
@@ -367,10 +391,20 @@ test("signing in with Google and GitHub", async (t) => {
         );
         assert.equal(agreed.json.state, "approved", JSON.stringify([asked.json, agreed.json]));
       },
+      // What became of the work about customers. The two colleagues have signed in, so the relay also reads
+      // their factors.
       async work() {
-        const { done, failed } = relay.metrics;
+        const count = async () => {
+          const { rows } = await office.root.query<{ done: number; failed: number }>(
+            `SELECT count(*) FILTER (WHERE state='done')::int AS done,
+ count(*) FILTER (WHERE state='failed')::int AS failed FROM platform.provider_jobs WHERE realm='customers'`,
+          );
+          return rows[0]!;
+        };
+        const before = await count();
         while (await relay.step());
-        return { done: relay.metrics.done - done, failed: relay.metrics.failed - failed };
+        const { done, failed } = await count();
+        return { done: done - before.done, failed: failed - before.failed };
       },
     };
   }
@@ -398,6 +432,23 @@ test("signing in with Google and GitHub", async (t) => {
     }
     throw Error("No further message arrived");
   }
+  // Behind a link to a new password Keycloak first asks for the app, if the account has one.
+  async function follow(page: any, link: string) {
+    await page.open(link);
+    if (page.tag("kc-otp-login-form")) await page.submit("kc-otp-login-form", { otp: code() });
+  }
+  // The way back that they read about in the message: "Forgot password?" and a new password. Where nobody
+  // has proven the address yet, Keycloak first sends a second message that does this.
+  async function comeBack(t: TestContext, who: { email: string }, chosenNow: string, former = "") {
+    const back = await forgot(who.email);
+    const link = await linkAfter(former, who.email);
+    await back.page.open(link);
+    const proven = back.page.id !== "login-verify-email";
+    if (!proven) await back.page.open(await linkAfter(link, who.email));
+    t.diagnostic(`back with ${proven ? "one message" : "two messages"}: ${shown(back.page)}`);
+    await back.page.submit("kc-passwd-update-form", chosen(chosenNow));
+    return back;
+  }
   const chosen = (value: string) => ({ "password-new": value, "password-confirm": value });
   // The account at the provider that has this address.
   async function accountOf(email: string) {
@@ -405,6 +456,17 @@ test("signing in with Google and GitHub", async (t) => {
       `/${realm}/users?exact=true&email=${encodeURIComponent(email)}`,
     );
     return found[0] && { ...found[0], path: `/${realm}/users/${found[0].id}` };
+  }
+  // A change of address that waits for its link is an attribute of the account, and its page comes before
+  // every other one.
+  const waits = "kc.email.pending";
+  async function stay(email: string) {
+    const there = await accountOf(email);
+    if (!there) return;
+    const { path, ...account } = there;
+    const attributes = { ...account.attributes, [waits]: [""] };
+    await people.kc.put(path, { ...account, attributes });
+    assert.equal((await accountOf(email))?.attributes?.[waits], undefined);
   }
   // The provider closes an account for a while after a few wrong tries. Here every try counts as the first,
   // so that none looks closed only because of the ones before it.
@@ -491,13 +553,12 @@ test("signing in with Google and GitHub", async (t) => {
     assert.match(app.page.html, /id="kc-totp-settings-form"/);
     const passkey = await open("add_passkey");
     assert.match(passkey.page.html, /id="register"/);
+    // Not sent yet: a change that waits for its link comes before every other page of this account.
     const moving = await open("update_email");
-    const elsewhere = people.address("elsewhere." + ++last);
-    await moving.page.submit("kc-update-email-form", { email: elsewhere });
-    const move = await people.linkSentTo(elsewhere);
+    assert.match(moving.page.html, /id="kc-update-email-form"/);
     const finished = tab(at);
     await begin("", finished.b, finished.page);
-    assert.equal(finished.page.left?.origin, id.webOrigin);
+    assert.equal(finished.page.left?.origin, id.webOrigin, shown(finished.page));
     const [factor, again, github] = [await waiting(), await waiting(), await begin(viaGitHub)];
     await simulated.approve(github.page, theirs);
     assert.equal(github.page.id, "login-otp");
@@ -505,8 +566,8 @@ test("signing in with Google and GitHub", async (t) => {
     const unopened = await forgot(who.email);
     const link = await mailed(who.email);
     const opened = await forgot(who.email);
-    await opened.page.open(await mailed(who.email));
-    assert.match(opened.page.html, /id="kc-passwd-update-form"/);
+    await follow(opened.page, await mailed(who.email));
+    assert.match(opened.page.html, /id="kc-passwd-update-form"/, shown(opened.page));
     // Another account at Google with this address waits until somebody confirms it by email.
     const newcomer = await begin("?provider=google");
     await simulated.approve(newcomer.page, someone(who.email, "Somebody Else"));
@@ -595,15 +656,18 @@ test("signing in with Google and GitHub", async (t) => {
         await key.register(passkey.page);
         return byPage(passkey);
       },
-      "a link to another address": async () => {
-        ended = shown(await new Page().open(move));
-        const moved = await accountOf(elsewhere);
-        // Put back, so that everything after it is tried on the same account.
-        if (moved) await people.kc.put(moved.path, { email: who.email });
-        return !!moved;
+      "a page for another address": async () => {
+        const elsewhere = people.address("elsewhere." + ++last);
+        await moving.page.submit("kc-update-email-form", { email: elsewhere });
+        ended = shown(moving.page);
+        // It names the address to which it has sent a link. Whoever has that address has the account.
+        if (!moving.page.text.includes(elsewhere)) return false;
+        // Taken back, so that the ways after it are tried on the account as it was.
+        await stay(who.email);
+        return true;
       },
       "a page after the password": async () => {
-        await factor.page.submit("kc-otp-login-form", { otp: people.code(undefined, -1) });
+        await factor.page.submit("kc-otp-login-form", { otp: code() });
         return byPage(factor);
       },
       // The same page once more, whatever else it offers, and from its beginning.
@@ -619,11 +683,11 @@ test("signing in with Google and GitHub", async (t) => {
       "a page after the connected account": async () => {
         await github.page.open(github.page.url);
         if (await byPage(github)) return true;
-        await github.page.submit("kc-otp-login-form", { otp: people.code(undefined, -1) });
+        await github.page.submit("kc-otp-login-form", { otp: code() });
         return byPage(github);
       },
       "a link to a new password": async () => {
-        await unopened.page.open(link);
+        await follow(unopened.page, link);
         await newPassword(unopened.page);
         return byPage(unopened);
       },
@@ -755,7 +819,7 @@ test("signing in with Google and GitHub", async (t) => {
         const theirs = someone(people.address("somebody.else." + name), "Somebody Else");
         const at = await begin();
         await at.page.submit("kc-form-login", { username: who.email, password: who.password });
-        await at.page.submit("kc-otp-login-form", { otp: people.code(undefined, 1) });
+        await at.page.submit("kc-otp-login-form", { otp: code() });
         await arrive(at);
         await begin("?action=link_github" + security, at.b, at.page);
         await at.page.submit(undefined, {});
@@ -790,10 +854,8 @@ test("signing in with Google and GitHub", async (t) => {
         t.diagnostic("then on the account: " + JSON.stringify(left));
 
         // The way back is the one that they read about, and it leads to everything that was theirs.
-        const back = await forgot(who.email);
-        await back.page.open(await mailed(who.email));
         const own = "The right person's 1";
-        await back.page.submit("kc-passwd-update-form", chosen(own));
+        const back = await comeBack(t, who, own, newest);
         const { session } = await arrive(back);
         assert.deepEqual(
           [session.user.id, session.user.email, session.user.email_verified],
@@ -891,10 +953,58 @@ test("signing in with Google and GitHub", async (t) => {
       [true, []],
     );
   });
+  await t.test(
+    "an address that somebody asked for before a reset is not offered later",
+    async (t) => {
+      const { decide, work } = await administration(t);
+      const afua = await account("afua");
+      const at = await begin();
+      await password(afua, at);
+      const { user } = (await arrive(at)).session;
+      await begin("?action=update_email" + security, at.b, at.page);
+      await at.page.submit("kc-update-email-form", { email: people.address("not.hers") });
+      await decide(user.id);
+      assert.deepEqual(await work(), { done: 1, failed: 0 });
+      await nextSecond();
+      // Keycloak would ask here for the new address, with that one filled in, and send the link once more.
+      const back = await comeBack(t, afua, afua.password);
+      t.diagnostic("after the new password: " + shown(back.page));
+      const [, offered] = /id="email"[^>]*value="([^"]*)"/.exec(back.page.html) ?? [];
+      const waiting = (await accountOf(afua.email))?.attributes?.[waits];
+      assert.deepEqual({ offered, waiting }, { offered: undefined, waiting: undefined });
+      assert.equal((await arrive(back)).session.user.id, user.id);
+    },
+  );
+  await t.test("a link to another address from before a reset moves nothing", async (t) => {
+    const { decide, work } = await administration(t);
+    const abla = await account("abla");
+    const at = await begin();
+    await password(abla, at);
+    const { user } = (await arrive(at)).session;
+    const theirs = people.address("mover");
+    await begin("?action=update_email" + security, at.b, at.page);
+    await at.page.submit("kc-update-email-form", { email: theirs });
+    const link = await people.linkSentTo(theirs);
+    await decide(user.id);
+    assert.deepEqual(await work(), { done: 1, failed: 0 });
+    const moved = async (when: string) => {
+      const page = await new Page().open(link);
+      const there = await accountOf(theirs);
+      t.diagnostic(`${when}, ${there ? "moved" : "not moved"}: ${shown(page)}`);
+      return !!there;
+    };
+    const first = await moved("right after it");
+    assert.equal(first, false);
+    await nextSecond();
+    const back = await comeBack(t, abla, abla.password);
+    assert.equal((await arrive(back)).session.user.id, user.id);
+    assert.equal(await moved("once they are back"), false);
+    assert.equal((await accountOf(abla.email))?.enabled, true);
+  });
   // The steps are those of docs/operations/control-plane-operations.md, "A customer's account".
   await t.test("an account with somebody else's address goes back to its person", async (t) => {
     const { decide, work } = await administration(t);
-    const esi = await account("esi");
+    const esi = await account("serwa");
     const theirs = people.address("another.owner");
     const at = await begin();
     await password(esi, at);
@@ -902,7 +1012,9 @@ test("signing in with Google and GitHub", async (t) => {
     await begin("?action=update_email&return=/settings/security", at.b, at.page);
     await at.page.submit("kc-update-email-form", { email: theirs });
     await new Page().open(await people.linkSentTo(theirs));
-    // They sign in again, and from then on AgentForge knows only the address that they have chosen.
+    // They sign in again, and from then on AgentForge knows only the address that they have chosen. It takes
+    // that from a sign-in in a later second than the one before.
+    await nextSecond();
     const thief = await begin();
     await password({ ...esi, email: theirs }, thief);
     const taken = (await arrive(thief)).session.user;
@@ -921,9 +1033,8 @@ test("signing in with Google and GitHub", async (t) => {
     const { username, email, enabled } = await people.kc.get(path);
     assert.deepEqual([username, email, enabled], [esi.email, esi.email, true]);
 
-    const back = await forgot(esi.email);
-    await back.page.open(await people.linkSentTo(esi.email));
-    await back.page.submit("kc-passwd-update-form", chosen(esi.password));
+    await nextSecond();
+    const back = await comeBack(t, esi, esi.password);
     const hers = (await arrive(back)).session.user;
     assert.deepEqual([hers.id, hers.email, hers.email_verified], [user.id, esi.email, true]);
   });
