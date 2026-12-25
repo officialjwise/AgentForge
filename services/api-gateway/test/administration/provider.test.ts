@@ -17,7 +17,8 @@ import { Mailer } from "../../src/mail/queue";
 import { way, type Held } from "../directory";
 import { account, issuer } from "../issuer";
 import { Browser } from "../integration/browser";
-import { parties as clients, setup, sink, worker, type Person } from "../integration/setup";
+import { uncounted } from "../integration/plans";
+import { cfg, parties as clients, setup, sink, worker, type Person } from "../integration/setup";
 import { failing } from "./faults";
 import { bureau, id, parties, type Colleague } from "./staff";
 const own = operations(process.env);
@@ -1212,7 +1213,7 @@ test("a customer's account follows what was decided about it", async (t) => {
     connected_accounts: ["github", "google"],
   });
   // She hears of each decision, and nothing of what the relay does.
-  const told = await o.c.mails(ama.email);
+  const told = await o.f.mails(ama.email);
   assert.deepEqual([...new Set(told.map((m) => m.template))], ["account.security_intervention"]);
   // The staff realm was never asked about a customer.
   assert.deepEqual(o.staff.directory.asked, []);
@@ -1235,7 +1236,7 @@ test("whoever is disabled can be reset, hears of it and comes back with nothing 
   const [made] = o.customers.directory.at(ama.email);
   assert.deepEqual([made!.enabled, made!.ways, made!.connected], [false, [], []]);
   assert.notEqual(made!.id, ama.account.id);
-  const said = (await o.c.mails(ama.email)).map((m) => m.values.next_step as string);
+  const said = (await o.f.mails(ama.email)).map((m) => m.values.next_step as string);
   assert.equal(
     said.at(-1),
     "The account stays disabled. We write to you as soon as you can use it again.",
@@ -1255,7 +1256,7 @@ test("whoever comes back before a reset is done is not told that they can sign i
   const o = await office(t);
   const ama = await o.customer(),
     { account } = ama;
-  const next = async () => (await o.c.mails(ama.email)).at(-1)!.values.next_step as string;
+  const next = async () => (await o.f.mails(ama.email)).at(-1)!.values.next_step as string;
   await o.done(ama.at + "/disable");
   await o.agreed(ama.at + "/mfa/reset");
   account.email = account.username = "somebody.else." + ama.email;
@@ -1416,6 +1417,9 @@ test("the relay changes whose account it is only for a customer whose reset it w
  VALUES ($1,$2,$3,$4,'{}')`,
       [customersRealm, randomUUID(), who.id, job],
     );
+  // What these two may not even ask has no plan.
+  const [relay, app] = [uncounted(pool(worker)), uncounted(pool(cfg))];
+  t.after(() => Promise.all([relay.end(), app.end()]));
   const refused = { code: "42501" };
   const newest = async (who: Pick<Person, "id">) =>
     (
@@ -1429,7 +1433,7 @@ test("the relay changes whose account it is only for a customer whose reset it w
   assert.equal(await change(ama), 0);
   await assert.rejects(remember(ama, await newest(ama)), refused);
   await assert.rejects(
-    o.relay.query(
+    relay.query(
       `INSERT INTO platform.provider_jobs (id,realm,kind,subject_id,correlation_id,created_at,available_at)
  VALUES ($1,'customers','reset_factors',$2,'req_test',now(),now())`,
       [uuid(), ama.id],
@@ -1456,13 +1460,13 @@ test("the relay changes whose account it is only for a customer whose reset it w
   assert.deepEqual(await seen(`${hers.issuer} ${hers.subject}`), [hers]);
   assert.deepEqual(await seen(`${hers.issuer} ${kofi.account.id}`), []);
   assert.deepEqual(await seen(""), []);
-  await assert.rejects(o.c.db.query("SELECT user_id FROM control.former_accounts"), refused);
+  await assert.rejects(app.query("SELECT user_id FROM control.former_accounts"), refused);
   // What was written down stays as it is, whoever asks.
   for (const change of [
     "UPDATE control.former_accounts SET replaced_at=now()",
     "DELETE FROM control.former_accounts",
   ]) {
-    for (const db of [o.relay, o.c.db]) await assert.rejects(db.query(change), refused);
+    for (const db of [relay, app]) await assert.rejects(db.query(change), refused);
     await assert.rejects(o.f.root.query(change), { code: "AF003" });
   }
 });
