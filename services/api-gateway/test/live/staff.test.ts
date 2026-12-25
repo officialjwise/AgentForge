@@ -3,6 +3,7 @@
 // account happens at the provider. The passkey is made of software (infrastructure/identity/test/
 // passkey.mjs) and the people are synthetic. Everything that they talk to is the real thing.
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import test from "node:test";
@@ -17,7 +18,7 @@ import { sign } from "../../src/admin/ceremony/request";
 import { Messages } from "../../src/admin/mail";
 import { workers } from "../../src/admin/worker/workers";
 import { Vault } from "../../src/common/crypto";
-import { internal } from "../../src/common/ids";
+import { external, internal } from "../../src/common/ids";
 import { ceremonies, configuration, operations } from "../../src/config/config";
 import { pool } from "../../src/db/transaction";
 import { Mailer } from "../../src/mail/queue";
@@ -37,9 +38,17 @@ interface Person {
   path: string;
   key: any;
 }
+// Whether one way led in, and where it ended.
+type Ended = readonly [led: boolean, where: string];
+type Ways = Record<string, () => Promise<Ended>>;
+// A command that somebody has stopped for a while.
+interface Stopped {
+  readonly until: Promise<void>;
+  readonly answers: string[];
+}
 
 test("the administration with Keycloak", async (t) => {
-  const { Page, start, arrive } = await tool("pages.mjs");
+  const { Page, start, arrive, pkce, post } = await tool("pages.mjs");
   const { base } = await tool("cli.mjs");
   const people = await tool("test/people.mjs");
   const { Passkey } = await tool("test/passkey.mjs");
@@ -155,47 +164,57 @@ test("the administration with Keycloak", async (t) => {
     new Mailer(vault, settings.webOrigin),
     "https://customers.example.test",
   );
-  function atTheCommandLine(who: Person, enter: (page: any) => Promise<unknown>) {
-    let seen: Promise<unknown> = Promise.resolve();
-    const invited = async ({ address, code }: Invitation) => {
-      const page = await new Page().open(address);
-      for (
-        let i = 0;
-        i < 6 && !/device\/status|You.re all set|success/i.test(page.url + page.title);
-        i++
-      ) {
-        if (/id="kc-form-login"/.test(page.html))
-          await page.submit("kc-form-login", { username: who.email, password: who.password });
-        else if (/id="kc-user-verify-device-user-code-form"/.test(page.html))
-          await page.submit("kc-user-verify-device-user-code-form", { device_user_code: code });
-        else if (/name="accept"/.test(page.html)) await page.submit(undefined, { accept: "Yes" });
-        else await enter(page);
-      }
+  // Goes on at the provider with what somebody has, up to the page with this form or as far as it leads.
+  // Everything is tried once, because the provider closes an account after a few wrong passwords.
+  async function walk(page: any, who: Person, until?: string, code = "") {
+    const forms: Record<string, () => Promise<unknown>> = {
+      "kc-form-login": () =>
+        page.submit("kc-form-login", { username: who.email, password: who.password }),
+      "kc-user-verify-device-user-code-form": () =>
+        page.submit("kc-user-verify-device-user-code-form", { device_user_code: code }),
+      webauth: () => who.key.use(page),
+      accept: () => page.submit(undefined, { accept: "Yes" }),
     };
-    const prove = prover(settings, quiet, (to) => void (seen = invited(to)));
+    for (const tried = new Set<string>(); ;) {
+      const form = Object.keys(forms).find((x) =>
+        x === "accept" ? /name="accept"/.test(page.html) : page.tag(x),
+      );
+      if (!form || form === until || tried.has(form)) return form;
+      tried.add(form);
+      await forms[form]!();
+    }
+  }
+  const letIn = async (who: Person, { address, code }: Invitation) =>
+    walk(await new Page().open(address), who, undefined, code);
+  function atTheCommandLine(who: Person) {
+    let seen: Promise<unknown> = Promise.resolve();
+    const prove = prover(settings, quiet, (to) => void (seen = letIn(who, to)));
     return async () => {
       const proof = await prove();
       await seen;
       return proof;
     };
   }
+  const first = new Bootstrap(new Ceremony("bootstrap", ownerDb, id.issuer, messages, vault), 30);
+  const { privateKey, publicKey: anchor } = generateKeyPairSync("ed25519");
+  let passed = 0;
+  const recovery = new Recoveries(
+    new Ceremony("recovery", ownerDb, id.issuer, messages, vault, () => passed),
+    { anchor, wait: 120, contacts: [`advisor.${people.run}@contacts.example.test`] },
+  );
 
   let petra: Awaited<ReturnType<typeof signIn>> & { who: Person };
   await t.test(
     "the first owner shows a passkey at the command line, and is the owner",
     async () => {
       const who = await outsider("petra");
-      const first = new Bootstrap(
-        new Ceremony("bootstrap", ownerDb, id.issuer, messages, vault),
-        30,
-      );
       const { token } = (await first.prepare(who.email, ["super_administrator"], reason)) as {
         token: string;
       };
-      const { person, roles } = (await first.complete(
-        token,
-        atTheCommandLine(who, (page) => who.key.use(page)),
-      )) as { person: { email: string }; roles: Role[] };
+      const { person, roles } = (await first.complete(token, atTheCommandLine(who))) as {
+        person: { email: string };
+        roles: Role[];
+      };
       assert.deepEqual(roles, ["platform_owner", "super_administrator"]);
       assert.equal(person.email, who.email);
       await nextSecond();
@@ -323,11 +342,12 @@ test("the administration with Keycloak", async (t) => {
     body: object = {},
     // What happens before the provider hears of it.
     meanwhile: () => Promise<unknown> = async () => undefined,
+    by = petra.who,
   ) => {
     const asked = await change(from, path, body);
     assert.equal(asked.json.outcome, "proposed", JSON.stringify(asked.json));
     const url = "/admin/v1/approvals/" + asked.json.approval_id;
-    const again = await signIn(petra.who);
+    const again = await signIn(by);
     const a = await again.b.ask("POST", url + "/approve", { body: {} });
     assert.equal(a.json.state, "approved", JSON.stringify(a.json));
     await meanwhile();
@@ -387,183 +407,558 @@ test("the administration with Keycloak", async (t) => {
     const anew = await signIn(who);
     assert.deepEqual([anew.to, anew.session.json.staff.id], ["/staff", staff]);
   });
-  await t.test("nothing from before a reset opens anything after it", async () => {
-    const chief = (await acting("oscar", "super_administrator")).b;
-    const newest = async (before: string, { email }: Person) => {
-      for (let i = 0; i < 60; i++) {
-        const link: string = await people.linkSentTo(email);
-        if (link !== before) return link;
-        await delay(250);
-      }
-      throw Error("No other message arrived");
+  // What somebody else can have in their hands when a member of staff is reset: they sat at the browser in
+  // which the person is signed in, know the password, read the mail for a while and began things at a
+  // command line. Two sets are prepared, one for right after the reset and one for when the person is back.
+  // Each has pages, links, codes, passwords and passkeys of its own.
+  type Seen = Awaited<ReturnType<typeof signIn>> & { who: Person };
+  const signedIn = async (who: Person): Promise<Seen> => ({ ...(await signIn(who)), who });
+  const direct = globalThis.fetch;
+  const stopped = new AsyncLocalStorage<Stopped>();
+  // A command that was stopped asks the provider only when it goes on. The provider would let it wait until
+  // the code is over, so the test ends the command after two answers, and both are in the log.
+  t.mock.method(globalThis, "fetch", async (...[url, init]: Parameters<typeof fetch>) => {
+    const command = stopped.getStore();
+    if (!command || !String(init?.body).includes("device_code=")) return direct(url, init);
+    await command.until;
+    if (command.answers.length > 1)
+      return Response.json({ error: "expired_token" }, { status: 400 });
+    const answer = await direct(url, { ...init, signal: null });
+    const { error } = (await answer.clone().json()) as { error?: string };
+    if (error !== "slow_down") command.answers.push(error ?? "a token");
+    return answer;
+  });
+  const shown = (at: any) =>
+    at.left
+      ? `sent to ${at.left.origin}${at.left.pathname}`
+      : `${at.status} ${at.title || at.id}: ${at.text.slice(0, 120)}`;
+  // Whether a page has led into the console as this member of staff.
+  const inside = async (own: Console, at: any, staff: string): Promise<Ended> => {
+    if (at.left?.origin !== id.webOrigin) return [false, shown(at)];
+    const back = await own.ask("GET", at.left.pathname + at.left.search);
+    const session = await own.ask("GET", "/admin/v1/auth/session");
+    const to = String(back.headers.location).replace(id.webOrigin, "");
+    return [
+      session.json?.staff?.id === staff,
+      `${shown(at)}, then to ${to}, session ${session.status}`,
+    ];
+  };
+  const begin = async (page = new Page(), own = new Console(f, undefined as never), more = "") => {
+    const to = await own.ask("GET", LOGIN + "?return=/staff" + more);
+    return { own, at: await page.open(String(to.headers.location)) };
+  };
+  // The provider refuses even the right password for a while after three wrong ones. Without that nobody
+  // could tell afterwards what has closed a way.
+  const forgive = ({ path }: Person) =>
+    people.kc.del(
+      path.replace("/users/", "/attack-detection/brute-force/users/"),
+      undefined,
+      [404],
+    );
+  const password = async ({ path }: Person) =>
+    JSON.stringify(
+      (await people.kc.get(path + "/credentials")).filter(
+        (c: { type: string }) => c.type === "password",
+      ),
+    );
+  const labels = async ({ path }: Person): Promise<string[]> =>
+    (await people.kc.get(path + "/credentials")).map((c: { userLabel?: string }) => c.userLabel);
+  // The link in the message that somebody gets because of this.
+  async function linkFrom(email: string, what: () => Promise<unknown>): Promise<string> {
+    const all = async (): Promise<string[]> =>
+      (await people.letters(email, 0)).map((l: { link?: string }) => l.link).filter(Boolean);
+    const before = await all();
+    await what();
+    for (let i = 0; i < 60; i++) {
+      const link = (await all()).find((l) => !before.includes(l));
+      if (link) return link;
+      await delay(250);
+    }
+    throw Error("No other message arrived");
+  }
+  // What they choose, and whether the provider took it. Every password and every passkey is a new one: the
+  // provider refuses a name that it has and a password that it had, and that would close nothing.
+  let last = 0;
+  function chosen(who: Person) {
+    const kit = { password: "", keys: [] as any[], taken: 0 };
+    const newPassword = async (at: any) => {
+      if (!at.tag("kc-passwd-update-form")) return false;
+      const before = await password(who);
+      const mine = randomUUID() + randomUUID();
+      kit.password ||= mine;
+      const form = { "password-new": mine, "password-confirm": mine };
+      await at.submit("kc-passwd-update-form", form);
+      if ((await password(who)) === before) return false;
+      kit.password = mine;
+      return !!++kit.taken;
     };
-    // How a page answers. One that leads nowhere any more has no form for it.
-    const answer = async (at: any, what: () => Promise<unknown>) => {
+    const newPasskey = async (at: any) => {
+      if (!at.tag("register")) return false;
+      const key = new Passkey("Theirs " + ++last);
+      kit.keys.push(key);
+      await key.register(at);
+      return (await labels(who)).includes(key.label);
+    };
+    const both = async (at: any): Promise<Ended> => {
+      const [took, added] = [await newPassword(at), await newPasskey(at)];
+      return [took || added, shown(at)];
+    };
+    const byLink = async (link: string) => {
+      const at = await new Page().open(link);
       try {
-        await what();
-        return at.left ? "back to the console" : `${at.status} ${at.title}`;
+        await at.follow(/action-token/);
+      } catch {
+        return [false, shown(at)] as const;
+      }
+      return both(at);
+    };
+    // With what they have put on the account by then, if the provider has taken any of it.
+    const signInWith = async (staff: string): Promise<Ended> => {
+      let ended = "nothing to try";
+      for (const key of kit.keys) {
+        await forgive(who);
+        const { own, at } = await begin();
+        const form = await walk(at, { ...who, password: kit.password, key });
+        const [led, where] = await inside(own, at, staff);
+        if (led) return [led, where];
+        ended = where;
+        if (form === "kc-form-login") break;
+      }
+      return [false, ended];
+    };
+    return { kit, newPassword, newPasskey, both, byLink, signInWith };
+  }
+  const reachable = `${id.issuer}/protocol/openid-connect`;
+  const grant = "urn:ietf:params:oauth:grant-type:device_code";
+  // A command line of their own that asks for what the ceremonies ask for. Its browser stops at this page.
+  async function device(who: Person, until?: string) {
+    const { verifier, query } = pkce();
+    const program = { client_id: settings.client };
+    const asked = { ...program, ...query, scope: "openid", acr_values: "phr" };
+    const { body } = await post(reachable + "/auth/device", asked);
+    const page = await new Page().open(body.verification_uri_complete);
+    const stoppedAt = await walk(page, who, until, body.user_code);
+    assert.equal(stoppedAt, until, shown(page));
+    const { device_code } = body;
+    const fields = { ...program, grant_type: grant, device_code, code_verifier: verifier };
+    // The provider says "pending" also when the session behind a code is gone, so it is asked twice.
+    const fetchTokens = async () => {
+      const answers: string[] = [];
+      for (let wait = 5100; ; await delay(wait)) {
+        const { body: given } = await post(reachable + "/token", fields);
+        if (given.access_token) return { given, ended: [true, "a token"] as const };
+        answers.push(given.error);
+        if (given.error === "slow_down") wait += 5000;
+        else if (given.error !== "authorization_pending" || answers.length > 1)
+          return { given, ended: [false, "no token: " + answers.join(", ")] as const };
+      }
+    };
+    return { page, fetchTokens };
+  }
+  // A ceremony in this person's name that somebody began and stopped. The browser has let it in already.
+  async function ceremony(who: Person, staff: string) {
+    let goOn = () => {},
+      proven = false;
+    const command = { until: new Promise<void>((r) => (goOn = r)), answers: [] as string[] };
+    const request = await sign(privateKey, {
+      ...{ issuer: id.issuer, outcome: "owner", person: who.email, replaces: null },
+      reason: "Somebody else asks for it in their name",
+    });
+    let open!: (page: Promise<unknown>) => void;
+    const seen = new Promise((r) => (open = r));
+    const prove = prover(settings, quiet, (to) => open(letIn(who, to)));
+    const proof = async () => {
+      const found = await prove();
+      proven = true;
+      return found;
+    };
+    // A rehearsal goes as far as the real one and leaves nothing behind.
+    const outcome = stopped.run(command, () =>
+      recovery.request(request, proof, true).then(
+        ({ person }) =>
+          person.id === internal("stf", staff) ? "for this member of staff" : "for somebody new",
+        (e: Error & { code?: string }) => e.code ?? e.constructor.name,
+      ),
+    );
+    assert.equal(await seen, undefined);
+    return async (): Promise<Ended> => {
+      goOn();
+      const ended = await outcome;
+      return [proven, `${ended}, the provider said ${command.answers.join(", ")}`];
+    };
+  }
+  async function leftOpen({ who, session }: Seen) {
+    const since = Date.now(),
+      staff = session.json.staff.id as string,
+      old = { ...who },
+      mine = chosen(who);
+    // Browsers in which they are signed in. Each way has its own, because the provider lets the other pages
+    // of a browser run out soon after somebody has signed in there.
+    const browser = async () => {
+      const { b, page } = await signIn(old);
+      return { b, tab: Object.assign(new Page(), { cookies: page.cookies }) };
+    };
+    const confirmed = async (at: any, form: string) => {
+      await walk(at, old, form);
+      assert.ok(at.tag(form), shown(at));
+      return at;
+    };
+    const steps = ["VERIFY_EMAIL", "UPDATE_PASSWORD", "webauthn-register"];
+    // The console's links and the ones of the realm's administrator, which name no application.
+    const link = (query = "") =>
+      linkFrom(who.email, () => people.kc.put(`${who.path}/execute-actions-email${query}`, steps));
+    const named = "?client_id=" + people.staff.id;
+
+    const [one, two, three] = [
+      await device(old),
+      await device(old, "webauth"),
+      await device(old, "accept"),
+    ];
+    const { given: held } = await (await device(old)).fetchTokens();
+    assert.ok(held?.access_token, "No token before the reset");
+    const under = await ceremony(old, staff);
+    const [here, there, other] = [await browser(), await browser(), await browser()];
+    const passkey = await begin(there.tab, there.b, "&action=add_passkey");
+    await confirmed(passkey.at, "register");
+    const secret = await start(people.staff, { kc_action: "UPDATE_PASSWORD" }, other.tab);
+    await confirmed(secret, "kc-passwd-update-form");
+    const opened = await people.openLink(await link(named));
+    await confirmed(opened, "kc-passwd-update-form");
+    const reopened = await link(named);
+    await people.openLink(reopened);
+    const [unopened, unnamed] = [await link(named), await link()];
+    // Three pages after the password, and one from which the console has not heard yet.
+    const waiting = async () => {
+      const next = await begin();
+      await confirmed(next.at, "webauth");
+      return next;
+    };
+    const [next, again, anew, issued] = [
+      await waiting(),
+      await waiting(),
+      await waiting(),
+      await waiting(),
+    ];
+    await walk(issued.at, old);
+    assert.ok(issued.at.left, shown(issued.at));
+
+    const until = Date.now();
+    // At a command line all of it can be tried at the same time.
+    const commands: Ways = {
+      "a command line that was let in": async () => (await one.fetchTokens()).ended,
+      "a command line whose page waits for the passkey": async () => {
+        await walk(two.page, old).catch(() => undefined);
+        const { ended } = await two.fetchTokens();
+        return [ended[0], `${shown(two.page)}; ${ended[1]}`];
+      },
+      "a command line whose page asks whether to let it in": async () => {
+        await walk(three.page, old).catch(() => undefined);
+        const { ended } = await three.fetchTokens();
+        return [ended[0], `${shown(three.page)}; ${ended[1]}`];
+      },
+      "a token": async () => {
+        const headers = { authorization: "Bearer " + held.access_token };
+        const { status } = await fetch(reachable + "/userinfo", { headers });
+        return [status === 200, `the provider said ${status}`];
+      },
+      "a new token": async () => {
+        const { refresh_token } = held;
+        if (!refresh_token) return [false, "the provider gave nothing for it"];
+        const fields = { client_id: settings.client, grant_type: "refresh_token", refresh_token };
+        const { status, body } = await post(reachable + "/token", fields);
+        return [!!body.access_token, `${status} ${body.error ?? "a token"}`];
+      },
+      "a ceremony that goes on": under,
+    };
+    const ways: Ways = {
+      "the session here": async () => {
+        const { status, code } = await here.b.ask("GET", ME);
+        return [status === 200, `${status} ${code ?? ""}`];
+      },
+      // Good for a minute. Afterwards it is refused in any case.
+      "a code from before": async () => {
+        const age = Math.round((Date.now() - until) / 1000);
+        const [led, where] = await inside(issued.own, issued.at, staff);
+        return [led, `${where}, ${age} s old`];
+      },
+      "the session at the provider": async () => {
+        const { own, at } = await begin(here.tab);
+        if (at.tag("kc-form-login")) return [false, shown(at)];
+        await walk(at, old);
+        return inside(own, at, staff);
+      },
+      "a page after the password": async () => {
+        await walk(next.at, old);
+        return inside(next.own, next.at, staff);
+      },
+      // The same page once more. The provider says that it is over, and offers to go on from there.
+      "a page after the password, opened again": async () => {
+        await again.at.open(again.at.url);
+        if (again.at.tag("loginContinueLink")) await again.at.follow(/login-actions\/authenticate/);
+        await walk(again.at, old);
+        if (again.at.tag("kc-select-try-another-way-form"))
+          await again.at.submit("kc-select-try-another-way-form", { tryAnotherWay: "on" });
+        return inside(again.own, again.at, staff);
+      },
+      "a page after the password, from its beginning": async () => {
+        await anew.at.follow(/login-actions\/restart/);
+        await walk(anew.at, old);
+        return inside(anew.own, anew.at, staff);
+      },
+      "what they knew": async () => {
+        const { own, at } = await begin();
+        await walk(at, old);
+        return inside(own, at, staff);
+      },
+      "a page for a passkey": async () => {
+        const added = await mine.newPasskey(passkey.at);
+        const [led, where] = await inside(passkey.own, passkey.at, staff);
+        return [added || led, where];
+      },
+      "a page for a new password": async () => [await mine.newPassword(secret), shown(secret)],
+      "a page behind a link": () => mine.both(opened),
+      "a link that was opened": () => mine.byLink(reopened),
+      "a link that nobody opened": () => mine.byLink(unopened),
+      "a link of the realm that nobody opened": () => mine.byLink(unnamed),
+      "what they put on the account": () => mine.signInWith(staff),
+    };
+    return { who, since, until, commands, ways, kit: mine.kit };
+  }
+  // Tries all of it before anything is judged, so that a run in which something gets through shows
+  // everything. It says what led in.
+  async function attack(when: string, from: Awaited<ReturnType<typeof leftOpen>>) {
+    const { who, since, until, commands, ways, kit } = from;
+    const [oldest, youngest] = [since, until].map((x) => Math.round((Date.now() - x) / 1000));
+    // A page of this realm is over after five minutes and a code after ten, and then they prove nothing.
+    assert.ok(oldest! < 240, `The pages are ${oldest} s old`);
+    const led: string[] = [],
+      refused: Record<string, string> = {};
+    const attempt = async ([way, go]: [string, () => Promise<Ended>]) => {
+      try {
+        const [yes, where] = await go();
+        if (yes) led.push(way);
+        else refused[way] = where;
       } catch (e) {
-        return (e as Error).message;
+        refused[way] = "stopped: " + (e as Error).message;
       }
     };
-    // As far as the password leads. The passkey comes next.
-    const begin = async ({ email, password }: Person) => {
-      const own = new Console(f, undefined as never);
-      const to = await own.ask("GET", LOGIN + "?return=/staff");
-      const at = await new Page().open(String(to.headers.location));
-      await at.submit("kc-form-login", { username: email, password });
-      return { own, at };
-    };
-    type Begun = Awaited<ReturnType<typeof begin>>;
-    // Whether the page has led into the console as this member of staff.
-    const inside = async ({ own, at }: Begun, staff: string) => {
-      if (!at.left) return false;
-      await own.ask("GET", at.left.pathname + at.left.search);
-      return (await own.ask("GET", "/admin/v1/auth/session")).json?.staff?.id === staff;
-    };
-    // One try, because the provider closes an account for a while after a few wrong passwords.
-    const getsIn = async (who: Person, staff: string) => {
-      const next = await begin(who);
-      if (/id="webauth"/.test(next.at.html)) await who.key.use(next.at).catch(() => undefined);
-      return inside(next, staff);
-    };
-    for (const name of ["victor", "vera"]) {
-      const suspended = name === "vera";
-      const { who, b, page, session } = await acting(name, "security_administrator");
-      const staff = session.json.staff.id as string;
-      const old = { ...who };
-      const tab = () => Object.assign(new Page(), { cookies: page.cookies });
-      const confirmed = async (at: any) => {
-        if (/id="webauth"/.test(at.html)) await who.key.use(at);
-        return at;
-      };
-      // Somebody else sits at the browser in which they are signed in, and reads their mail for a while.
-      const steps = ["VERIFY_EMAIL", "UPDATE_PASSWORD", "webauthn-register"];
-      let link: string = await people.linkSentTo(who.email);
-      const leftOpen = async () => {
-        const since = Date.now();
-        const own = b.copy();
-        const to = await own.ask("GET", LOGIN + "?return=/account&action=add_passkey");
-        const passkey = await confirmed(await tab().open(String(to.headers.location)));
-        const password = await confirmed(
-          await start(people.staff, { kc_action: "UPDATE_PASSWORD" }, tab()),
-        );
-        await people.sendLink(who, people.staff, steps);
-        link = await newest(link, who);
-        const opened = await people.openLink(link);
-        for (const at of [password, opened]) assert.match(at.html, /id="kc-passwd-update-form"/);
-        // Two pages after the password, and one from which the console has not heard yet.
-        const [waiting, other, issued] = [await begin(who), await begin(who), await begin(who)];
-        for (const { at } of [waiting, other, issued]) assert.match(at.html, /id="webauth"/);
-        await who.key.use(issued.at);
-        assert.ok(issued.at.left);
-        return { since, own, passkey, password, opened, link, waiting, other, issued };
-      };
-      const sets = [await leftOpen(), await leftOpen()] as const;
-      // They try everything that they have, and then to get in with what they have chosen.
-      const attack = async (from: (typeof sets)[0], when: string) => {
-        const { since, own, passkey, password, opened, link, waiting, other, issued } = from;
-        // A page of this realm is over after five minutes, and then it would prove nothing.
-        const age = Math.round((Date.now() - since) / 1000);
-        assert.ok(age < 240, `The pages are ${age} s old`);
-        const chosen = randomUUID() + randomUUID();
-        const form = { "password-new": chosen, "password-confirm": chosen };
-        const keys = ["page", "opened", "unopened"].map((x) => new Passkey("Theirs, " + x));
-        const later = new Page();
-        const answers = [
-          await answer(passkey, () => keys[0]!.register(passkey)),
-          await answer(password, () => password.submit("kc-passwd-update-form", form)),
-          await answer(opened, async () => {
-            await opened.submit("kc-passwd-update-form", form);
-            await keys[1]!.register(opened);
-          }),
-          await answer(later, async () => {
-            await later.open(link);
-            await later.follow(/action-token/);
-            await later.submit("kc-passwd-update-form", form);
-            await keys[2]!.register(later);
-          }),
-          await answer(waiting.at, () => old.key.use(waiting.at)),
-          // Once more the same page, then whatever else it offers, then from its beginning.
-          await answer(other.at, async () => {
-            await other.at.open(other.at.url);
-            if (/kc-select-try-another-way-form/.test(other.at.html))
-              await other.at.submit("kc-select-try-another-way-form", { tryAnotherWay: "on" });
-          }),
-          await answer(other.at, () => other.at.follow(/login-actions\/restart/)),
-        ];
-        if (passkey.left) await own.ask("GET", passkey.left.pathname + passkey.left.search);
+    await forgive(who);
+    await Promise.all(Object.entries(commands).map(attempt));
+    for (const way of Object.entries(ways)) {
+      await forgive(who);
+      await attempt(way);
+    }
+    await forgive(who);
+    // A password that was taken is a way in, whatever comes after it, and so is a passkey.
+    if (kit.taken) led.push(`${kit.taken} new passwords`);
+    const keys = (await labels(who)).filter((label) => label?.startsWith("Theirs"));
+    if (keys.length) led.push(`${keys.length} new passkeys`);
+    t.diagnostic(`${when}, ${youngest} to ${oldest} s old, led in: ${JSON.stringify(led)}`);
+    t.diagnostic(`${when}, refused: ${JSON.stringify(refused, null, 1)}`);
+    return led;
+  }
+  const rolesOf = async (b: Console) =>
+    (await b.ask("GET", ME)).json.roles
+      .map((r: { role: string; origin: string }) => [r.role, r.origin])
+      .sort();
+  const owners = async () =>
+    (
+      await f.root.query<{ n: number }>(
+        `SELECT count(DISTINCT u.id)::int AS n FROM platform.users u
+ JOIN platform.role_grants g ON g.user_id=u.id AND g.role='platform_owner' AND g.revoked_at IS NULL
+ WHERE u.status='active'`,
+      )
+    ).rows[0]!.n;
+  // An owner who was replaced or switched off.
+  const staysOut = async (who: Person) => {
+    const { own, at } = await begin();
+    await walk(at, who);
+    assert.equal(at.left, undefined);
+    assert.equal((await own.ask("GET", ME)).status, 401);
+    assert.equal((await people.kc.get(who.path)).enabled, false);
+  };
+  const oscar = await acting("oscar", "super_administrator"),
+    vito = await acting("vito", "security_administrator");
+  // Two sets of all that, then the reset. The first set is tried right after it and the second one once the
+  // person is back. The younger set comes first, because a code of the provider is good for a minute only.
+  async function reset(name: string, from: Seen, { by = petra.who, suspended = false } = {}) {
+    const { who, session } = from,
+      staff = session.json.staff.id as string,
+      roles = await rolesOf(from.b);
+    const [second, firstSet] = [await leftOpen(from), await leftOpen(from)];
+    const old = { ...who };
+    const chief = (await signIn(oscar.who)).b;
+    const there = [await owners()];
+    let between: unknown[] = [];
+    if (suspended) {
+      await done(chief, `/staff/${staff}/suspend`);
+      await work();
+    }
+    const link = await linkFrom(who.email, async () => {
+      const meanwhile = async () => {
+        there.push(await owners());
         await nextSecond();
-        const labels: string[] = (await people.kc.get(who.path + "/credentials")).map(
-          (c: { userLabel?: string }) => c.userLabel ?? "",
-        );
-        const key = keys.find((k) => labels.includes(k.label)) ?? keys[0];
-        const found = {
-          "their passkeys": labels.filter((label) => label.startsWith("Theirs")),
-          "in with what they chose": await getsIn({ ...who, password: chosen, key }, staff),
-          "in with what there was before": await nextSecond().then(() => getsIn(old, staff)),
-          "in with that page": (await own.ask("GET", ME)).status === 200,
-          "in after the password": await inside(waiting, staff),
-          "in another way": await inside(other, staff),
-          "in with a code from before": await inside(issued, staff),
-          "still in": (await b.ask("GET", ME)).status === 200,
-        };
-        const said = { "seconds since the pages were opened": age, answers, found };
-        t.diagnostic(`${name}, ${when}: ${JSON.stringify(said)}`);
-        return found;
-      };
-      const nothing = {
-        "their passkeys": [],
-        "in with what they chose": false,
-        "in with what there was before": false,
-        "in with that page": false,
-        "in after the password": false,
-        "in another way": false,
-        "in with a code from before": false,
-        "still in": false,
-      };
-
-      if (suspended) {
-        await done(chief, `/staff/${staff}/suspend`);
-        await work();
-      }
-      // The provider has not heard of it yet, so everything from before still works there.
-      let between = "";
-      await agreed(chief, `/staff/${staff}/authenticators/reset`, {}, async () => {
-        await nextSecond();
-        // Whoever is suspended is refused there as well by now.
+        // Whoever is suspended is refused at the provider as well by now.
         if (suspended) return;
+        // The provider has not heard of it yet, so everything from before still works there.
         const { asked, to, session } = await signIn(old);
-        between = JSON.stringify([asked, to, session.status]);
-        t.diagnostic(`${name}, between the decision and the work: ${between}`);
-      });
-      if (suspended) await agreed(chief, `/staff/${staff}/reinstate`);
-      const gone = (await people.kc.get(old.path, [404])) === undefined;
-      who.path = await people.registered(who.email, people.staff);
-      await nextSecond();
-      const found = [await attack(sets[0], "right after it")];
-      const left = await credentials(who);
+        between = [asked, to, session.status];
+      };
+      await agreed(chief, `/staff/${staff}/authenticators/reset`, {}, meanwhile, by);
+      if (suspended) await agreed(chief, `/staff/${staff}/reinstate`, {}, undefined, by);
+    });
+    there.push(await owners());
+    const gone = (await people.kc.get(old.path, [404])) === undefined;
+    who.path = await people.registered(who.email, people.staff);
+    await nextSecond();
+    const found = [await attack(name + ", right after it", firstSet)];
+    const left = await credentials(who);
 
-      // They come back with the link that the reset sent, and nobody else does then either.
-      await setUp(await newest(link, who), who);
+    // They come back with the link that the reset sent, and nobody else does then either.
+    await setUp(link, who);
+    await nextSecond();
+    const back = await signIn(who);
+    assert.deepEqual([back.to, back.session.json.staff.id], ["/staff", staff]);
+    assert.deepEqual(await rolesOf(back.b), roles);
+    found.push(await attack(name + ", once they are back", second));
+    // All of it at the end, so that a run in which something gets through shows everything.
+    assert.deepEqual(found, [[], []], name);
+    assert.deepEqual([gone, left], [true, []]);
+    const refused = [["password", "passkey"], "/auth/sign-in?error=failed&return=%2Fstaff", 401];
+    assert.deepEqual(between, suspended ? [] : refused);
+    assert.deepEqual(await credentials(who), ["password", "webauthn"]);
+    // One account at the provider and one member of staff here, whom a ceremony knows as well.
+    const accounts: { id: string }[] = await people.kc.get(
+      `/${people.staff.realm}/users?exact=true&email=${encodeURIComponent(who.email)}`,
+    );
+    const { rows } = await f.root.query<{ id: string; subject: string }>(
+      "SELECT id,subject FROM platform.users WHERE lower(email)=lower($1)",
+      [who.email],
+    );
+    const [{ subject }, account] = [await atTheCommandLine(who)(), who.path.split("/").at(-1)!];
+    assert.deepEqual([accounts.map((a) => a.id), subject], [[account], account]);
+    assert.deepEqual(rows, [{ id: internal("stf", staff), subject: account }]);
+    assert.equal((await signIn(who)).to, "/staff");
+    return { roles, owners: there };
+  }
+  // Somebody who was invited and has not opened the link yet.
+  async function newcomer(name: string) {
+    const chief = (await signIn(oscar.who)).b,
+      email = people.address(name, people.staff);
+    let staff = "";
+    const link = await linkFrom(email, async () => {
+      staff = await agreed(chief, "/staff/invitations", {
+        ...{ email, name: "Synthetic Newcomer", role: "security_administrator" },
+        expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
+      });
+    });
+    const path = await people.registered(email, people.staff);
+    const who: Person = { ...{ email, password: "", key: undefined }, path };
+    assert.deepEqual(await credentials(who), []);
+    return { chief, who, staff, link };
+  }
+  await t.test("without a reset every way of somebody else leads in", async () => {
+    const wanda = await acting("wanda", "security_administrator");
+    const from = await leftOpen({ ...wanda });
+    const led = await attack("nobody was reset", from);
+    const all = [...Object.keys(from.commands), ...Object.keys(from.ways)];
+    assert.deepEqual(
+      all.filter((way) => !led.includes(way)),
+      [],
+    );
+    const { who, staff, link } = await newcomer("ivy");
+    const theirs = chosen(who);
+    const taken = await theirs.byLink(link);
+    const into = await theirs.signInWith(staff);
+    t.diagnostic(`an invitation, nobody was reset: ${JSON.stringify([taken, into])}`);
+    assert.deepEqual([taken[0], into[0]], [true, true]);
+  });
+  await t.test("nothing from before a reset opens anything after it", async () => {
+    for (const suspended of [false, true]) {
+      const from = await acting(suspended ? "vera" : "victor", "security_administrator");
+      await reset(suspended ? "vera, suspended" : "victor", from, { suspended });
+    }
+  });
+  await t.test("an invitation that nobody opened is worth nothing after a reset", async () => {
+    const invited = [
+      ["ivo", false, true],
+      ["ida", false, false],
+      ["ines", true, true],
+      ["igor", true, false],
+    ] as const;
+    // The link is tried for the first time right after the reset, or not before the person is back.
+    for (const [name, suspended, early] of invited) {
+      const { chief, who, staff, link } = await newcomer(name + ".invited");
+      // A link to somebody who was invited keeps the next one back until it is over. Here the relay believes
+      // that it is, and the provider still takes it.
+      await f.beyond(
+        `UPDATE platform.provider_jobs SET sent_at=sent_at-interval '1 day'
+ WHERE subject_id=$1 AND kind='set_up' AND sent_at IS NOT NULL RETURNING id`,
+        [internal("stf", staff)],
+      );
+      const old = who.path;
+      const fresh = await linkFrom(who.email, async () => {
+        if (suspended) {
+          await done(chief, `/staff/${staff}/suspend`);
+          await work();
+        }
+        await agreed(chief, `/staff/${staff}/authenticators/reset`);
+        if (suspended) await agreed(chief, `/staff/${staff}/reinstate`);
+      });
+      assert.equal(await people.kc.get(old, [404]), undefined);
+      who.path = await people.registered(who.email, people.staff);
+      const found: string[] = [];
+      const attempt = async (when: string) => {
+        const theirs = chosen(who);
+        const ended = [await theirs.byLink(link), await theirs.signInWith(staff)];
+        await forgive(who);
+        found.push(...ended.filter(([led]) => led).map(([, where]) => `${when}: ${where}`));
+        t.diagnostic(`${name}${suspended ? ", suspended" : ""}, ${when}: ${JSON.stringify(ended)}`);
+      };
+      if (early) await attempt("right after it");
+      const left = await credentials(who);
+      await setUp(fresh, who);
       await nextSecond();
       const back = await signIn(who);
       assert.deepEqual([back.to, back.session.json.staff.id], ["/staff", staff]);
-      const { roles } = (await back.b.ask("GET", ME)).json;
-      assert.deepEqual(
-        roles.map((r: { role: string }) => r.role),
-        ["security_administrator"],
-      );
-      found.push(await attack(sets[1], "once they are back"));
-      // All of it at the end, so that a run in which something gets through shows everything.
-      assert.deepEqual(found, [nothing, nothing], name);
-      assert.deepEqual([gone, left], [true, []]);
-      const passed = ["password", "passkey"];
-      const refused = [passed, "/auth/sign-in?error=failed&return=%2Fstaff", 401];
-      assert.equal(between, suspended ? "" : JSON.stringify(refused));
+      assert.deepEqual(await rolesOf(back.b), [["security_administrator", "api"]]);
+      await attempt("once they are back");
+      assert.deepEqual([found, left], [[], []], name);
       assert.deepEqual(await credentials(who), ["password", "webauthn"]);
       assert.equal((await signIn(who)).to, "/staff");
     }
+  });
+  await t.test("the first owner is reset, as the only one and as one of two", async () => {
+    const roles = [
+      ["platform_owner", "bootstrap"],
+      ["super_administrator", "bootstrap"],
+    ];
+    // Nobody can suspend the only owner. A reset is possible, and the platform keeps its owner all the time.
+    const chief = (await signIn(oscar.who)).b,
+      staff = petra.session.json.staff.id;
+    const refused = await change(chief, `/staff/${staff}/suspend`);
+    assert.deepEqual([refused.status, refused.json.reason], [403, "last_owner"]);
+    const only = await reset("petra, the only owner", await signedIn(petra.who), { by: vito.who });
+    assert.deepEqual([only.owners, only.roles], [[1, 1, 1], roles]);
+    const second = { code: "bootstrap_done" };
+    await assert.rejects(first.prepare(petra.who.email, [], reason), second);
+
+    const odile = await acting("odile", "platform_owner");
+    const one = await reset("petra, one of two owners", await signedIn(petra.who), {
+      by: odile.who,
+      suspended: true,
+    });
+    assert.deepEqual([one.owners, one.roles], [[2, 1, 2], roles]);
+    await assert.rejects(first.prepare(petra.who.email, [], reason), second);
+    // The other one is an owner no longer, so that the recovery finds a single one again.
+    const other = odile.session.json.staff.id;
+    const [grant] = await f.beyond(
+      "SELECT id FROM platform.role_grants WHERE user_id=$1 AND revoked_at IS NULL",
+      [internal("stf", other)],
+    );
+    const again = (await signIn(oscar.who)).b;
+    await done(again, `/staff/${other}/grants/${external("sga", grant!.id)}/revoke`);
+    assert.equal(await owners(), 1);
   });
   await t.test("the passkey once more, and the change happens once", async () => {
     // The provider asks for it again when it was used more than a minute ago.
@@ -577,25 +972,21 @@ test("the administration with Keycloak", async (t) => {
     await work();
     assert.equal((await sessions(fiona.who)).length, 0);
   });
+  let ama: Person;
   await t.test("a recovered owner is not locked out, and the lost one is", async () => {
-    const ama = await outsider("ama");
-    const { privateKey, publicKey: anchor } = generateKeyPairSync("ed25519");
-    let passed = 0;
-    const recovery = new Recoveries(
-      new Ceremony("recovery", ownerDb, id.issuer, messages, vault, () => passed),
-      { anchor, wait: 120, contacts: [`advisor.${people.run}@contacts.example.test`] },
-    );
+    ama = await outsider("ama");
     const request = await sign(privateKey, {
       ...{ issuer: id.issuer, outcome: "owner", person: ama.email, replaces: petra.who.email },
       reason: "The only owner lost both of their security keys",
     });
-    const prove = atTheCommandLine(ama, (page) => ama.key.use(page));
+    const prove = atTheCommandLine(ama);
     await recovery.request(request, prove);
     // Nothing before its time. The passkey is asked for once more at the end.
     const early = await signIn(ama);
     assert.deepEqual((await early.b.ask("GET", ME)).json.roles, []);
     passed = 121 * 60;
     assert.equal((await recovery.complete(prove)).role, "platform_owner");
+    passed = 0;
     // What the command asked for is due two hours from now as well.
     await f.root.query("UPDATE platform.provider_jobs SET available_at=now() WHERE state='queued'");
     await work();
@@ -607,11 +998,23 @@ test("the administration with Keycloak", async (t) => {
       roles.map((r: { role: string; origin: string }) => [r.role, r.origin]),
       [["platform_owner", "recovery"]],
     );
-    const { email, password, path } = petra.who;
-    const lost = await start(people.staff);
-    await lost.submit("kc-form-login", { username: email, password });
-    assert.equal(lost.left, undefined);
-    assert.equal((await people.kc.get(path)).enabled, false);
+    await staysOut(petra.who);
+  });
+  await t.test("an owner whom a recovery appointed is reset like the first one", async () => {
+    const lost = async () => {
+      await staysOut(petra.who);
+      await assert.rejects(first.prepare(ama.email, [], reason), { code: "bootstrap_done" });
+    };
+    // Whoever was replaced is suspended, so this is the only owner once more.
+    const only = await reset("ama, the only owner", await signedIn(ama), { by: vito.who });
+    assert.deepEqual(only.owners, [1, 1, 1]);
+    assert.deepEqual(only.roles, [["platform_owner", "recovery"]]);
+    await lost();
+    const { who: by } = await acting("odette", "platform_owner");
+    const one = await reset("ama, one of two owners", await signedIn(ama), { by, suspended: true });
+    assert.deepEqual(one.owners, [2, 1, 2]);
+    assert.deepEqual(one.roles, only.roles);
+    await lost();
   });
   // A token of the kind that the provider gives to the console, which keeps it to itself.
   async function signedInAt(who: Person) {
