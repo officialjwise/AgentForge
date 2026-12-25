@@ -11,8 +11,9 @@ import { AUTH_PATHS, DETAIL_PATHS, ORG, PAGE_ENTRIES, entryUrl, watchPage } from
  * the browser; and the built client code contains no fixture.
  *
  * The live app has its own pages at seven of the preview's auth addresses (`*.live.tsx`), the
- * invitation page at `/auth/invitation`, and an organization's start page at `/{org}`. They must
- * answer, and must hold no sample text either; every other preview address stays not found.
+ * invitation page at `/auth/invitation`, an organization's start page at `/{org}` and its project
+ * pages under `/{org}/projects`. They must answer, and must hold no sample text either; every other
+ * preview address stays not found.
  */
 /** In the order of the preview's steps (`AUTH_STEPS`), which the test below compares with. */
 const LIVE_AUTH_PATHS = [
@@ -27,12 +28,16 @@ const LIVE_AUTH_PATHS = [
 const SAMPLE_TEXT = /Northwind|example\.test|Preview · Sample data|Sample data|synthetic data/;
 /**
  * The live app answers any address an organization could have (one path segment, the contract's
- * pattern, not a route of its own) with its organization page, which asks the API in the browser
- * whether the person may open it. Deeper preview addresses have no live page.
+ * pattern, not a route of its own) with its organization page, and the same organization's
+ * `/projects`, `/projects/new` and `/projects/{project}` with its project pages. Each asks the API
+ * in the browser whether the person may open it. Other deeper preview addresses have no live page.
  */
 const isLiveOrgPage = (url: string) => {
   const path = new URL(url, "http://localhost").pathname;
-  return /^\/[a-z0-9][a-z0-9-]+$/.test(path) && !["/auth", "/api", "/account"].includes(path);
+  const segment = "[a-z0-9][a-z0-9-]+";
+  const live = new RegExp(`^/${segment}(/projects(/${segment})?)?$`);
+  const first = path.split("/")[1] ?? "";
+  return live.test(path) && !["auth", "api", "account"].includes(first);
 };
 const ALL_PREVIEW_PATHS = [
   ...PAGE_ENTRIES.map((e) => entryUrl(e)),
@@ -61,9 +66,21 @@ test("a preview organization address opens the live organization page, which hol
   page,
   baseURL,
 }) => {
-  // The split must not be empty, and deeper addresses must stay with the not-found test above.
-  expect(ORG_PAGE_PATHS).toEqual(expect.arrayContaining([`/${ORG}`, "/orbit"]));
-  expect(PREVIEW_PATHS).toEqual(expect.arrayContaining([`/${ORG}/projects`, "/harbor/projects"]));
+  // The split must not be empty, and deeper addresses without a live page must stay with the
+  // not-found test above.
+  expect(ORG_PAGE_PATHS).toEqual(
+    expect.arrayContaining([
+      `/${ORG}`,
+      "/orbit",
+      `/${ORG}/projects`,
+      "/harbor/projects",
+      `/${ORG}/projects/new`,
+      `/${ORG}/projects/inventory-sync`,
+    ]),
+  );
+  expect(PREVIEW_PATHS).toEqual(
+    expect.arrayContaining([`/${ORG}/tasks/t-142`, `/${ORG}/repositories/r-inv`]),
+  );
   for (const path of ORG_PAGE_PATHS) {
     for (const suffix of ["", "?as=owner", "?state=populated"]) {
       const url = path + (path.includes("?") ? suffix.replace("?", "&") : suffix);
