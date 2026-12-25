@@ -44,6 +44,10 @@ CREATE TABLE runtime.workspaces (
  last_activity_at timestamptz NOT NULL DEFAULT now(),
  hold_reason text CHECK (length(hold_reason) BETWEEN 1 AND 500), held_by text,
  local_authorization_id uuid,
+ -- The journal of the worker that was asked first to make it.
+ journal_id text,
+ -- The state before the hold. The release depends on it.
+ held_from text,
  created_by text NOT NULL,
  idempotency_key text NOT NULL CHECK (length(idempotency_key) BETWEEN 16 AND 128),
  request_hash bytea NOT NULL CHECK (octet_length(request_hash)=32),
@@ -52,7 +56,7 @@ CREATE TABLE runtime.workspaces (
  last_seq bigint NOT NULL DEFAULT 0,
  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
  version bigint NOT NULL DEFAULT 1,
- CHECK (state<>'quarantined' OR (hold_reason IS NOT NULL AND held_by IS NOT NULL)),
+ CHECK (state<>'quarantined' OR (hold_reason IS NOT NULL AND held_by IS NOT NULL AND held_from IS NOT NULL)),
  UNIQUE (tenant_id,idempotency_key), UNIQUE (tenant_id,id),
  FOREIGN KEY (tenant_id,backend_id) REFERENCES runtime.backends(tenant_id,id),
  FOREIGN KEY (tenant_id,local_authorization_id) REFERENCES runtime.local_authorizations(tenant_id,id)
@@ -175,7 +179,7 @@ GRANT SELECT,INSERT ON runtime.backends,runtime.used_decisions,runtime.local_aut
 GRANT UPDATE(status,reason_codes,last_heartbeat_at,connected,capability_report,journal_id,worker_build,
  registered_by,updated_at,version) ON runtime.backends TO af_runtime;
 GRANT UPDATE(revoked_at,revoked_by) ON runtime.local_authorizations TO af_runtime;
-GRANT UPDATE(state,last_activity_at,hold_reason,held_by,last_seq,updated_at,version) ON runtime.workspaces TO af_runtime;
+GRANT UPDATE(state,last_activity_at,hold_reason,held_by,held_from,journal_id,last_seq,updated_at,version) ON runtime.workspaces TO af_runtime;
 GRANT UPDATE(state,result,reason_code,cancel_mode,cancelled_by,last_seq,state_since,updated_at,version)
  ON runtime.runs TO af_runtime;
 GRANT UPDATE(state,source_seq,journal_id,started_at,ended_at,exit) ON runtime.run_attempts TO af_runtime;

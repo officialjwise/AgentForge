@@ -90,13 +90,17 @@ States: `requested`, `provisioning`, `ready`, `in_use`, `idle`, `terminating`, `
 | W6 | `in_use` | `idle` | Its last active run is `closed` | None |
 | W7 | `idle` | `terminating` | Idle TTL passed (default 30 min) or `DestroyWorkspace` | No hold, no legal hold, no run active |
 | W8 | `ready` | `terminating` | `DestroyWorkspace` | As W7 |
-| W9 | `terminating` | `terminated` | Cleanup report received | Report persisted |
+| W9 | `terminating` | `terminated` | Cleanup report received | Report persisted, and it says that the files are gone |
 | W10 | any except `terminated`, `quarantined` | `quarantined` | Security hold by an authorized role, with a reason | None; no new runs from now on |
-| W11 | `quarantined` | `idle` | Release by an authorized role, with a reason | No active run |
+| W11 | `quarantined` | `idle` | Release by an authorized role, with a reason | Every run is closed; it was usable before the hold |
 | W12 | `failed` | `terminating` | `DestroyWorkspace` | As W7 |
 | W13 | `requested` | `failed` | The backend refuses, or is not there, or the permission for the directory was taken back | None |
+| W14 | `terminating` | `failed` | Cleanup report received | Report persisted, and by it the files may still be there |
+| W15 | `quarantined` | `failed` | Release by an authorized role, with a reason | No active run; it was not usable before the hold |
 
-Illegal workspace transitions fail with `run.invalid_state_transition` as well (one code for all three machines, so the registry stays small; the message says which machine). Contents of a `quarantined` workspace are preserved; `DestroyWorkspace` removes nothing and returns a report that lists the workspace as retained with the reason `quarantined`. Runs that ended in it wait in `cleaning_up` until the release, so their files are kept too.
+Illegal workspace transitions fail with `run.invalid_state_transition` as well (one code for all three machines, so the registry stays small; the message says which machine). Contents of a `quarantined` workspace are preserved; `DestroyWorkspace` removes nothing and returns a report that lists the workspace as retained with the reason `quarantined`. Runs that ended in it wait in `cleaning_up` until the release, so their files are kept too, and one in `unknown_outcome` stays there.
+
+`terminated` says that the files are gone, so W14 applies whenever that is not known: the files could not be removed (`internal.error`), the worker was started without the root that they are in (`workspace.local_root_not_authorized`), or it is not the worker that made them (`backend.unavailable`). `DestroyWorkspace` can be repeated from `failed` (W12). A hold does not make such a workspace usable: W15 brings it back to `failed`, and one that was held before it was made as well.
 
 A run has the trust of its workspace. Otherwise a trusted run would execute what an untrusted one wrote.
 

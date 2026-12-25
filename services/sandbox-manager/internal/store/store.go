@@ -395,27 +395,30 @@ type Workspace struct {
 	IdleTTL                      time.Duration
 	LastActivity                 time.Time
 	HoldReason, HeldBy           string
+	HeldFrom                     statemachine.WorkspaceState // The state before the hold.
 	Authorization, CreatedBy     string
 	Key, RequestHash             string
 	Correlation, Traceparent     string
+	Journal                      string // Of the worker that was asked first to make it.
 	LastSeq                      int64
 	Created                      time.Time
 	Version                      int64
 }
 
 const workspaceColumns = `id,project_id,backend_id,state,trust,idle_ttl_seconds,last_activity_at,hold_reason,held_by,
- local_authorization_id,created_by,idempotency_key,request_hash,correlation_id,traceparent,last_seq,created_at,version`
+ local_authorization_id,created_by,idempotency_key,request_hash,correlation_id,traceparent,journal_id,held_from,last_seq,created_at,version`
 
 func (tx *Tx) scanWorkspace(row pgx.CollectableRow) (w Workspace, err error) {
 	var id, project, b [16]byte
 	var auth *[16]byte
-	var hold, by *string
+	var hold, by, journal, from *string
 	var ttl int64
 	var hash []byte
 	err = row.Scan(&id, &project, &b, &w.State, &w.Trust, &ttl, &w.LastActivity, &hold, &by, &auth, &w.CreatedBy, &w.Key, &hash,
-		&w.Correlation, &w.Traceparent, &w.LastSeq, &w.Created, &w.Version)
+		&w.Correlation, &w.Traceparent, &journal, &from, &w.LastSeq, &w.Created, &w.Version)
 	w.ID, w.Tenant, w.Project, w.Backend = external(domain.Workspace, id), tx.Tenant, external(domain.Project, project), external(domain.Backend, b)
 	w.IdleTTL, w.HoldReason, w.HeldBy = time.Duration(ttl)*time.Second, value(hold), value(by)
+	w.Journal, w.HeldFrom = value(journal), statemachine.WorkspaceState(value(from))
 	w.Authorization, w.RequestHash = optional(domain.LocalAuthorization, auth), digest(hash)
 	return w, err
 }
@@ -499,7 +502,8 @@ func (tx *Tx) MoveWorkspace(ctx context.Context, w *Workspace, rule string, reas
 	})
 }
 
-// Hold puts a workspace on hold or releases it, and keeps who did so and why (W10, W11).
+// Hold puts a workspace on hold or releases it, and keeps who did so and why (W10, W11). A hold makes
+// nothing usable that was not so before: such a workspace has failed after its release (W15).
 func (tx *Tx) Hold(ctx context.Context, w *Workspace, hold bool, reason, by string) error {
 	id, err1 := raw(domain.Workspace, w.ID)
 	tenant, err2 := raw(domain.Tenant, tx.Tenant)
@@ -507,10 +511,14 @@ func (tx *Tx) Hold(ctx context.Context, w *Workspace, hold bool, reason, by stri
 		return err
 	}
 	action, rule := "hold", "W10"
-	w.HoldReason, w.HeldBy = reason, by
-	if !hold {
+	if hold {
+		w.HoldReason, w.HeldBy, w.HeldFrom = reason, by, w.State
+	} else {
 		action, rule = "release", "W11"
-		w.HoldReason, w.HeldBy = "", ""
+		if !w.HeldFrom.Usable() {
+			rule = "W15"
+		}
+		w.HoldReason, w.HeldBy, w.HeldFrom = "", "", ""
 	}
 	if err := tx.MoveWorkspace(ctx, w, rule, ""); err != nil {
 		return err
@@ -535,7 +543,8 @@ func (tx *Tx) saveWorkspace(ctx context.Context, w *Workspace) error {
 		return err
 	}
 	tag, err := tx.Exec(ctx, `UPDATE runtime.workspaces SET state=$3,last_activity_at=$4,hold_reason=$5,held_by=$6,last_seq=$7,
- updated_at=now(),version=version+1 WHERE id=$1 AND version=$2`, id, w.Version, w.State, w.LastActivity, text(w.HoldReason), text(w.HeldBy), w.LastSeq)
+ journal_id=$8,held_from=$9,updated_at=now(),version=version+1 WHERE id=$1 AND version=$2`,
+		id, w.Version, w.State, w.LastActivity, text(w.HoldReason), text(w.HeldBy), w.LastSeq, text(w.Journal), text(w.HeldFrom))
 	return won(tag, err, &w.Version)
 }
 
@@ -617,13 +626,17 @@ func (tx *Tx) LastCleanup(ctx context.Context, workspace string) (r domain.Clean
 	return r, json.Unmarshal(body, &r)
 }
 
-// WorkspaceCleaned stores the report of a destroyed workspace and ends its life (W9).
-func (tx *Tx) WorkspaceCleaned(ctx context.Context, w *Workspace, r domain.CleanupReport) error {
+// WorkspaceCleaned stores the report of a destroyed workspace and ends its life (W9). If its files may
+// still be there, left says why, and the workspace has failed instead (W14).
+func (tx *Tx) WorkspaceCleaned(ctx context.Context, w *Workspace, r domain.CleanupReport, left domain.Code) error {
 	if err := tx.AddCleanup(ctx, r); err != nil {
 		return err
 	}
 	if err := tx.workspaceEvent(ctx, w, cleaned(r)); err != nil {
 		return err
+	}
+	if left != "" {
+		return tx.MoveWorkspace(ctx, w, "W14", left)
 	}
 	return tx.MoveWorkspace(ctx, w, "W9", "")
 }

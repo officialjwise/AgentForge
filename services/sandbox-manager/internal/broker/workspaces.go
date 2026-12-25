@@ -3,6 +3,7 @@ package broker
 import (
 	"context"
 	"path"
+	"slices"
 	"strconv"
 	"time"
 	"unicode"
@@ -208,6 +209,7 @@ func (b *Broker) provision(tenant, id string) (w store.Workspace, err error) {
 	ctx, cancel := context.WithTimeout(b.ctx, workspaceTime)
 	defer cancel()
 	spec := domain.WorkspaceSpec{ID: id, Tenant: tenant}
+	var conn *connection
 	var revoked error
 	err = b.Store.In(ctx, tenant, func(tx *store.Tx) error {
 		if w, err = tx.Workspace(ctx, id); err != nil {
@@ -232,8 +234,17 @@ func (b *Broker) provision(tenant, id string) (w store.Workspace, err error) {
 				return tx.MoveWorkspace(ctx, &w, rule, domain.LocalRootNotAuthorized)
 			}
 		}
+		// Stored before the worker is asked, since its answer may be lost.
+		conn = b.connected(w.Backend)
+		first := conn != nil && w.Journal == ""
+		if first {
+			w.Journal = conn.journal
+		}
 		if w.State == statemachine.WorkspaceRequested {
 			return tx.MoveWorkspace(ctx, &w, "W2", "")
+		}
+		if first && w.State == statemachine.WorkspaceProvisioning {
+			return tx.Touch(ctx, &w, nil)
 		}
 		return nil
 	})
@@ -243,7 +254,6 @@ func (b *Broker) provision(tenant, id string) (w store.Workspace, err error) {
 	if err != nil || w.State != statemachine.WorkspaceProvisioning {
 		return w, err
 	}
-	conn := b.connected(w.Backend)
 	made := away()
 	if conn != nil {
 		made = conn.adapter.CreateWorkspace(ctx, spec)
@@ -279,7 +289,7 @@ func (b *Broker) Workspace(ctx context.Context, tenant, id string) (w store.Work
 }
 
 // DestroyWorkspace removes a workspace and says what was removed. One on hold is kept, and the
-// report says so. Repeating it returns the last report.
+// report says so. Repeating it returns the last report, or tries again if files may still be there.
 func (b *Broker) DestroyWorkspace(ctx context.Context, tenant, id string, version int64) (r domain.CleanupReport, err error) {
 	gate := b.gate(id)
 	gate.Lock()
@@ -333,14 +343,15 @@ func (b *Broker) terminating(ctx context.Context, tx *store.Tx, w *store.Workspa
 	return tx.MoveWorkspace(ctx, w, rule, "")
 }
 
-// terminate removes the files of a workspace in the state terminating (W9). The caller holds its gate.
+// terminate removes the files of a workspace in the state terminating (W9, W14). The caller holds its
+// gate.
 func (b *Broker) terminate(tenant, id string) (r domain.CleanupReport, err error) {
 	ctx, cancel := context.WithTimeout(b.ctx, workspaceTime)
 	defer cancel()
-	var target string
+	var target, journal string
 	err = b.Store.In(ctx, tenant, func(tx *store.Tx) error {
 		w, err := tx.Workspace(ctx, id)
-		target = w.Backend
+		target, journal = w.Backend, w.Journal
 		return err
 	})
 	if err != nil {
@@ -353,14 +364,35 @@ func (b *Broker) terminate(tenant, id string) (r domain.CleanupReport, err error
 	if r, err = conn.adapter.DestroyWorkspace(ctx, id); err != nil {
 		return r, err
 	}
+	if journal != "" && journal != conn.journal {
+		// This worker never knew the workspace, so it has removed nothing. The one that made it is gone,
+		// and its files may be where they were.
+		r.Retained = append(r.Retained, domain.CleanupItem{Kind: "file_tree", Ref: id, Reason: "may_still_exist"})
+	}
 	err = b.Store.In(ctx, tenant, func(tx *store.Tx) error {
 		w, err := tx.Workspace(ctx, id)
 		if err != nil {
 			return err
 		}
-		return tx.WorkspaceCleaned(ctx, &w, r)
+		return tx.WorkspaceCleaned(ctx, &w, r, left(r))
 	})
 	return r, err
+}
+
+// left says why the files of a destroyed workspace may still be there, and nothing if they are gone.
+func left(r domain.CleanupReport) domain.Code {
+	for _, item := range slices.Concat(r.Retained, r.Failed) {
+		switch {
+		case item.Kind != "file_tree":
+		case item.Reason == "may_still_exist":
+			return domain.BackendUnavailable // The one that made them.
+		case item.Reason == "root_not_authorized":
+			return domain.LocalRootNotAuthorized
+		default:
+			return domain.Internal
+		}
+	}
+	return ""
 }
 
 func checkReason(reason string) error {

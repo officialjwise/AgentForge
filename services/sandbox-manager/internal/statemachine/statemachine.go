@@ -159,6 +159,8 @@ var Workspace = Table[WorkspaceState]{"workspace", []Rule[WorkspaceState]{
 	{"W11", []WorkspaceState{WorkspaceQuarantined}, WorkspaceIdle},
 	{"W12", []WorkspaceState{WorkspaceFailed}, WorkspaceTerminating},
 	{"W13", []WorkspaceState{WorkspaceRequested}, WorkspaceFailed},
+	{"W14", []WorkspaceState{WorkspaceTerminating}, WorkspaceFailed},
+	{"W15", []WorkspaceState{WorkspaceQuarantined}, WorkspaceFailed},
 }}
 
 // attemptRules says which rule of the attempt belongs to a rule of the run (section 2, column
