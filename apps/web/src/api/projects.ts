@@ -1,5 +1,6 @@
 import type { components } from "@agentforge/sdk-typescript";
 import { page, type Page } from "./account";
+import { UNSAFE_TEXT } from "@/lib/text-rules";
 import { call, newIdempotencyKey, type ApiClient, type ApiResult } from "./client";
 
 /**
@@ -19,9 +20,14 @@ export interface ProjectFilter {
   limit?: number;
 }
 
+/** The longest search the contract takes. */
+export const PROJECT_QUERY_MAX = 100;
+/** Characters the contract refuses in a search, the same as in a name; they are left out. */
+const QUERY_UNSAFE = new RegExp(UNSAFE_TEXT.source, "g");
+
 /** The query as sent: a blank search and an absent status are left out. */
 export function projectQuery(filter: ProjectFilter = {}) {
-  const q = filter.q?.trim();
+  const q = filter.q?.replace(QUERY_UNSAFE, "").trim().slice(0, PROJECT_QUERY_MAX).trim();
   return {
     ...(q ? { q } : {}),
     ...(filter.status ? { status: filter.status } : {}),

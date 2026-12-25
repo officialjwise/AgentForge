@@ -95,7 +95,8 @@ export function useProjectScope(): ProjectScopeValue | null {
 
 /**
  * Reads the project at `slug` whenever the address changes, and again on `reload`. The answer is
- * kept with the address and attempt it belongs to; until the current one arrives it is loading.
+ * kept with the address and attempt it belongs to; until the current one arrives it is loading,
+ * except that a project already read stays shown while it is read again.
  */
 function useProjectLookup(orgId: string, slug: string | null): ProjectScopeValue | null {
   const [attempt, setAttempt] = useState(0);
@@ -120,8 +121,13 @@ function useProjectLookup(orgId: string, slug: string | null): ProjectScopeValue
     };
   }, [orgId, slug, attempt]);
   if (!slug) return null;
+  // While the same project is read again, its last answer stays, so the page is not redrawn.
   const current =
-    result?.key === `${slug}#${attempt}` ? result.loaded : { state: "loading" as const };
+    result?.key === `${slug}#${attempt}`
+      ? result.loaded
+      : result?.key.startsWith(`${slug}#`) && result.loaded.state === "done"
+        ? result.loaded
+        : { state: "loading" as const };
   return { slug, project: current, reload: () => setAttempt((n) => n + 1) };
 }
 
