@@ -1504,5 +1504,44 @@ TEST_F(IngestorTest, ATenantWhoseLockWasHeldAtTheStartIsOpenedByItsNextBatch) {
   EXPECT_EQ(ledger(kTenantA).batches().size(), 2U);
 }
 
+/// A program that starts reads the log of refusals without a tenant under its lock and gives the
+/// lock back before it opens the tenants, however long that takes. Another program can write there
+/// meanwhile, and this one then finds what was written.
+TEST_F(IngestorTest, AStartDoesNotKeepTheLogWithoutATenantWhileItOpensTheTenants) {
+  ingestor_.reset();
+  const auto was_free = std::make_shared<std::vector<bool>>();
+  files_->set_fault_plan([files = files_.get(), was_free,
+                          unattributed = vault_->layout().unattributed_lock_file(),
+                          tenant = layout().lock_file](std::size_t, const Operation& operation) {
+    if (operation.kind == OperationKind::lock && operation.path == tenant) {
+      std::thread([&] {
+        const auto lock =
+            files->lock(unattributed, std::chrono::milliseconds(0), "another program");
+        was_free->push_back(static_cast<bool>(lock));
+      }).join();
+    }
+    return Fault{};
+  });
+  ASSERT_NO_FATAL_FAILURE(open_ingestor());
+  files_->set_fault_plan({});
+  ASSERT_FALSE(was_free->empty());
+  EXPECT_TRUE(std::ranges::all_of(*was_free, [](bool is_free) { return is_free; }));
+
+  SimulatedSource stranger({.collector_id = "col-9", .key_label = "key-9"});
+  stranger.produce(1);
+  {
+    TestSources other_sources("another program");
+    auto other_vault = Vault::open(*files_, kRoot, other_sources.get(), testing::test_tool());
+    ASSERT_TRUE(other_vault) << why(other_vault);
+    auto other = Ingestor::open(*other_vault.value());
+    ASSERT_TRUE(other) << why(other);
+    const auto refused = other.value()->ingest(stranger.submitter(), stranger.batch(1, 1, 1));
+    ASSERT_TRUE(refused) << why(refused);
+  }
+  expect_refused(stranger, stranger.batch(1, 1, 2), "unknown_collector");
+  EXPECT_FALSE(ingestor_->unattributed_problem().has_value());
+  EXPECT_EQ(bodies(vault_->layout().unattributed_rejections()).size(), 2U);
+}
+
 }  // namespace
 }  // namespace agentforge::forensics
