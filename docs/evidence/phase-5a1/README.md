@@ -127,7 +127,7 @@ To see that the tests still find a slow engine, `evaluate()` was made slower on 
 | 30 times slower | **Failed**: 8.71 ms, already for 500 files with short paths | **Failed**: 2,535 ms for the long names |
 | Waits 6 ms in every decision | Passed: 2.62 ms, but 9.86 ms by the clock | Passed |
 
-- **A wait is not found.** An engine that waits for something would pass both tests. Only `pnpm measure` would show it. The engine has nothing to wait for: `purity.test.ts` searches its source for files, the network and clocks.
+- **These two tests do not find a wait.** An engine that waits for something would pass both, and only `pnpm measure` would show the time. The engine has nothing to wait for: `purity.test.ts` searches its source for files, the network and clocks. An independent review of this change suggested to add `Atomics` and `SharedArrayBuffer`, with which the planted engine waited. With them, the source check fails for that engine. Before, it passed.
 - **Four times slower is not found on this computer** (3.97 ms), and was not found by the clock either (3.99 ms). It takes about five times.
 - **The failure itself could not be repeated here.** With 16 busy programs on the 8 processors of the MacBook, half of the decisions still took 1.00 ms at most, by the clock too. Only with the engine 8 times slower did the two differ: 7.84 ms of work, 20.22 ms by the clock. Whether the change is enough on hosted CI, its own runs have to show. The log of every run now names both times for each call.
 
