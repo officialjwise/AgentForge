@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,7 +62,7 @@ import {
   LiveOrganizationHome,
   LiveSelectOrganization,
 } from "@/components/live/organizations";
-import { isOrgSlug, validateOrganization } from "@/lib/org-address";
+import { isOrgSlug, RESERVED_ORG_SLUGS, validateOrganization } from "@/lib/org-address";
 import type { Problem } from "@/lib/problems";
 
 const ORIGIN = "http://localhost:3200";
@@ -205,6 +207,11 @@ describe("the organization API", () => {
     expect(firstDestination(last, [membership(1), membership(2)])).toBe("/team-2");
     expect(firstDestination(last, [membership(1)])).toBe("/auth/select-organization");
     expect(firstDestination(ME, [membership(1)])).toBe("/auth/select-organization");
+    // One whose address the app now uses itself can't open there, so the person chooses.
+    const old = { ...ME, last_organization_id: id("org", 3) };
+    expect(firstDestination(old, [membership(3, { slug: "api" })])).toBe(
+      "/auth/select-organization",
+    );
     net.route = () => json(200, ME);
     const result = await openFirst(client);
     expect(result.ok && result.data).toBe("/auth/select-organization");
@@ -221,6 +228,25 @@ describe("an organization's name and address", () => {
     expect(isOrgSlug("-team")).toBe(false);
     expect(isOrgSlug("x".repeat(64))).toBe(false);
     for (const reserved of ["auth", "api", "account"]) expect(isOrgSlug(reserved)).toBe(false);
+  });
+
+  it("reserves exactly the contract's list, which is exactly the app's own top-level routes", () => {
+    const contract = JSON.parse(
+      readFileSync(
+        resolve(__dirname, "../../../../packages/contracts/addresses/reserved.v1.json"),
+        "utf8",
+      ),
+    ) as { organization: string[] };
+    expect([...RESERVED_ORG_SLUGS].sort()).toEqual([...contract.organization].sort());
+    // Every fixed first segment of a page, in either build, and `/api`, the same-origin proxy.
+    const app = resolve(__dirname, "../../src/app");
+    const routes = new Set(["api"]);
+    for (const group of readdirSync(app, { withFileTypes: true })) {
+      if (!group.isDirectory() || !/^\(.+\)$/.test(group.name)) continue;
+      for (const d of readdirSync(resolve(app, group.name), { withFileTypes: true }))
+        if (d.isDirectory() && !d.name.startsWith("[")) routes.add(d.name);
+    }
+    expect([...routes].sort()).toEqual([...RESERVED_ORG_SLUGS].sort());
   });
 
   it("explains each refusal at its field", () => {
@@ -240,6 +266,9 @@ describe("an organization's name and address", () => {
     expect(createOrganizationFieldErrors(p(409, "resource.conflict"))).toEqual({
       slug: "This address is taken. Choose another.",
     });
+    expect(
+      createOrganizationFieldErrors(p(409, "resource.conflict", { reason: "address_reserved" })),
+    ).toEqual({ slug: "This address is reserved. Choose another." });
     expect(
       createOrganizationFieldErrors(
         p(422, "request.validation_failed", { errors: [{ pointer: "/name", code: "pattern" }] }),
@@ -331,6 +360,21 @@ describe("the live organization pages", () => {
     expect(patch.headers.get("If-Match")).toBe('"3"');
     expect(nav.pushed).toEqual(["/team-1"]);
     expect(host.textContent).not.toMatch(/Sample|simulat|Preview/i);
+  });
+
+  it("lists an organization whose address is now reserved, without a link to it", async () => {
+    const old = membership(2, { slug: "account", name: "Old Team" });
+    serve({ "GET /api/v1/me/organizations": () => page([membership(1), old]) });
+    await render(<LiveSelectOrganization />);
+    expect(host.querySelector("a.org-row[href='/team-1']")).not.toBeNull();
+    expect(host.querySelector("a.org-row[href='/account']")).toBeNull();
+    const row = [...host.querySelectorAll(".org-row")].find((r) =>
+      r.textContent?.includes("Old Team"),
+    )!;
+    expect(row.tagName).toBe("DIV");
+    expect(row.textContent).toContain(
+      "Its address, account, is now reserved, so it can’t open here until it has a new one.",
+    );
   });
 
   it("opens the organization even when remembering it fails", async () => {

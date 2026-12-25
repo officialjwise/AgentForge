@@ -44,6 +44,7 @@ export type ProblemCode = (typeof PROBLEM_CODES)[number];
 
 export const PROBLEM_REASONS = [
   "account_disabled",
+  "address_reserved",
   "already_decided",
   "already_invited",
   "already_member",
@@ -274,6 +275,7 @@ const CODES: Record<ProblemCode, CodeView> = {
 /** Wording a reason adds; the state can change where the reason settles what to do next. */
 const REASONS: Record<ProblemReason, { message: string; state?: ProblemState }> = {
   account_disabled: { message: "This account is disabled.", state: "refused" },
+  address_reserved: { message: "This address is reserved. Choose another." },
   already_decided: { message: "This has been decided already.", state: "reload" },
   already_invited: { message: "This person already has a pending invitation. Resend it instead." },
   already_member: { message: "This person is already a member." },
