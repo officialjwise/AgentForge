@@ -63,7 +63,7 @@ const customers: Readonly<Record<string, Rights>> = {
     changes: "status updated_at",
   },
   users: {
-    sees: "id email email_verified name display_name time_zone status revision created_at updated_at",
+    sees: "id email email_verified name display_name time_zone status revision created_at updated_at sessions_from",
     changes: "status revision updated_at sessions_from",
   },
   // What the platform says to customers and asks of them.

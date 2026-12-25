@@ -3,7 +3,7 @@
 -- which accounts a person had before. A token that still works for one of them must not bring a new person
 -- into being, and whoever looks into what happened finds the person behind such an account.
 -- The comment of 0023 counts wrong: two constraints are replaced there, and two are added.
--- One new table, and new rights of the relay. Forward fix: later migration.
+-- One new table, new rights of the relay and one of the administration. Forward fix: later migration.
 
 CREATE TABLE control.former_accounts (
  issuer text NOT NULL CHECK (length(issuer) BETWEEN 8 AND 500),
@@ -38,5 +38,9 @@ CREATE POLICY replacing ON control.users FOR UPDATE TO af_relay
  WITH CHECK (true);
 -- The address as well, because the new account gets the one that two people have agreed to.
 GRANT SELECT (email),UPDATE (subject,sessions_from) ON control.users TO af_relay;
+
+-- The administration could set this moment and not read it. Now it must see that a reset has closed an account,
+-- so that no later decision opens it before the relay does.
+GRANT SELECT (sessions_from) ON control.users TO af_admin;
 
 COMMENT ON TABLE control.former_accounts IS 'C3. Accounts at the identity provider that people had before a reset.';
