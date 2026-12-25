@@ -6,6 +6,12 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Two more tests of the evidence vault, and the records of Phase 2A (2026-12-25)
+
+- Tests only. A value that stands in for "unknown" is refused when evidence arrives, and a source cannot put
+  a reference to raw evidence into a record of the vault.
+- The records of Phase 2A said that nothing checks this at ingestion yet. They now say what Phase 2B does.
+
 ### Three more cases of a staff reset (2026-12-25)
 
 - Tests only. `live/staff.test.ts` now also covers a setup link that nobody had opened before the
