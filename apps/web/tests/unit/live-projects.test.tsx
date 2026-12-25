@@ -831,6 +831,42 @@ describe("the live Projects pages", () => {
       expect(main().textContent).not.toContain("This environment changed elsewhere");
     });
 
+    it("reads the list again after a 412 even when rows were added since the first read", async () => {
+      const p = project(1, { permissions: MANAGE });
+      let reads = 0;
+      serve({
+        ...base(p),
+        [`GET /api/v1/orgs/${ORG.id}/projects/${p.id}/environments`]: () =>
+          ++reads === 1
+            ? page([env(1, { name: "prod" })])
+            : page([env(1, { name: "prod-eu", revision: 3 }), env(2, { name: "qa" })]),
+        // Adding one replaces the first read's rows with the page's own list.
+        [`POST /api/v1/orgs/${ORG.id}/projects/${p.id}/environments`]: () =>
+          json(201, env(2, { name: "qa" })),
+        [`PATCH /api/v1/orgs/${ORG.id}/projects/${p.id}/environments/${id("env", 1)}`]: (r) =>
+          r.headers.get("If-Match") === '"3"'
+            ? json(200, env(1, { name: "prod-2", revision: 4 }))
+            : problem(412, "precondition.failed"),
+      });
+      await render("/team-1/projects/project-1", <LiveProject />);
+      await typeInto("#environment-name", "qa");
+      await act(async () => button("Add environment")!.click());
+      await settle();
+      await act(async () =>
+        [...host.querySelectorAll("button")].find((b) => b.textContent === "Rename prod")!.click(),
+      );
+      await typeInto(`#environment-rename-${id("env", 1)}`, "prod-2");
+      await act(async () => button("Save")!.click());
+      await settle();
+      await act(async () => button("Reload")!.click());
+      await settle();
+      await act(async () => button("Save")!.click());
+      await settle();
+      const renames = posts().filter((r) => r.method === "PATCH");
+      expect(renames.map((r) => r.headers.get("If-Match"))).toEqual(['"1"', '"3"']);
+      expect(main().textContent).toContain("prod-2");
+    });
+
     it("says where the environment being renamed went when the list read again lacks it", async () => {
       const p = project(1, { permissions: MANAGE });
       let reads = 0;
