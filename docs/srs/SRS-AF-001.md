@@ -240,7 +240,7 @@ Trust domains are detailed in [`docs/architecture/trust-domains.md`](../architec
 | Forge IDE (Code - OSS based) | `apps/desktop-ide` | Engineers | 12A | Planned |
 | Customer portal | `apps/customer-portal` | Account and billing users | 14C | Planned |
 | Public docs site | `apps/docs-site` | Public | 14B | Planned |
-| Platform Administration Console | `apps/admin` (separate origin and staff-only realm, [ADR-0016](../adr/ADR-0016-administration-surface-and-api-boundary.md)) | J-Wise platform staff | 3C (administration API), 11C (console) | API Implemented (3C), not formally accepted; preview of the console on example data merged (3E); 11C Planned |
+| Platform Administration Console | `apps/admin` (separate origin and staff-only realm, [ADR-0016](../adr/ADR-0016-administration-surface-and-api-boundary.md)) | J-Wise platform staff | 3C (administration API), 11C (console) | API Implemented (3C), accepted for development only, 2026-12-25; preview of the console on example data merged (3E); 11C Planned |
 
 ### 6.4 Logical modules
 
