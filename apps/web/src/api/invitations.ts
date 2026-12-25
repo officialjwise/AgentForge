@@ -127,7 +127,7 @@ export function invitationEmailError(value: string): string | null {
     v.length > INVITATION_EMAIL_MAX ||
     !INVITATION_EMAIL.test(v)
   )
-    return "Enter an email address like name@example.test.";
+    return "Enter a complete email address, with an @ and a domain.";
   return null;
 }
 

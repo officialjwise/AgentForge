@@ -46,7 +46,7 @@ const STATUS_TONES: Record<InvitationStatus, BadgeTone> = {
 export function invitationFieldErrors(problem: Problem): { email?: string } {
   const view = describeProblem(problem);
   if (view.state === "fields" && view.fields.some((f) => f.pointer === "/email"))
-    return { email: "Enter an email address like name@example.test." };
+    return { email: "Enter a complete email address, with an @ and a domain." };
   return {};
 }
 
