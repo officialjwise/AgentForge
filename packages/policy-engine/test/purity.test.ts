@@ -35,7 +35,7 @@ test("uses nothing but hashes, the check of schemas and the contracts", () => {
 });
 test("asks nobody for the time, for chance or for anything outside", () => {
   const others =
-    /\b(?:Date|performance|Temporal|Intl|random\w*|process|globalThis|fetch|require|eval|Function|set(?:Timeout|Interval|Immediate)|queueMicrotask|async|await|Promise|console)\b/;
+    /\b(?:Date|performance|Temporal|Intl|random\w*|process|globalThis|fetch|require|eval|Function|set(?:Timeout|Interval|Immediate)|queueMicrotask|async|await|Promise|Atomics|SharedArrayBuffer|console)\b/;
   for (const [file, text] of files) {
     const code = text.replace(/^\s*\/\/.*$/gm, "").replace(/"(?:[^"\\\n]|\\.)*"/g, '""');
     assert.equal(others.exec(code)?.[0], undefined, file);
