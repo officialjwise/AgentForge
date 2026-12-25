@@ -8,7 +8,7 @@
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Revision | 1.0, 2026-12-06 (aligned with CLAUDE.md Revision 2.0); amended 2026-12-08 planning amendment (DEC-PAM-01 to DEC-PAM-36, SRS 0.8): the approver of policy broadening and tool re-approval is the Security Administrator platform role defined in 3C; prerequisite 3C added |
 | Parent phase | [Phase 5 overview and exit gate](05-forgemcp-git-infrastructure.md) |
-| Prerequisites | Phase 3 gate passed; 4A merged (decision verifier seam, `spec_hash`). |
+| Prerequisites | Phase 3 gate passed; 4A merged (decision verifier seam, `spec_hash`). **5A.1 only** may instead enter under the entry exception in [Phase 5 overview section 2.1](05-forgemcp-git-infrastructure.md#21-entry-exception-for-5a1-only) (approved by the owner on 24 December 2026; DEC-1D-268, recorded in coordination records not yet published), which also limits what 5A.1 may contain. |
 | Estimated sessions | 3 (1: policy engine, bundles, binding hash, decisions API; 2: approvals, re-evaluation, nonce consumption, runtime broker integration; 3: MCP gateway transports, pinning, schema validation, OAuth audience, cancellation, records) |
 | Environment class | Local macOS with Docker Compose (PostgreSQL, NATS, identity provider for OAuth tests); hosted CI. No Linux lab. |
 

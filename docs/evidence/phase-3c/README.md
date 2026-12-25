@@ -2,7 +2,7 @@
 
 What was checked for the staff administration, with which result, and what was not checked. How to run the backend and its tests is in [Local development](../../setup/local-development.md), and how it is built is in [ADR-0047](../../adr/ADR-0047-administration-entry-point.md).
 
-**State on 2026-12-24.** The requirements in [section 8 of the prompt](../../../prompts/03c-platform-administration-foundation.md#8-requirements) are built, except for what needs a deployment or the evidence vault ([Not checked](#not-checked)). A complete run passed on one computer. Hosted CI checks everything again on the pull request. [A security review](#the-security-review) on 2026-12-24 found mistakes, which are corrected in a pull request of their own. The owner has not formally accepted the phase.
+**State on 2026-12-24.** The requirements in [section 8 of the prompt](../../../prompts/03c-platform-administration-foundation.md#8-requirements) are built, except for what needs a deployment or the evidence vault ([Not checked](#not-checked)). A complete run passed on one computer. Hosted CI checks everything again on the pull request. [A security review](#the-security-review) on 2026-12-24 found mistakes, which are corrected in a pull request of their own. On 2026-12-25 the owner accepted the phase for development only (a written decision, recorded in coordination records not yet published). That covers neither staging nor production, and DC-ADM-011 to DC-ADM-018 in [the register](../../planning/deferred-capabilities.md) keep their due dates.
 
 ## Results
 
@@ -171,7 +171,74 @@ In the runs with the change, the page behind the opened link and the link itself
 - "a reset gives the account to nobody else" is new with this change. **What it expects was changed after the failed run.** It had expected that an open finding takes the code of the next failure. The finding keeps the first one until the work has succeeded, on `main` as well, so the expectation was wrong. The test now expects the first code, and that the audit trail names both.
 - `restore` had been called together with `live`, which leaves a setting in the database that the rehearsal wants to write itself. The complete run calls them separately, and so do the runs after it.
 
-**Not run for this change:** the complete run and the clean first start. They follow on `main`, together with the change for customers. Not tested separately: a setup link that nobody had opened before the reset, resetting the first owner or a recovered owner, and a sign-in with a device code. Reinstating somebody without a reset gives them back the account as it was, and so does a reset that failed ([DC-ADM-016](../../planning/deferred-capabilities.md#33-platform-administration-dc-adm)).
+**Not run for this change:** the complete run and the clean first start. Both followed [on `main`](#the-complete-run-on-main), together with the change for customers. A setup link that nobody had opened before the reset, a reset of the first owner or of a recovered owner, and a sign-in with a device code had no test of their own. They have one [now](#three-cases-that-had-no-test). Reinstating somebody without a reset gives them back the account as it was, and so does a reset that failed ([DC-ADM-016](../../planning/deferred-capabilities.md#33-platform-administration-dc-adm)).
+
+### Three cases that had no test
+
+A setup link that nobody had opened before the reset, a reset of the first owner and of an owner whom a recovery appointed, and a sign-in with a device code. A further written decision of the owner, 25 December 2026 (recorded in coordination records not yet published), asks for these tests before Phase 3C is accepted. Tests and documents changed, nothing under `src/`.
+
+`live/staff.test.ts` prepares 20 ways for somebody else, in two sets. Each set has browsers, pages, links, codes, passwords and passkeys of its own. One set is tried right after the reset, the other once the rightful person is back. A password or a passkey that Keycloak accepts counts as a way in, whatever comes after it.
+
+**The control comes first.** The same ways, with the same code, for somebody whom nobody resets: all 20 led in, and Keycloak took 5 passwords and 5 passkeys. So what is refused after a reset was closed by the reset, and not by a mistake of the test.
+
+| Who is reset | How | Right after it | Once they are back |
+|---|---|---|---|
+| A security administrator | active | None of 20 led in | None of 20 |
+| A security administrator | suspended, reset, reinstated | None of 20 | None of 20 |
+| The first owner, from the real bootstrap | active, the only owner | None of 20 | None of 20 |
+| The first owner | one of two owners; suspended, reset, reinstated | None of 20 | None of 20 |
+| The owner whom a real recovery appointed | active, the only owner | None of 20 | None of 20 |
+| The same | one of two owners; suspended, reset, reinstated | None of 20 | None of 20 |
+
+Each way beside its own control. The answers were the same in all 12 rounds:
+
+| Way | Without a reset | After a reset |
+|---|---|---|
+| A command line that the browser had let in and that had not fetched its token | A token | No token. Keycloak says `authorization_pending`, asked twice |
+| A command line whose page waits for the passkey | A token | The passkey is not known any more. No token |
+| A command line whose page asks whether to let it in | A token | Keycloak's error page (500). No token |
+| A token of a command line, at Keycloak | Accepted | 401 |
+| A refresh token of a command line | A new token | `invalid_grant` |
+| A ceremony in this person's name that was stopped and goes on | Goes on to the end | Ends without a proof of who they are |
+| The session in the console | Open | 401 `auth.session_revoked` |
+| A sign-in that Keycloak had finished and AgentForge had not | Leads into the console | Refused |
+| The browser in which they are signed in at Keycloak | Leads into the console | The sign-in page |
+| A page after the password: with the old passkey | Leads into the console | The passkey is not known any more |
+| The same, opened again | Leads into the console | The page that says that this account has no passkey |
+| The same, from its beginning | Leads into the console | The sign-in page |
+| The password and the passkey from before | Lead into the console | The sign-in page |
+| The page for a new passkey | Takes one | The sign-in page |
+| The page for a new password | Takes one | The sign-in page |
+| The page behind a setup link that was opened | Takes a password and a passkey | Keycloak's error page (500), and nothing is taken |
+| A setup link that was opened once | Takes both | Refused (400) |
+| **A setup link that nobody had opened** | Takes both | Refused (400) |
+| **The same kind of link, sent from Keycloak's own administration**, which names no application | Takes both | Refused (400) |
+| What was put on the account by then | Leads into the console | The sign-in page |
+
+**The link of an invitation.** Four people were invited and had not opened their link when they were reset, two of them suspended. The link was refused every time (400), right after the reset for two of them and once the person was back for all four. In the control the same kind of link took a password and a passkey, and they led into the console.
+
+After each reset it is still the same member of staff with the same roles from the same origin. Keycloak has one account for them, and a ceremony knows the person who comes back under that account. A second bootstrap is refused (`bootstrap_done`), and the owner whom the recovery replaced stays out.
+
+**The only owner.** Suspending them is refused (`last_owner`). A reset is not refused. In the test a super administrator asks for it and a security administrator agrees. The owner's role stays all the time, which the test counts before the decision, between the decision and the work at Keycloak, and after it. But until they have followed the new link, nobody can act as owner. The [operations page](../../operations/control-plane-operations.md#when-an-account-or-a-link-is-in-the-wrong-hands) says what to do about that.
+
+Local runs on 25 December 2026, on the computer described [above](#results), with software passkeys and synthetic people:
+
+| Time (UTC) | What ran | Exit | Result |
+|---|---|---|---|
+| 09:16 to 09:20 | A preparation run of this file, on `aa6747e455130aecc76a1ee790b1450e0f6da9d8` with the new test not committed yet | 1 | **Failed**, in the control: 18 of 20 ways led in. It counts for nothing |
+| 09:22 to 09:27 | A second one, with the test corrected | 0 | Passed: 20 of 20 in the control, none after a reset |
+| 09:28 to 09:34 | **The run that counts:** the whole `live` suite at `c75e5ec72e8df01f9e017a45a008ef9782955fb5`, nothing changed in the tree | 0 | **Passed**, 51 tests, none failed or skipped |
+
+The first run failed because of the test. It did not follow the link with which Keycloak offers to go on after "This page expired". Three ways also shared one browser: signing in there makes its other pages run out, so the test itself had closed the page for a new passkey. Each of these ways now has a browser of its own. For the page behind an opened link, the log now says where Keycloak ended, and not that the test found no form. Nothing that the test expects was relaxed.
+
+The session that did the security review accepted these tests at `c75e5ec72e8df01f9e017a45a008ef9782955fb5` on the same day. After it this change adds documents only. Then its branch took in `main` at `5d9468f76cdbf535bcda79db328d26e8b026588d`, which brings the policy engine of Phase 5A.1. That changes nothing in `services/` or `infrastructure/identity`, so the `live` suite did not run again on this computer.
+
+What the test does not show by itself:
+
+- For somebody who was invited, the relay holds the next link back until the first one is over (DC-ADM-012). The test moves the time of the first message back by a day, so that the next link comes at once. Keycloak still takes the first link at that moment, unless the person is reset.
+- Keycloak says `authorization_pending` also when the session behind a device code is gone. That is why the control matters most there: the same request got a token.
+- When a round began, the pages and codes were at most 19 seconds old, and the sign-in that Keycloak had finished was at most 28 when it was tried. Keycloak keeps that one for a minute, its pages for five and a device code for ten. So none of them had run out by itself.
+- A ceremony that goes on after a reset asks Keycloak again and again until its code is over. The test ends it after two answers.
 
 ## A customer's reset
 
@@ -216,6 +283,23 @@ After that commit there are only a merge of `main`, with conflicts in three docu
 
 Not shown by this: real Google and GitHub accounts, other providers, and anything outside local development.
 
+## The complete run on `main`
+
+After the resets of staff and of customers were merged, the complete run and a clean first start ran on 25 December 2026 at commit `25e7bc0570d7f451eba12f73dffa56225415e8aa` of `main`, with nothing changed in the tree, on the computer described [above](#results).
+
+| Time (UTC) | What ran | Exit | Result |
+|---|---|---|---|
+| 08:36 to 08:49 | The complete run | 0 | **Passed** in all 24 steps, with no failed and no skipped test |
+| 08:59 to 09:04 | A clean first start: an empty database and a new Keycloak, the documented commands, everything stopped and started once more | 0 | **Passed** in all 25 steps |
+
+In the complete run `environment` had 22 tests, `unit` 89 and 9 for the scripts, `integration` 323, `administration` 189, `identity` 24, `journeys` 53, `live` 47 and `seed` 12. `audited` saw 62 operations with a duty, 2,814 entries and none missing. `isolation` tried 110 operations in 567 cases, and `restore` brought back all 61 tables. The Postman collections sent 575 requests with 1,542 checks.
+
+**What the first start does not show.** The bootstrap of the first owner is only rehearsed there, and keeps nothing. A new member of staff signs in without a role and is refused the list of staff. The example staff then get their roles directly in the local database, which the audit trail says. The real bootstrap with a passkey, and the first sign-in of somebody who was invited, are in `live/staff.test.ts`.
+
+The first start also goes through both Postman collections like somebody who sends one request after the other and does nothing in between. **20 of the 32 workflows came to their end, and 12 did not:** 1, 5, 10, 14, 15 and 16 for customers, and 1, 2, 4, 8, 9 and 10 for staff. They need something that Postman alone cannot do, such as a browser, the answer of another person or a value that the owner decides ([which step needs what](../../../postman/README.md#workflows)). The step passes when all other workflows do, and what fails in these 12 does not count there. In the complete run a program does what is needed by hand, and all 575 requests of both collections answered as expected.
+
+These runs do not contain what was merged after that commit, nor the [three cases that had no test](#three-cases-that-had-no-test).
+
 ## Requirements
 
 The numbers are those of the [Phase 3C prompt](../../../prompts/03c-platform-administration-foundation.md#8-requirements). The files are in `services/api-gateway`, most of them in `test/administration`, and the names of tests stand in quotes.
@@ -235,8 +319,8 @@ The numbers are those of the [Phase 3C prompt](../../../prompts/03c-platform-adm
 | 3C-F11 | No standing access to what customers keep | `boundary.test.ts`: "the administration sees of the customers' tables what stands here, and nothing else". `customers.test.ts`: "staff see who a customer is and nothing of what they keep here". `overview.test.ts`: "no answer of the administration can carry evidence or tell where it is" |
 | 3C-F12 | The audit trail is a chain, its head stands outside, and a copy can be checked offline | `audit.test.ts`: "the check finds a changed entry and the place from which the trail is no longer the same", "a copy that was changed, cut or made up is noticed without the platform". `worker.test.ts`: "the head of the trail stands in a file outside, and a trail that was changed does not agree" |
 | 3C-F13 | What concerns a customer also stands in their trail, once, and a difference is reported | `worker.test.ts`: "whatever fails and whenever, a record ends with one copy in the trail", "what does not arrive is reported until it does" |
-| 3C-F14 | The first owner, once | `ceremonies.test.ts`: "the first owner is appointed once, with a token and a passkey", with "it is worth nothing to anybody else" and "shown twice at the same moment, it appoints once" in it. `test/live/staff.test.ts`: "the first owner shows a passkey at the command line, and is the owner" |
-| 3C-F15 | Recovery with a key from outside, a waiting period, messages and a way to stop it | `ceremonies.test.ts`: "a recovery begins only with the right signature, and only when somebody has decided how", "a lost owner is replaced after everybody was told and the waiting period is over", "any owner stops a recovery, and one that nobody completes is over", "nothing that answers requests can do what a ceremony does", "a recovery takes somebody outside of the staff who hears of it", "another key or other contacts leave a trace, and those who would hear nothing more are told". The second stage: "an owner whom nobody can ask for anything gets the operations back by a recovery of its own" |
+| 3C-F14 | The first owner, once | `ceremonies.test.ts`: "the first owner is appointed once, with a token and a passkey", with "it is worth nothing to anybody else" and "shown twice at the same moment, it appoints once" in it. `test/live/staff.test.ts`: "the first owner shows a passkey at the command line, and is the owner", "the first owner is reset, as the only one and as one of two" |
+| 3C-F15 | Recovery with a key from outside, a waiting period, messages and a way to stop it | `ceremonies.test.ts`: "a recovery begins only with the right signature, and only when somebody has decided how", "a lost owner is replaced after everybody was told and the waiting period is over", "any owner stops a recovery, and one that nobody completes is over", "nothing that answers requests can do what a ceremony does", "a recovery takes somebody outside of the staff who hears of it", "another key or other contacts leave a trace, and those who would hear nothing more are told". The second stage: "an owner whom nobody can ask for anything gets the operations back by a recovery of its own". `test/live/staff.test.ts`: "a recovered owner is not locked out, and the lost one is", "an owner whom a recovery appointed is reset like the first one" |
 | 3C-F16 | The platform keeps an owner, also when several people act at once | `governance.test.ts`: "the platform keeps an owner, also when two of them act at the same moment", "an owner who was only invited is not the one who stays" |
 | 3C-F17 | Support reads what a customer agreed to, for a while, and nothing else | `support.test.ts`: "support reads what a customer agreed to, and both trails say so", "an access for one project opens nothing else", "a ticket is worth nothing without its person, its session and its hour", "the administration cannot agree in the customer's place, whatever its code does". `test/integration/isolation.test.ts` asks each of the five addresses about another organization |
 | 3C-F18 | Emergency access takes two people, is limited, and the customer hears of it | `support.test.ts`: "an emergency takes two people, and the customer hears of it at once", "an emergency opens one kind of content, for as long as was agreed and no longer", "no emergency without the owner's limit or without somebody who can agree", "a law can keep the customer from hearing of it for a while, never for good", "an access of which nobody there could be told stays open as a finding" |
@@ -246,7 +330,7 @@ The numbers are those of the [Phase 3C prompt](../../../prompts/03c-platform-adm
 | 3C-F22 | A pause, and notices for customers | `effects.test.ts`: "a pause stops every change and leaves every way out open", "everybody who is signed in finds what the platform has to say" |
 | 3C-F23 | A register of what can be stopped at once | `overview.test.ts`: "every way to stop something at once is registered, and none is undone as quickly" |
 | 3C-F24 | Exports carry only what their schema names, and no secret | `audit.test.ts`: "an export takes a second person, a recent factor and lasts for a day", "an export holds what was asked for and never a secret" |
-| 3C-F25 | Passkeys of staff: adding, removing, setting up again | `test/live/staff.test.ts`: "another passkey, and never without one", "somebody invited, suspended, let back in and set up again". `provider.test.ts`: "a factor that nobody asked for is found, told and written down", "a reset leaves nothing with which anybody could sign in", "nobody has two links that work, and none keeps back what is decided meanwhile", "a lost connection never makes a second account and never loses the link", "what somebody has when they come is theirs, and what they get later needs a reason". Without a passkey nothing opens and nothing can be added: `infrastructure/identity/test/staff.test.mjs` |
+| 3C-F25 | Passkeys of staff: adding, removing, setting up again | `test/live/staff.test.ts`: "another passkey, and never without one", "somebody invited, suspended, let back in and set up again", "without a reset every way of somebody else leads in", "nothing from before a reset opens anything after it", "an invitation that nobody opened is worth nothing after a reset". `provider.test.ts`: "a factor that nobody asked for is found, told and written down", "a reset leaves nothing with which anybody could sign in", "nobody has two links that work, and none keeps back what is decided meanwhile", "a lost connection never makes a second account and never loses the link", "what somebody has when they come is theirs, and what they get later needs a reason". Without a passkey nothing opens and nothing can be added: `infrastructure/identity/test/staff.test.mjs` |
 | 3C-F26 | Who has which role, what waits, and what still needs a look | `governance.test.ts`: "the review of access shows every role that counts and marks what deserves a look", "what somebody is told they can do is what they then can" |
 | 3C-F27 | The state of evidence, without evidence | `overview.test.ts`: "what does not exist yet has a phase and no number". The vault is not connected, and the API says so |
 | 3C-N01 | Every table is classified, and the administration is refused where it has no business | `boundary.test.ts`, `test/integration/data-classes.test.ts` |

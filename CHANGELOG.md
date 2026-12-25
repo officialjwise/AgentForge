@@ -6,6 +6,37 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Three more cases of a staff reset (2026-12-25)
+
+- Tests only. `live/staff.test.ts` now also covers a setup link that nobody had opened before the
+  reset, a reset of the first owner and of an owner whom a recovery appointed, and a sign-in with a
+  device code. It tries 20 ways of somebody else, first without a reset, where every one has to lead
+  in, and then after a reset, where none did.
+- The [evidence of Phase 3C](docs/evidence/phase-3c/README.md#the-complete-run-on-main) has the
+  complete run and the clean first start on `main` with both resets.
+
+### Phase 5A.1: the policy engine, a library that nothing calls yet (2026-12-25)
+
+- `@agentforge/policy-engine` judges one exact call of an agent by reviewed rules: it may happen, somebody
+  has to agree first, or it is denied. It reads no database, no network and no clock. **It enforces nothing
+  yet**: storing decisions, asking people and carrying calls out come with 5A.2 to 5A.4.
+- `packages/contracts/policy`: the format of a bundle of rules, the format of a decision and the
+  platform's 21 default rules, all drafts. No rule means no, a denial always wins, and an organization can
+  only make things stricter.
+- Each call gets a fingerprint (SHA-256 over canonical JSON) to which an approval will be bound. Test
+  vectors stand beside the contract.
+- Who may agree to what, and the lists of protected files and of files with secrets, are provisional until
+  the owner decides. For a push, an installation or a protected file, a person may agree alone, which is less
+  than the approved documents ask for ([ADR-0049](docs/adr/ADR-0049-policy-rules-and-evaluation.md)). New dependency for
+  tests only: fast-check 5.0.1 (MIT).
+- A test of the library failed by chance in about one of five runs. It now tries the same made-up calls
+  every time, and new ones with `THOROUGH` above 1. The
+  [evidence page](docs/evidence/phase-5a1/README.md#a-test-that-could-fail-by-chance) has the numbers.
+- Its speed tests failed twice on a busy hosted computer. They now count the time in which a processor worked
+  for them, with the same limits. `pnpm measure` still goes by the clock. The
+  [evidence page](docs/evidence/phase-5a1/README.md#a-speed-test-that-failed-on-a-busy-computer) says what
+  they find and what they do not.
+
 ### Addresses that AgentForge uses itself (2026-12-24)
 
 - The API refuses `account`, `api` and `auth` as the address of an organization and `new` as the

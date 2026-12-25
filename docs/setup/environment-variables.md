@@ -299,6 +299,7 @@ Never set these for a running service. The gateway refuses to start with `TEST_A
 | `CONFIRM_RESET` | Second confirmation for `db:reset`, which deletes the local control database. It also needs `NODE_ENV=test`. | disposable-agentforge |  | Tests | Built in |
 | `CONTRACT_BASE` | The revision that API contracts are compared with. CI sets it. | A commit | `origin/main` | Tests | Built in |
 | `CI` | Set by GitHub Actions. | true |  | CI | Scripts |
+| `THOROUGH` | How many times as many made-up cases the tests of the policy engine try. | 10 | `1` | Tests | Built in |
 | `AF_E2E_TARGET` | Runs the browser tests of a web application against its integrated build. | integrated or unset |  | Tests | Built in |
 | `PLAYWRIGHT_BASE_URL` | Tests a web application that is already running instead of starting one. | An origin |  | Tests | Built in |
 | `GALLERY_ROOT` | Where the customer web application's screenshots go, outside the repository. | A folder |  | Tests | Built in |
