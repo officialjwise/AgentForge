@@ -458,6 +458,28 @@ database role and contract, with no graphical interface.
 - Three fuzz harnesses with replayed corpora. Results and limits are in
   [the Phase 2B evidence record](docs/evidence/phase-2b/README.md).
 
+### Phase 2A: evidence envelope and integrity library (2026-12-22; PR #21, merge `cdbef49`)
+
+A C++20 library, `native/evidence-integrity`, and versioned contracts for evidence that a source
+signs and an investigator can check offline. A development baseline, not finally accepted. ADR-0024,
+ADR-0025 and ADR-0026 are Proposed.
+
+- **Canonical form and hashing:** the profile `agentforge-jcs-1` (RFC 8785 with stricter input and
+  limits), SHA-256 with one framed tag per object type, and Merkle trees of the RFC 9162 shape
+  (ADR-0024).
+- **Signatures and keys:** Ed25519 through OpenSSL, key IDs bound to the algorithm, key records
+  with purpose and owner, and verification policy v1 for submission and historical checks, with
+  rotation, retirement and revocation (ADR-0025). Test keys only; production keys, key custody and
+  the outside anchor are decided before production.
+- **Envelope, chains and checkpoints:** evidence envelope schema 1.0, source records, per-stream
+  record chains, signed batch manifests, signed checkpoints, a local development anchor that is
+  never independent, and reports that say what a gap can and cannot mean (ADR-0026). The clock
+  fields are provisional.
+- **Checks:** golden and negative vectors, the same bytes from C++ on macOS and Linux and from a
+  TypeScript cross-check, fuzz targets, property and security tests. Threats G-01 to G-09 are in
+  section 10K of the threat model. The record of what ran, lab step 32 (FAIL) included, is
+  `docs/evidence/phase-2a/README.md`.
+
 ### Phase 2A corrections: placeholder values, raw references, correlation examples (2026-12-23)
 
 Four requirements that the merged Phase 2A met only in part (FR-EVD-001, FR-EVD-005, FR-EVD-006,

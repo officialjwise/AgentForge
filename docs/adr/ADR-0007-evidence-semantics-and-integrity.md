@@ -37,16 +37,18 @@ Evidence records follow the evidence contract (draft in [API conventions section
 - **Gaps.** Sequence gaps, missing heartbeats and missing anchors indicate possible omission but never prove completeness or absence.
 - **Synthetic data.** Synthetic data is never labeled live. Sensor records carry `source_kind` `synthetic_fixture` (fixture files) or `mock` (mock sources); only a real kernel adapter emits `live_kernel`. Evidence envelopes from fixtures carry `source_type: synthetic_fixture`. Neither kind can be enabled as a production source (FR-SEN-003). (Amended in Phase 0B; see the Phase 0B record.)
 
-### 3. Integrity design (candidates fixed now, parameters chosen in Phase 2A)
+### 3. Integrity design (candidates fixed in 0B; parameters chosen in Phase 2A)
+
+The third column records what Phase 2A chose. [ADR-0024](ADR-0024-evidence-canonicalization-hashing-and-merkle.md), [ADR-0025](ADR-0025-evidence-signatures-keys-and-verification-policy.md) and [ADR-0026](ADR-0026-evidence-envelope-chains-and-checkpoints.md) hold the full choices. All three are Proposed. They are implemented on `main` (PR #21, `cdbef49`) as a development baseline, without final acceptance. Production keys, key custody and the outside anchor are decided before production, not in 2A.
 
 | Element | Decision | Chosen in 2A |
 |---|---|---|
-| Canonical form | A deterministic canonical serialization is mandatory before hashing or signing. Candidates: RFC 8785 JSON Canonicalization Scheme for JSON envelopes, or a versioned deterministic binary encoding defined by AgentForge. Default Protobuf serialization is not treated as canonical across implementations. | Final choice, with cross-platform golden vectors |
-| Hash | SHA-256 with domain separation: the hash input is prefixed with a versioned context string (for example `agentforge/evidence/v1/record`) and length framing, so a record hash cannot collide with a batch, manifest or checkpoint hash. | Exact tags and framing |
-| Signatures | Signed batches and manifests; per-record signatures only where needed. Keys live in KMS or an enrolled collector key mechanism, never in the evidence database. Candidate algorithms are those supported by both OpenSSL and the selected KMS (for example ECDSA P-256 or Ed25519). | Algorithm and key hierarchy |
-| Chains | Per-source ordered hash chains (`predecessor_hash`) per stream epoch; late and duplicate events append without rewriting signed history. | Chain record layout |
-| Checkpoints | Periodic checkpoints over chain heads, signed and anchored outside the evidence store. Candidate anchors: a separate evidence account with Object Lock, an RFC 3161 timestamp authority, or a transparency log. | Anchor mechanism (owner decision) |
-| Key lifecycle | Rotation with historical verification; explicit revocation with effective time; verification policy published with the verifier. | Rotation and revocation procedure |
+| Canonical form | A deterministic canonical serialization is mandatory before hashing or signing. Candidates: RFC 8785 JSON Canonicalization Scheme for JSON envelopes, or a versioned deterministic binary encoding defined by AgentForge. Default Protobuf serialization is not treated as canonical across implementations. | Profile `agentforge-jcs-1`: RFC 8785 with stricter input (valid UTF-8 only, duplicate names and lone surrogates rejected, integers only within plus or minus 2^53 - 1, depth 32, string 64 KiB, document 1 MiB). Golden vectors give the same bytes on macOS, Linux and in the TypeScript cross-check (ADR-0024 section 1) |
+| Hash | SHA-256 with domain separation: the hash input is prefixed with a versioned context string (for example `agentforge/evidence/v1/record`) and length framing, so a record hash cannot collide with a batch, manifest or checkpoint hash. | `H(tag, m) = SHA-256(u32be(len(tag)) || tag || u64be(len(m)) || m)` with one tag per object type under `agentforge/evidence/v1/` (source record, envelope, Merkle leaf and node, batch manifest, checkpoint, key ID, and the 2B log, custody and raw-object tags). Batches use RFC 9162-shaped Merkle trees with tagged leaves and nodes (ADR-0024 sections 2 and 3) |
+| Signatures | Signed batches and manifests; per-record signatures only where needed. Keys live in KMS or an enrolled collector key mechanism, never in the evidence database. Candidate algorithms are those supported by both OpenSSL and the selected KMS (for example ECDSA P-256 or Ed25519). | Ed25519, pure mode, through OpenSSL, over the framed canonical document under `agentforge/evidence/v1/sig/<name>` (owner decision DEC-1D-135, recorded in coordination records not yet published). `key_id` is derived from the algorithm and the public key. Key records carry purpose and owner; collector keys sign batch manifests, and vault keys sign checkpoints. Development uses local keys only. The production signature method and the KMS are open (below) (ADR-0025 sections 1 to 3) |
+| Chains | Per-source ordered hash chains (`predecessor_hash`) per stream epoch; late and duplicate events append without rewriting signed history. | Per stream (`source_id`, `stream_epoch`), `predecessor_hash` is the previous record's `content_hash`. Signed batch manifests carry the range, count, Merkle root and `prev_manifest_hash`. The verifier reports links, breaks, duplicates, equivocation and gaps, declared or not (ADR-0026 sections 2 and 4) |
+| Checkpoints | Periodic checkpoints over chain heads, signed and anchored outside the evidence store. Candidate anchors: a separate evidence account with Object Lock, an RFC 3161 timestamp authority, or a transparency log. | Signed `checkpoint.v1` over a ledger head, linked by `prev_checkpoint_hash`. An `AnchorSink` interface returns an `anchor-receipt.v1`. Only the development `LocalFileAnchorSink` exists, and it is never independent, so anchored time is not trusted. The outside anchor is open (below) (ADR-0026 section 2) |
+| Key lifecycle | Rotation with historical verification; explicit revocation with effective time; verification policy published with the verifier. | Verification policy v1 with `submission` and `historical` modes: revocation with an effective time, a retirement grace for spooled batches (development only, DEC-1D-135), purpose checked on every verification, `test_only` keys rejected by the default policy, unknown algorithms failed (ADR-0025 sections 4 and 4A) |
 | Storage | Development vault with documented weaker guarantees; production in versioned, retention-controlled storage (S3 Object Lock) in a separate evidence account with separate KMS keys. No irreversible retention without policy approval. | Phase 9B for production settings |
 | Verification | Offline verifier CLI checks canonical form, hashes, signatures, chains, checkpoints and manifests without network or LLM; deterministic output. | Phase 2C |
 
@@ -121,8 +123,10 @@ Phase 1A implemented sensor-side sequencing (`native/forge-sensor/include/agentf
 
 ## Owner decisions pending
 
+These are decided before production, not now. Development uses local keys and made-up data only (owner answer of 2026-12-25 on OD-07 and DC-ADM-005).
+
 - External anchoring mechanism for checkpoints (Object Lock account, timestamp authority, transparency log, or a combination).
-- Signature algorithm and KMS provider for production.
+- Signature method, key custody and KMS provider for production.
 - Retention durations, Object Lock mode (governance or compliance) and legal-hold ownership.
 - Which evidence sources are enabled by default for each plan (privacy and cost).
 
