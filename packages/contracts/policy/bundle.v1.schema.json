@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:policy:bundle:v1",
+  "title": "Policy bundle, version 1",
+  "description": "Draft. The rules by which the policy engine judges what an agent is about to do. The platform has one bundle. An organization can add one of its own, which can only make things stricter: it has no allow. The engine checks more than this schema can say, see packages/policy-engine/README.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "bundle_id", "version", "scope", "rules"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "bundle_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
+    "version": {
+      "description": "Grows with every change of the content. The hash says whether the content is the same.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000000
+    },
+    "scope": { "enum": ["platform", "tenant"] },
+    "tenant_id": {
+      "description": "The organization's tenant. Only a bundle of an organization has it.",
+      "type": "string",
+      "pattern": "^tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "items": { "$ref": "#/$defs/rule" }
+    }
+  },
+  "if": { "properties": { "scope": { "const": "tenant" } } },
+  "then": {
+    "required": ["tenant_id"],
+    "properties": {
+      "rules": { "items": { "properties": { "effect": { "enum": ["require_approval", "deny"] } } } }
+    }
+  },
+  "else": { "properties": { "tenant_id": false } },
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "reason", "effect", "when"],
+      "properties": {
+        "id": {
+          "description": "Stands in every decision to which the rule contributed.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "reason": {
+          "description": "Why the rule exists, in one or two sentences. Whoever has to agree to something reads it.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "effect": { "enum": ["allow", "require_approval", "deny"] },
+        "when": { "$ref": "#/$defs/when" },
+        "obligations": { "$ref": "#/$defs/obligations", "minProperties": 1 }
+      }
+    },
+    "when": {
+      "description": "Every member that stands here has to hold, and in a list one entry is enough. A member that is missing says nothing.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "actions": { "$ref": "#/$defs/some", "items": { "enum": ["tool.invoke", "run.create"] } },
+        "subjects": { "$ref": "#/$defs/some", "items": { "enum": ["user", "agent", "service"] } },
+        "modes": {
+          "$ref": "#/$defs/some",
+          "items": {
+            "enum": ["ask", "plan", "edit", "agent", "autonomous", "security", "forensics"]
+          }
+        },
+        "risks": {
+          "$ref": "#/$defs/some",
+          "items": {
+            "enum": [
+              "read_only",
+              "workspace_write",
+              "process_exec",
+              "external_side_effect",
+              "destructive",
+              "credential_use",
+              "evidence_read"
+            ]
+          }
+        },
+        "resources": {
+          "$ref": "#/$defs/some",
+          "items": { "enum": ["workspace", "repository", "database", "case", "external"] }
+        },
+        "resource_ids": {
+          "$ref": "#/$defs/some",
+          "items": { "type": "string", "pattern": "^[a-z]{3,4}_[0-7][0-9a-hjkmnp-tv-z]{25}$" }
+        },
+        "environments": {
+          "$ref": "#/$defs/some",
+          "items": { "enum": ["none", "development", "test", "staging", "production"] }
+        },
+        "branches": {
+          "description": "Whether the branch of a repository is one that its owner protects.",
+          "$ref": "#/$defs/some",
+          "items": { "enum": ["protected", "unprotected"] }
+        },
+        "branch_names": { "$ref": "#/$defs/globs" },
+        "paths": {
+          "description": "Files that the call names, whatever it does with them. One of them is enough, and upper and lower case do not matter. Nobody can tell which files a program touches, so a rule with paths may always apply to one, unless its risks leave process_exec out.",
+          "$ref": "#/$defs/globs"
+        },
+        "except_paths": {
+          "description": "Files that paths does not mean after all. They have to be spelled exactly like this.",
+          "$ref": "#/$defs/globs"
+        },
+        "budgets": {
+          "$ref": "#/$defs/some",
+          "items": { "enum": ["within", "exhausted", "not_tracked"] }
+        }
+      },
+      "dependentRequired": { "except_paths": ["paths"] }
+    },
+    "some": { "type": "array", "minItems": 1, "maxItems": 100, "uniqueItems": true },
+    "globs": {
+      "description": "* stands for any part of one name, ** for any number of folders.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+    },
+    "obligations": {
+      "description": "What whoever carries the action out has to do as well. Where several rules apply, the strictest value of each counts.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "redact_output": {
+          "description": "Secrets and personal data are masked before anybody or any model gets the output.",
+          "const": true
+        },
+        "max_output_bytes": {
+          "description": "What is longer is cut off, and the answer says so.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1073741824
+        },
+        "dry_run_only": {
+          "description": "The tool only says what it would do.",
+          "const": true
+        },
+        "egress_policy": {
+          "description": "What the call may reach besides its own resources. declared: the destinations that the tool or the run declares. It is none unless a rule of the platform says otherwise, and a rule of an organization can only close it.",
+          "enum": ["none", "declared"]
+        },
+        "require_mfa_fresh": {
+          "description": "Whoever agrees has just used their second factor. Where nobody has to agree, this is about the person for whom it is done.",
+          "const": true
+        },
+        "approver_role": {
+          "description": "Whoever agrees needs one of these roles.",
+          "$ref": "#/$defs/some",
+          "items": {
+            "enum": [
+              "project_maintainer",
+              "project_admin",
+              "security_admin",
+              "org_admin",
+              "org_owner"
+            ]
+          }
+        },
+        "approver_count": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "separation_of_duties": {
+          "description": "true: somebody else than the person for whom it is done has to agree. false: that person may agree alone, after seeing exactly what happens.",
+          "type": "boolean"
+        },
+        "approval_valid_seconds": { "type": "integer", "minimum": 60, "maximum": 86400 }
+      }
+    }
+  }
+}
