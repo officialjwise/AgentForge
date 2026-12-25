@@ -195,6 +195,8 @@ Somebody of the staff has a passkey that is not theirs, or somebody else may hav
 
 Reinstating somebody without the reset gives them back the account as it was, with whatever somebody else has added to it. The same is true when the reset failed: look at the code in the audit trail and decide it again first ([DC-ADM-016](../planning/deferred-capabilities.md#33-platform-administration-dc-adm)).
 
+**The only owner can be reset, although they cannot be suspended.** A super administrator asks for it and a security administrator agrees, so two other members of staff can do it without the owner. The platform keeps its owner, and the link goes to the owner's own address. But nobody can act as owner until they have followed it. So talk to the owner first, and make sure that they can read their email now. With a second owner there is always somebody who can act. If the account of the only owner is in the wrong hands, take [the way over Keycloak and a recovery](#recovering-a-lost-owner).
+
 If an earlier link went out in the last four hours and a quarter, the new one waits until that time is over, although the earlier one opens nothing any more. Meanwhile another reset is refused (`already_requested`).
 
 What would make the wait for the new link shorter is in the register: [DC-ADM-012](../planning/deferred-capabilities.md#33-platform-administration-dc-adm).

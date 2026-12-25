@@ -219,7 +219,7 @@ Each way beside its own control. The answers were the same in all 12 rounds:
 
 After each reset it is still the same member of staff with the same roles from the same origin. Keycloak has one account for them, and a ceremony knows the person who comes back under that account. A second bootstrap is refused (`bootstrap_done`), and the owner whom the recovery replaced stays out.
 
-**The only owner.** Suspending them is refused (`last_owner`). A reset is not refused: a super administrator asks for it and a security administrator agrees. The owner's role stays all the time, which the test counts before the decision, between the decision and the work at Keycloak, and after it. But until they have followed the new link, nobody can act as owner.
+**The only owner.** Suspending them is refused (`last_owner`). A reset is not refused: a super administrator asks for it and a security administrator agrees. The owner's role stays all the time, which the test counts before the decision, between the decision and the work at Keycloak, and after it. But until they have followed the new link, nobody can act as owner. The [operations page](../../operations/control-plane-operations.md#when-an-account-or-a-link-is-in-the-wrong-hands) says what to do about that.
 
 Local runs on 25 December 2026, on the computer described [above](#results), with software passkeys and synthetic people:
 
@@ -230,6 +230,8 @@ Local runs on 25 December 2026, on the computer described [above](#results), wit
 | 09:28 to 09:34 | **The run that counts:** the whole `live` suite at `c75e5ec72e8df01f9e017a45a008ef9782955fb5`, nothing changed in the tree | 0 | **Passed**, 51 tests, none failed or skipped |
 
 The first run failed because of the test. It did not follow the link with which Keycloak offers to go on after "This page expired". Three ways also shared one browser: signing in there makes its other pages run out, so the test itself had closed the page for a new passkey. Each of these ways now has a browser of its own. For the page behind an opened link, the log now says where Keycloak ended, and not that the test found no form. Nothing that the test expects was relaxed.
+
+The session that did the security review accepted these tests at `c75e5ec72e8df01f9e017a45a008ef9782955fb5` on the same day. What came after that commit changes documents only.
 
 What the test does not show by itself:
 
