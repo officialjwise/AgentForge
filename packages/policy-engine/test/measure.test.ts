@@ -6,6 +6,7 @@ import { made, rules } from "./samples.ts";
 // 5A-N01 is about 95 of 100 decisions by the clock, and "pnpm measure" shows those. Here other tests run at the
 // same time and take turns with this one. So this counts the time that the decision itself needs, and the
 // middle of it. By the clock, decisions on a busy hosted computer took up to twice as long as on a quieter one.
+// An engine that waits for something would not be found here, only by the clock of "pnpm measure".
 test("decides by the default rules in less than 5 ms", (t) => {
   for (const [title, facts] of Object.entries(calls)) {
     const call = made(facts),
