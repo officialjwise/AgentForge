@@ -205,7 +205,7 @@ func (a *Adapter) CreateWorkspace(_ context.Context, spec domain.WorkspaceSpec) 
 	if spec.Trust != domain.Trusted {
 		return domain.Errorf(domain.IsolationRequired, "local execution has no isolation, so it takes trusted work only")
 	}
-	if !slices.Contains(a.config.Roots, spec.LocalRoot) {
+	if !a.mayUse(spec) {
 		return domain.Errorf(domain.LocalRootNotAuthorized, "this worker was not started with this workspace root")
 	}
 	if err := CheckRoot(spec.LocalRoot); err != nil {
@@ -241,6 +241,10 @@ func (a *Adapter) DestroyWorkspace(_ context.Context, id string) (domain.Cleanup
 	if !ours {
 		return report, nil
 	}
+	if !a.mayUse(spec) {
+		report.Retained = append(report.Retained, domain.CleanupItem{Kind: "file_tree", Ref: id, Reason: "root_not_authorized"})
+		return report, nil
+	}
 	busy := a.log.Attempts(func(at attemptlog.Attempt) bool { return at.Workspace == id && at.Active() })
 	if len(busy) > 0 {
 		return report, domain.Errorf(domain.Conflict, "an attempt still uses the workspace")
@@ -270,11 +274,20 @@ func (a *Adapter) Files(workspace string) (backend.Files, error) {
 	return backend.DirectFiles{FS: f}, nil
 }
 
+// mayUse says whether this worker was started with the root of a workspace. An earlier life of it may
+// have had others, and made workspaces there.
+func (a *Adapter) mayUse(spec domain.WorkspaceSpec) bool {
+	return slices.Contains(a.config.Roots, spec.LocalRoot)
+}
+
 // open returns the one FS of a workspace, and its directory.
 func (a *Adapter) open(workspace string) (*workspacefs.FS, string, error) {
 	a.changing.Lock()
 	defer a.changing.Unlock()
 	spec, ours := a.log.Workspace(workspace)
+	if ours && !a.mayUse(spec) {
+		return nil, "", domain.Errorf(domain.LocalRootNotAuthorized, "this worker was not started with the root of this workspace")
+	}
 	path := filepath.Join(spec.LocalRoot, workspace)
 	if ours && a.files[workspace] != nil {
 		return a.files[workspace], path, nil

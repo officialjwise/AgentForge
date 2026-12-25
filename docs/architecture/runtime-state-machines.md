@@ -85,7 +85,7 @@ States: `requested`, `provisioning`, `ready`, `in_use`, `idle`, `terminating`, `
 | W1 | (none) | `requested` | `CreateWorkspace` | Decision verified and not used before; idempotency key new; local backend: an active `lwa_` authorization of the same principal |
 | W2 | `requested` | `provisioning` | Command sent to the worker | Backend healthy |
 | W3 | `provisioning` | `ready` | Worker confirms | None |
-| W4 | `provisioning` | `failed` | Worker reports failure | None |
+| W4 | `provisioning` | `failed` | Worker reports failure, or the permission for the directory was taken back | None |
 | W5 | `ready`, `idle` | `in_use` | A run enters `provisioning` on it | Not held |
 | W6 | `in_use` | `idle` | Its last active run is `closed` | None |
 | W7 | `idle` | `terminating` | Idle TTL passed (default 30 min) or `DestroyWorkspace` | No hold, no legal hold, no run active |
@@ -94,7 +94,7 @@ States: `requested`, `provisioning`, `ready`, `in_use`, `idle`, `terminating`, `
 | W10 | any except `terminated`, `quarantined` | `quarantined` | Security hold by an authorized role, with a reason | None; no new runs from now on |
 | W11 | `quarantined` | `idle` | Release by an authorized role, with a reason | No active run |
 | W12 | `failed` | `terminating` | `DestroyWorkspace` | As W7 |
-| W13 | `requested` | `failed` | The backend refuses, or is not there | None |
+| W13 | `requested` | `failed` | The backend refuses, or is not there, or the permission for the directory was taken back | None |
 
 Illegal workspace transitions fail with `run.invalid_state_transition` as well (one code for all three machines, so the registry stays small; the message says which machine). Contents of a `quarantined` workspace are preserved; `DestroyWorkspace` removes nothing and returns a report that lists the workspace as retained with the reason `quarantined`. Runs that ended in it wait in `cleaning_up` until the release, so their files are kept too.
 

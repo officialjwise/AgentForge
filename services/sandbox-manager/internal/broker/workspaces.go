@@ -208,6 +208,7 @@ func (b *Broker) provision(tenant, id string) (w store.Workspace, err error) {
 	ctx, cancel := context.WithTimeout(b.ctx, workspaceTime)
 	defer cancel()
 	spec := domain.WorkspaceSpec{ID: id, Tenant: tenant}
+	var revoked error
 	err = b.Store.In(ctx, tenant, func(tx *store.Tx) error {
 		if w, err = tx.Workspace(ctx, id); err != nil {
 			return err
@@ -219,12 +220,26 @@ func (b *Broker) provision(tenant, id string) (w store.Workspace, err error) {
 				return err
 			}
 			spec.LocalRoot = a.Root
+			rule := ""
+			switch w.State {
+			case statemachine.WorkspaceRequested:
+				rule = "W13"
+			case statemachine.WorkspaceProvisioning:
+				rule = "W4"
+			}
+			if a.Revoked != nil && rule != "" {
+				revoked = domain.Errorf(domain.LocalRootNotAuthorized, "the permission to use this directory was revoked")
+				return tx.MoveWorkspace(ctx, &w, rule, domain.LocalRootNotAuthorized)
+			}
 		}
 		if w.State == statemachine.WorkspaceRequested {
 			return tx.MoveWorkspace(ctx, &w, "W2", "")
 		}
 		return nil
 	})
+	if err == nil {
+		err = revoked
+	}
 	if err != nil || w.State != statemachine.WorkspaceProvisioning {
 		return w, err
 	}
