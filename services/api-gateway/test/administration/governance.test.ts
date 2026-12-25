@@ -4,8 +4,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
 import matrix from "@agentforge/contracts/authz/platform-matrix.v1.json";
+import { governing } from "../../src/admin/authz/desk";
 import type { Role } from "../../src/admin/authz/engine";
 import { external, internal } from "../../src/common/ids";
+import { waitFor } from "../integration/setup";
 import { bureau, type Bureau, type Colleague, type Options } from "./staff";
 const reason = "Agreed in the weekly review of access";
 const day = 86400000;
@@ -231,6 +233,49 @@ test("of two people who decide at the same moment, one does", async (t) => {
   );
   assert.deepEqual(twice.map((a) => a.status).sort(), [200, 409]);
   assert.equal(twice.find((a) => a.status === 409)!.json.reason, "already_requested");
+});
+
+test("whoever may not decide waits for nobody, and what counts is what somebody may do at the end", async (t) => {
+  const f = await office(t);
+  const chief = await f.colleague(["super_administrator"], "Sam Super"),
+    kofi = await f.colleague([], "Kofi New"),
+    fiona = await f.colleague([], "Fiona Finance");
+  await f.colleague(["platform_owner"], "Petra Owner");
+  const ask = (who: Colleague) =>
+    who.as("POST", grants(fiona), { body: { role: "finance_administrator", reason } });
+  const before = await f.last();
+  // The decision of somebody else is being written at this moment.
+  const other = await f.root.connect();
+  try {
+    await other.query("BEGIN");
+    await other.query(governing);
+    const { rows } = await other.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+    assert.equal((await ask(kofi)).code, "auth.forbidden");
+    const waits = ask(chief);
+    await waitFor(async () => {
+      const waiting = "SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))";
+      return !!(await f.root.query(waiting, [rows[0]!.pid])).rowCount;
+    }, 5000);
+    // It takes the role from the one who waits, who was allowed to ask when they began.
+    await other.query(
+      "UPDATE platform.role_grants SET revoked_at=now(),revoke_reason='End of a test' WHERE user_id=$1",
+      [chief.id],
+    );
+    await other.query("COMMIT");
+    assert.equal((await waits).code, "auth.forbidden");
+  } finally {
+    // A test that failed must not leave its lock behind.
+    other.release(true);
+  }
+  const entries = (await f.trail(before)).filter((e) => e.action === "staff.appoint");
+  assert.deepEqual(
+    entries.map((e) => [e.actor_id, e.outcome]),
+    [
+      [kofi.wire, "denied"],
+      [chief.wire, "denied"],
+    ],
+  );
+  assert.deepEqual(await rolesOf(f, fiona), []);
 });
 
 test("the same is not asked for twice, also when the server names what it is about", async (t) => {

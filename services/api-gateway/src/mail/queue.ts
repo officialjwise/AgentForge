@@ -63,8 +63,9 @@ export class Mailer {
     );
     return rowCount ? id : undefined;
   }
-  // Tells a person about something that happened to their account or membership. An address nobody
-  // has confirmed gets nothing. "by" is the person who did it; the message shows their name.
+  // Tells a person about something that happened to their account or membership, and says whether that
+  // was possible. An address nobody has confirmed gets nothing. "by" is the person who did it; the
+  // message shows their name.
   async notify(
     tx: PoolClient,
     user: string,
@@ -77,10 +78,11 @@ export class Mailer {
       [user, by ?? null],
     );
     const { email, email_verified, by: name, ...to } = rows[0] ?? {};
-    if (!email || !email_verified) return;
-    if (await this.wait(tx, email, mail.template, perHour, 3600)) return;
+    if (!email || !email_verified) return false;
+    if (await this.wait(tx, email, mail.template, perHour, 3600)) return false;
     const values = name ? { ...mail.values, by: name } : mail.values;
     await this.send(tx, { ...mail, values, user, to: { email, ...to } });
+    return true;
   }
   async cancel(tx: PoolClient, id: string | null) {
     if (id)

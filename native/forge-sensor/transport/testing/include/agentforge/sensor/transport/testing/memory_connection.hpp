@@ -51,7 +51,8 @@ class MemoryLink {
 /// One end of a MemoryLink.
 class MemoryConnection final : public Connection {
  public:
-  MemoryConnection(std::shared_ptr<MemoryLink> link, bool client_end, std::string peer_identity);
+  MemoryConnection(std::shared_ptr<MemoryLink> link, bool client_end, std::string peer_identity,
+                   std::string peer_key_sha256 = "");
   ~MemoryConnection() override;
   MemoryConnection(const MemoryConnection&) = delete;
   MemoryConnection& operator=(const MemoryConnection&) = delete;
@@ -64,6 +65,7 @@ class MemoryConnection final : public Connection {
                                                         std::chrono::milliseconds timeout) override;
   void close() noexcept override;
   [[nodiscard]] const std::string& peer_identity() const noexcept override { return identity_; }
+  [[nodiscard]] const std::string& peer_key_sha256() const noexcept override { return key_; }
 
  private:
   [[nodiscard]] MemoryLink::Direction& inbound() noexcept;
@@ -72,6 +74,7 @@ class MemoryConnection final : public Connection {
   std::shared_ptr<MemoryLink> link_;
   bool client_end_;
   std::string identity_;
+  std::string key_;
   /// Guarded by link_->mutex_.
   bool closed_{false};
 };
@@ -83,10 +86,11 @@ struct MemoryConnectionPair {
 };
 
 /// `collector_identity` is what the server end reports as its peer (the collector ID from the
-/// client certificate); `server_identity` what the client end reports.
+/// client certificate); `server_identity` what the client end reports. `collector_key_sha256` is
+/// what the server end reports as the peer's key, empty as for a connection without certificates.
 [[nodiscard]] MemoryConnectionPair make_memory_connection_pair(
     std::string collector_identity, std::string server_identity = "receiver.test",
-    std::size_t capacity = std::size_t{1} << 20U);
+    std::size_t capacity = std::size_t{1} << 20U, std::string collector_key_sha256 = "");
 
 /// A Connector and a Listener joined in memory: each connect() makes a pair and queues its server
 /// end for accept().
@@ -103,6 +107,8 @@ class MemoryNetwork {
   void refuse_connections(bool refuse);
   /// The identity later connections present (another certificate).
   void set_collector_identity(std::string identity);
+  /// The key digest later connections present.
+  void set_collector_key(std::string key_sha256);
   /// Per-direction capacity of later connections.
   void set_capacity(std::size_t capacity);
   /// The link of the newest connection, for fault injection; nullptr before the first.
@@ -117,6 +123,7 @@ class MemoryNetwork {
   mutable std::mutex mutex_;
   std::condition_variable changed_;
   std::string collector_identity_;
+  std::string collector_key_;
   std::string server_identity_;
   std::size_t capacity_;
   bool refusing_{false};

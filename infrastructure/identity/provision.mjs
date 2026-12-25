@@ -11,11 +11,13 @@ export const realms = () => [read("customer-realm.json"), read("staff-realm.json
 const digestKey = "agentforge.config_digest";
 const providerPrefixes = { google: "KC_GOOGLE", github: "KC_GITHUB" };
 
+// ${NAME} has to be given. ${NAME:-value} has a value of its own for everybody who gives none.
 export function substitute(value, vars) {
   if (typeof value === "string")
-    return value.replace(/\$\{([A-Z_]+)\}/g, (_, key) => {
-      if (vars[key] === undefined) throw Error("Realm file uses an unknown variable: " + key);
-      return vars[key];
+    return value.replace(/\$\{([A-Z_]+)(?::-([^}]+))?\}/g, (_, key, own) => {
+      const found = vars[key] ?? own;
+      if (found === undefined) throw Error("Realm file uses an unknown variable: " + key);
+      return found;
     });
   if (Array.isArray(value)) return value.map((v) => substitute(v, vars));
   if (value && typeof value === "object")
@@ -216,12 +218,31 @@ async function clients(kc, at, spec, scopeId, secrets) {
         await kc.post(to + owner.id, list);
       }
   }
-  // Keycloak brings pages of its own on which somebody changes how they sign in. Where the rules for
-  // that are kept in AgentForge, those pages would be a way around them.
-  for (const clientId of spec.disabledClients ?? []) {
+  // Keycloak brings applications of its own. On some of them somebody changes how they sign in: where the
+  // rules for that are kept in AgentForge, those would be a way around them. The ones for administrators
+  // have no use in these realms, and the one for a command line takes a password without any page.
+  for (const clientId of spec.disabledClients) {
     const live = await find(clientId);
     if (live.enabled) await kc.put(at + "/clients/" + live.id, { ...live, enabled: false });
   }
+}
+// Clients that are on and that the realm file does not name. One that only checks tokens signs nobody
+// in. One that the gateway registered for a program is known by its name, and no person can use it.
+export function undeclared(spec, live) {
+  const own = spec.clients.map((c) => c.clientId);
+  const named = [...own, ...spec.builtInClients, ...spec.disabledClients];
+  const ofProgram = (c) =>
+    !!spec.registeredClients &&
+    new RegExp(spec.registeredClients).test(c.name) &&
+    ![
+      c.publicClient,
+      c.standardFlowEnabled,
+      c.implicitFlowEnabled,
+      c.directAccessGrantsEnabled,
+    ].includes(true);
+  return live
+    .filter((c) => c.enabled && !c.bearerOnly && !named.includes(c.clientId) && !ofProgram(c))
+    .map((c) => c.clientId);
 }
 
 // Flows are versioned by name. A changed flow gets a new alias, so a running sign-in never
@@ -376,6 +397,14 @@ async function accounts(kc, at, spec, stored) {
 // A step a person can be asked to take. An entry is its name, or its name and settings.
 const requiredActions = (spec) =>
   (spec.requiredActions ?? []).map((a) => (typeof a === "string" ? { alias: a, config: {} } : a));
+// Those that are on although the file wants no others than its own. Keycloak brings some that are on in
+// every new realm, and an update can bring more.
+const unlisted = (spec, live) => {
+  const own = requiredActions(spec).map((a) => a.alias);
+  return spec.otherRequiredActions === "disabled"
+    ? live.filter((a) => a.enabled && !own.includes(a.alias))
+    : [];
+};
 export function configDigest(spec, vars, secrets) {
   const keys = spec.clients.filter((c) => c.key).map((c) => publicJwk(secrets[c.key]).kid);
   const providers = spec.identityProviders.map((p) => {
@@ -402,12 +431,14 @@ export async function provisionRealm(kc, file, vars, secrets, stored, force = fa
   await clients(kc, at, spec, scopeId, secrets);
   await flows(kc, at, spec);
   const providers = await identityProviders(kc, at, spec, secrets);
+  const path = at + "/authentication/required-actions";
   for (const { alias, config } of requiredActions(spec)) {
-    const path = at + "/authentication/required-actions/" + alias;
-    const action = await kc.get(path);
+    const action = await kc.get(path + "/" + alias);
     const wanted = { ...action, enabled: true, config: { ...action.config, ...config } };
-    if (!same(action, wanted)) await kc.put(path, wanted);
+    if (!same(action, wanted)) await kc.put(path + "/" + alias, wanted);
   }
+  for (const action of unlisted(spec, await kc.get(path)))
+    await kc.put(path + "/" + action.alias, { ...action, enabled: false });
   const created = await accounts(kc, at, spec, stored);
   // Written last: an interrupted run has no digest, so the next one finishes the work.
   const now = await kc.get(at);
@@ -489,10 +520,14 @@ export async function drift(kc, file, vars, secrets) {
     if (realmMappings.length || !same(Object.fromEntries(roles), c.scopeMappings ?? {}))
       out.push(`client ${c.clientId}.scopeMappings`);
   }
-  for (const clientId of spec.disabledClients ?? []) {
+  for (const clientId of spec.disabledClients) {
     const [l] = await kc.get(at + "/clients?clientId=" + encodeURIComponent(clientId));
     if (l?.enabled !== false) out.push(`client ${clientId}.enabled`);
   }
+  const all = [];
+  for (let page; page?.length !== 0; all.push(...page))
+    page = await kc.get(at + `/clients?first=${all.length}&max=200`);
+  for (const clientId of undeclared(spec, all)) out.push(`client ${clientId} is not in the file`);
   const listed = await kc.get(at + "/client-scopes");
   for (const [i, name] of (spec.consentOrder ?? []).entries())
     if (listed.find((s) => s.name === name)?.attributes?.["gui.order"] !== String(i + 1))
@@ -503,6 +538,8 @@ export async function drift(kc, file, vars, secrets) {
     if (!l.enabled || Object.entries(config).some(([k, v]) => l.config?.[k] !== v))
       out.push("required action " + alias);
   }
+  for (const { alias } of unlisted(spec, await kc.get(at + "/authentication/required-actions")))
+    out.push("required action " + alias + " is not in the file");
   for (const p of spec.identityProviders) {
     const l = await kc.get(at + "/identity-provider/instances/" + p.alias, [404]);
     const { credentials: _, config, ...settings } = p;

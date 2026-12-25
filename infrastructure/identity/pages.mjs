@@ -100,7 +100,8 @@ export class Page {
 
 export async function post(url, fields) {
   const r = await fetch(url, { method: "POST", body: new URLSearchParams(fields) });
-  return { status: r.status, body: await r.json() };
+  const text = await r.text();
+  return { status: r.status, body: text ? JSON.parse(text) : undefined };
 }
 export const claims = (token) => JSON.parse(Buffer.from(token.split(".")[1], "base64url"));
 export function pkce() {
@@ -137,9 +138,9 @@ export async function start(client, query = {}, page = new Page()) {
   });
   return page.open(`${issuer(client.realm)}/protocol/openid-connect/auth?${q}`);
 }
-// What the token endpoint gives a client. A client that has a key signs for itself.
-export async function exchange(client, fields) {
-  const { status, body } = await post(`${issuer(client.realm)}/protocol/openid-connect/token`, {
+// A client that has a key signs for itself.
+const ask = (client, endpoint, fields) =>
+  post(`${issuer(client.realm)}/protocol/openid-connect/${endpoint}`, {
     client_id: client.id,
     ...(client.key && {
       client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
@@ -147,8 +148,16 @@ export async function exchange(client, fields) {
     }),
     ...fields,
   });
-  if (status !== 200) throw Error(`Token request failed: ${status} ${body.error}`);
+// What the token endpoint gives a client.
+export async function exchange(client, fields) {
+  const { status, body } = await ask(client, "token", fields);
+  if (status !== 200) throw Error(`Token request failed: ${status} ${body?.error}`);
   return body;
+}
+// Ends the session at Keycloak, as an application does when somebody signs out.
+export async function leave(client, refresh_token) {
+  const { status } = await ask(client, "logout", { refresh_token });
+  if (status !== 204) throw Error("Sign-out failed: " + status);
 }
 // Exchanges the code in the callback for tokens.
 export function arrive(client, page) {

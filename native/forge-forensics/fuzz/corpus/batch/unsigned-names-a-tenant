@@ -1,0 +1,1 @@
+{"message":"batch","batch_id":"01900000000070008000000000000001","collector_id":"col-1","boot_id":"00000000-0000-4000-8000-000000000001","stream_epoch":"1","stream_nonce":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","first_sequence":"1","last_sequence":"1","count":1,"created_monotonic_ns":"0","events":[{"tenant_id":"tnt_01j0000000e008000000000002"}],"loss_markers":[]}

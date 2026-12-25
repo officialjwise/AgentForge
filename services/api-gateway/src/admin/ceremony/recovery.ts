@@ -39,6 +39,7 @@ import {
   type Step,
 } from "./ceremony";
 import { fingerprint, open, skew, type Opened } from "./request";
+import { keep, outside, tell } from "./witnesses";
 // Nobody asks for a role by name. A super administrator is the only one who can propose an appointment,
 // so that is the least that gets the staff out of a deadlock.
 export const roleOf = {
@@ -72,16 +73,20 @@ export class Recoveries {
     private readonly ceremony: Ceremony,
     private readonly decided: Decided,
   ) {}
-  // The administration does not know how long a recovery waits, so every command that reaches the
-  // platform writes down what it was given.
+  // The administration knows none of the three, so every command that reaches the platform writes down
+  // what it was given.
   async adopt() {
     await transaction(this.ceremony.db, async (tx) => {
       await tx.query(governing);
       await this.written(tx, await this.ceremony.moment(tx), context({}).request_id);
     });
   }
-  private written(tx: PoolClient, now: Date, correlation: string) {
-    return adopt(tx, command, "recovery_wait", this.decided.wait, now, correlation);
+  private async written(tx: PoolClient, now: Date, correlation: string) {
+    const { anchor, wait, contacts } = this.decided;
+    await adopt(tx, command, "recovery_wait", wait, now, correlation);
+    if (!anchor || !contacts?.length) return;
+    const given = { anchor: fingerprint(anchor), contacts };
+    await keep(this.ceremony, tx, command, given, now, correlation);
   }
   async request(text: string, prove: Prove, dry = false) {
     const { asked, wait } = await this.checked(text, dry);
@@ -105,6 +110,7 @@ export class Recoveries {
       if (asked.outcome === "operations") await this.timely(s, asked);
       const person = await accountOf(s, this.ceremony.issuer, proven);
       const replaces = await this.fits(s, asked.outcome, person, asked.replaces);
+      if (!(await outside(tx, this.decided.contacts!))) throw new Refusal("contacts_are_staff");
       await this.written(tx, now, s.ctx.request_id);
       const effective = new Date(now.getTime() + wait * minute),
         // As long as any other decision waits for whoever has to carry it out.
@@ -326,12 +332,7 @@ export class Recoveries {
     const changes = actions.map((field) => ({ field, from: "two people", to: "one person" }));
     return { grant: null, details: { changes }, expires: null, actions, records: [] };
   }
-  // Every member of staff who can still be reached, whatever they may do, and the people outside whom the
-  // owner of the platform named for this.
-  private async tell(s: Step, asked: Opened, person: Account, replacing: boolean, effective: Date) {
-    const { rows } = await s.tx.query<{ id: string; email: string | null }>(
-      "SELECT id,email FROM platform.users WHERE status='active' AND first_signed_in_at IS NOT NULL",
-    );
+  private tell(s: Step, asked: Opened, person: Account, replacing: boolean, effective: Date) {
     const who = person.name ?? person.email;
     const outcome = {
       owner:
@@ -340,21 +341,11 @@ export class Recoveries {
       operations: `${who} becomes ${titleOf(roleOf.operations)} for a limited time`,
       single_operator: `${who} may decide alone again`,
     }[asked.outcome];
-    const { messages } = this.ceremony;
-    const message = {
+    return tell(s.tx, this.ceremony.messages, this.decided.contacts!, {
       template: "staff.recovery",
       event: s.audit,
       values: { outcome, reason: asked.reason, effective_at: effective.toISOString() },
-    };
-    await messages.staff(
-      s.tx,
-      rows.map((r) => r.id),
-      { ...message, values: { ...message.values, link: messages.to("recovery") } },
-    );
-    // They have no account here, so there is no address that they could open.
-    const known = new Set(rows.map((r) => r.email?.toLowerCase()));
-    const others = this.decided.contacts!.filter((a) => !known.has(a.toLowerCase()));
-    await messages.contacts(s.tx, others, message);
+    });
   }
   private async changed(s: Step, person: Account, before: readonly Held[]) {
     const names = (grants: readonly Held[]) =>

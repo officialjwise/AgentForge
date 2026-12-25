@@ -376,7 +376,7 @@ export interface paths {
     put?: never;
     /**
      * Remove the password and every authenticator of a member of staff
-     * @description For somebody who lost their passkeys. Class C: a second person has to approve it in every case. Every session ends, and the identity provider sends the person a link for a new password and a new passkey. The password goes as well, because whoever knew only that could register a passkey of their own.
+     * @description For somebody who lost their passkeys, or whose account may be in the wrong hands. Class C: a second person has to approve it in every case. Every session ends, and nobody signs in as this person until the identity provider has done the work. If it cannot be done, the account from before may still work, so suspend the person first when somebody else may be in it. The person gets a new account at the identity provider and a link for a new password and a new passkey. The account from before is deleted, so nothing that was registered, sent or left open for it works any more. Somebody who is suspended stays so and gets the link when they are reinstated.
      */
     post: operations["resetStaffAuthenticators"];
     delete?: never;
@@ -1096,7 +1096,7 @@ export interface paths {
     };
     /**
      * List what does not fit together
-     * @description The relay process compares every minute: the newest entry of the trail and a stretch of the older ones with their copies outside, what was decided about customers with what stands in their trails, and every hour the second factors of staff with what was asked for. What was only late closes by itself once it is done.
+     * @description The relay process compares every minute: the newest entry of the trail and a stretch of the older ones with their copies outside, what was decided about customers with what stands in their trails, and every hour the second factors of staff with what was asked for. What was only late closes by itself once it is done, and so does customer_not_told as soon as somebody of the organization was told.
      */
     get: operations["listPlatformFindings"];
     put?: never;
@@ -1118,7 +1118,7 @@ export interface paths {
     put?: never;
     /**
      * Close a finding after looking into it
-     * @description Something that was changed or lost is not reported again after that, unless it changes once more. What is only late is reported again as long as it waits.
+     * @description Something that was changed or lost is not reported again after that, unless it changes once more. What is only late is reported again as long as it waits. Closing what was found about yourself is refused with policy.separation_of_duties.
      */
     post: operations["closePlatformFinding"];
     delete?: never;
@@ -2428,7 +2428,8 @@ export interface components {
         | "record_missing"
         | "record_overdue"
         | "factor_unknown"
-        | "provider_work_failed";
+        | "provider_work_failed"
+        | "customer_not_told";
       target_id: string;
       /** Format: date-time */
       found_at: string;

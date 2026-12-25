@@ -59,6 +59,7 @@ A signed-in person connects a provider through `GET /api/v1/auth/login?action=li
 Limits:
 
 - Disconnecting is only possible on Keycloak's own account page, under "Linked accounts". The API's tokens may not change an account.
+- Somebody whose only way to sign in is one connected account cannot disconnect it. The page says: "This is your only way to sign in. Add a password or connect another account first." Everybody reads the same words, and they name no account.
 - Removing AgentForge in the settings of Google or GitHub does not end AgentForge sessions. Signing out does.
 - The page "You already have an account" tells whoever controls a provider account with an address that this address has an AgentForge account.
 - Staff cannot sign in with Google or GitHub.
@@ -67,8 +68,8 @@ Limits:
 
 | Part | Checked | Not checked |
 |---|---|---|
-| Google | The whole journey with a simulated provider that behaves like Google's documentation says. With Google itself: registering, and connecting it to an account | With Google itself: signing in again, cancelling, signing out and disconnecting. Keycloak's Google connector has fixed addresses, so its general OpenID Connect connector stood in for it in the simulation |
-| GitHub | The whole journey with Keycloak's own GitHub connector and a simulated GitHub. With GitHub itself: registering, and arriving in AgentForge | With GitHub itself: connecting it to an account, signing in again, cancelling, signing out and disconnecting |
+| Google | The whole journey with a simulated provider that behaves like Google's documentation says. With Google itself: registering, connecting it to an account, signing in again, signing out, and that the only way to sign in stays connected | With Google itself: cancelling, and disconnecting where there is another way to sign in. Keycloak's Google connector has fixed addresses, so its general OpenID Connect connector stood in for it in the simulation |
+| GitHub | The whole journey with Keycloak's own GitHub connector and a simulated GitHub. With GitHub itself: registering, arriving in AgentForge, and that an account which is connected already cannot be connected to a second one | With GitHub itself: connecting it to an account, signing in again, cancelling, signing out and disconnecting |
 | Email | Content, links and expiry in the local inbox, and delivery over SMTP to a test server | Delivery to a real mailbox, and how Gmail, Outlook and Apple Mail show a message |
 
 The [evidence](../evidence/phase-3b/README.md#trying-google-and-github-for-real) has the date and the version of each result. The simulated providers exist only while a test runs, in a separate realm that the test creates and deletes. The realms people use never contain them.

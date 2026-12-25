@@ -246,7 +246,10 @@ export const templates: Readonly<Record<string, Template>> = {
     blocks: [
       text(
         t(
-          "It no longer works as a second step for your AgentForge account. If no other second step is left, a password alone opens the account.",
+          // A password alone never opens the account of a member of staff.
+          audience === "staff"
+            ? "It no longer works for your AgentForge staff account."
+            : "It no longer works as a second step for your AgentForge account. If no other second step is left, a password alone opens the account.",
         ),
       ),
       facts(fact(t("Time"), v.time), fact(t("Network address"), v.ip_address)),
@@ -716,7 +719,51 @@ export const templates: Readonly<Record<string, Template>> = {
     ],
     reason: t("You get this email because you have an AgentForge staff account."),
   })),
-  // Without a link it goes to somebody outside of the staff, whom the owner of the platform named.
+  "staff.address_changed": define<"time">(({ time }, t) => ({
+    heading: t("Your email address was changed"),
+    blocks: [
+      text(
+        t(
+          "Your AgentForge staff account now has a different email address. Messages about your account no longer go to this one.",
+        ),
+      ),
+      facts(fact(t("Time"), time)),
+      warning(
+        t("Wasn’t you?"),
+        t(
+          "Somebody may have access to your account. Tell AgentForge platform security right away.",
+        ),
+      ),
+    ],
+    reason: t("You get this email because this was the address of an AgentForge staff account."),
+  })),
+  // Without a link this and the next one go to somebody outside of the staff, whom the owner of the
+  // platform named.
+  "staff.recovery_changed": define<"change" | "time", "link">((v, t) => ({
+    heading: t("The recovery settings changed"),
+    blocks: [
+      text(
+        t(
+          "A recovery gives somebody a role in AgentForge platform administration, without the approval of the staff. What it takes to begin one, or who hears of it, is no longer the same.",
+        ),
+      ),
+      facts(fact(t("Change"), v.change), fact(t("Time"), v.time)),
+      ...(v.link ? [action(t, t("Review recovery"), v.link)] : []),
+      warning(
+        t("Weren’t expecting this?"),
+        v.link
+          ? t(
+              "Somebody with access to the deployment changed it. Tell an owner and AgentForge platform security right away.",
+            )
+          : t(
+              "Tell an owner of AgentForge, or whoever runs it, right away. You may not hear of the next recovery.",
+            ),
+      ),
+    ],
+    reason: v.link
+      ? t("You get this email because you have an AgentForge staff account.")
+      : t("You get this email because AgentForge had named you as a contact for recoveries."),
+  })),
   "staff.recovery": define<"outcome" | "reason" | "effective_at", "link">((v, t) => ({
     heading: t("A recovery was requested"),
     blocks: [

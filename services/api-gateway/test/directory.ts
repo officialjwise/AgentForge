@@ -14,10 +14,15 @@ export interface Held {
   readonly email: string;
   readonly firstName?: string;
   readonly lastName?: string;
-  readonly emailVerified: boolean;
+  emailVerified: boolean;
   enabled: boolean;
   ways: Way[];
-  readonly links: { readonly client: string | null; readonly actions: readonly string[] }[];
+  readonly links: {
+    readonly client: string | null;
+    // How long it works.
+    readonly seconds: number;
+    readonly actions: readonly string[];
+  }[];
   // How often all of its sessions were ended.
   ended: number;
 }
@@ -62,7 +67,11 @@ export class Directory {
       case "GET ":
         return [200, this.wire(held)];
       case "PUT ":
-        held.enabled = (body as Held).enabled;
+        held.enabled = (body as Partial<Held>).enabled ?? held.enabled;
+        held.emailVerified = (body as Partial<Held>).emailVerified ?? held.emailVerified;
+        return [204];
+      case "DELETE ":
+        this.accounts.delete(id);
         return [204];
       case "POST logout":
         held.ended++;
@@ -71,6 +80,7 @@ export class Directory {
         if (!held.enabled) return [400, { errorMessage: "User is disabled" }];
         held.links.push({
           client: url.searchParams.get("client_id"),
+          seconds: Number(url.searchParams.get("lifespan")),
           actions: body as string[],
         });
         return [204];

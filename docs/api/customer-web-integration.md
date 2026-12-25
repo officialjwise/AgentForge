@@ -185,7 +185,7 @@ This application does not need the three operations about tenants (`listTenants`
 
 | Point | What is known |
 |---|---|
-| Showing and disconnecting Google and GitHub | Keycloak's account page does both, in Keycloak's own look. An operation would need an administrative right at Keycloak in the customer API, which it does not have on purpose |
+| Showing and disconnecting Google and GitHub | Keycloak's account page does both, in Keycloak's own look. It refuses to disconnect somebody's only way to sign in, and says what to do first. An operation would need an administrative right at Keycloak in the customer API, which it does not have on purpose |
 | Default visibility of new projects | Only the design of the web application mentions it. A project gets the visibility in the request, and `organization` without one |
 | Preferences that follow a person to another device | Same. Today they stay on the device |
 | Safari | Not tried |

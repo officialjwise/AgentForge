@@ -8,7 +8,7 @@ ${msg("af.an-authenticator-app-was-removed")}
 
 <#if (user.firstName!"")?matches("[\\p{L}\\p{M}'’ -]{1,40}")>${msg("af.hi", user.firstName)}<#else>${msg("af.hi-2")}</#if>
 
-${msg("af.it-no-longer-works-as-a-second")}
+${msg("af.it-no-longer-works-for-your-agentforge")}
 
 ${msg("af.time")}: ${time}
 ${msg("af.network-address")}: ${(event.ipAddress)!"-"}
@@ -28,7 +28,7 @@ ${msg("af.a-passkey-was-removed")}
 
 <#if (user.firstName!"")?matches("[\\p{L}\\p{M}'’ -]{1,40}")>${msg("af.hi", user.firstName)}<#else>${msg("af.hi-2")}</#if>
 
-${msg("af.it-no-longer-works-as-a-second")}
+${msg("af.it-no-longer-works-for-your-agentforge")}
 
 ${msg("af.time")}: ${time}
 ${msg("af.network-address")}: ${(event.ipAddress)!"-"}
@@ -48,7 +48,7 @@ ${msg("af.a-sign-in-method-was-removed")}
 
 <#if (user.firstName!"")?matches("[\\p{L}\\p{M}'’ -]{1,40}")>${msg("af.hi", user.firstName)}<#else>${msg("af.hi-2")}</#if>
 
-${msg("af.it-no-longer-works-as-a-second")}
+${msg("af.it-no-longer-works-for-your-agentforge")}
 
 ${msg("af.time")}: ${time}
 ${msg("af.network-address")}: ${(event.ipAddress)!"-"}

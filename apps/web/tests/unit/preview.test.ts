@@ -353,6 +353,15 @@ describe("sign-in return address", () => {
   it("accepts same-site workspace paths", () => {
     expect(safeReturn("/northwind/tasks/t-142")).toBe("/northwind/tasks/t-142");
     expect(safeReturn("/northwind/logs?env=env-staging")).toBe("/northwind/logs?env=env-staging");
+    // Only the /auth segment is refused, not a longer one.
+    expect(safeReturn("/authors")).toBe("/authors");
+    // Dots inside a segment, or in the query, are not dot segments.
+    expect(safeReturn("/northwind/releases/v1.2")).toBe("/northwind/releases/v1.2");
+    expect(safeReturn("/a..b/.well")).toBe("/a..b/.well");
+    expect(safeReturn("/northwind/logs?q=..")).toBe("/northwind/logs?q=..");
+    // The query keeps its own encoding, and a trailing slash is not a double one.
+    expect(safeReturn("/northwind/logs?q=a%2Fb")).toBe("/northwind/logs?q=a%2Fb");
+    expect(safeReturn("/northwind/")).toBe("/northwind/");
   });
 
   it("rejects other sites, protocol-relative links, scripts and auth loops", () => {
@@ -362,6 +371,38 @@ describe("sign-in return address", () => {
       "javascript:alert(1)",
       "/\\evil.example",
       "/auth/sign-in",
+      "/AUTH/sign-in",
+      "/auth",
+      "/./auth/sign-in",
+      "/x/../auth/sign-in",
+      "/%2e/auth",
+      "/%2E/auth",
+      "/x/%2E%2e/auth",
+      "/x/.%2e/auth",
+      "/x/.%2E/auth",
+      "/x/%2E./auth",
+      "/northwind/..",
+      "/.",
+      // Encoded slashes and backslashes, raw backslashes and double slashes in the path.
+      "/x%2f..%2fauth/sign-in",
+      "/x%2F..%2Fauth",
+      "/%2f%2fevil.example",
+      "/%2F/evil.example",
+      "/%5cevil.example",
+      "/x%5C..%5Cauth",
+      "/x\\..\\auth",
+      "\\\\evil.example",
+      "///evil.example",
+      "/x//auth/sign-in",
+      "/northwind//projects",
+      // Full addresses to other sites, in any case, and other schemes.
+      "http://evil.example",
+      "HTTPS://evil.example/x",
+      "//EVIL.example",
+      "data:text/html,x",
+      // Spaces and control characters.
+      "/ x",
+      "/x\tauth",
       "northwind",
       "",
       null,
