@@ -41,9 +41,10 @@ type Attempt struct {
 	Source              uint64
 	Journal, Decision   string
 	Grant               string
-	GrantEnds           *time.Time
-	Started, Ended      *time.Time
-	Exit                *domain.Exit
+	// Until is when the decision stops being good for a start.
+	Until          *time.Time
+	Started, Ended *time.Time
+	Exit           *domain.Exit
 }
 
 const runColumns = `id,project_id,workspace_id,backend_id,principal_id,mode,idempotency_key,spec_hash,spec,state,result,
@@ -71,7 +72,7 @@ func (tx *Tx) scanRun(row pgx.CollectableRow) (r Run, err error) {
 const active = "state IN ('provisioning','ready','running','stopping','lost','reconciling')"
 
 const attemptColumns = `id,parent_attempt_id,backend_id,attempt_no,state,fencing_token,source_seq,journal_id,decision_id,
- grant_id,grant_ends_at,started_at,ended_at,exit`
+ grant_id,valid_until,started_at,ended_at,exit`
 
 func scanAttempt(row pgx.CollectableRow) (a Attempt, err error) {
 	var id, b, decision [16]byte
@@ -79,7 +80,7 @@ func scanAttempt(row pgx.CollectableRow) (a Attempt, err error) {
 	var token, source int64
 	var journal, grant *string
 	var exit []byte
-	err = row.Scan(&id, &parent, &b, &a.No, &a.State, &token, &source, &journal, &decision, &grant, &a.GrantEnds, &a.Started, &a.Ended, &exit)
+	err = row.Scan(&id, &parent, &b, &a.No, &a.State, &token, &source, &journal, &decision, &grant, &a.Until, &a.Started, &a.Ended, &exit)
 	if err != nil {
 		return a, err
 	}
@@ -232,8 +233,8 @@ func (tx *Tx) addAttempt(ctx context.Context, r *Run) error {
 	}
 	a.State = statemachine.AttemptCreated
 	_, err := tx.Exec(ctx, `INSERT INTO runtime.run_attempts(id,tenant_id,run_id,attempt_no,parent_attempt_id,backend_id,state,
- fencing_token,decision_id,grant_id,grant_ends_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-		id, tenant, run, a.No, parent, b, a.State, int64(a.Token), decision, text(a.Grant), a.GrantEnds)
+ fencing_token,decision_id,grant_id,valid_until) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+		id, tenant, run, a.No, parent, b, a.State, int64(a.Token), decision, text(a.Grant), a.Until)
 	return err
 }
 

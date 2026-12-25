@@ -165,7 +165,7 @@ func (d *driver) dispatch(r store.Run) error {
 		if conn == nil {
 			return no(domain.BackendUnavailable)
 		}
-		if ends := r.Last.GrantEnds; ends != nil && !time.Now().Before(*ends) {
+		if until := r.Last.Until; until != nil && !time.Now().Before(*until) {
 			return no(domain.DecisionRequired)
 		}
 		w, err := tx.Workspace(ctx, r.Workspace)

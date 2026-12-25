@@ -195,7 +195,7 @@ func TestDecisions(t *testing.T) {
 	// A grant that ends while the run waits for its backend.
 	soon := time.Now().Add(-time.Second)
 	q := b.request(command(w, "true"))
-	change(func(g *policy.Grant) { g.Ends = &soon })(&q)
+	change(func(g *policy.Grant) { g.Until = &soon })(&q)
 	r, err := b.b.CreateRun(t.Context(), b.tenant, q)
 	if err != nil {
 		t.Fatal(err)

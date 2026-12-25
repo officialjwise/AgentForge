@@ -69,7 +69,7 @@ func (b *Broker) CreateRun(ctx context.Context, tenant string, q RunRequest) (r 
 			Principal: grant.Principal, Mode: grant.Mode, Key: q.Key, SpecHash: hash, Spec: spec,
 			Correlation: q.Correlation, Traceparent: q.Traceparent,
 			Last: store.Attempt{
-				ID: domain.NewID(domain.Attempt), Backend: w.Backend, No: 1, Token: 1, Decision: q.Decision, Grant: grant.ID, GrantEnds: grant.Ends,
+				ID: domain.NewID(domain.Attempt), Backend: w.Backend, No: 1, Token: 1, Decision: q.Decision, Grant: grant.ID, Until: grant.Until,
 			},
 		}
 		mine, err = tx.AddRun(ctx, &r)
@@ -188,7 +188,7 @@ func (b *Broker) ResumeRun(ctx context.Context, tenant, id, previous, decision s
 		if err := t.Report.Satisfies(r.Spec); err != nil {
 			return err
 		}
-		return tx.Resume(ctx, &r, store.Attempt{ID: domain.NewID(domain.Attempt), Decision: decision, Grant: grant.ID, GrantEnds: grant.Ends})
+		return tx.Resume(ctx, &r, store.Attempt{ID: domain.NewID(domain.Attempt), Decision: decision, Grant: grant.ID, Until: grant.Until})
 	})
 	if err != nil {
 		return store.Run{}, err

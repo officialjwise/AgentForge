@@ -112,7 +112,9 @@ CREATE TABLE runtime.run_attempts (
  -- The journal of the worker at the time of the dispatch.
  journal_id text,
  decision_id uuid NOT NULL UNIQUE REFERENCES runtime.used_decisions,
- grant_id text, grant_ends_at timestamptz,
+ grant_id text,
+ -- When the decision expires or its grant ends. Nothing starts after it.
+ valid_until timestamptz,
  started_at timestamptz, ended_at timestamptz,
  exit jsonb CHECK (jsonb_typeof(exit)='object'),
  created_at timestamptz NOT NULL DEFAULT now(),

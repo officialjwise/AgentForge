@@ -39,8 +39,9 @@ type Request struct {
 // which mode comes from here and never from a caller (4A-F05, FR-POL-004).
 type Grant struct {
 	Tenant, Project, Principal, Mode, ID string
-	// Ends is when the grant behind the decision ends, or nil.
-	Ends *time.Time
+	// Until is when the decision expires or the grant behind it ends, whichever comes first. A run that
+	// has waited until then does not start any more. Nil is no end.
+	Until *time.Time
 }
 
 // DecisionVerifier checks a decision. It returns policy.decision_required if there is no valid one
@@ -153,5 +154,9 @@ func (v *StaticDevVerifier) Verify(_ context.Context, r Request) (Grant, error) 
 	if !mode.MatchString(b.Mode) || b.Grant == "" || len(b.Grant) > 64 {
 		return none("it names no mode or no grant")
 	}
-	return Grant{Tenant: r.Tenant, Project: b.Project, Principal: b.Principal, Mode: b.Mode, ID: b.Grant, Ends: b.Ends}, nil
+	until := b.Expires
+	if b.Ends != nil && b.Ends.Before(until) {
+		until = *b.Ends
+	}
+	return Grant{Tenant: r.Tenant, Project: b.Project, Principal: b.Principal, Mode: b.Mode, ID: b.Grant, Until: &until}, nil
 }

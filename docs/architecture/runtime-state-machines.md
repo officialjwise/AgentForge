@@ -21,7 +21,7 @@ States: `accepted`, `provisioning`, `ready`, `running`, `stopping`, `exited` (wi
 |---|---|---|---|---|---|
 | R1 | (none) | `accepted` | `CreateRun` | Decision verified, bound to `spec_hash` and not used before; idempotency key new for the tenant; workspace `ready`, `in_use` or `idle`; R-G1 and R-G2 hold now | Row with tenant, project, principal and mode from the decision; attempt 1 `created` with fencing token 1; `run.state.changed` |
 | R2 | `accepted` | `provisioning` | The engine takes the run | Backend connected and not `unavailable`; R-G1 and R-G2 hold again; active runs of the backend and of the tenant below their limits, counted under a row lock | The current attempt `dispatched`; then the adapter is called |
-| R3 | `accepted` | `failed` | No longer possible | Guard of R2 fails with a registry code. A full backend is no failure: the run stays `accepted` | `reason_code` = `backend.capability_unsatisfied`, `run.isolation_required`, `backend.unavailable` (after 30 seconds without the backend), `workspace.not_ready`, `workspace.local_root_not_authorized`, or `policy.decision_required` when the grant has ended meanwhile; attempt `not_started` |
+| R3 | `accepted` | `failed` | No longer possible | Guard of R2 fails with a registry code. A full backend is no failure: the run stays `accepted` | `reason_code` = `backend.capability_unsatisfied`, `run.isolation_required`, `backend.unavailable` (after 30 seconds without the backend), `workspace.not_ready`, `workspace.local_root_not_authorized`, or `policy.decision_required` when the decision has expired or its grant has ended meanwhile; attempt `not_started` |
 | R4 | `provisioning` | `ready` | Adapter event `prepared` | Current attempt | The attempt stays `dispatched` until the process starts |
 | R5 | `provisioning`, `ready` | `failed` | Adapter event `not_started`, or a definite refusal of the start | Current attempt | Attempt `not_started` |
 | R6 | `ready` | `running` | Adapter event `process_started` | Current attempt | Attempt `started`; `run.process.started` |
@@ -50,6 +50,7 @@ Notes:
 - **Unknown means never.** After a worker has answered that it does not know an attempt, it refuses to start it. R19 depends on this: a start command may still be on its way when the broker asks.
 - **Waiting for the worker.** A run whose worker never returns ends as `unknown_outcome` after the reconciliation bound (15 minutes) and stays in `cleaning_up`, because what it left on that machine has not been removed.
 - **A run whose outcome is unknown stays marked.** `reason_code` and the attempt's state keep it after `closed`.
+- **A decision ends.** A run that waits for its backend or for a place does not start after its decision has expired. It can be resumed with a new one.
 
 Guards:
 
