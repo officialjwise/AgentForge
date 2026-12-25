@@ -64,7 +64,7 @@ rule opens is denied. Where several rules apply, the strictest value of each cou
 | `run_declared_target` | Builds and tests are allowed in Agent, without network |
 | `read_database` | Reading a database for development or tests is allowed, with personal data masked |
 | `read_evidence` | Reading the evidence of a case is allowed in Forensics. Access to the case is checked elsewhere as well |
-| `change_outside` | A push, a pull request or a message: the person for whom it is done has to agree |
+| `change_outside` | A push, a pull request or a message: the person for whom it is done has to agree, and may do so alone |
 | `install_dependencies` | Installing packages: the same |
 | `protected_files` | Changing the build pipeline, lockfiles, or files that steer tools and reviews: the same |
 | `staging` | Everything in staging: somebody else has to agree |
@@ -76,10 +76,14 @@ rule opens is denied. Where several rules apply, the strictest value of each cou
 | `database_never_changed` | Denied: changing a database |
 | `fetch_from_outside` | Denied: fetching from the internet, until 6E brings the tools and rules for it |
 | `git_internals` | Denied: touching files inside `.git` |
-| `secret_files` | Denied: reading or writing files with secrets, for example `.env`. `.env.example` is fine |
+| `secret_files` | Denied: reading or writing files that often hold secrets, for example `.env` and `.npmrc`. `.env.example` is fine |
 | `protected_branches` | Denied: changing a protected branch directly |
 | `budget_exhausted` | Denied: everything, once the budget of the run is used up |
 | `production_database` | Denied: opening a production database |
+
+`change_outside`, `install_dependencies` and `protected_files` ask for less than the approved documents, which
+want somebody else every time. That is provisional until the owner decides, and 5A.2 holds to the documents until
+then ([ADR-0049](../../docs/adr/ADR-0049-policy-rules-and-evaluation.md), item 9).
 
 What the engine finds by itself: `invalid_call`, `unknown_action`, `tenant_suspended`, `tenant_mismatch`,
 `mode_does_not_permit`, `no_matching_rule`, `no_possible_approver`, `personal_workspace` (somebody else
@@ -94,7 +98,7 @@ possible values the rule applies.
 2. An opening rule names its actions, subjects, modes, risks, resources and environments. `loadBundle`
    refuses the bundle otherwise, and also in the other cases of ADR-0049, item 8.
 3. Change [`test/rules.test.ts`](test/rules.test.ts) as well. It holds what the documents say, written
-   independently of the rules, and an example for each rule.
+   independently of the rules, and an example for each rule and each file on the lists.
 4. Somebody who did not write the change reviews it.
 
 An organization's own bundle has `"scope": "tenant"` and its `tenant_id`. It can deny, ask for approval

@@ -46,6 +46,12 @@ Phase 5A.1 is the first part of the answer: a library. The 5A.1 entry exception 
    | Everything in production, everything destructive | `project_admin`, `org_admin`, `org_owner`, with a fresh second factor | Yes | 15 minutes |
    | Use of a credential | `security_admin`, `org_owner`, with a fresh second factor | Yes | 15 minutes |
 
+   **The first row asks for less than the documents.** By 5A-F07 and [prompt 05](../../prompts/05-forgemcp-git-infrastructure.md), nobody approves their own request. Prompt 06 (section 8) rules out self-approval in Agent mode, FR-LIF-012 counts the person of a run as a requester, and the example in prompt 05a wants somebody else for every external side effect. The reason to depart from this is somebody who works alone, for example in a personal workspace: they could never push a branch or install a package. They see the exact call, and agree to that one only.
+
+   The row covers two cases. An agent asks, and the person of its run agrees. Or a person calls the tool, and agrees to their own call. **In the second case nobody else looks at all.** The rules permit it, so no test refuses it. Taking `user` out of these rules would make it worse: a person's change to a protected file would then need no agreement, because `write_workspace` allows it.
+
+   Until the owner has decided, 5A.2 holds to 5A-F07: it refuses an approval by whoever asked, also where a rule has `separation_of_duties: false`.
+
    Where two of these apply, both have to hold. An auditor, a program or an agent never agrees to anything. In a personal workspace nobody else is there, so what needs somebody else is denied, and the reason says so.
 
 10. **Files are judged by name, and in doubt against the call.** A rule that holds back ignores upper and lower case and looks through other spellings of the same characters, because on a Mac or on Windows these can be the same file. An exception has to be spelled exactly. Nobody can tell which files a program touches. The sandbox (4C) holds it, not these rules.
@@ -65,7 +71,7 @@ The default rules, one by one, stand in the [README of the package](../../packag
 | Rules in YAML, as in the prompt's example | One more parser with its own surprises. JSON has a schema, and the hash is defined for it |
 | Extending the authorization decision of 3B | It answers another question and other code already relies on it. This one has a contract of its own, `decision.v1` |
 | Letting an organization loosen a rule | A mistake or a stolen administrator account would open what the platform keeps closed |
-| Asking somebody else for every external side effect | Whoever works alone could never push a branch. They may agree to the exact call themselves, and never to more than that |
+| Asking somebody else for every external side effect, as the documents say | Whoever works alone could never push a branch. For the owner to decide (item 9) |
 
 ## Consequences
 
@@ -84,19 +90,21 @@ The default rules, one by one, stand in the [README of the package](../../packag
 - In a personal workspace nobody can agree to anything destructive, not even to deleting a folder.
 - A credential in staging or production needs an `org_owner`, because that is the only role in both lists.
 - Rules of an organization and names of files that were made to be slow still take about 0.1 s for one decision, and twice as long on a busy computer. Nobody can store such rules before 5A.2.
+- Some normal files of a project can hold a password or a token, so the rules treat them as files with secrets: `.npmrc`, `.yarnrc.yml`, `gradle.properties`, `nuget.config`, `pip.conf` and `auth.json`, which can also be a translation. An agent can neither read nor change them. Builds still use them.
 - The lists of protected files and of files with secrets are provisional. Prompt 05c leaves the final list to the owner.
 
 ## Follow-ups
 
 - 5A.2: store decisions and approvals, and judge again right before a call is carried out. Whether an approval is there (5A-F03) is looked up at that moment, so it is not a fact that a rule can use. Before an organization can store rules of its own, make sure that they cannot slow down the decisions of others.
 - 5C: two requirements of prompt 05c need a tool that is cut to fit. Deleting more than one file or a folder needs approval (5C-F08), but the rules cannot count, so that is a tool of its own with the risk `destructive`. One write may have 8 MiB (5C-F07), but arguments have at most 256 KiB (5A-F14), so larger contents come by reference, with their digest in the arguments.
+- 5C: look at both lists of files again. Decide whether a person can open a normal project file that is closed because it may hold a password.
 - 5B and 5C: register the first tools. Reading a database in production, merging into a protected branch and asking for a copy of evidence stay closed until their phases open them.
 - 6E: rules for fetching from the internet. `credential_use` in a browser is denied by default there (6E-F08) and needs approval here. One of the two has to change.
 - A check in CI that the version of a bundle grows with its content.
 
 ## Owner decisions pending
 
-- Who may agree to what, and for how long (section 9), at the Phase 5A gate.
+- Who may agree to what, and for how long (item 9), at the Phase 5A gate. Above all, whether anybody may agree alone. Proposed: nobody agrees to a call of their own, and the person of a run may agree alone to what its agent asks for outside of staging and production.
 - The lists of protected files and of files with secrets, at the latest with 5C.
 
 ## References

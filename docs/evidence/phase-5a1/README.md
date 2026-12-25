@@ -2,7 +2,7 @@
 
 What was checked for the policy engine, with which result, and what was not checked. What it does is in the [README of the package](../../../packages/policy-engine/README.md). Why it is built like this is in [ADR-0049](../../adr/ADR-0049-policy-rules-and-evaluation.md) and [ADR-0050](../../adr/ADR-0050-canonical-form-and-fingerprint-of-a-call.md).
 
-**State on 2026-12-25.** The engine is a library. Nothing calls it, so it stops nobody and enforces nothing. All organizations, people, tools and files in the tests are made up. The [scope](../../../prompts/05-forgemcp-git-infrastructure.md#21-entry-exception-for-5a1-only) has no database, no API and no network, so no test has one. The rules have not been reviewed by somebody who did not write them, and the owner has not accepted them.
+**State on 2026-12-25.** The engine is a library. Nothing calls it, so it stops nobody and enforces nothing. All organizations, people, tools and files in the tests are made up. The [scope](../../../prompts/05-forgemcp-git-infrastructure.md#21-entry-exception-for-5a1-only) has no database, no API and no network, so no test has one. A session that did not write the rules [reviewed them](#review). The owner has not accepted them.
 
 ## Results
 
@@ -28,7 +28,7 @@ Run on 2026-12-25, from 01:18 to 01:20 UTC, at commit `404a643bc61ba9a8a7cf0f179
 
 ## The default rules against the documents
 
-What the approved documents say stands a second time in `rules.test.ts`, in another form and written independently of the rules. The test compares both for every combination of the facts, 74,592 in all. A second table there has an example for each rule, with the effect and the reasons that belong to it.
+What the approved documents say stands a second time in `rules.test.ts`, in another form and written independently of the rules. In one point both ask for less than the documents: for a push, an installation or a protected file, a person may agree alone ([ADR-0049](../../adr/ADR-0049-policy-rules-and-evaluation.md), item 9). The test compares both for every combination of the facts, 74,592 in all. A second table there has an example for each rule, with the effect and the reasons that belong to it.
 
 A test that never fails proves little. So each value of each rule was changed on its own, 904 changes in all, and the decisions were compared with the original for 167,184 kinds of calls:
 
@@ -88,6 +88,17 @@ This is the second of two measurements. In both, another small program of this p
 
 All three were corrected before the first commit.
 
+## Review
+
+On 2026-12-25 a session that did not write the library compared the default rules at commit `c2f41f4bb4850d4a61602529ed605f8453f2c945` with the phase prompts. It also read the evaluator, the paths, the canonical form and the fingerprint. It read neither the tests nor the code that checks tools, and only skimmed the code that loads bundles and prepares calls. It found nothing critical or high, two points of medium weight and two small ones:
+
+| Point | Answer |
+|---|---|
+| For a push, an installation or a protected file, a person may agree alone, and the text did not say that this departs from the documents | Said in ADR-0049, item 9, and in the threat model (P-10). The rules stay as they are until the owner decides |
+| Files like `.npmrc`, `gradle.properties` or `.config/gh/hosts.yml` can hold a token, and a model could read them | 20 entries added to the files with secrets, which nobody reads or writes |
+| Some files that steer tools were not protected, for example `.claude/` and `.pre-commit-config.yaml` | 10 entries added to the protected files |
+| Forensics permits a side effect that no rule opens | A comment says what it is for |
+
 ## Not checked
 
 - **Enforcement.** Storing decisions, asking people, one-time numbers and the check right before the call come with 5A.2, and the gateway with 5A.3 and 5A.4.
@@ -96,4 +107,5 @@ All three were corrected before the first commit.
 - **Links.** That a harmless name does not lead to a protected file is checked by the workspace of Phase 4.
 - **The fingerprint with a real run.** The hash of a run's description comes from 4A. Until that is merged, the fingerprint is a draft.
 - **Another computer.** Hosted CI repeats the tests on Linux x86-64 when there is a pull request. It does not repeat the measurement.
-- **A review by somebody else,** which the scope asks for, and the owner's decision about who may agree to what.
+- **The owner's decision** about who may agree to what.
+- **Agreeing to one's own call.** The rules permit it in the three cases named above, so no test refuses it.

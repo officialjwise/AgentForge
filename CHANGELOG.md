@@ -17,7 +17,8 @@ releasable artifacts exist; until then entries are grouped by phase.
 - Each call gets a fingerprint (SHA-256 over canonical JSON) to which an approval will be bound. Test
   vectors stand beside the contract.
 - Who may agree to what, and the lists of protected files and of files with secrets, are provisional until
-  the owner decides ([ADR-0049](docs/adr/ADR-0049-policy-rules-and-evaluation.md)). New dependency for
+  the owner decides. For a push, an installation or a protected file, a person may agree alone, which is less
+  than the approved documents ask for ([ADR-0049](docs/adr/ADR-0049-policy-rules-and-evaluation.md)). New dependency for
   tests only: fast-check 5.0.1 (MIT).
 
 ### Phase 3D-4, sixth slice: the invitation link in the live app

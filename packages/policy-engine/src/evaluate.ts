@@ -35,6 +35,7 @@ export const modes: Readonly<Record<Mode, readonly Risk[]>> = {
   autonomous: [],
   // Nothing tells the scanners of this mode from other programs yet. They come with Phase 8.
   security: reads,
+  // Asking for a copy of evidence is a side effect. No default rule opens it yet.
   forensics: ["evidence_read", "external_side_effect"],
 };
 const roles: readonly ApproverRole[] = [

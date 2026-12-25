@@ -7,7 +7,7 @@
 | Environment | macOS local, without Docker |
 | Branch | `feat/5a1-policy-engine` |
 | Starting `main` SHA | `ee6e42db`; `c4b497fe` was merged in later |
-| Ending state | For a draft pull request. Not reviewed by somebody else, not merged, not accepted |
+| Ending state | A draft pull request. Reviewed by a session that did not write it, and corrected. Not merged, not accepted |
 | Model and effort used | `opus` (Claude Opus 5.6) at `max`, both chosen by the owner; Claude Code in the VS Code extension |
 
 ## 1. Scope executed and scope not executed
@@ -24,6 +24,7 @@
 | Section 9 of the 5A prompt extends the decision type of 3B with `require_approval` | The decision has a type of its own | A condition of the exception: 5A.1 changes no contract of 3B |
 | A default bundle in YAML | JSON | One parser less, and the hash is computed over JSON anyway. Provisional |
 | The presence of an approval is a fact for the rules (5A-F03) | It is not | It is looked up right before the call, in 5A.2 |
+| Nobody approves their own request (5A-F07, prompt 05, prompt 06, FR-LIF-012) | For a push, an installation or a protected file, a person may agree alone | Provisional, for whoever works alone. The owner decides. Until then 5A.2 holds to 5A-F07. In ADR-0049, item 9 |
 | `credential_use` in a browser is denied by default (6E-F08) | It needs an approval | One of the two has to change with 6E. In ADR-0049 |
 
 ## 3. Files changed, decisions, ADRs and requirements
@@ -56,7 +57,7 @@ Evidence files: [docs/evidence/phase-5a1/README.md](../../evidence/phase-5a1/REA
 
 | Item | Status | Missing prerequisite | Command to run later |
 |---|---|---|---|
-| Review of the default rules by a session that did not write them | NOT RUN | A reviewer. It has to come before a merge | |
+| A last look of the reviewing session at the corrected rules | NOT RUN | It has to come before a merge. The first review is on the evidence page | |
 | Fingerprint of a real run | BLOCKED | `spec_hash` of 4A | `pnpm --filter @agentforge/policy-engine test`, with vectors of 4A |
 | Enforcement, approvals, evidence of decisions | NOT RUN | 5A.2 to 5A.4 and the normal prerequisites of 5A | |
 | A slow decision (about 0.1 s) with rules and names of files that were made for it | Known. Nothing calls the library yet | 5A.2 has to keep organizations apart | `pnpm --filter @agentforge/policy-engine measure` |
@@ -87,7 +88,7 @@ NOT APPLICABLE.
 
 | Decision | Recommended option | Reason |
 |---|---|---|
-| Who may agree to what, and for how long | ADR-0049, item 9, as it stands | The strict reading of the approved documents. Whoever works alone can still push a branch of their own |
+| Who may agree to what, and for how long | Nobody agrees to a call of their own. The person of a run may agree alone to what its agent asks for outside of staging and production. The rest of ADR-0049, item 9, as it stands | The approved documents are stricter: they want somebody else every time. Then whoever works alone could never push a branch |
 | The lists of protected files and of files with secrets | Keep them until 5C | They are provisional, and nothing uses them yet |
 
 ## 10. Model and effort
@@ -96,8 +97,8 @@ NOT APPLICABLE.
 
 ## 11. Recommended next model and effort
 
-For the review of the rules: a session that did not write them, with the model that the owner chooses.
+For 5A.2: the model and effort that prompt 05a names, unless the owner chooses others.
 
 ## 12. Next-session instruction
 
-> Read `packages/policy-engine/README.md`, ADR-0049 and ADR-0050. Compare the 21 default rules with prompts 05, 05a to 05c and 06, without relying on `rules.test.ts`. Report what is too open and what is too strict. Change nothing. Do not start 5A.2: it waits for the Phase 3 gate and 4A.
+> Read `packages/policy-engine/README.md`, ADR-0049 and ADR-0050. Do not start 5A.2: it waits for the Phase 3 gate, 4A and the owner's word. When it starts, refuse an approval by whoever asked for the call, whatever the rule says, until the owner has decided about item 9 of ADR-0049.

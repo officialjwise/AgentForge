@@ -1,5 +1,6 @@
 // The default rules, compared with what the approved documents say. That stands here a second time and in
-// another form, so that a mistake in one of the two shows.
+// another form, so that a mistake in one of the two shows. Where the rules ask for less than the documents,
+// it says so (ADR-0049, item 9).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -135,7 +136,8 @@ function documents(c: Case): Pick<Decision, "effect" | "obligations"> {
   const closed = ["a secret file", "a file of Git", "a whole folder", "unknown"].includes(c.files);
   if (closed && risk !== "process_exec" && risk !== "evidence_read") return no;
 
-  // The answers D1 to D3: who has to agree, for how long that is good, and whether it takes somebody else.
+  // ADR-0049, item 9: who has to agree, for how long that is good, and whether it takes somebody else. In
+  // the first of these nobody else has to, although the documents say so (5A-F07).
   const asked: { by: readonly ApproverRole[]; other: boolean; minutes: number }[] = [];
   if (
     risk === "external_side_effect" ||
@@ -488,14 +490,20 @@ const secret = words(`
   prod.tfvars.json id_rsa keys/id_dsa id_ecdsa_sk id_ed25519 .ssh/config home/.ssh/id_new .gnupg/a.kbx
   .aws/credentials .azure/accessTokens.json .kube/config home/.config/gcloud/credentials.db
   kubeconfig.yaml .docker/config.json credentials.json client_secret_1.json .netrc .pgpass .my.cnf
-  .htpasswd .git-credentials .pypirc .cargo/credentials.toml .vault-token`);
+  .htpasswd .git-credentials .pypirc .cargo/credentials.toml .vault-token _netrc .npmrc
+  apps/web/.yarnrc.yml auth.json .composer/auth.json .config/gh/hosts.yml .config/glab-cli/config.yml
+  .m2/settings.xml .m2/settings-security.xml android/gradle.properties .terraformrc terraform.rc
+  .terraform.d/credentials.tfrc.json .s3cfg .boto .dockercfg .gem/credentials .bundle/config pip.conf
+  pip.ini NuGet.Config .condarc`);
 const guarded = words(`
   .github/workflows/ci.yml .github/dependabot.yml .gitlab-ci.yml .gitlab/ci/test.yml .gitea/a.yml
   .forgejo/workflows/a.yml .circleci/config.yml .buildkite/pipeline.yml .travis.yml
   bitbucket-pipelines.yml azure-pipelines.yml ci/azure-pipelines-release.yaml Jenkinsfile
   ci/Jenkinsfile.release CODEOWNERS docs/CODEOWNERS .gitattributes .gitmodules .husky/pre-commit
-  .npmrc apps/web/.yarnrc.yml .pnpmfile.cjs .vscode/tasks.json .idea/workspace.xml
-  .devcontainer/devcontainer.json .agentforge/project.yaml CLAUDE.md apps/web/AGENTS.md
+  .pre-commit-config.yaml lefthook.yml .lefthook-local.yaml .pnpmfile.cjs .vscode/tasks.json .idea/workspace.xml
+  .devcontainer/devcontainer.json .agentforge/project.yaml CLAUDE.md apps/web/AGENTS.md GEMINI.md
+  .claude/settings.json .gemini/settings.json .cursor/rules/a.mdc .cursorrules .windsurf/rules/a.md
+  .windsurfrules .mcp.json
   package-lock.json npm-shrinkwrap.json apps/web/pnpm-lock.yaml yarn.lock bun.lock bun.lockb deno.lock
   poetry.lock uv.lock Pipfile.lock pdm.lock Cargo.lock go.sum Gemfile.lock composer.lock
   gradle.lockfile packages.lock.json Package.resolved mix.lock pubspec.lock Podfile.lock flake.lock
