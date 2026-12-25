@@ -200,7 +200,7 @@ describe("which Settings sections the live app opens", () => {
 
   it("calls the sections it does not have yet planned, whatever the permissions", () => {
     const all = membership({ permissions: ["setting.read", "entitlement.read", "audit.read"] });
-    for (const s of ["general", "integrations", "usage", "billing", "models", "api"] as const)
+    for (const s of ["integrations", "usage", "billing", "models", "api"] as const)
       expect(liveSectionAccess(s, all)).toBe("planned");
   });
 
