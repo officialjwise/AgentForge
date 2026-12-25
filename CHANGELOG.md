@@ -6,6 +6,52 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, ninth slice: People, teams, in the live app
+
+- People › Teams lists the organization's teams from `GET /api/v1/orgs/{org_id}/teams`, with their
+  member counts and further pages by cursor. A team groups members and gives no rights of its own.
+  With `team.manage`, a name and an optional description create one (`POST`, with an
+  `Idempotency-Key` kept only while the API says the same request may be tried again); a taken
+  name is shown at its field.
+- A team's page lists its members. With `team.manage` a member can be removed, and one chosen from
+  the organization's members added (`PUT`, which changes nothing when repeated). The choice reads
+  at most five pages of 100 members and says so when there are more. Renaming and deleting a team
+  are not offered yet.
+- Without `team.read` the group says the role doesn't include teams. Nothing in People is shown as
+  Planned any more.
+
+### Phase 3D-4, eighth slice: People, invitations, in the live app
+
+- People › Invitations lists the organization's invitations from
+  `GET /api/v1/orgs/{org_id}/invitations`, the pending ones or all of them, with further pages by
+  cursor. Each shows the address, role, who invited, when a pending one expires as the API gives
+  it, its status and what the API knows of the email (queued, sent, not delivered). A failed read
+  shows the API's refusal, never an empty list.
+- With `invitation.manage`, an address and a role send an invitation (`POST`, with an
+  `Idempotency-Key` kept only while the API says the same request may be tried again). Resend, on a
+  pending or expired invitation, issues a new link and the former one stops working; Revoke asks
+  first. The API sends every email and decides seats, members and duplicates; the page says what it
+  answered.
+- Without `invitation.read` the group says the role doesn't include invitations.
+
+### Phase 3D-4, seventh slice: People, members, in the live app
+
+- On an organization's page, Settings sits in that organization once the membership is read and
+  the organization is active. Its sections open from the membership's `permissions`, as the API
+  lists them, never from a role name: People needs `member.read`. Sections the live app does not
+  have yet say so. Everywhere else the dialog keeps the person's own sections.
+- People lists the members from `GET /api/v1/orgs/{org_id}/members`: search by name or address
+  (after typing pauses, or on Enter), a role filter, and further pages by cursor. A failed read
+  shows the API's refusal, never an empty list. Teams and invitations are planned there.
+- A member's page shows when they joined, their teams and their role. With `member.manage`, the
+  role can be changed after a confirmation, against the revision read (`If-Match`), and the member
+  removed. The API's refusals are shown as it gives them: the last owner, a role above one's own,
+  a second factor first. One's own role can't be changed here, and leaving is in Account.
+- The role descriptions are written from the permission matrix, and a unit test holds them to it.
+- The organization page links to People when the membership may read members.
+- `SearchBox`, `FilterSelect` and `NoResults` move to `components/workspace/controls.tsx`, which
+  imports no preview code, and are re-exported unchanged.
+
 ### Resetting a customer leaves nothing of the former account (2026-12-24)
 
 - A customer who is reset gets a new account at Keycloak with their name and address. The one from

@@ -482,6 +482,25 @@ describe("settings dialog locations", () => {
     expect(parseLocation("billing.nope")?.anchor).toBeNull();
   });
 
+  it("takes the API's ids in an item, and still refuses dots, slashes and escapes there", () => {
+    const user = "usr_0aaaaaaaaaaaaaaaaaaaaaaaa2";
+    expect(parseLocation(`people/member/${user}`)?.item).toEqual(["member", user]);
+    expect(parseLocation("people/team/team_0aaaaaaaaaaaaaaaaaaaaaaaa1")?.item).toEqual([
+      "team",
+      "team_0aaaaaaaaaaaaaaaaaaaaaaaa1",
+    ]);
+    for (const bad of [
+      "people/member/usr_1.2",
+      "people/member/..",
+      "people/member/a%2fb",
+      "people/member/a\\b",
+      "people/member/_leading",
+      "people/member/USR_1",
+    ]) {
+      expect(parseLocation(bad)?.section ?? null, bad).toBeNull();
+    }
+  });
+
   it("keeps other parameters when opening or closing", () => {
     expect(withSettings("/northwind/changes/c-1", "?as=viewer", "billing.invoices")).toBe(
       "/northwind/changes/c-1?as=viewer&settings=billing.invoices",
