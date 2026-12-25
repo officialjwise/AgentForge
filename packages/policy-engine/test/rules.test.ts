@@ -455,6 +455,32 @@ test("the same in every combination, and nothing else is closed for good", () =>
   });
 });
 
+test("the rules that open something open nothing else, even without the denials", () => {
+  const openings = loadBundle({
+    ...bundle,
+    rules: bundle.rules.filter((r) => r.effect !== "deny"),
+  });
+  // Only a denial knows protected branches and the files that nobody touches. One of the files that nobody
+  // named could be a protected one.
+  const place = (p: Case["place"]) =>
+    p === "a protected branch" || p === "an unknown branch" ? "a task branch" : p;
+  const about = (f: Case["files"]) =>
+    f === "a whole folder" || f === "unknown"
+      ? "a protected file"
+      : f === "a secret file" || f === "a file of Git"
+        ? "a source file"
+        : f;
+  each((c) => {
+    const one = { ...c, subject: "agent" } as const;
+    const { effect, obligations } = decide(facts(one), undefined, openings);
+    // There the rules cover more than there is, because somebody else looks at every call anyway.
+    if (c.environment === "staging" || c.environment === "production")
+      return assert.ok(effect === "deny" || obligations.separation_of_duties, JSON.stringify(c));
+    const said = documents({ ...one, place: place(c.place), files: about(c.files) });
+    assert.deepEqual({ effect, obligations }, said, JSON.stringify(c));
+  });
+});
+
 const words = (text: string) => text.trim().split(/\s+/);
 const secret = words(`
   .env .env.local apps/api/.envrc config/prod.env certs/server.pem certs/server.key a.p12 a.pfx a.ppk
