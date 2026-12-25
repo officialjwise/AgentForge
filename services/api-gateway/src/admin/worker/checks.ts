@@ -8,7 +8,7 @@ import { external, internal } from "../../common/ids";
 import { see, transaction } from "../../db/transaction";
 import { columns, flaws, publish, type Head, type Row } from "../audit";
 import { concerning } from "../trails";
-import { found, settled, type Finding } from "./findings";
+import { found, settled, type Finding } from "../findings";
 const minute = 60000;
 const batch = 1000,
   batches = 5;

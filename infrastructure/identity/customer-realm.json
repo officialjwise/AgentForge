@@ -3,6 +3,7 @@
   "settings": {
     "displayName": "AgentForge",
     "loginTheme": "agentforge-customer",
+    "accountTheme": "agentforge-customer",
     "emailTheme": "agentforge-customer",
     "enabled": true,
     "sslRequired": "external",
@@ -263,6 +264,9 @@
       "optionalScopes": []
     }
   ],
+  "builtInClients": ["account", "account-console"],
+  "disabledClients": ["admin-cli", "security-admin-console"],
+  "registeredClients": "^svc_[0-9a-z]{26}$",
   "flows": [
     {
       "alias": "agentforge-browser-v3",

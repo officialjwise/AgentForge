@@ -17,6 +17,7 @@ import { prover, Unproven } from "../../src/admin/ceremony/proof";
 import { Recoveries, roleOf } from "../../src/admin/ceremony/recovery";
 import { fingerprint, open, sign } from "../../src/admin/ceremony/request";
 import { Messages } from "../../src/admin/mail";
+import { secretive } from "../../src/admin/trail/document";
 import { Vault } from "../../src/common/crypto";
 import { external, internal, uuid } from "../../src/common/ids";
 import { ceremonies, configuration } from "../../src/config/config";
@@ -42,12 +43,14 @@ async function platform(t: TestContext) {
     await f.close();
   });
   await firstDay(f);
+  const vault = new Vault(settings.mailSecrets);
   const messages = new Messages(
-    new Mailer(new Vault(settings.mailSecrets), settings.webOrigin),
+    new Mailer(vault, settings.webOrigin),
     "https://customers.example.test",
   );
+  const ahead = () => (f.clock.now() - Date.now()) / 1000;
   const of = (name: "bootstrap" | "recovery") =>
-    new Ceremony(name, db, id.issuer, messages, () => (f.clock.now() - Date.now()) / 1000);
+    new Ceremony(name, db, id.issuer, messages, vault, ahead);
   const { privateKey: key, publicKey: anchor } = generateKeyPairSync("ed25519");
   // People outside of the staff who hear of every recovery.
   const contacts = ["advisor", "keys"].map((n) => `${n}.${randomUUID()}@contacts.example.test`);
@@ -79,6 +82,8 @@ async function platform(t: TestContext) {
   return {
     f,
     db,
+    messages,
+    ahead,
     key,
     anchor,
     contacts,
@@ -134,8 +139,9 @@ test("the first owner is appointed once, with a token and a passkey", async (t) 
   const esi = await f.colleague([], "Esi Founder");
   assert.equal((await esi.as("GET", "/admin/v1/staff")).code, "auth.forbidden");
   const from = await f.last();
-  const former = await bootstrap.prepare([], reason);
-  const made = await bootstrap.prepare(["finance_administrator", "super_administrator"], reason);
+  const former = await bootstrap.prepare(esi.email, [], reason);
+  const more = ["finance_administrator", "super_administrator"];
+  const made = await bootstrap.prepare(esi.email.toUpperCase(), more, reason);
   assert.match(made.token, /^afb_[\w-]{43}$/);
   const roles = ["platform_owner", "super_administrator", "finance_administrator"];
   assert.deepEqual(made.roles, roles);
@@ -183,7 +189,7 @@ test("the first owner is appointed once, with a token and a passkey", async (t) 
   assert.deepEqual(done.details, { roles, sessions_ended: 1 });
   assert.deepEqual([done.target_id, done.acr, done.reason], [esi.wire, "phr", reason]);
   assert.deepEqual(entries[1]!.details, { roles, minutes: 30 });
-  assert.ok(!JSON.stringify(entries).includes("afb_"));
+  assert.ok(!/afb_|@/.test(JSON.stringify(entries)), "Neither a token nor an address");
   // It waits to become evidence.
   assert.deepEqual(
     await f.beyond(
@@ -211,9 +217,9 @@ test("the first owner is appointed once, with a token and a passkey", async (t) 
 
   // Never again, not even when nobody holds the role any more.
   await refused(bootstrap.complete(made.token, nobodyAsks), "bootstrap_done");
-  await refused(bootstrap.prepare([], reason), "bootstrap_done");
+  await refused(bootstrap.prepare(esi.email, [], reason), "bootstrap_done");
   await f.empty();
-  await refused(bootstrap.prepare([], reason), "bootstrap_done");
+  await refused(bootstrap.prepare(esi.email, [], reason), "bootstrap_done");
   const readiness = await (
     await f.colleague(["platform_auditor"])
   ).as("GET", "/admin/v1/governance/readiness");
@@ -223,8 +229,8 @@ test("the first owner is appointed once, with a token and a passkey", async (t) 
 
 test("somebody who was never here becomes the first owner", async (t) => {
   const { f, bootstrap } = await platform(t);
-  const { token } = await bootstrap.prepare([], reason);
   const email = "ama.first@staff.example.test";
+  const { token } = await bootstrap.prepare(email, [], reason);
   const prove = () =>
     Promise.resolve({ subject: token.slice(4, 30), email, name: "Ama First", at: new Date() });
   const { person } = await bootstrap.complete(token, prove);
@@ -248,8 +254,9 @@ test("what a token does not do", async (t) => {
   const { f, bootstrap } = await platform(t);
   const esi = await f.colleague([], "Esi Founder");
   const prove = await passkey({ f }, esi);
+  const prepare = (roles: readonly string[] = []) => bootstrap.prepare(esi.email, roles, reason);
   await t.test("it is worth nothing when it is too old", async () => {
-    const { token } = await bootstrap.prepare([], reason);
+    const { token } = await prepare();
     f.clock.pass(30 * 60 - 1);
     // Trying it does not use it up.
     assert.deepEqual((await bootstrap.complete(token, prove, true)).roles, ["platform_owner"]);
@@ -264,28 +271,48 @@ test("what a token does not do", async (t) => {
     for (const wrong of ["", "afb_" + "x".repeat(43), token + "x"])
       await refused(bootstrap.complete(wrong, nobodyAsks), "token_unknown");
   });
+  await t.test("it is worth nothing to anybody else", async () => {
+    const { token } = await prepare();
+    const otto = await f.colleague([], "Otto Other");
+    const before = await everything(f);
+    await refused(bootstrap.complete(token, await passkey({ f }, otto)), "person_mismatch");
+    // Somebody who was never here leaves no account behind either.
+    const stranger = { subject: randomUUID(), email: "eve@staff.example.test", name: "Eve" };
+    const found = () => Promise.resolve({ ...stranger, at: new Date(f.clock.now()) });
+    await refused(bootstrap.complete(token, found), "person_mismatch");
+    const after = await everything(f);
+    assert.deepEqual(
+      Object.keys(after).filter((table) => after[table] !== before[table]),
+      ["platform.audit_events"],
+    );
+    assert.deepEqual((await bootstrap.complete(token, prove, true)).person.id, esi.id);
+    // One that was prepared without a name was never for anybody.
+    await assert.rejects(
+      f.root.query("UPDATE platform.bootstrap_tokens SET person=NULL"),
+      /for_somebody/,
+    );
+  });
   await t.test("it gives no roles that nobody may hold together", async () => {
     for (const roles of [["platform_auditor"], ["super_administrator", "platform_auditor"]])
-      await refused(bootstrap.prepare(roles, reason), "role_conflict");
-    await assert.rejects(bootstrap.prepare(["king"], reason), /No such role: king/);
+      await refused(prepare(roles), "role_conflict");
+    await assert.rejects(prepare(["king"]), /No such role: king/);
     const all = ["super_administrator", "infrastructure_administrator", "security_administrator"];
     const more = ["finance_administrator", "ai_operations_administrator", "release_manager"];
-    const { roles } = await bootstrap.prepare([...all, ...more, "customer_support_agent"], reason);
+    const { roles } = await prepare([...all, ...more, "customer_support_agent"]);
     assert.equal(roles.length, 8);
   });
   await t.test("it does not help a suspended account", async () => {
-    const { token } = await bootstrap.prepare([], reason);
+    const { token } = await prepare();
     await f.beyond("UPDATE platform.users SET status='disabled' WHERE id=$1", [esi.id]);
     await refused(bootstrap.complete(token, prove), "account_disabled");
     await f.beyond("UPDATE platform.users SET status='active' WHERE id=$1", [esi.id]);
     assert.deepEqual(await rolesOf(f, esi.id), []);
   });
-  await t.test("two people with the same token do not both become owners", async () => {
-    const { token } = await bootstrap.prepare([], reason);
-    const other = await passkey({ f }, await f.colleague([], "Otto Other"));
+  await t.test("shown twice at the same moment, it appoints once", async () => {
+    const { token } = await prepare();
     const both = await Promise.allSettled([
       bootstrap.complete(token, prove),
-      bootstrap.complete(token, other),
+      bootstrap.complete(token, prove),
     ]);
     const failed = both.filter((r) => r.status === "rejected");
     assert.deepEqual(
@@ -309,9 +336,10 @@ test("a dry run tries everything and leaves nothing behind", async (t) => {
     await work();
     assert.deepEqual(await everything(f), before);
   };
-  await same(() => bootstrap.prepare(["super_administrator"], reason, true));
-  await same(() => refused(bootstrap.prepare(["platform_auditor"], reason, true), "role_conflict"));
-  const { token } = await bootstrap.prepare([], reason);
+  const prepare = (roles: string[], dry = true) => bootstrap.prepare(esi.email, roles, reason, dry);
+  await same(() => prepare(["super_administrator"]));
+  await same(() => refused(prepare(["platform_auditor"]), "role_conflict"));
+  const { token } = await prepare([], false);
   const prove = await passkey(p, esi),
     next = await passkey(p, ama);
   await same(() => bootstrap.complete(token, prove, true));
@@ -554,7 +582,8 @@ test("a lost owner is replaced after everybody was told and the waiting period i
   const entries = await f.trail(from);
   assert.deepEqual(entries.map(brief), [
     ["ceremony", "recovery", "recovery.request", "denied", "person_mismatch"],
-    // The waiting period that this recovery relies on.
+    // The waiting period that this recovery relies on, and its key and contacts.
+    ["ceremony", "recovery", "owner_decision.adopt", "allowed", null],
     ["ceremony", "recovery", "owner_decision.adopt", "allowed", null],
     ["ceremony", "recovery", "recovery.request", "allowed", null],
     // Whoever looked at the list in between.
@@ -567,7 +596,7 @@ test("a lost owner is replaced after everybody was told and the waiting period i
     ["ceremony", "recovery", "recovery.complete", "denied", "person_mismatch"],
     ["ceremony", "recovery", "recovery.complete", "allowed", null],
   ]);
-  const [, adopted, asked] = entries;
+  const [, adopted, , asked] = entries;
   assert.deepEqual(
     [adopted!.target_id, adopted!.details],
     ["recovery_wait", { revision: 1, changes: [{ field: "minutes", from: null, to: "120" }] }],
@@ -1086,9 +1115,137 @@ test("a key that was replaced, and a waiting period that was changed", async (t)
   );
 });
 
+test("another key or other contacts leave a trace, and those who would hear nothing more are told", async (t) => {
+  const p = await platform(t);
+  const { f, db, messages, ahead, anchor, contacts, recovery, deciding } = p;
+  const petra = await f.colleague(["platform_owner"], "Petra Owner"),
+    nana = await f.colleague([], "Nana Gone");
+  await f.beyond("UPDATE platform.users SET status='disabled' WHERE id=$1", [nana.id]);
+  const news = async (address: string) =>
+    (await f.mails(address, "staff.recovery_changed")).map((m) => [
+      m.values.change,
+      m.values.link ?? null,
+    ]);
+  const kept = async () =>
+    (
+      await f.root.query<{ revision: number; anchor: string; contacts: Buffer }>(
+        "SELECT revision,anchor,contacts FROM platform.recovery_settings ORDER BY revision",
+      )
+    ).rows;
+  const from = await f.last();
+  await recovery.adopt();
+  await recovery.adopt();
+  // The same people in another order and spelling. And one of the two alone begins no recovery.
+  const same = [...contacts].reverse().map((a) => a.toUpperCase());
+  await deciding({ anchor, wait: 120, contacts: [...same, contacts[0]!] }).adopt();
+  await deciding({ anchor, wait: 120 }).adopt();
+  await deciding({ wait: 120, contacts: ["nobody@elsewhere.example.test"] }).adopt();
+  assert.equal((await kept()).length, 1);
+  const link = id.webOrigin + "/recovery",
+    first = ["The first key and the first contacts", link];
+  assert.deepEqual(await news(petra.email), [first]);
+  for (const address of contacts) assert.deepEqual(await news(address), []);
+
+  // Somebody with access to the deployment brings a key and a friend of their own.
+  const { publicKey } = generateKeyPairSync("ed25519");
+  const friend = randomUUID() + "@elsewhere.example.test";
+  await deciding({ anchor: publicKey, wait: 1, contacts: [friend] }).adopt();
+  const both = "Another key and other contacts";
+  assert.deepEqual(await news(petra.email), [first, [both, link]]);
+  // The former contacts hear it as the last thing, and have nothing to open.
+  for (const address of contacts) assert.deepEqual(await news(address), [[both, null]]);
+  for (const address of [friend, nana.email]) assert.deepEqual(await news(address), []);
+  await deciding({ anchor, wait: 120, contacts: [friend] }).adopt();
+  await recovery.adopt();
+  const later = ["Another key", "Other contacts"];
+  assert.deepEqual(
+    await news(friend),
+    later.map((change) => [change, null]),
+  );
+  assert.deepEqual((await news(petra.email)).slice(2), [
+    [later[0], link],
+    [later[1], link],
+  ]);
+
+  // The trail says which key it was, and names nobody.
+  const entries = (await f.trail(from)).filter((e) => e.target_id === "recovery_settings");
+  const [own, other] = [fingerprint(anchor), fingerprint(publicKey)];
+  const changed = entries.map((e) => e.details.changes as { field: string; from: any; to: any }[]);
+  assert.deepEqual(
+    changed.map((list) => list.map((c) => c.field)),
+    [["key", "contacts"], ["key", "contacts"], ["key"], ["contacts"]],
+  );
+  assert.deepEqual(
+    changed.slice(0, 3).map(([c]) => [c!.from, c!.to]),
+    [
+      [null, own],
+      [own, other],
+      [other, own],
+    ],
+  );
+  const [begun, swapped, , back] = changed;
+  assert.match(begun![1]!.to, /^hmac-sha256:[0-9a-f]{64}$/);
+  assert.equal(swapped![1]!.from, begun![1]!.to);
+  assert.deepEqual([back![0]!.from, back![0]!.to], [swapped![1]!.to, begun![1]!.to]);
+  assert.deepEqual(
+    entries.map((e) => [e.actor_id, e.details.revision, e.details.contacts]),
+    [
+      ["recovery", 1, 2],
+      ["recovery", 2, 1],
+      ["recovery", 3, 1],
+      ["recovery", 4, 2],
+    ],
+  );
+  assert.ok(!JSON.stringify(entries).includes("@"));
+  assert.ok(!secretive(entries.map((e) => e.details)), "An export shows it");
+  for (const { contacts: sealed } of await kept())
+    assert.ok(!sealed.toString("latin1").includes("example.test"), "Nobody reads it in the table");
+  for (const change of [
+    "UPDATE platform.recovery_settings SET anchor='x'",
+    "DELETE FROM platform.recovery_settings",
+  ])
+    await assert.rejects(f.root.query(change), { code: "AF003" });
+  // With another secret nobody knows whether it is the same list, so it counts as another one.
+  const vault = new Vault(["another secret of the same length"]);
+  const decided = { anchor, wait: 120, contacts };
+  await new Recoveries(
+    new Ceremony("recovery", db, id.issuer, messages, vault, ahead),
+    decided,
+  ).adopt();
+  assert.equal((await kept()).length, 5);
+  assert.deepEqual((await news(petra.email)).at(-1), [later[1], link]);
+});
+
+test("a recovery takes somebody outside of the staff who hears of it", async (t) => {
+  const p = await platform(t);
+  const { f, anchor, contacts, deciding, request } = p;
+  const petra = await f.colleague(["platform_owner"], "Petra Owner"),
+    nana = await f.colleague([], "Nana Gone"),
+    ama = await f.colleague([], "Ama Next");
+  await f.beyond("UPDATE platform.users SET status='disabled' WHERE id=$1", [nana.id]);
+  const text = await request(ama),
+    next = await passkey(p, ama);
+  const asked = (named: string[], given = text, prove = next) =>
+    deciding({ anchor, wait: 120, contacts: named }).request(given, prove);
+  // Whoever works here, whoever did, and the person whom it is for.
+  const inside = [petra.email.toUpperCase(), nana.email, ama.email];
+  await refused(asked(inside), "contacts_are_staff");
+  // Somebody who comes for the first time is no witness of their own recovery either.
+  const kofi = { email: "kofi.new@staff.example.test", name: "Kofi New" };
+  const arrives = () =>
+    Promise.resolve({ ...kofi, subject: randomUUID(), at: new Date(f.clock.now()) });
+  await refused(asked([kofi.email], await request(kofi), arrives), "contacts_are_staff");
+  for (const address of inside) assert.deepEqual(await f.mails(address, "staff.recovery"), []);
+  const { rows } = await f.root.query("SELECT 1 FROM platform.users WHERE email=$1", [kofi.email]);
+  assert.equal(rows.length, 0);
+  // The request was not used up by it, and one person outside is enough.
+  assert.match((await asked([...inside, contacts[0]!])).id, /^rcv_/);
+  assert.equal((await f.mails(contacts[0]!, "staff.recovery")).length, 1);
+});
+
 test("a contact who belongs to the staff is told once", async (t) => {
   const p = await platform(t);
-  const { f, anchor, deciding, request } = p;
+  const { f, anchor, contacts, deciding, request } = p;
   const petra = await f.colleague(["platform_owner"], "Petra Owner"),
     otto = await f.colleague([], "Otto Gone"),
     ama = await f.colleague([], "Ama Next");
@@ -1096,7 +1253,7 @@ test("a contact who belongs to the staff is told once", async (t) => {
   const named = deciding({
     anchor,
     wait: 120,
-    contacts: [petra.email.toUpperCase(), otto.email],
+    contacts: [petra.email.toUpperCase(), otto.email, contacts[0]!],
   });
   await named.request(await request(ama), await passkey(p, ama));
   const links = async (address: string) =>
@@ -1166,7 +1323,7 @@ test("one person decides alone again only after a recovery", async (t) => {
 test("nothing that answers requests can do what a ceremony does", async (t) => {
   const { f, bootstrap, recovery, request, ...p } = await platform(t);
   const ama = await f.colleague([], "Ama Next");
-  await bootstrap.prepare([], reason);
+  await bootstrap.prepare(ama.email, [], reason);
   await recovery.request(await request(ama), await passkey({ f }, ama));
   assert.deepEqual(
     operations.filter((o) => /recover|bootstrap/.test(o.path + o.id)).map((o) => [o.method, o.id]),
@@ -1183,11 +1340,21 @@ test("nothing that answers requests can do what a ceremony does", async (t) => {
   t.after(() => Promise.all(others.slice(1).map((db) => db.end())));
   const statements: [string, unknown[]][] = [
     ["SELECT token_hash FROM platform.bootstrap_tokens", []],
+    ["SELECT person FROM platform.bootstrap_tokens", []],
     [
-      `INSERT INTO platform.bootstrap_tokens (id,token_hash,roles,reason,created_at,expires_at)
- VALUES (gen_random_uuid(),$1,'{platform_owner}',$2,now(),now()+interval '1 hour')`,
-      [Buffer.alloc(32), reason],
+      `INSERT INTO platform.bootstrap_tokens (id,token_hash,person,roles,reason,created_at,expires_at)
+ VALUES (gen_random_uuid(),$1,$2,'{platform_owner}',$3,now(),now()+interval '1 hour')`,
+      [Buffer.alloc(32), ama.email, reason],
     ],
+    ["UPDATE platform.bootstrap_tokens SET person=$1", [ama.email]],
+    ["SELECT contacts FROM platform.recovery_settings", []],
+    [
+      `INSERT INTO platform.recovery_settings (revision,anchor,contacts,adopted_at,audit_id)
+ VALUES (9,'x',$1,now(),gen_random_uuid())`,
+      [Buffer.alloc(32)],
+    ],
+    ["UPDATE platform.recovery_settings SET anchor='x'", []],
+    ["DELETE FROM platform.recovery_settings", []],
     ["UPDATE platform.bootstrap_tokens SET redeemed_at=now(),redeemed_by=$1", [ama.id]],
     [
       `INSERT INTO platform.recoveries (id,outcome,user_id,request_hash,anchor,reason,requested_at,
@@ -1347,16 +1514,19 @@ test("the commands, as somebody with access to the deployment runs them", async 
     const [code] = await end;
     return { code, ...said };
   }
-  const why = ["--reason", reason];
+  const why = ["--reason", reason],
+    who = ["--person", "ama.first@staff.example.test"];
   await t.test("a wrong call says what is possible", async () => {
     const calls = [
       [],
       ["king"],
       ["bootstrap"],
       ["bootstrap", "prepare"],
-      ["bootstrap", "prepare", "--reason", "short"],
-      ["bootstrap", "prepare", ...why, "--roles", "king"],
-      ["bootstrap", "prepare", ...why, "--force"],
+      ["bootstrap", "prepare", ...why],
+      ["bootstrap", "prepare", ...why, "--person", "Ama First"],
+      ["bootstrap", "prepare", ...who, "--reason", "short"],
+      ["bootstrap", "prepare", ...who, ...why, "--roles", "king"],
+      ["bootstrap", "prepare", ...who, ...why, "--force"],
       ["recovery", "sign", "--outcome", "everything"],
       ["recovery", "request"],
       ["recovery", "cancel"],
@@ -1373,15 +1543,19 @@ test("the commands, as somebody with access to the deployment runs them", async 
     const tried = await run(["bootstrap", "--dry-run"]);
     assert.deepEqual([tried.code, tried.out], [0, ""]);
     assert.match(tried.err, /Nothing was changed/);
-    const held = await run(["bootstrap", "prepare", ...why, "--roles", "platform_auditor"]);
+    const prepare = ["bootstrap", "prepare", ...who, ...why];
+    const held = await run([...prepare, "--roles", "platform_auditor"]);
     assert.deepEqual([held.code, held.out], [1, ""]);
     assert.match(held.err, /^Refused: .*\(role_conflict\)$/m);
-    const made = await run(["bootstrap", "prepare", ...why, "--roles", "super_administrator"]);
+    const made = await run([...prepare, "--roles", "super_administrator"]);
     assert.equal(made.code, 0, made.err);
     assert.match(made.out, /^afb_[\w-]{43}\n$/);
     const wrong = await run(["bootstrap", "complete"], { input: "afb_nothing\n" });
     assert.deepEqual([wrong.code, wrong.out], [1, ""]);
     assert.match(wrong.err, /token_unknown/);
+    const other = await run(["bootstrap", "complete"], { input: made.out, who: kofi });
+    assert.deepEqual([other.code, other.out], [1, ""]);
+    assert.match(other.err, /person_mismatch/);
     const done = await run(["bootstrap", "complete"], { input: made.out, who: ama });
     assert.deepEqual([done.code, done.out], [0, ""], done.err);
     assert.match(done.err, /Ama First \(stf_\w+\) holds: Platform Owner, Super Administrator/);

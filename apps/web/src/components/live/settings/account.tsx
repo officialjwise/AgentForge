@@ -4,7 +4,6 @@ import { LogOut } from "lucide-react";
 import { useState } from "react";
 import { Alert, Avatar, Badge, Button, SelectField, TextField } from "@agentforge/ui/react";
 import {
-  answerInvitation,
   getMe,
   leaveOrganization,
   listMyInvitations,
@@ -15,7 +14,7 @@ import {
   type Membership,
   type ProfileChange,
 } from "@/api/account";
-import { apiClient, newIdempotencyKey } from "@/api/client";
+import { apiClient } from "@/api/client";
 import { Time } from "@/components/Time";
 import { InlineConfirm } from "@/components/settings/InlineConfirm";
 import { PersonalScopeLine, Row, SettingsGroup } from "@/components/settings/layout";
@@ -23,6 +22,7 @@ import { useUnsavedChanges } from "@/components/settings/settings-context";
 import { ORG_STATUS_LABELS } from "@/lib/org-status";
 import { describeProblem, type Problem } from "@/lib/problems";
 import { ORG_ROLE_LABELS } from "@/lib/roles";
+import { UNSAFE_TEXT } from "@/lib/text-rules";
 import { timeZoneOptions } from "@/lib/time-zones";
 import {
   AccountActionBanner,
@@ -30,6 +30,7 @@ import {
   Loading,
   LiveProblem,
   useNow,
+  useInvitationDecision,
   useRead,
 } from "./shared";
 
@@ -64,8 +65,6 @@ export function LiveAccountPanel() {
 /* Profile ------------------------------------------------------------------------------------ */
 
 const LIMITS = { display_name: 100, title: 100 } as const;
-/** The contract's text rule: no control, line or direction characters (they could disguise a name). */
-const UNSAFE = /[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/;
 
 type Draft = { display_name: string; title: string; time_zone: string };
 type FieldErrors = Partial<Record<keyof Draft, string>>;
@@ -90,7 +89,7 @@ export function validateProfile(draft: Draft): FieldErrors {
   const errors: FieldErrors = {};
   for (const field of ["display_name", "title"] as const) {
     const value = draft[field].trim();
-    if (UNSAFE.test(value)) errors[field] = "Remove line breaks and control characters.";
+    if (UNSAFE_TEXT.test(value)) errors[field] = "Remove line breaks and control characters.";
     else if (value.length > LIMITS[field])
       errors[field] = `This can be at most ${LIMITS[field]} characters.`;
   }
@@ -444,19 +443,10 @@ function InvitationRow({
   now: string;
   onAnswered: (accepted: boolean) => void;
 }) {
-  // One key per decision, kept when the same answer is sent again (for example after a step-up).
-  const [keys] = useState(() => ({ accept: newIdempotencyKey(), decline: newIdempotencyKey() }));
   const [confirmDecline, setConfirmDecline] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | null>(null);
-  const answer = async (kind: "accept" | "decline") => {
-    setBusy(true);
-    setProblem(null);
-    const result = await answerInvitation(apiClient(), kind, i.id, keys[kind]);
-    setBusy(false);
-    if (result.ok) onAnswered(kind === "accept");
-    else setProblem(result.problem);
-  };
+  const { busy, problem, answer } = useInvitationDecision(i.id, (joined) =>
+    onAnswered(joined !== null),
+  );
   return (
     <li className="sd-list-row">
       <div className="sd-list-main">

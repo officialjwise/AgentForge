@@ -2,6 +2,7 @@
 import { after, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { finish, random, start } from "../pages.mjs";
+import { Passkey } from "./passkey.mjs";
 import {
   account,
   address,
@@ -10,9 +11,11 @@ import {
   forgotPassword,
   kc,
   letters,
+  openLink,
   Page,
   registered,
   remove,
+  sendLink,
   signIn,
   staff,
 } from "./people.mjs";
@@ -150,28 +153,40 @@ describe("messages of the identity provider", { concurrency: true }, () => {
     const changed = await kc.get(who.path);
     assert.deepEqual([changed.email, changed.emailVerified], [next, true]);
   });
-  for (const [client, audience, subject] of [
-    [customer, "customer", "Finish securing your AgentForge account"],
-    [staff, "staff", "Set up your AgentForge staff account"],
+  for (const [client, audience, subject, asked, steps] of [
+    [
+      customer,
+      "customer",
+      "Finish securing your AgentForge account",
+      ["CONFIGURE_TOTP", "UPDATE_PASSWORD"],
+      "Set up an authenticator app, Choose a new password",
+    ],
+    // What the relay sends to somebody who was invited. An app is no longer among the steps for staff.
+    [
+      staff,
+      "staff",
+      "Set up your AgentForge staff account",
+      ["VERIFY_EMAIL", "UPDATE_PASSWORD", "webauthn-register"],
+      "Verify your email address, Choose a new password, Add a passkey",
+    ],
   ])
     it(`names the steps an administrator asks for (${audience})`, async () => {
       const who = await account("asked", { client });
-      await kc.put(who.path + "/execute-actions-email", ["CONFIGURE_TOTP", "UPDATE_PASSWORD"]);
+      await kc.put(who.path + "/execute-actions-email", asked);
       const [letter] = await exactly(who.email, 1);
       looks(letter, audience);
       assert.equal(letter.subject, subject);
-      assert.match(letter.text, /Steps: Set up an authenticator app, Choose a new password\n/);
+      assert.ok(letter.text.includes(`Steps: ${steps}\n`), letter.text);
       assert.match(letter.text, /expires after 4 hours\./);
       for (const own of [/platform administration/, /Staff accounts have no recovery codes\./])
         assert.equal(own.test(letter.text), audience === "staff");
     });
   it("speaks to staff in their own words", async () => {
-    const who = await account("staffapp", { client: staff });
-    const page = await signIn(who, staff);
-    const shared = /name="totpSecret" value="([^"]+)"/.exec(page.html)[1];
-    await page.submit("kc-totp-settings-form", { totp: code(shared) });
-    const [letter] = await exactly(who.email, 1);
+    const who = await account("staffkey", { client: staff });
+    await new Passkey().register(await openLink(await sendLink(who, staff, ["webauthn-register"])));
+    const [letter] = await exactly(who.email, 2);
     looks(letter, "staff");
+    assert.match(letter.text, /A passkey was added/);
     assert.match(letter.text, /Tell AgentForge platform security right away\./);
     assert.doesNotMatch(letter.text, /Forgot password/);
   });

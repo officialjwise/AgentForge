@@ -40,16 +40,10 @@ import {
 import { RESERVED_SLUGS } from "@/preview/routes";
 import { usePreviewState, useStore } from "@/preview/store";
 import { BRAND_PANEL, Standalone } from "@/components/workspace/gates";
+import { destinationFor } from "@/lib/org-address";
 
-export { safeReturn, withReturn, ProviderMark };
+export { safeReturn, withReturn, ProviderMark, destinationFor };
 import type { AuthStep } from "@/preview/auth-steps";
-
-/** Where to go after choosing an organization: the saved destination when it belongs to that organization. */
-export function destinationFor(slug: string, ret: string | null): string {
-  if (ret && (ret === `/${slug}` || ret.startsWith(`/${slug}/`) || ret.startsWith(`/${slug}?`)))
-    return ret;
-  return `/${slug}`;
-}
 
 function useReturn(): { ret: string | null; rejected: boolean } {
   const search = useSearchParams();

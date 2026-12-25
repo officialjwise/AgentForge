@@ -12,6 +12,7 @@ export type AccountSession = components["schemas"]["AccountSession"];
 export type Membership = components["schemas"]["Membership"];
 export type InvitationOffer = components["schemas"]["InvitationOffer"];
 export type OrganizationRole = Membership["role"];
+export type Organization = components["schemas"]["Organization"];
 
 /** One page of a list, and where the next one starts. */
 export interface Page<T> {
@@ -57,6 +58,23 @@ export function updateMe(
   );
 }
 
+/**
+ * Remembers the organization that opens first next time. A convenience that gives no right; the
+ * server accepts only an organization of this person's.
+ */
+export function rememberOrganization(
+  client: ApiClient,
+  revision: number,
+  orgId: string,
+): Promise<ApiResult<Me>> {
+  return call(client, () =>
+    client.PATCH("/api/v1/me", {
+      params: { header: { "If-Match": `"${revision}"` } },
+      body: { last_organization_id: orgId },
+    }),
+  );
+}
+
 export async function listMySessions(
   client: ApiClient,
   cursor: string | null = null,
@@ -82,8 +100,9 @@ export function endOtherSessions(client: ApiClient): Promise<ApiResult<unknown>>
 export async function listMyOrganizations(
   client: ApiClient,
   cursor: string | null = null,
+  limit?: number,
 ): Promise<ApiResult<Page<Membership>>> {
-  const query = cursor ? { cursor } : {};
+  const query = { ...(cursor ? { cursor } : {}), ...(limit ? { limit } : {}) };
   return page(
     await call(client, () => client.GET("/api/v1/me/organizations", { params: { query } })),
   );
@@ -109,20 +128,20 @@ export async function listMyInvitations(
 /**
  * Accepts or declines an invitation addressed to this person, by its ID. `key` is the
  * `Idempotency-Key` of this one decision: pass the same key when the same answer is sent again.
+ * Accepting gives the organization joined; declining gives null.
  */
-export function answerInvitation(
+export async function answerInvitation(
   client: ApiClient,
   answer: "accept" | "decline",
   invitationId: string,
   key: string = newIdempotencyKey(),
-): Promise<ApiResult<unknown>> {
+): Promise<ApiResult<Organization | null>> {
   const init = {
     params: { header: { "Idempotency-Key": key } },
     body: { invitation_id: invitationId },
   };
-  return call(client, () =>
-    answer === "accept"
-      ? client.POST("/api/v1/invitations/accept", init)
-      : client.POST("/api/v1/invitations/decline", init),
-  );
+  if (answer === "accept")
+    return call(client, () => client.POST("/api/v1/invitations/accept", init));
+  const result = await call(client, () => client.POST("/api/v1/invitations/decline", init));
+  return result.ok ? { ok: true, data: null, response: result.response } : result;
 }

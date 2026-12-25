@@ -3,7 +3,7 @@
 // account happens at the provider. The passkey is made of software (infrastructure/identity/test/
 // passkey.mjs) and the people are synthetic. Everything that they talk to is the real thing.
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -11,7 +11,9 @@ import { pathToFileURL } from "node:url";
 import type { Role } from "../../src/admin/authz/engine";
 import { Bootstrap } from "../../src/admin/ceremony/bootstrap";
 import { Ceremony } from "../../src/admin/ceremony/ceremony";
-import { prover, Unproven, type Invitation } from "../../src/admin/ceremony/proof";
+import { prover, type Invitation } from "../../src/admin/ceremony/proof";
+import { Recoveries } from "../../src/admin/ceremony/recovery";
+import { sign } from "../../src/admin/ceremony/request";
 import { Messages } from "../../src/admin/mail";
 import { workers } from "../../src/admin/worker/workers";
 import { Vault } from "../../src/common/crypto";
@@ -78,9 +80,20 @@ test("the administration with Keycloak", async (t) => {
   // Somebody who has an account and a passkey, and has never opened the console.
   async function colleague(name: string): Promise<Person> {
     const who = { ...(await people.account(name, { client: people.staff })), key: undefined };
-    const url = `${who.path}/execute-actions-email?client_id=${id.webClient}`;
-    await people.kc.put(url, ["webauthn-register"]);
+    await setUp(await people.sendLink(who, people.staff, ["webauthn-register"]), who);
+    return who;
+  }
+  // Somebody whom only the administrator of the realm can make: the first owner, and whoever a recovery
+  // is for. There is no password that anybody else would know. The administrator makes the account and
+  // sends the link from Keycloak's own console, which names no application.
+  async function outsider(name: string): Promise<Person> {
+    const made = await people.account(name, { client: people.staff, invited: true });
+    const who: Person = { ...made, password: "", key: undefined };
+    assert.deepEqual(await credentials(who), []);
+    const steps = ["VERIFY_EMAIL", "UPDATE_PASSWORD", "webauthn-register"];
+    await people.kc.put(who.path + "/execute-actions-email", steps);
     await setUp(await people.linkSentTo(who.email), who);
+    assert.deepEqual(await credentials(who), ["password", "webauthn"]);
     return who;
   }
   // From the console's address through the provider's pages and back. It says what was asked for.
@@ -137,6 +150,11 @@ test("the administration with Keycloak", async (t) => {
 
   // Somebody at a command line. The address is opened in a browser that the command knows nothing of.
   const settings = ceremonies(process.env);
+  const vault = new Vault(settings.mailSecrets);
+  const messages = new Messages(
+    new Mailer(vault, settings.webOrigin),
+    "https://customers.example.test",
+  );
   function atTheCommandLine(who: Person, enter: (page: any) => Promise<unknown>) {
     let seen: Promise<unknown> = Promise.resolve();
     const invited = async ({ address, code }: Invitation) => {
@@ -166,13 +184,14 @@ test("the administration with Keycloak", async (t) => {
   await t.test(
     "the first owner shows a passkey at the command line, and is the owner",
     async () => {
-      const who = await colleague("petra");
-      const messages = new Messages(
-        new Mailer(new Vault(settings.mailSecrets), settings.webOrigin),
-        "https://customers.example.test",
+      const who = await outsider("petra");
+      const first = new Bootstrap(
+        new Ceremony("bootstrap", ownerDb, id.issuer, messages, vault),
+        30,
       );
-      const first = new Bootstrap(new Ceremony("bootstrap", ownerDb, id.issuer, messages), 30);
-      const { token } = (await first.prepare(["super_administrator"], reason)) as { token: string };
+      const { token } = (await first.prepare(who.email, ["super_administrator"], reason)) as {
+        token: string;
+      };
       const { person, roles } = (await first.complete(
         token,
         atTheCommandLine(who, (page) => who.key.use(page)),
@@ -194,31 +213,22 @@ test("the administration with Keycloak", async (t) => {
       petra = { ...seen, who };
     },
   );
-  await t.test("an authenticator app is not a passkey, and leads to one", async () => {
+  await t.test("an authenticator app is not a passkey, and leads to none", async () => {
     const who = await people.account("app", { client: people.staff, app: true });
     const b = new Console(f, undefined as never);
     const a = await b.ask("GET", LOGIN + "?return=/staff");
     const page = await new Page().open(String(a.headers.location));
     await page.submit("kc-form-login", { username: who.email, password: who.password });
     await page.submit("kc-otp-login-form", { otp: people.code() });
-    assert.deepEqual([page.title, page.left], ["Add a passkey", undefined]);
-    who.key = new Passkey();
-    await who.key.register(page);
-    // Adding one is not using it, so the browser goes back to the provider before it gets a session.
-    const back = await b.ask("GET", page.left.pathname + page.left.search);
-    const next = String(back.headers.location);
-    assert.ok(next.startsWith(base), next.split("?")[0]);
-    assert.deepEqual([b.jar.has(cookie), back.status], [false, 302]);
-    const seen = await signIn(who, b, page, next);
+    // Whoever found out the password and a code would add a passkey of their own on the next page.
+    assert.deepEqual([page.title, page.left], ["Add your passkey first", undefined]);
+    assert.deepEqual([b.jar.has(cookie), await credentials(who)], [false, ["otp", "password"]]);
+    // With a link they add their own, and only that opens the console.
+    who.key = undefined;
+    await setUp(await people.sendLink(who, people.staff, ["webauthn-register"]), who);
+    const seen = await signIn(who);
     assert.deepEqual([seen.asked, seen.to], [["password", "code", "passkey"], "/staff"]);
     assert.equal(seen.session.json.acr, "phr");
-    // The commands accept no less.
-    const other = await people.account("line", { client: people.staff, app: true });
-    const prove = atTheCommandLine(other, async (page) => {
-      await page.submit("kc-otp-login-form", { otp: people.code() });
-      await new Passkey().register(page);
-    });
-    await assert.rejects(prove(), Unproven);
   });
   await t.test("no token opens the administration, whoever it was made for", async () => {
     const staff = await signedInAt(petra.who);
@@ -378,6 +388,42 @@ test("the administration with Keycloak", async (t) => {
     assert.deepEqual([second.json, second.headers["idempotent-replayed"]], [first.json, "true"]);
     await work();
     assert.equal((await sessions(fiona.who)).length, 0);
+  });
+  await t.test("a recovered owner is not locked out, and the lost one is", async () => {
+    const ama = await outsider("ama");
+    const { privateKey, publicKey: anchor } = generateKeyPairSync("ed25519");
+    let passed = 0;
+    const recovery = new Recoveries(
+      new Ceremony("recovery", ownerDb, id.issuer, messages, vault, () => passed),
+      { anchor, wait: 120, contacts: [`advisor.${people.run}@contacts.example.test`] },
+    );
+    const request = await sign(privateKey, {
+      ...{ issuer: id.issuer, outcome: "owner", person: ama.email, replaces: petra.who.email },
+      reason: "The only owner lost both of their security keys",
+    });
+    const prove = atTheCommandLine(ama, (page) => ama.key.use(page));
+    await recovery.request(request, prove);
+    // Nothing before its time. The passkey is asked for once more at the end.
+    const early = await signIn(ama);
+    assert.deepEqual((await early.b.ask("GET", ME)).json.roles, []);
+    passed = 121 * 60;
+    assert.equal((await recovery.complete(prove)).role, "platform_owner");
+    // What the command asked for is due two hours from now as well.
+    await f.root.query("UPDATE platform.provider_jobs SET available_at=now() WHERE state='queued'");
+    await work();
+    await nextSecond();
+    const seen = await signIn(ama);
+    assert.deepEqual([seen.to, seen.session.json.acr], ["/staff", "phr"]);
+    const { roles } = (await seen.b.ask("GET", ME)).json;
+    assert.deepEqual(
+      roles.map((r: { role: string; origin: string }) => [r.role, r.origin]),
+      [["platform_owner", "recovery"]],
+    );
+    const { email, password, path } = petra.who;
+    const lost = await start(people.staff);
+    await lost.submit("kc-form-login", { username: email, password });
+    assert.equal(lost.left, undefined);
+    assert.equal((await people.kc.get(path)).enabled, false);
   });
   // A token of the kind that the provider gives to the console, which keeps it to itself.
   async function signedInAt(who: Person) {

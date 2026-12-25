@@ -15,7 +15,7 @@ const tool = (name: string) =>
   import(pathToFileURL(resolve("../../infrastructure/identity", name)).href) as Promise<any>;
 
 test("the identity provider goes away and comes back", async (t) => {
-  const { Page, arrive, exchange } = await tool("pages.mjs");
+  const { Page, arrive, exchange, leave } = await tool("pages.mjs");
   const { base, compose } = await tool("cli.mjs");
   const { reachable } = await tool("provision.mjs");
   const people = await tool("test/people.mjs");
@@ -45,6 +45,7 @@ test("the identity provider goes away and comes back", async (t) => {
     signIn: id.webOrigin + "/auth/sign-in",
     sessions: "control.web_sessions",
     of: people.customer,
+    lines: f.lines,
   };
   const colleague = {
     b: new Console(s, elsewhere),
@@ -53,6 +54,7 @@ test("the identity provider goes away and comes back", async (t) => {
     signIn: staff.webOrigin + "/auth/sign-in",
     sessions: "platform.web_sessions",
     of: people.staff,
+    lines: s.lines,
   };
   const both = [customer, colleague];
   type Side = (typeof both)[number];
@@ -105,7 +107,8 @@ test("the identity provider goes away and comes back", async (t) => {
     keycloak("start");
     await reachable(base);
     away = false;
-    // It is slow at first, and a renewal that takes too long can cost somebody the session.
+    // It is slow at first. A renewal that takes too long can cost somebody the session, and a sign-out
+    // that takes too long sends the browser to the provider.
     for (const { of } of both) {
       const page = await people.signIn(
         await people.account("first", { client: of, app: true }),
@@ -113,7 +116,8 @@ test("the identity provider goes away and comes back", async (t) => {
       );
       await page.submit("kc-otp-login-form", { otp: people.code() });
       const { refresh_token } = await arrive(of, page);
-      await exchange(of, { grant_type: "refresh_token", refresh_token });
+      const renewed = await exchange(of, { grant_type: "refresh_token", refresh_token });
+      await leave(of, renewed.refresh_token);
     }
     clock.pass(31);
     assert.deepEqual(await ready(), [well, well]);
@@ -124,7 +128,8 @@ test("the identity provider goes away and comes back", async (t) => {
       const key = randomUUID(),
         out = x.api + "/sessions/current/revoke";
       const a = await x.b.ask("POST", out, { key });
-      assert.deepEqual([a.status, a.json], [200, { end_session_url: null }], x.api);
+      const why = x.lines.filter((line) => line.includes("identity.provider_failed")).at(-1);
+      assert.deepEqual([a.status, a.json], [200, { end_session_url: null }], x.api + " " + why);
     }
   });
 });

@@ -6,6 +6,75 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, sixth slice: the invitation link in the live app
+
+- `/auth/invitation` is the page an invitation's email links to (`#token=…`). The token is read
+  from the fragment, removed from the address bar at once, kept in memory for the page load and
+  sent once, in the body of `POST /api/v1/invitations/lookup`. Every link that can't be used shows
+  the same state, without a reason.
+- Signed out, the page offers "Sign in to accept" and creating an account. The API remembers the
+  invitation in a short-lived cookie, and the root opens `/auth/invitation` again when
+  `GET /api/v1/invitations/pending` finds it, so the person returns to it after signing in.
+- Signed in, it says when the invitation is for another address or the person is already a
+  member, asks for a confirmed address, and accepts or declines by the invitation's ID. Accepting
+  remembers the organization and opens it.
+
+### Corrections after the security review of the platform administration (2026-12-24)
+
+An independent review of Phase 3C named fourteen points. They and what became of each are in the
+[evidence](docs/evidence/phase-3c/README.md#the-security-review). In short:
+
+- Staff: only a link adds a first passkey, and without a passkey a password opens nothing. Keycloak's
+  own applications are switched off for them, and they cannot change the name that a customer sees.
+  A second link waits until the first one is over, and a passkey that no link and no visit from the
+  console explains is reported.
+- First owner: the setup token is for one named person (`pnpm admin:bootstrap prepare --person`).
+- Recovery: one contact at least is somebody outside of the staff. Another key or other contacts are
+  written down, and the staff and the former contacts get an email.
+- Support: a ticket ends with an idle session. The database compares an emergency access with every
+  part of its approval, and a customer whom no message can reach is a finding.
+- Nobody closes a finding about themselves, and a warning gets through however many messages were
+  sent before it.
+- The administration's contract has one more kind of finding, `customer_not_told`. The customers'
+  contract did not change. Migration 0023, two more emails.
+- After updating, run `pnpm setup:dev` once. Setup tokens for a first owner that were not used yet
+  are worthless afterwards. For a first passkey on your machine there is
+  `pnpm identity:setup-link <address>`; an authenticator app is still enough to sign in there.
+- Required before staging: a recovery waits until somebody was told
+  ([DC-ADM-011](docs/planning/deferred-capabilities.md#33-platform-administration-dc-adm)).
+- The reviewer read the corrections as well and found all fourteen points closed. What was found on
+  the way waits for a follow-up (DC-ADM-012 to DC-ADM-015). Until then the
+  [operations page](docs/operations/control-plane-operations.md#when-an-account-or-a-link-is-in-the-wrong-hands)
+  says what to do when an account or a setup link is in the wrong hands.
+
+Beyond the review: Keycloak's account page says what to do when somebody disconnects their only way
+to sign in, and Keycloak's applications for administrators are off in the customers' realm as well.
+The results of the owner's second try with Google and GitHub are in the
+[record of Phase 3B](docs/evidence/phase-3b/README.md#trying-google-and-github-for-real).
+
+### Phase 3D-4, fifth slice: choosing and creating an organization in the live app
+
+- `/auth/select-organization` lists the person's organizations from `GET /api/v1/me/organizations`
+  and the invitations addressed to them, with Accept and Decline. Opening one remembers it with
+  `PATCH /api/v1/me` (`last_organization_id`); that is a convenience, so the organization opens
+  even if remembering fails. The personal workspace is created with
+  `PUT /api/v1/me/personal-workspace` only when the person presses the button, and only from a
+  confirmed address.
+- `/auth/create-organization` creates one with `POST /api/v1/orgs` and an `Idempotency-Key` that is
+  kept while the same name and address are sent again. A taken address is shown at its field; the
+  addresses `auth`, `api` and `account` are refused before sending, because the app's own routes
+  use them and the API does not refuse them yet
+  ([DC-WEB-007](apps/web/docs/reserved-org-addresses.md)).
+- `/{org}` is a first start page for an organization the person belongs to: its name, their role,
+  the platform's notices (`GET /api/v1/notices`), "changes are paused", and a suspended or
+  scheduled deletion state. An organization that does not exist and one of somebody else's show
+  the same "Organization not found". Projects, people and the organization's settings are shown as
+  Planned.
+- The root opens the organization chosen last, or the choice. Signed-in pages carry Settings and
+  signing out in their footer.
+- The isolation test expects the preview's one-segment organization addresses to open the live
+  organization page, with no sample text; deeper preview addresses stay not found.
+
 ### Phase 3D-4, fourth slice: the person's own Settings in the live app
 
 - Signed in, the live root opens Settings (`?settings=`) with the person's own sections. Account:

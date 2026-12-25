@@ -24,6 +24,7 @@ const reason = "Agreed with the people on duty today";
 const customersRealm = "https://issuer.test/realm";
 const link = {
   client: id.webClient,
+  seconds: 4 * 3600,
   actions: ["VERIFY_EMAIL", "UPDATE_PASSWORD", "webauthn-register"],
 };
 async function office(t: TestContext) {
@@ -68,9 +69,18 @@ async function office(t: TestContext) {
     while (await w.step()) assert.ok(Date.now() < end, "It never ends");
     return w.metrics;
   };
-  // A second attempt waits a while. Here it does not.
+  // A second attempt waits a while. Here it does not. What is held back stays so.
   const due = () =>
-    f.root.query("UPDATE platform.provider_jobs SET available_at=now() WHERE state='queued'");
+    f.root.query(`UPDATE platform.provider_jobs SET available_at=greatest(now(),held_until)
+ WHERE state='queued'`);
+  // So much time passes that no link works any more that was sent to somebody.
+  const over = (who: string) =>
+    f.root.query(
+      `UPDATE platform.provider_jobs SET created_at=created_at-t.later,available_at=available_at-t.later,
+ sent_at=sent_at-t.later,held_until=held_until-t.later,finished_at=finished_at-t.later
+ FROM (SELECT interval '256 minutes' AS later) t WHERE subject_id=$1`,
+      [internal("stf", who)],
+    );
   // A member of staff who has an account at the provider.
   const somebody = async (roles: readonly Role[], name: string, held: Partial<Held> = {}) => {
     const who = await f.colleague(roles, name);
@@ -149,7 +159,7 @@ async function office(t: TestContext) {
       )
     ).rows.map((r) => r.id);
   // Somebody signed in, or registered a factor from the console, so their factors are read.
-  const reading = (who: Colleague, parameters: object = {}) =>
+  const reading = (who: Pick<Colleague, "id">, parameters: object = {}) =>
     f.beyond(
       `INSERT INTO platform.provider_jobs (id,realm,kind,subject_id,parameters,correlation_id,created_at,
  available_at) VALUES ($1,'staff','read_factors',$2,$3,'req_test',now(),now())`,
@@ -199,6 +209,7 @@ async function office(t: TestContext) {
       jobs,
       work,
       due,
+      over,
       somebody,
       owner,
       chief,
@@ -256,15 +267,91 @@ test("an invitation becomes one account that nobody can use yet, and a link", as
     target_label: "Fiona van der Berg",
     changes: [{ field: "invitation", from: "sent", to: "sent again" }],
   });
+  // As long as the first link works, there is no second one.
+  await o.work();
+  assert.deepEqual(o.staff.directory.at(address), [{ ...account, links: [link] }]);
+  assert.equal(await o.stateOf(again.approval), "approved");
+  await o.over(target);
   await o.work();
   assert.deepEqual(o.staff.directory.at(address), [{ ...account, links: [link, link] }]);
+  assert.equal(await o.stateOf(again.approval), "executed");
   assert.deepEqual((await o.said(target)).slice(2), [
     ["provider.account_created", "allowed", "known"],
+    ["provider.link_sent", "held", "link_open"],
     ["provider.link_sent", "allowed", "sent"],
   ]);
 });
+test("nobody has two links that work, and none keeps back what is decided meanwhile", async (t) => {
+  const o = await office(t);
+  const { email, target } = await o.invited();
+  await o.work();
+  const [account] = o.staff.directory.at(email);
+  await o.agreed(`/staff/${target}/authenticators/reset`);
+  await o.work();
+  assert.deepEqual(account!.links, [link]);
+  // The held one is no work that is late.
+  const waiting = async () =>
+    (
+      await o.f.root.query<{ waiting: number }>(
+        "SELECT waiting FROM control.queues() WHERE queue='identity_work'",
+      )
+    ).rows[0]!.waiting;
+  assert.equal(await waiting(), 0);
+  await o.done(`/staff/${target}/suspend`);
+  await o.work();
+  assert.equal(account!.enabled, false, "A suspension waits for no link");
+  // Whoever comes back needs a link as well. One is on its way, and it is enough.
+  const back = await o.agreed(`/staff/${target}/reinstate`);
+  await o.work();
+  assert.equal(await o.stateOf(back.approval), "executed");
+  assert.deepEqual([account!.enabled, account!.links], [true, [link]]);
+  await o.over(target);
+  assert.equal(await waiting(), 1);
+  await o.work();
+  await o.work();
+  assert.deepEqual(account!.links, [link, link]);
+  assert.deepEqual((await o.said(target)).slice(2), [
+    ["provider.factors_reset", "allowed", "removed"],
+    ["provider.link_sent", "held", "link_open"],
+    ["provider.account_disabled", "allowed", "disabled"],
+    ["provider.account_enabled", "allowed", "enabled"],
+    ["provider.link_sent", "cancelled", "link_waiting"],
+    ["provider.link_sent", "allowed", "sent"],
+  ]);
+  // They used it. Whoever has a passkey needs no link, whatever is decided.
+  account!.ways.push(way("password"), way("webauthn", "Laptop"));
+  const third = await o.invited(email);
+  await o.work();
+  assert.equal(await o.stateOf(third.approval), "executed");
+  assert.equal(account!.links.length, 2);
+  assert.deepEqual((await o.said(target)).at(-1), [
+    "provider.link_sent",
+    "cancelled",
+    "has_passkey",
+  ]);
+  // A link that is held back is held back once, whatever breaks.
+  const twice = async () => {
+    const first = await o.invited();
+    await o.work();
+    return { ...first, again: (await o.invited(first.email)).approval };
+  };
+  await o.everywhere(twice, async (made, broken) => {
+    assert.equal(o.staff.directory.at(made.email)[0]!.links.length, 1, broken);
+    assert.equal(await o.stateOf(made.again), "approved", broken);
+    assert.deepEqual(
+      (await o.said(made.target)).slice(2),
+      [
+        ["provider.account_created", "allowed", "known"],
+        ["provider.link_sent", "held", "link_open"],
+      ],
+      broken,
+    );
+  });
+  await o.f.trail();
+});
 test("a lost connection never makes a second account and never loses the link", async (t) => {
   const o = await office(t);
+  let both = 0;
   const tried = await o.everywhere(o.invited, async ({ email, approval, target }, broken) => {
     const accounts = o.staff.directory.at(email);
     assert.equal(accounts.length, 1, broken);
@@ -289,9 +376,25 @@ test("a lost connection never makes a second account and never loses the link", 
       ],
       broken,
     );
+    if (accounts[0]!.links.length === 1) return;
+    // The first link had gone out before the connection broke, so two of them work, and only one is known.
+    // When both are used, one passkey has its reason and the other one is found.
+    both++;
+    accounts[0]!.ways.push(way("password"), way("webauthn", "Laptop"), way("webauthn", "Stranger"));
+    await o.reading({ id: internal("stf", target)! });
+    await o.work();
+    assert.deepEqual(
+      (await o.said(target)).slice(2),
+      [
+        ["authenticator.added", "allowed", "expected"],
+        ["authenticator.added", "allowed", "unexpected"],
+      ],
+      broken,
+    );
   });
   // Two pieces of work: neither of them has only a few moments.
   assert.ok(tried.database >= 40 && tried.provider >= 6, JSON.stringify(tried));
+  assert.ok(both >= 2, "It breaks after the link at the provider and at the database");
   await o.f.trail();
 });
 test("an account that is there already is only taken when nobody can use it", async (t) => {
@@ -555,15 +658,21 @@ test("a reset leaves nothing with which anybody could sign in", async (t) => {
   ]);
   // The link tells them. One message for every factor would say the same three times.
   assert.deepEqual(await o.f.mails(rene.email, "staff.authenticator_changed"), []);
-  // What they register with the link is expected.
+  // The passkey that they register with the link is expected. A second one is not.
   rene.account.ways.push(way("password"), way("webauthn", "New laptop"));
   await o.reading(rene);
   await o.work();
-  assert.deepEqual((await o.said(rene.wire)).at(-1), [
-    "authenticator.added",
-    "allowed",
-    "expected",
+  rene.account.ways.push(way("webauthn", "Stranger"));
+  await o.reading(rene);
+  await o.work();
+  assert.deepEqual((await o.said(rene.wire)).slice(4), [
+    ["authenticator.added", "allowed", "expected"],
+    ["authenticator.added", "allowed", "unexpected"],
   ]);
+  // The first link is used up, so nothing has to wait for it.
+  await o.agreed(`/staff/${rene.wire}/authenticators/reset`);
+  await o.work();
+  assert.deepEqual([rene.account.ways, rene.account.links], [[], [link, link]]);
   await o.everywhere(reset, async (made, broken) => {
     assert.deepEqual(made.rene.account.ways, [], broken);
     assert.ok(made.rene.account.links.length >= 1, broken);
@@ -661,7 +770,7 @@ test("a factor that nobody asked for is found, told and written down", async (t)
   );
   assert.equal((await o.said(rene.wire)).length, 1);
   // They register one from the console, which says so.
-  rene.account.ways.push(way("otp", "Phone"));
+  rene.account.ways.push(way("webauthn", "Phone"));
   await read({ enrolled: "true" });
   assert.deepEqual((await o.said(rene.wire)).slice(1), [
     ["authenticator.added", "allowed", "expected"],
@@ -687,7 +796,7 @@ test("a factor that nobody asked for is found, told and written down", async (t)
   // One disappears at the provider without a word, and is back after its database was restored. They
   // register another one at the same moment: only that one was expected.
   const all = rene.account.ways;
-  rene.account.ways = all.filter((w) => w.type !== "otp");
+  rene.account.ways = all.filter((w) => w.userLabel !== "Phone");
   await read();
   const phone = external("atr", (await o.gone(rene))[0]!);
   rene.account.ways = [...all, way("webauthn", "Tablet")];
@@ -699,13 +808,9 @@ test("a factor that nobody asked for is found, told and written down", async (t)
     ["authenticator.added", "allowed", "expected"],
   ]);
   assert.deepEqual(await o.open(phone), [
-    { kind: "factor_unknown", details: { staff_id: rene.wire, kind: "authenticator_app" } },
+    { kind: "factor_unknown", details: { staff_id: rene.wire, kind: "passkey" } },
   ]);
-  assert.deepEqual(await news(), [
-    "Passkey added",
-    "Authenticator app removed",
-    "Authenticator app added",
-  ]);
+  assert.deepEqual(await news(), ["Passkey added", "Passkey removed", "Passkey added"]);
   assert.deepEqual([(await o.copyOf(rene)).length, await o.gone(rene)], [4, []]);
   await o.f.trail();
 });
@@ -718,6 +823,64 @@ test("somebody who had no factor at first is told of one that nobody asked for",
   await o.reading(rene);
   await o.work();
   assert.deepEqual(await o.said(rene.wire), [["authenticator.added", "allowed", "unexpected"]]);
+});
+test("a first passkey and an app are never expected from the console", async (t) => {
+  const o = await office(t);
+  const rene = await o.somebody(["release_manager"], "Rene Release", {
+    ways: [way("password"), way("otp", "Phone")],
+  });
+  await o.reading(rene);
+  await o.work();
+  // Somebody has the password and a code of the app, and says that the passkey is theirs.
+  rene.account.ways.push(way("webauthn", "Stranger"));
+  await o.reading(rene, { enrolled: "true" });
+  await o.work();
+  rene.account.ways.push(way("otp", "Another phone"));
+  await o.reading(rene, { enrolled: "true" });
+  await o.work();
+  assert.deepEqual(await o.said(rene.wire), [
+    ["authenticator.added", "allowed", "expected"],
+    ["authenticator.added", "allowed", "unexpected"],
+    ["authenticator.added", "allowed", "unexpected"],
+  ]);
+  const news = await o.f.mails(rene.email, "staff.authenticator_changed");
+  assert.deepEqual(
+    news.map((m) => m.values.change),
+    ["Passkey added", "Authenticator app added"],
+  );
+  for (const { id } of (await o.copyOf(rene)).slice(1))
+    assert.equal((await o.open(external("atr", id)))[0]?.kind, "factor_unknown");
+});
+test("what somebody has when they come is theirs, and what they get later needs a reason", async (t) => {
+  const o = await office(t);
+  const ago = (minutes: number, label: string) => ({
+    ...way("webauthn", label),
+    createdDate: Date.now() - minutes * 60000,
+  });
+  const came = async (minutes: number, ...ways: Held["ways"]) => {
+    const who = await o.somebody(["release_manager"], "Rene Release", { ways });
+    await o.f.beyond(
+      "UPDATE platform.users SET created_at=now()-$2*interval '1 minute' WHERE id=$1",
+      [who.id, minutes],
+    );
+    return who;
+  };
+  const results = async (who: Colleague) => (await o.said(who.wire)).map((r) => r[2]);
+  // Nobody has looked at them before. One passkey is older than their account here, and one is not.
+  const rene = await came(60, ago(20, "Stranger"), ago(600, "Laptop"));
+  await o.reading(rene);
+  await o.work();
+  assert.deepEqual(await results(rene), ["expected", "unexpected"]);
+  // Two that they brought along use up no visit from the console, so the third one has its reason.
+  const sam = await came(10, ago(15, "Laptop"), ago(14, "Phone"), ago(1, "Tablet"));
+  await o.reading(sam, { enrolled: "true" });
+  await o.work();
+  assert.deepEqual(await results(sam), ["expected", "expected", "expected"]);
+  // Two at once from one visit: one of them is somebody else's.
+  sam.account.ways.push(way("webauthn", "Key"), way("webauthn", "Stranger"));
+  await o.reading(sam, { enrolled: "true" });
+  await o.work();
+  assert.deepEqual((await results(sam)).slice(3), ["expected", "unexpected"]);
 });
 test("a reading that began before something was removed is asked for again", async (t) => {
   const o = await office(t);
@@ -856,6 +1019,8 @@ test("nothing happens without the approval that asked for it", async (t) => {
       "GET users :id credentials",
       "DELETE users :id credentials :id",
       "POST users :id logout",
+      "GET users :id credentials",
+      // Before a link goes out: nobody who has a passkey gets one.
       "GET users :id credentials",
       "PUT users :id execute-actions-email",
     ],
