@@ -6,6 +6,21 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Addresses that AgentForge uses itself (2026-12-24)
+
+- The API refuses `account`, `api` and `auth` as the address of an organization and `new` as the
+  address of a project, with 409 `resource.conflict` and the new reason `address_reserved`. The web
+  app has pages of its own there.
+- The list is [one file in the contracts](packages/contracts/addresses/reserved.v1.json).
+- An organization or project that already has such an address keeps it. The
+  [operations page](docs/operations/control-plane-operations.md#addresses-that-agentforge-uses-itself)
+  says how to find one. No migration.
+- The web app reads the same file, so its own checks and the API's agree. It shows
+  `address_reserved` at the address field ("This address is reserved"), apart from an address that
+  is taken. An organization that already has such an address is listed in the chooser without a
+  link, with a note that it can't open here until it has a new one. The root no longer opens it
+  as the last organization.
+
 ### Phase 3D-4, ninth slice: People, teams, in the live app
 
 - People › Teams lists the organization's teams from `GET /api/v1/orgs/{org_id}/teams`, with their

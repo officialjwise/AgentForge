@@ -19,6 +19,7 @@ import type {
   listMyOrganizations,
   updateOrganization,
 } from "./operations";
+import { refuseReserved } from "./reserved";
 import { insertTenant } from "./tenants.service";
 export type Status = "active" | "suspended" | "pending_deletion";
 interface Row {
@@ -83,6 +84,7 @@ export class Organizations {
     const { name, slug } = call.body;
     return this.access.own(call, async (s) => {
       await offered(s.tx, "feature.organization_creation");
+      refuseReserved("organization", slug);
       return this.establish(s, uuid(), name, slug);
     });
   }
@@ -216,6 +218,7 @@ export class Organizations {
   }
   update(call: Call<typeof updateOrganization>) {
     return this.access.run(call, async (s) => {
+      refuseReserved("organization", call.body.slug, s.organization.slug);
       const { rows } = await s.tx.query<Row>(
         `UPDATE control.organizations SET name=coalesce($3,name),slug=coalesce($4,slug),
  revision=revision+1,updated_at=now() WHERE id=$1 AND revision=$2 RETURNING ` + columns,
