@@ -137,32 +137,38 @@ func TestRelayWithoutStream(t *testing.T) {
 	_, js := natstest.New(t)
 	fill(t, db, 1)
 	r := relay(db, js)
-	for attempt := 1; attempt <= 3; attempt++ {
-		for {
-			n, err := r.Step(t.Context())
-			if err != nil {
-				t.Fatal(err)
-			}
-			if n > 0 {
-				break
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
-		if attempt == 1 {
-			if n, err := r.Step(t.Context()); n != 0 || err != nil {
-				t.Errorf("tried again without a pause: %d, %v", n, err)
-			}
-		}
-	}
-	for limit := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		if _, err := r.Step(t.Context()); err != nil {
+	r.Pause = time.Minute
+	// The test sets the times itself, so it does not matter how fast the machine is.
+	due := func(in string) {
+		t.Helper()
+		if _, err := db.Owner.Exec(t.Context(), "UPDATE runtime.outbox_events SET available_at=now()+$1::text::interval", in); err != nil {
 			t.Fatal(err)
 		}
-		if open, dead := waiting(t, db); open == 0 && dead == 2 {
-			break
-		} else if time.Now().After(limit) {
-			t.Fatalf("%d wait and %d are set aside", open, dead)
+	}
+	for attempt := 1; attempt <= r.Attempts; attempt++ {
+		due("0")
+		var before time.Time
+		if err := db.Owner.QueryRow(t.Context(), "SELECT clock_timestamp()").Scan(&before); err != nil {
+			t.Fatal(err)
 		}
+		if n, err := r.Step(t.Context()); n != 2 || err != nil {
+			t.Fatalf("attempt %d: %d events, %v", attempt, n, err)
+		}
+		var paused int
+		if err := db.Owner.QueryRow(t.Context(), "SELECT count(*) FROM runtime.outbox_events WHERE available_at>=$1::timestamptz+interval '1 second'", before).Scan(&paused); err != nil || paused != 2 {
+			t.Errorf("attempt %d: a pause for %d events, %v", attempt, paused, err)
+		}
+		due("1 hour")
+		if n, err := r.Step(t.Context()); n != 0 || err != nil {
+			t.Errorf("tried again during the pause: %d, %v", n, err)
+		}
+	}
+	due("0")
+	if n, err := r.Step(t.Context()); n != 0 || err != nil {
+		t.Errorf("tried again after the last attempt: %d, %v", n, err)
+	}
+	if open, dead := waiting(t, db); open != 0 || dead != 2 {
+		t.Errorf("%d wait and %d are set aside", open, dead)
 	}
 	var codes int
 	if err := db.Owner.QueryRow(t.Context(), "SELECT count(*) FROM runtime.outbox_events WHERE last_error_code='PUBLISH_FAILED' AND attempts=3").Scan(&codes); err != nil || codes != 2 {
