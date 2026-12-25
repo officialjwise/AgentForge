@@ -525,18 +525,18 @@ describe("the live Projects pages", () => {
     const first = posts()[0]!;
     expect(first.headers.get("If-Match")).toBe('"4"');
     expect(JSON.parse(net.bodies[net.seen.indexOf(first)]!)).toEqual({ description: "Docs" });
-    expect(main().textContent).toContain("Changed by someone else");
+    expect(main().textContent).toContain("This project changed elsewhere");
     expect(main().textContent).not.toContain("Saved.");
 
-    // "Try again" reads the project; their name shows, and the description typed here stays.
-    await act(async () => button("Try again")!.click());
+    // "Reload and keep my changes" reads the project; their name shows, and the description typed here stays.
+    await act(async () => button("Reload and keep my changes")!.click());
     await settle();
     await settle();
     expect(host.querySelector("h1")?.textContent).toBe("Project One");
     expect(host.querySelector<HTMLInputElement>("#project-name")?.value).toBe("Project One");
     expect(host.querySelector<HTMLTextAreaElement>("#project-description")?.value).toBe("Docs");
     expect(main().textContent).toContain("Updated to the latest version");
-    expect(main().textContent).not.toContain("Changed by someone else");
+    expect(main().textContent).not.toContain("This project changed elsewhere");
 
     await act(async () => button("Save changes")!.click());
     await settle();
@@ -789,9 +789,9 @@ describe("the live Projects pages", () => {
       await act(async () => button("Save")!.click());
       await settle();
       expect(posts()[0]!.headers.get("If-Match")).toBe('"1"');
-      expect(main().textContent).toContain("Changed by someone else");
+      expect(main().textContent).toContain("This environment changed elsewhere");
 
-      await act(async () => button("Try again")!.click());
+      await act(async () => button("Reload")!.click());
       await settle();
       expect(reads).toBe(2);
       expect(main().textContent).toContain("Updated to the latest version");
@@ -805,7 +805,7 @@ describe("the live Projects pages", () => {
       expect(JSON.parse(net.bodies[net.seen.indexOf(posts()[1]!)]!)).toEqual({ name: "prod-2" });
       expect(host.querySelector(field)).toBeNull();
       expect(main().textContent).toContain("prod-2");
-      expect(main().textContent).not.toContain("Changed by someone else");
+      expect(main().textContent).not.toContain("This environment changed elsewhere");
     });
 
     it("shows both read-only in an archived project", async () => {
