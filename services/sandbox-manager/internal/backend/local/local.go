@@ -342,6 +342,11 @@ func (a *Adapter) StartRun(ctx context.Context, req domain.StartRequest) (domain
 
 	a.changing.Lock()
 	defer a.changing.Unlock()
+	for _, at := range a.log.Attempts(func(at attemptlog.Attempt) bool { return at.Run == req.Run && at.ID != req.Attempt }) {
+		if _, there := leftover(at); there {
+			return none, domain.Errorf(domain.OutcomeUnknown, "a process of an earlier attempt may still run")
+		}
+	}
 	a.mu.Lock() // A stop that finds the attempt has to find it among the live ones too.
 	defer a.mu.Unlock()
 	status, fresh, err := a.log.Begin(req, a.config.MaxRuns)
@@ -360,7 +365,7 @@ func (a *Adapter) StartRun(ctx context.Context, req domain.StartRequest) (domain
 }
 
 func (a *Adapter) ResumeRun(ctx context.Context, req domain.StartRequest) (domain.AttemptStatus, error) {
-	// Begin refuses while any attempt of the run may have a process. An attempt that this journal
+	// StartRun refuses while any attempt of the run may have a process. An attempt that this journal
 	// does not know has been cleaned up, or ran elsewhere: the broker has reconciled it before.
 	if req.Previous == "" || req.Previous == req.Attempt {
 		return domain.AttemptStatus{}, domain.Errorf(domain.Invalid, "a resume names the attempt that it follows")
@@ -586,15 +591,20 @@ func (a *Adapter) Cleanup(_ context.Context, run string) (domain.CleanupReport, 
 			return report, domain.Errorf(domain.Conflict, "an attempt of the run has not ended")
 		}
 	}
+	forget := len(attempts) > 0
 	for _, at := range attempts {
-		if at.Phase() == domain.PhaseIndeterminate {
-			// The worker started it in an earlier life. The number may belong to another process by
-			// now, so it is reported and not killed.
-			for _, e := range at.Events {
-				if e.Kind == domain.ProcessStarted && syscall.Kill(int(e.PID), 0) == nil {
-					report.Retained = append(report.Retained, domain.CleanupItem{Kind: "process", Ref: e.Process, Reason: "may_still_run"})
-				}
-			}
+		process, there := leftover(at)
+		if there {
+			// The number may belong to another process by now, so it is reported and not killed. The
+			// attempt stays in the journal: no other may start while this process may run. It keeps its
+			// files too.
+			report.Retained = append(report.Retained, domain.CleanupItem{Kind: "process", Ref: process, Reason: "may_still_run"})
+			forget = false
+			continue
+		}
+		if process != "" {
+			// Nothing is left of its group. A child that has left the group is seen by nobody.
+			report.Retained = append(report.Retained, domain.CleanupItem{Kind: "process_outside_group", Ref: process, Reason: "cannot_be_seen"})
 		}
 		for _, e := range at.Events {
 			if e.Kind == domain.ArtifactCreated {
@@ -612,8 +622,28 @@ func (a *Adapter) Cleanup(_ context.Context, run string) (domain.CleanupReport, 
 			report.Removed = append(report.Removed, item)
 		}
 	}
-	if len(attempts) == 0 || len(report.Failed) > 0 {
+	if !forget || len(report.Failed) > 0 {
 		return report, nil
 	}
 	return report, a.log.Forget(run)
+}
+
+// leftover says whether a process that an earlier life of the worker started may still run, and names
+// it, or its attempt if there is no name. Only the answer that nobody is in its group counts as its end:
+// a number that was given out again blocks, and so does any other error.
+func leftover(at attemptlog.Attempt) (ref string, there bool) {
+	if at.Phase() != domain.PhaseIndeterminate {
+		return "", false
+	}
+	for _, e := range at.Events {
+		if e.Kind != domain.ProcessStarted {
+			continue
+		}
+		if now := bootID(); now != "" && e.BootID != "" && now != e.BootID {
+			return "", false // The machine was restarted since, so nothing of it is left at all.
+		}
+		// The whole group, since a child can outlive the process that was started.
+		return e.Process, !errors.Is(syscall.Kill(-int(e.PID), 0), syscall.ESRCH)
+	}
+	return at.ID, true // It crashed between the intent and the start. Without a number nobody can look.
 }

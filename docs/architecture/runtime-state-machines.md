@@ -35,7 +35,7 @@ States: `accepted`, `provisioning`, `ready`, `running`, `stopping`, `exited` (wi
 | R14 | `reconciling` | `unknown_outcome` | Worker cannot say, or did not return within the reconciliation bound | None | Attempt `unknown_outcome`; `reason_code` = `run.outcome_unknown` |
 | R15 | `exited`, `failed`, `unknown_outcome` | `cleaning_up` | Automatically after the terminal transition | None | Cleanup command; idempotent |
 | R16 | `cleaning_up` | `closed` | Cleanup report received, or nothing was ever dispatched | Report stored; workspace not `quarantined` | `runtime.cleanup.completed` |
-| R17 | `closed` | `accepted` | `ResumeRun` | The newest attempt is `unknown_outcome`, `not_started`, or `finished` without success; a new decision verified; the workspace still usable | New attempt `created` with `attempt_no + 1`, `parent_attempt_id` and fencing token + 1; result and reason cleared (4A-F11) |
+| R17 | `closed` | `accepted` | `ResumeRun` | The newest attempt is `unknown_outcome`, `not_started`, or `finished` without success; no process of it may still run; a new decision verified; the workspace still usable | New attempt `created` with `attempt_no + 1`, `parent_attempt_id` and fencing token + 1; result and reason cleared (4A-F11) |
 | R18 | `accepted` | `exited` | `CancelRun` before anything was dispatched | Caller authorized for the run | `result` = `cancelled`; attempt `not_started` |
 | R19 | `reconciling` | `failed` | Worker confirms that it never started the attempt | Same journal as at dispatch | `reason_code` = `backend.unavailable`; attempt `not_started` |
 | R20 | `reconciling` | `stopping` | Worker reports the attempt running and a stop was requested | Current attempt | Attempt `started`; the cancel command is sent again |
@@ -50,6 +50,7 @@ Notes:
 - **Unknown means never.** After a worker has answered that it does not know an attempt, it refuses to start it. R19 depends on this: a start command may still be on its way when the broker asks.
 - **Waiting for the worker.** A run whose worker never returns ends as `unknown_outcome` after the reconciliation bound (15 minutes) and stays in `cleaning_up`, because what it left on that machine has not been removed.
 - **A run whose outcome is unknown stays marked.** `reason_code` and the attempt's state keep it after `closed`.
+- **No second process beside the first.** `ResumeRun` fails with `run.outcome_unknown` until the run is closed, and the worker refuses the start as well while a process of an earlier attempt may run.
 - **A decision ends.** A run that waits for its backend or for a place does not start after its decision has expired. It can be resumed with a new one.
 
 Guards:
