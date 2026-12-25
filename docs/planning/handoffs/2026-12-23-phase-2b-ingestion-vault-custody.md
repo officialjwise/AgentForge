@@ -8,7 +8,8 @@
 | Branch | `feat/2b-vault` (the vault). The contracts and rules came with `feat/2b-foundation`, which is merged |
 | Starting `main` SHA | `116a943` is merged in |
 | Ending state | See section 8. Not complete and not accepted |
-| Model and effort used | Opus 5.6 up to `339cb87b`; Fable 5.2 from `294e73e1` on, after the owner switched the session on 2026-12-23 at 16:17:50 UTC. Section 10 lists every commit made after the change. The owner's allocation also asks for an independent review by a fresh Fable session that wrote none of this, which has not taken place |
+| Updated | 2026-12-25: the independent review has taken place, and pull request #39 is merged as `3bc977a1`. Sections 6, 8 and 10 say so where they said otherwise. The rest is as it was written on 2026-12-23 and 2026-12-24. Results: sections 15 and 16 of the [evidence record](../../evidence/phase-2b/README.md) |
+| Model and effort used | Opus 5.6 up to `339cb87b`; Fable 5.2 from `294e73e1` on, after the owner switched the session on 2026-12-23 at 16:17:50 UTC. Section 10 lists every commit made after the change. The owner's allocation also asks for an independent review by a fresh Fable session that wrote none of this. It took place on 2026-12-24 |
 
 ## 1. Scope executed and scope not executed
 
@@ -58,8 +59,8 @@ New trust boundaries: the TLS listener of `forge-ingestd` on the loopback addres
 
 | Item | Status | Missing prerequisite | Command to run later |
 |---|---|---|---|
-| The kill test's script was changed four times after results | Known | The independent review says whether a change can hide a loss | |
-| Independent review of the order of ingestion and of the integrity rules | NOT RUN | The owner's choice of model for a session | |
+| The kill test's script was changed four times after results | Known | None. The independent review found that no change can hide a loss of entries | |
+| Independent review of the order of ingestion and of the integrity rules | Done on 2026-12-24 on `18409103`: no critical and no high finding. Its check of the corrections was done on 2026-12-25 | None | |
 | A real loss of power | NOT RUN | A machine that may lose power | |
 | The time to open a tenant grows in step with its batches: a query took 37 s at 10,000 batches of 100 records | Known, measured | The owner's decision on the design of ADR-0040, section 15 | |
 | A bad batch holds up its stream | Known | A published minor version of the transport with an answer that says so | |
@@ -78,7 +79,7 @@ NOT APPLICABLE. The lab was not used.
 | PR | Head SHA | CI on head | Merge method | Merge SHA | State |
 |---|---|---|---|---|---|
 | [#34](https://github.com/officialjwise/AgentForge/pull/34), foundation | `f0bd3d4` | 17 of 17 jobs passed | Merge commit | `116a943` | Merged. Not accepted |
-| [#39](https://github.com/officialjwise/AgentForge/pull/39), the vault | See the pull request | See the pull request and section 2 of the evidence record | | | Draft. It merges only with the owner's authorization, after the independent review |
+| [#39](https://github.com/officialjwise/AgentForge/pull/39), the vault | `56ee4384` | 20 of 20 jobs passed, one of them at its second attempt | Merge commit | `3bc977a1` | Merged on 2026-12-25 with the owner's authorization, after the independent review. Not accepted |
 
 ## 9. Open owner decisions
 
@@ -127,7 +128,7 @@ The session that wrote Phase 2B changed its model during the work. The times are
 
 The commit that adds this section and every later commit of this branch are made with Fable 5.2 as well, unless a later handoff says otherwise. So are the runs dated after the change: the kill test of section 4A of the evidence record, the times to open a tenant, the results on `ba81fd85` and the run of the real programs with a held lock.
 
-**This is not the independent review.** The owner asked for this record on 2026-12-23 and said that the author's own work does not count as that review (DEC-1D-261, recorded in coordination records not yet published). His allocation asks for a review by a fresh, read-only Fable session that wrote none of the vault. It has not taken place. The reviewer shares its model with the author of the parts listed above, and should know that when it weighs them: three changes to the code of the product, the kill test and its six runs, the third campaign of deliberate mistakes with the 15 tests written after it, the benchmarks of 2026-12-24 and their reading, and the documents since `8cbff66b`.
+**This is not the independent review.** The owner asked for this record on 2026-12-23 and said that the author's own work does not count as that review (DEC-1D-261, recorded in coordination records not yet published). His allocation asks for a review by a fresh, read-only Fable session that wrote none of the vault. When this section was written it had not taken place; it did on 2026-12-24, after that. The reviewer shares its model with the author of the parts listed above, and should know that when it weighs them: three changes to the code of the product, the kill test and its six runs, the third campaign of deliberate mistakes with the 15 tests written after it, the benchmarks of 2026-12-24 and their reading, and the documents since `8cbff66b`.
 
 ## 11. Recommended next model and effort
 
