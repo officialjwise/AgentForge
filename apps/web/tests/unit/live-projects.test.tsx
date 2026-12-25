@@ -1,0 +1,501 @@
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/** One fake fetch for the whole file (the browser client keeps the fetch it was created with). */
+const net = vi.hoisted(() => {
+  const state = {
+    route: ((): Response | Promise<Response> => {
+      throw new Error("no route set");
+    }) as (request: Request) => Response | Promise<Response>,
+    seen: [] as Request[],
+    bodies: [] as string[],
+  };
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    state.seen.push(request);
+    state.bodies.push(await request.clone().text());
+    return state.route(request);
+  }) as typeof fetch;
+  return state;
+});
+
+const nav = vi.hoisted(() => ({
+  replaced: [] as string[],
+  pushed: [] as string[],
+  pathname: "/",
+  search: new URLSearchParams(),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push(to: string) {
+      nav.pushed.push(to);
+    },
+    replace(to: string) {
+      nav.replaced.push(to);
+    },
+    back() {},
+    prefetch() {},
+  }),
+  usePathname: () => nav.pathname,
+  useSearchParams: () => nav.search,
+}));
+
+import type { Membership } from "@/api/account";
+import type { Session } from "@/api/auth";
+import { createApiClient } from "@/api/client";
+import { setCsrfToken } from "@/api/csrf";
+import {
+  findProject,
+  PROJECT_LOOKUP_PAGES,
+  projectQuery,
+  setProjectArchived,
+  updateProject,
+  type Project,
+} from "@/api/projects";
+import {
+  LiveNewProject,
+  LiveProject,
+  LiveProjects,
+  projectChange,
+  projectFieldErrors,
+} from "@/components/live/projects";
+import { liveCrumbs, LiveWorkspaceLayout, projectSlugIn } from "@/components/live/workspace/shell";
+import type { Problem } from "@/lib/problems";
+import { isProjectSlug, projectBody, validateLiveProject } from "@/lib/project-address";
+
+const ORIGIN = "http://localhost:3200";
+/** An ID in the contract's form: prefix, then 26 Crockford base-32 characters. */
+const id = (prefix: string, n: number) => `${prefix}_0${String(n).padStart(25, "a")}`;
+
+const json = (status: number, body: unknown) =>
+  new Response(status === 204 ? null : JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": status >= 400 ? "application/problem+json" : "application/json" },
+  });
+const problemBody = (status: number, code: string, extra: Record<string, unknown> = {}) => ({
+  type: "about:blank",
+  title: "Refused",
+  status,
+  code,
+  retryable: false,
+  correlation_id: "req_test",
+  ...extra,
+});
+const problem = (status: number, code: string, extra: Record<string, unknown> = {}) =>
+  json(status, problemBody(status, code, extra));
+const page = (data: unknown[], next: string | null = null) =>
+  json(200, { data, page: { next_cursor: next, has_more: next !== null } });
+const path = (r: Request) => new URL(r.url).pathname;
+
+const SESSION = {
+  user: {
+    id: id("usr", 1),
+    name: "Ada Example",
+    display_name: null,
+    email: "ada@example.test",
+    email_verified: true,
+  },
+  csrf_token: "tok_test",
+  signed_in_at: "2026-12-24T07:00:00Z",
+  second_factor_at: null,
+  expires_at: null,
+  idle_timeout_seconds: null,
+} as Session;
+
+const ORG: Membership = {
+  id: id("org", 1),
+  tenant_id: id("tnt", 1),
+  slug: "team-1",
+  name: "Team 1",
+  status: "active",
+  governance: "managed",
+  revision: 1,
+  created_at: "2026-12-02T10:00:00Z",
+  updated_at: "2026-12-02T10:00:00Z",
+  role: "member",
+  permissions: ["project.create"],
+  policy_version: "1",
+  joined_at: "2026-12-02T10:00:00Z",
+};
+
+const project = (n: number, over: Partial<Project> = {}): Project => ({
+  id: id("prj", n),
+  slug: `project-${n}`,
+  name: `Project ${n}`,
+  description: "",
+  visibility: "organization",
+  status: "active",
+  role: "project_admin",
+  permissions: ["project.read", "project.update", "project.archive"],
+  policy_version: "1",
+  revision: 2,
+  created_at: "2026-12-10T10:00:00Z",
+  updated_at: "2026-12-20T10:00:00Z",
+  ...over,
+});
+
+describe("the projects API", () => {
+  const client = createApiClient({ baseUrl: ORIGIN });
+  beforeEach(() => {
+    net.seen = [];
+    net.bodies = [];
+    setCsrfToken("tok_test");
+  });
+
+  it("sends a search the contract takes, and leaves out what is blank", () => {
+    expect(projectQuery({ q: "  ", status: null })).toEqual({});
+    expect(projectQuery({ q: " a\u0007b\u202e ", status: "archived", limit: 25 })).toEqual({
+      q: "ab",
+      status: "archived",
+      limit: 25,
+    });
+    expect(projectQuery({ q: "x".repeat(150) }).q).toHaveLength(100);
+  });
+
+  it("finds a project by its exact address, through a bounded number of pages", async () => {
+    net.route = (r) => {
+      const cursor = new URL(r.url).searchParams.get("cursor");
+      // `q` matches inside names and addresses too, so an exact address can be on a later page.
+      return cursor === "c1"
+        ? page([project(2, { slug: "web" })])
+        : page([project(1, { slug: "web-app" })], "c1");
+    };
+    const found = await findProject(client, ORG.id, "web");
+    expect(found.ok && found.data?.id).toBe(id("prj", 2));
+    expect(new URL(net.seen[0]!.url).searchParams.get("q")).toBe("web");
+
+    net.seen = [];
+    net.route = () => page([project(1, { slug: "web-app" })], "more");
+    const missing = await findProject(client, ORG.id, "web");
+    expect(missing.ok && missing.data).toBeNull();
+    expect(net.seen).toHaveLength(PROJECT_LOOKUP_PAGES);
+  });
+
+  it("changes a project against the revision it read, and archives with its own key", async () => {
+    net.route = () => json(200, project(1));
+    await updateProject(client, ORG.id, project(1, { revision: 7 }), { name: "New" });
+    expect(net.seen[0]!.method).toBe("PATCH");
+    expect(net.seen[0]!.headers.get("If-Match")).toBe('"7"');
+    expect(JSON.parse(net.bodies[0]!)).toEqual({ name: "New" });
+
+    await setProjectArchived(client, ORG.id, id("prj", 1), true, "key-a");
+    await setProjectArchived(client, ORG.id, id("prj", 1), false, "key-r");
+    expect(net.seen.slice(1).map((r) => [path(r), r.headers.get("Idempotency-Key")])).toEqual([
+      [`/api/v1/orgs/${ORG.id}/projects/${id("prj", 1)}/archive`, "key-a"],
+      [`/api/v1/orgs/${ORG.id}/projects/${id("prj", 1)}/restore`, "key-r"],
+    ]);
+  });
+});
+
+describe("a project's address and fields", () => {
+  it("follows the contract and keeps the app's own routes free", () => {
+    expect(isProjectSlug("web-app")).toBe(true);
+    expect(isProjectSlug("new")).toBe(false);
+    expect(isProjectSlug("x")).toBe(false);
+    expect(isProjectSlug("Web")).toBe(false);
+    expect(isProjectSlug("x".repeat(64))).toBe(false);
+  });
+
+  it("explains each refusal at its field, and sends what the contract takes", () => {
+    const ok = { name: "Web", slug: "web", description: "", visibility: "private" as const };
+    expect(validateLiveProject(ok)).toEqual({});
+    expect(validateLiveProject({ ...ok, name: " " }).name).toBe("Enter a project name.");
+    expect(validateLiveProject({ ...ok, slug: "new" }).slug).toBe(
+      "This address is reserved. Choose another.",
+    );
+    expect(validateLiveProject({ ...ok, description: "a\nb" })).toEqual({});
+    expect(validateLiveProject({ ...ok, description: "a\u0007" }).description).toMatch(/control/);
+    expect(projectBody({ ...ok, name: " Web " })).toEqual({
+      name: "Web",
+      slug: "web",
+      visibility: "private",
+    });
+  });
+
+  it("puts a taken or reserved address beside its field, and an archived project apart", () => {
+    const p = (status: number, code: string, extra = {}) =>
+      problemBody(status, code, extra) as unknown as Problem;
+    expect(projectFieldErrors(p(409, "resource.conflict"))).toEqual({
+      slug: "This address is taken. Choose another.",
+    });
+    expect(projectFieldErrors(p(409, "resource.conflict", { reason: "address_reserved" }))).toEqual(
+      { slug: "This address is reserved. Choose another." },
+    );
+    expect(projectFieldErrors(p(409, "resource.conflict", { reason: "archived" }))).toBeNull();
+    expect(projectFieldErrors(p(412, "precondition.failed"))).toBeNull();
+  });
+
+  it("sends only what changed", () => {
+    const read = project(1, { description: "Old" });
+    const draft = { name: "Project 1", slug: "project-1", description: "", visibility: "private" };
+    expect(projectChange(read, draft as never)).toEqual({ description: "", visibility: "private" });
+    expect(
+      projectChange(read, { ...draft, description: "Old", visibility: "organization" } as never),
+    ).toEqual({});
+  });
+});
+
+describe("the workspace frame's project", () => {
+  it("knows a project page by its address", () => {
+    expect(projectSlugIn("/projects/web")).toBe("web");
+    expect(projectSlugIn("/projects/web/settings")).toBe("web");
+    expect(projectSlugIn("/projects/new")).toBeNull();
+    expect(projectSlugIn("/projects")).toBeNull();
+    expect(projectSlugIn("/projects/%E0%A4%A")).toBeNull();
+  });
+
+  it("names where the page is", () => {
+    expect(liveCrumbs("", "/team-1", null)).toEqual([]);
+    expect(liveCrumbs("/projects", "/team-1", null)).toEqual([{ label: "Projects" }]);
+    expect(liveCrumbs("/projects/new", "/team-1", null)).toEqual([
+      { label: "Projects", href: "/team-1/projects" },
+      { label: "New project" },
+    ]);
+    const scope = (loaded: never) => ({ slug: "web", project: loaded, reload: () => {} });
+    expect(liveCrumbs("/projects/web", "/team-1", scope({ state: "loading" } as never))).toEqual([
+      { label: "Projects", href: "/team-1/projects" },
+      { label: "web" },
+    ]);
+    expect(
+      liveCrumbs(
+        "/projects/web",
+        "/team-1",
+        scope({ state: "done", data: project(1, { name: "Web" }) } as never),
+      )[1],
+    ).toEqual({ label: "Web" });
+  });
+});
+
+describe("the live Projects pages", () => {
+  let root: Root | null = null;
+  let host: HTMLDivElement;
+  beforeEach(() => {
+    net.seen = [];
+    net.bodies = [];
+    nav.replaced = [];
+    nav.pushed = [];
+    nav.search = new URLSearchParams();
+    host = document.createElement("div");
+    document.body.append(host);
+  });
+  afterEach(() => {
+    act(() => root?.unmount());
+    root = null;
+    host.remove();
+  });
+
+  const settle = () =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  /** The page inside the workspace frame, at `pathname`: the session, the membership, the page. */
+  async function render(pathname: string, node: React.ReactNode) {
+    nav.pathname = pathname;
+    await act(async () => {
+      root = createRoot(host);
+      root.render(<LiveWorkspaceLayout slug="team-1">{node}</LiveWorkspaceLayout>);
+    });
+    for (let i = 0; i < 4; i++) await settle();
+  }
+  const main = () => host.querySelector("main") ?? host;
+  const button = (text: string) =>
+    [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(text));
+  const typeInto = async (selector: string, value: string) => {
+    const input = host.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
+    const proto =
+      input instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const posts = () => net.seen.filter((r) => r.method !== "GET");
+
+  /** A backend for the signed-in member of Team 1, with overrides by method and path. */
+  function serve(over: Record<string, (r: Request) => Response> = {}, org: Membership = ORG) {
+    net.route = (r) => {
+      const key = `${r.method} ${path(r)}`;
+      if (over[key]) return over[key](r);
+      if (key === "GET /api/v1/auth/session") return json(200, SESSION);
+      if (key === "GET /api/v1/me/organizations") return page([org]);
+      if (key === `GET /api/v1/orgs/${org.id}/projects`) return page([]);
+      throw new Error(`unexpected ${key}`);
+    };
+  }
+
+  it("lists the organization's projects in the frame, with a link to each", async () => {
+    serve({
+      [`GET /api/v1/orgs/${ORG.id}/projects`]: () =>
+        page([project(1, { description: "The web app" }), project(2, { status: "archived" })]),
+    });
+    await render("/team-1/projects", <LiveProjects />);
+    expect(host.querySelector("h1")?.textContent).toBe("Projects");
+    const link = main().querySelector<HTMLAnchorElement>("a[href='/team-1/projects/project-1']");
+    expect(link?.textContent).toBe("Project 1");
+    expect(main().textContent).toContain("The web app");
+    expect(main().textContent).toContain("2 projects");
+    expect(main().querySelector("a[href='/team-1/projects/new']")?.textContent).toContain(
+      "New project",
+    );
+    // The sidebar lists the same organization's active projects.
+    expect(host.querySelector("nav a[href='/team-1/projects']")).not.toBeNull();
+    expect(host.textContent).not.toMatch(/Sample|simulat|Preview|fixture|synthetic/i);
+  });
+
+  it("searches through the API and shows more on request", async () => {
+    serve({
+      [`GET /api/v1/orgs/${ORG.id}/projects`]: (r) => {
+        const s = new URL(r.url).searchParams;
+        if (s.get("cursor") === "c2") return page([project(3)]);
+        if (s.get("q") === "zzz") return page([]);
+        return page([project(1), project(2)], s.get("limit") === "25" ? "c2" : null);
+      },
+    });
+    await render("/team-1/projects", <LiveProjects />);
+    expect(main().textContent).toContain("The first 2 projects");
+    await act(async () => button("Show more projects")!.click());
+    await settle();
+    expect(main().querySelector("a[href='/team-1/projects/project-3']")).not.toBeNull();
+    expect(button("Show more projects")).toBeUndefined();
+
+    await typeInto("input[type='search']", "zzz");
+    await act(async () =>
+      main().querySelector<HTMLFormElement>("form[role='search']")!.requestSubmit(),
+    );
+    await settle();
+    await settle();
+    expect(main().textContent).toContain("Nothing matches these filters.");
+    const searched = net.seen.filter((r) => new URL(r.url).searchParams.get("q") === "zzz");
+    expect(searched).toHaveLength(1);
+  });
+
+  it("offers creating a project only to those whose permissions allow it", async () => {
+    const viewer = { ...ORG, permissions: [] };
+    serve({}, viewer);
+    await render("/team-1/projects", <LiveProjects />);
+    expect(main().textContent).toContain("No projects yet");
+    expect(host.querySelector("a[href='/team-1/projects/new']")).toBeNull();
+  });
+
+  it("creates a project with one key per body, and opens it", async () => {
+    let creates = 0;
+    serve({
+      [`POST /api/v1/orgs/${ORG.id}/projects`]: () =>
+        ++creates === 1
+          ? problem(409, "resource.conflict")
+          : json(201, project(9, { slug: "web-app", name: "Web app" })),
+    });
+    await render("/team-1/projects/new", <LiveNewProject />);
+    await typeInto("#project-name", "Web App");
+    expect(host.querySelector<HTMLInputElement>("#project-slug")!.value).toBe("web-app");
+    await act(async () => host.querySelector<HTMLFormElement>("form:not([role])")!.requestSubmit());
+    await settle();
+    expect(main().textContent).toContain("This address is taken. Choose another.");
+    await act(async () => host.querySelector<HTMLFormElement>("form:not([role])")!.requestSubmit());
+    await settle();
+    const sent = posts();
+    expect(sent).toHaveLength(2);
+    // The same body is the same request, so it keeps its key.
+    expect(sent[0]!.headers.get("Idempotency-Key")).toBe(sent[1]!.headers.get("Idempotency-Key"));
+    expect(JSON.parse(net.bodies[net.seen.indexOf(sent[0]!)]!)).toEqual({
+      name: "Web App",
+      slug: "web-app",
+      visibility: "private",
+    });
+    expect(nav.pushed).toEqual(["/team-1/projects/web-app"]);
+  });
+
+  it("refuses a reserved address before sending", async () => {
+    serve();
+    await render("/team-1/projects/new", <LiveNewProject />);
+    await typeInto("#project-name", "New");
+    await act(async () => host.querySelector<HTMLFormElement>("form:not([role])")!.requestSubmit());
+    await settle();
+    expect(main().textContent).toContain("This address is reserved. Choose another.");
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("says creating needs another role instead of showing the form", async () => {
+    serve({}, { ...ORG, permissions: [] });
+    await render("/team-1/projects/new", <LiveNewProject />);
+    expect(main().textContent).toContain("You can't create projects with this role");
+    expect(host.querySelector("#project-name")).toBeNull();
+  });
+
+  it("shows the same page for a project that doesn't exist and one the person may not see", async () => {
+    serve();
+    await render("/team-1/projects/hidden", <LiveProject />);
+    expect(host.querySelector("h1")?.textContent).toBe("Project not found");
+    expect(host.querySelector("a[href='/team-1/projects']")).not.toBeNull();
+  });
+
+  it("changes a project against the revision it read, and sends only what changed", async () => {
+    const p = project(1, { revision: 4 });
+    let patches = 0;
+    serve({
+      [`GET /api/v1/orgs/${ORG.id}/projects`]: () => page([p]),
+      [`PATCH /api/v1/orgs/${ORG.id}/projects/${p.id}`]: () =>
+        ++patches === 1
+          ? problem(412, "precondition.failed")
+          : json(200, { ...p, description: "Docs", revision: 5 }),
+    });
+    await render("/team-1/projects/project-1", <LiveProject />);
+    expect(host.querySelector("h1")?.textContent).toBe("Project 1");
+    expect(main().textContent).toContain("Your role: Project admin");
+    await typeInto("#project-description", "Docs");
+    await act(async () => button("Save changes")!.click());
+    await settle();
+    const first = posts()[0]!;
+    expect(first.headers.get("If-Match")).toBe('"4"');
+    expect(JSON.parse(net.bodies[net.seen.indexOf(first)]!)).toEqual({ description: "Docs" });
+    expect(main().textContent).not.toContain("Saved.");
+    await act(async () => button("Save changes")!.click());
+    await settle();
+    expect(main().textContent).toContain("Saved.");
+  });
+
+  it("archives after a confirmation, and an archived project can be restored, not changed", async () => {
+    const p = project(1);
+    serve({
+      [`GET /api/v1/orgs/${ORG.id}/projects`]: () => page([p]),
+      [`POST /api/v1/orgs/${ORG.id}/projects/${p.id}/archive`]: () =>
+        json(200, { ...p, status: "archived", revision: 3 }),
+      [`POST /api/v1/orgs/${ORG.id}/projects/${p.id}/restore`]: () =>
+        json(200, { ...p, status: "active", revision: 4 }),
+    });
+    await render("/team-1/projects/project-1", <LiveProject />);
+    await act(async () => button("Archive project")!.click());
+    expect(posts()).toHaveLength(0);
+    const confirm = [...host.querySelectorAll(".inline-confirm button")].find(
+      (b) => b.textContent === "Archive project",
+    ) as HTMLButtonElement;
+    await act(async () => confirm.click());
+    await settle();
+    expect(main().textContent).toContain("This project is archived");
+    expect(host.querySelector("#project-name")).toBeNull();
+    await act(async () => button("Restore project")!.click());
+    await settle();
+    expect(posts().map(path)).toEqual([
+      `/api/v1/orgs/${ORG.id}/projects/${p.id}/archive`,
+      `/api/v1/orgs/${ORG.id}/projects/${p.id}/restore`,
+    ]);
+    expect(host.querySelector("#project-name")).not.toBeNull();
+  });
+
+  it("shows an archived project without controls to those who may not restore it", async () => {
+    const p = project(1, {
+      status: "archived",
+      role: "project_viewer",
+      permissions: ["project.read"],
+    });
+    serve({ [`GET /api/v1/orgs/${ORG.id}/projects`]: () => page([p]) });
+    await render("/team-1/projects/project-1", <LiveProject />);
+    expect(main().textContent).toContain("An owner, an admin or a project admin can restore it.");
+    expect(button("Restore project")).toBeUndefined();
+    expect(button("Archive project")).toBeUndefined();
+    expect(host.querySelector("#project-name")).toBeNull();
+  });
+});
