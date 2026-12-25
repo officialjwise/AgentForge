@@ -10,6 +10,7 @@ import { ORG_ROLE_LABELS } from "@/lib/roles";
 import { sectionSearchEntries, type SettingsSectionId } from "@/lib/settings-sections";
 import { LiveAccountPanel } from "./account";
 import { LiveAppearancePanel } from "./appearance";
+import { LiveGeneralPanel } from "./general";
 import { LiveLoginPanel } from "./login";
 import { LiveOrganizationProvider } from "./organization";
 import { LivePeoplePanel } from "./people";
@@ -21,6 +22,12 @@ const ALL_ENTRIES = sectionSearchEntries();
 const NOT_IN_PERSONAL = new Set(["section-teams", "section-invitations"]);
 
 /**
+ * General's groups that the live app doesn't draw: the workspace type and its conversion, and the
+ * Always on list, which has no source on the server.
+ */
+const NOT_LIVE = new Set(["section-workspace-type", "section-always-on"]);
+
+/**
  * What Settings search offers: the entries whose section opens here, less the groups a personal
  * workspace does not show.
  */
@@ -29,6 +36,7 @@ export function liveSearchIndex(organization: Membership | null) {
   return ALL_ENTRIES.filter(
     (e) =>
       liveSectionAccess(e.sectionId, organization) === "open" &&
+      !(e.target !== null && NOT_LIVE.has(e.target)) &&
       !(personal && e.target !== null && NOT_IN_PERSONAL.has(e.target)),
   );
 }
@@ -47,6 +55,8 @@ function Panel({ id, item }: { id: SettingsSectionId; item: readonly string[] })
           Choosing which updates reach you, by email and in the inbox, arrives with notifications.
         </Alert>
       );
+    case "general":
+      return <LiveGeneralPanel />;
     case "people":
       return <LivePeoplePanel item={item} />;
     default:
