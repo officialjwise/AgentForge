@@ -113,6 +113,10 @@ func TestRelay(t *testing.T) {
 		seen[e.ID] = true
 	}
 
+	if c := r.Counts(); c != (Counts{Published: more + 1}) {
+		t.Errorf("counted: %+v", c)
+	}
+
 	// A crash after the acknowledgement and before the mark: the event goes out again, and the stream
 	// keeps one.
 	if _, err := db.Owner.Exec(t.Context(), "UPDATE runtime.outbox_events SET published_at=NULL WHERE id IN (SELECT id FROM runtime.outbox_events LIMIT 10)"); err != nil {
@@ -163,6 +167,9 @@ func TestRelayWithoutStream(t *testing.T) {
 	var codes int
 	if err := db.Owner.QueryRow(t.Context(), "SELECT count(*) FROM runtime.outbox_events WHERE last_error_code='PUBLISH_FAILED' AND attempts=3").Scan(&codes); err != nil || codes != 2 {
 		t.Errorf("%d with a code, %v", codes, err)
+	}
+	if c := r.Counts(); c != (Counts{Retried: 4, SetAside: 2}) {
+		t.Errorf("counted: %+v", c)
 	}
 }
 

@@ -3,9 +3,13 @@ package broker
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"math/rand/v2"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -1011,4 +1015,80 @@ func randomLife(t *testing.T, r *rand.Rand, steps int) {
 	})
 	once(t, a)
 	t.Logf("%d runs", len(runs))
+}
+
+// The counters of prompt 04 section 2.1: what was stored counts, what was rolled back does not, and
+// the log has the numbers without a tenant or a run.
+func TestCounters(t *testing.T) {
+	var out lines
+	b, _, _, w := simple(t, func(c *Config) {
+		c.Count, c.Log = 20*time.Millisecond, slog.New(slog.NewJSONHandler(&out, nil))
+	})
+	b.closes(b.run(w, "true"), domain.Succeeded)
+	run := b.run(w, fake.Stubborn)
+	b.reaches(run, statemachine.RunRunning)
+	b.cancel(run, domain.Graceful)
+	b.cancel(run, domain.Terminate) // The same cancellation, only stronger.
+	last := b.closes(run, domain.Killed).Last
+	b.cancel(run, domain.Graceful) // Nothing is left to cancel.
+	if _, err := b.resume(run, last.ID); err != nil {
+		t.Fatal(err)
+	}
+	b.cancel(run, domain.Terminate)
+	b.reaches(run, statemachine.RunClosed)
+
+	want := map[store.Counter]int64{store.RunsAccepted: 2, store.RunsResumed: 1, store.RunsClosed: 3, store.Cancellations: 2}
+	counts := b.b.Store.Counts()
+	// A cancel before the dispatch leaves nothing to clean up.
+	if n := counts[store.Cleanups]; n != 3 && n != 2 {
+		t.Errorf("%d cleanups", n)
+	}
+	want[store.Cleanups] = counts[store.Cleanups]
+	for c, n := range counts {
+		if n != want[store.Counter(c)] {
+			t.Errorf("%s is %d, expected %d", store.Counter(c), n, want[store.Counter(c)])
+		}
+	}
+
+	undone := errors.New("undone")
+	err := b.b.Store.In(t.Context(), b.tenant, func(tx *store.Tx) error {
+		if err := tx.AddCleanup(t.Context(), domain.NewCleanupReport("run", run)); err != nil {
+			t.Error(err)
+		}
+		return undone
+	})
+	if domain.CodeOf(err) != domain.DependencyUnavailable || b.b.Store.Counts() != counts {
+		t.Errorf("a change that was rolled back is counted: %v", err)
+	}
+
+	b.until("the numbers are in the log", func() bool {
+		return slices.ContainsFunc(out.all(), func(line string) bool {
+			var e map[string]any
+			if json.Unmarshal([]byte(line), &e) != nil || e["msg"] != "counters" || e["runs_closed"] != 3.0 {
+				return false
+			}
+			if e["runs_accepted"] != 2.0 || e["cancellations"] != 2.0 || strings.Contains(line, run) || strings.Contains(line, b.tenant) {
+				t.Errorf("%s", line)
+			}
+			return true
+		})
+	})
+}
+
+// lines keeps what is logged.
+type lines struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (l *lines) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.Write(p)
+}
+
+func (l *lines) all() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return strings.Split(l.text.String(), "\n")
 }
