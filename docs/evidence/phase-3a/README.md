@@ -1,6 +1,6 @@
 # Phase 3A local evidence
 
-See the [Section 17 reconciliation](acceptance.md) for the latest measurements, crash recovery and pgAdmin grid verification, and the [isolated validation of 2026-12-22](isolated-validation-2026-12-22.md) for the integration, relay crash and outage results at `fffa330`. The following records the initial implementation.
+Where each requirement is tested on `main`, and what was not measured there: [On main, 2026-12-25](acceptance.md#on-main-2026-12-25). See the [Section 17 reconciliation](acceptance.md) for the measurements of Phase 3A, crash recovery and pgAdmin grid verification, and the [isolated validation of 2026-12-22](isolated-validation-2026-12-22.md) for the integration, relay crash and outage results at `fffa330`. The following records the initial implementation.
 
 ## Inspection and scope on 2026-12-21
 

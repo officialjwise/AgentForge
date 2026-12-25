@@ -63,7 +63,7 @@ The numbers are those of the [Phase 3B prompt](../../../prompts/03b-identity-aut
 | 3B-N07 | The identity provider is away | `test/unit/identity.ts`: "during an outage the last ones work for an hour, and then nothing does". `test/integration/signin.test.ts`: "without the provider's keys nobody gets in, and the process says so", "an outage does not sign anybody out" |
 | 3B-N08 | Nothing secret in the logs | `test/integration/signin.test.ts`: "nothing secret is logged". `test/unit/http.ts`: "HTTP boundary, readiness, correlation, redaction and body cap" |
 
-F16 to F19 are tested on the side of the API only. With a real vault they are BLOCKED, see [Not checked](#not-checked).
+F16 to F19 are tested on the side of the API only. Reading from a real vault (F16, F17) is BLOCKED until one is connected. The timeline of F16 and the verification of F18 belong to the gate of Phase 2C, and so does the file of an export (F19). See [Not checked](#not-checked).
 
 ## Measurements
 
@@ -135,9 +135,11 @@ The complete run for Phase 3C found a mistake in the code of this phase on 2026-
 |---|---|---|
 | Google and GitHub themselves | Partly | The steps marked NOT RUN [below](#trying-google-and-github-for-real) |
 | Email to a real mailbox | NOT RUN | A mail provider and a staging server, see [Email](../../setup/email-configuration.md) |
-| Reading evidence from the real vault | BLOCKED | Phase 2B is not merged. The gateway side is tested with a synthetic store |
-| Whether a source belongs to the organization whose case names it | BLOCKED | The same. Until the vault confirms it, a personal workspace shows no evidence |
-| Timelines, verification reports, raw evidence and export bundles | BLOCKED | Phase 2C |
+| Reading evidence from the real vault (F16, F17), and how long that takes (N06) | BLOCKED | The vault is on `main` since 2026-12-25, but no vault is connected to the API. The process that stays open between two requests, which the contract asks for, is not on `main` yet. The gateway side is tested with a synthetic store |
+| Whether a source belongs to the organization whose case names it | BLOCKED | The same, and the contract with the vault has no question for it yet. Until the vault confirms it, a personal workspace shows no evidence |
+| Timelines (F16), verification reports (F18) and the file of an export (F19) | For the gate of Phase 2C | Phase 2C. The API answers that the store is unavailable, and an approved export stays without a file |
+| Raw evidence | BLOCKED | A connected vault |
+| The first two measurements [above](#measurements), on `main` | NOT RUN | Last measured at `f37b015` |
 
 ## Trying Google and GitHub for real
 
