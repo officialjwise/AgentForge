@@ -1,8 +1,16 @@
 "use client";
 
 import { ShieldCheck } from "lucide-react";
-import { useState } from "react";
-import { Alert, Badge, Button, EmptyState, Panel, PanelBody } from "@agentforge/ui/react";
+import { useState, type FormEvent } from "react";
+import {
+  Alert,
+  Badge,
+  Button,
+  EmptyState,
+  Panel,
+  PanelBody,
+  TextField,
+} from "@agentforge/ui/react";
 import {
   listAuditEvents,
   verifyAuditEvents,
@@ -35,7 +43,7 @@ export const VERIFY_CALLS_PER_CLICK = 10;
 
 /**
  * Recent activity in the live app: the organization's audit trail, newest first, and a check that
- * the trail is whole. Both need `audit.read`. Only what the API records is shown: the preview's
+ * its chain of hashes is consistent. Both need `audit.read`. Only what the API records is shown: the preview's
  * tasks, changes, reviews, tests, deployments and findings have no service yet.
  */
 export function LiveActivity() {
@@ -257,6 +265,9 @@ function ActivityRow({ entry: e, now }: { entry: AuditEvent; now: string }) {
 
 /* The chain check -------------------------------------------------------------------------------- */
 
+/** An entry of the trail by its number and hash, as an answer names it and as a person notes it. */
+type TrailLink = NonNullable<AuditVerification["last"]>;
+
 type Check =
   | { state: "idle" }
   | { state: "checking"; checked: number }
@@ -265,17 +276,39 @@ type Check =
       state: "done";
       checked: number;
       result: AuditVerification;
+      /** The head the person noted, when the check started from it. */
+      noted: TrailLink | null;
     };
+
+const SEQUENCE = /^[1-9][0-9]{0,17}$/;
+const HASH = /^sha256:[0-9a-f]{64}$/;
+
+/** What is wrong with a noted head, field by field, before it is sent; the contract's patterns. */
+export function notedHeadErrors(
+  sequence: string,
+  hash: string,
+): { sequence?: string; hash?: string } {
+  return {
+    ...(SEQUENCE.test(sequence) ? {} : { sequence: "Enter the entry's number, such as 1042." }),
+    ...(HASH.test(hash)
+      ? {}
+      : { hash: "Enter the hash as shown: sha256: and 64 characters 0-9 and a-f." }),
+  };
+}
 
 /**
  * One click checks up to `VERIFY_CALLS_PER_CLICK` answers of the server's verification, from the
- * oldest entry, and goes on from `last` while the answer says it is not complete. It reports what
- * the server answered, and the head to note for a later check. Nothing is kept in the browser.
+ * oldest entry or from a head the person noted, and goes on from `last` while the answer says it is
+ * not complete. It reports what the server answered, and the head to note for a later check.
+ * Nothing is kept in the browser.
  */
 function TrailCheck() {
   const m = useLiveOrganization();
   const [check, setCheck] = useState<Check>({ state: "idle" });
-  const run = async (from: AuditVerification["last"], checkedBefore: number) => {
+  const [sequence, setSequence] = useState("");
+  const [hash, setHash] = useState("");
+  const [errors, setErrors] = useState<{ sequence?: string; hash?: string }>({});
+  const run = async (from: TrailLink | null, checkedBefore: number, noted: TrailLink | null) => {
     let after = from;
     let checked = checkedBefore;
     setCheck({ state: "checking", checked });
@@ -287,16 +320,17 @@ function TrailCheck() {
       }
       checked += answer.data.checked;
       if (!answer.data.valid || answer.data.complete || !answer.data.last) {
-        setCheck({ state: "done", checked, result: answer.data });
+        setCheck({ state: "done", checked, result: answer.data, noted });
         return;
       }
       after = answer.data.last;
       setCheck({ state: "checking", checked });
     }
-    // The click stopped at its limit: whole so far, not complete, and it can go on from `after`.
+    // The click stopped at its limit: consistent so far, not complete, and it can go on from `after`.
     setCheck({
       state: "done",
       checked,
+      noted,
       result: {
         valid: true,
         checked: 0,
@@ -307,6 +341,22 @@ function TrailCheck() {
       },
     });
   };
+  const fromNoted = (e: FormEvent) => {
+    e.preventDefault();
+    if (check.state === "checking") return;
+    const s = sequence.trim();
+    const h = hash.trim();
+    const invalid = notedHeadErrors(s, h);
+    setErrors(invalid);
+    if (invalid.sequence || invalid.hash) {
+      document
+        .getElementById(invalid.sequence ? "trail-noted-sequence" : "trail-noted-hash")
+        ?.focus();
+      return;
+    }
+    const noted = { sequence: s, entry_hash: h };
+    void run(noted, 0, noted);
+  };
   const busy = check.state === "checking";
   return (
     <Panel>
@@ -314,12 +364,14 @@ function TrailCheck() {
         <div className="stack" style={{ gap: "var(--af-space-3)" }}>
           <div>
             <h2 className="text-base font-medium" style={{ margin: 0 }}>
-              Is the trail whole?
+              Is the chain consistent?
             </h2>
             <p className="muted text-sm" style={{ margin: "var(--af-space-1) 0 0" }}>
               Each entry carries the hash of the one before it. The check recomputes the chain on
-              the server, from the oldest entry on. A trail cut or rewritten since you noted its
-              head will no longer contain that head.
+              the server, from the oldest entry on. A consistent chain shows that no entry was
+              changed without changing every later one. Whether the trail as a whole was replaced
+              can be seen only against a head you noted earlier: note the head an answer shows, and
+              check from it later.
             </p>
           </div>
           <TrailResult check={check} />
@@ -328,16 +380,54 @@ function TrailCheck() {
               <Button
                 size="sm"
                 disabled={busy}
-                onClick={() => void run(check.result.last, check.checked)}
+                onClick={() => void run(check.result.last, check.checked, check.noted)}
               >
                 Go on checking
               </Button>
             ) : (
-              <Button size="sm" disabled={busy} onClick={() => void run(null, 0)}>
-                {busy ? "Checking…" : check.state === "idle" ? "Check the trail" : "Check again"}
+              <Button size="sm" disabled={busy} onClick={() => void run(null, 0, null)}>
+                {busy ? "Checking…" : check.state === "idle" ? "Check the chain" : "Check again"}
               </Button>
             )}
           </div>
+          <form
+            className="stack"
+            style={{ gap: "var(--af-space-2)" }}
+            aria-labelledby="trail-noted-title"
+            onSubmit={fromNoted}
+            noValidate
+          >
+            <h3 id="trail-noted-title" className="text-sm font-medium" style={{ margin: 0 }}>
+              Check from a head you noted
+            </h3>
+            <TextField
+              id="trail-noted-sequence"
+              label="Head entry"
+              mono
+              inputMode="numeric"
+              autoComplete="off"
+              value={sequence}
+              maxLength={18}
+              error={errors.sequence}
+              onChange={(e) => setSequence(e.target.value)}
+            />
+            <TextField
+              id="trail-noted-hash"
+              label="Head hash"
+              mono
+              autoComplete="off"
+              spellCheck={false}
+              value={hash}
+              maxLength={71}
+              error={errors.hash}
+              onChange={(e) => setHash(e.target.value)}
+            />
+            <div>
+              <Button type="submit" size="sm" variant="secondary" disabled={busy}>
+                Check from this head
+              </Button>
+            </div>
+          </form>
         </div>
       </PanelBody>
     </Panel>
@@ -353,26 +443,40 @@ function TrailResult({ check }: { check: Check }) {
       </p>
     );
   if (check.state === "failed") return <LiveProblem problem={check.problem} />;
-  const { result, checked } = check;
+  const { result, checked, noted } = check;
   const count = `${checked.toLocaleString("en")} ${checked === 1 ? "entry" : "entries"}`;
+  // From a noted head, the server refuses it at its own number when that entry is gone or has
+  // another hash: the trail was cut or rewritten since it was noted, or it was noted wrongly.
+  if (!result.valid && noted && result.first_invalid_sequence === noted.sequence)
+    return (
+      <Alert tone="danger" title="The head you noted is not in the trail">
+        Entry {noted.sequence} is gone or no longer has the hash you noted. Either the trail was cut
+        or rewritten since you noted it, or the head was copied wrongly.
+      </Alert>
+    );
   if (!result.valid)
     return (
-      <Alert tone="danger" title="The trail is not whole">
+      <Alert tone="danger" title="The chain is not consistent">
         The chain breaks at entry {result.first_invalid_sequence ?? "unknown"}, after {count}{" "}
         checked. Entries from there on cannot be shown to follow the ones before.
       </Alert>
     );
+  const where = noted ? ` from entry ${noted.sequence}` : "";
   if (!result.complete)
     return (
       <p className="text-sm" role="status" style={{ margin: 0 }}>
-        Whole so far: {count} checked, up to entry {result.last?.sequence ?? "none"}. Go on to check
-        the rest.
+        Consistent so far{where}: {count} checked, up to entry {result.last?.sequence ?? "none"}. Go
+        on to check the rest.
       </p>
     );
   return (
     <div role="status" className="stack" style={{ gap: "var(--af-space-2)" }}>
       <p className="text-sm" style={{ margin: 0 }}>
-        {checked === 0 ? "The trail has no entries yet." : `The trail is whole: ${count} checked.`}
+        {noted
+          ? `The head you noted is still in the trail, and the chain is consistent from it on: ${count} checked, on the server.`
+          : checked === 0
+            ? "The trail has no entries yet."
+            : `The chain is consistent: ${count} checked, on the server.`}
       </p>
       {result.head ? (
         <DetailList
