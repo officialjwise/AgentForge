@@ -550,7 +550,7 @@ function NewEnvironment({
 }
 
 /**
- * Renaming against the revision the list was read at; a newer one is a 412, and "Try again" reads
+ * Renaming against the revision the list was read at; a newer one is a 412, and "Reload" reads
  * the list again (`onStale`). The typed name is the list's (`name`), so it is kept meanwhile.
  */
 function RenameEnvironment({
@@ -616,11 +616,21 @@ function RenameEnvironment({
           you typed is kept. Save again to rename it.
         </Alert>
       ) : null}
-      {problem ? (
-        <LiveProblem
-          problem={problem}
-          onRetry={problem.code === "precondition.failed" ? onStale : undefined}
-        />
+      {problem?.code === "precondition.failed" ? (
+        <Alert
+          tone="warning"
+          title="This environment changed elsewhere"
+          actions={
+            <Button size="sm" variant="secondary" onClick={onStale}>
+              Reload
+            </Button>
+          }
+        >
+          Someone else changed it after the list was read, so it was not renamed. Reload the list;
+          the name you typed is kept.
+        </Alert>
+      ) : problem ? (
+        <LiveProblem problem={problem} />
       ) : null}
     </form>
   );
