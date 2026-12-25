@@ -6,6 +6,22 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, eleventh slice: Settings → General in the live app
+
+- On an organization's page, Settings → General opens with `setting.read`. It shows the
+  organization's settings from `GET /api/v1/orgs/{org_id}/settings` in the approved groups:
+  Organization defaults (invitation expiry) and Security policy (who needs a second factor, the
+  longest session, idle sign-out, and how long a second factor counts as fresh).
+- Limits, units, defaults, descriptions, who may change each setting and whether it is locked come
+  from the server's items. A key the app has no words for is still shown, by its key.
+- One Save sends each changed setting with `PUT …/settings/{key}` against that setting's own
+  revision. A value outside the server's limits is not sent. A value looser than the platform allows
+  (`exceeds_restriction`) is reported beside its setting. Another administrator's save (412) offers
+  the latest values. A security change that needs a recent second factor offers that sign-in, and
+  the change is not sent. "Use inherited value" goes back to the platform's value.
+- The workspace type and the Always on list are not drawn in the live app, and Settings search
+  leaves them out.
+
 ### Phase 3D-4, tenth slice: the workspace frame and Projects in the live app
 
 - Every page under `/{org}` shares the workspace frame of the approved design: the sidebar and the
