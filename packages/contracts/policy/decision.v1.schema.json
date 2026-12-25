@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:policy:decision:v1",
+  "title": "Policy decision, version 1",
+  "description": "Draft. What the policy engine says about one exact call. The same call and the same rules always give the same decision. This is not the authorization decision of packages/contracts/authz: that one says whether somebody may do something at all, this one whether this call may happen now. A reader that meets an effect other than allow, or an obligation it does not know, does not carry the call out.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "evaluator", "effect", "reasons", "obligations", "bundles"],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "evaluator": {
+      "description": "Version of the rules by which a bundle is applied. Together with the hashes of the bundles it says how the decision came about.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,8}$"
+    },
+    "effect": {
+      "description": "An open set. require_approval is not a permission.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "examples": ["allow", "require_approval", "deny"]
+    },
+    "reasons": {
+      "description": "Where the decision comes from. When the call is denied: every rule that denies it, and what the engine found by itself. Otherwise: every rule that has a part in the effect or in the obligations.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1100,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "code", "certain"],
+        "properties": {
+          "source": { "enum": ["engine", "platform", "tenant"] },
+          "code": {
+            "description": "The ID of a rule, or one of the engine's own codes, which is an open set.",
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$",
+            "examples": [
+              "invalid_call",
+              "mode_does_not_permit",
+              "no_matching_rule",
+              "no_possible_approver",
+              "personal_workspace",
+              "tenant_mismatch",
+              "tenant_suspended",
+              "unknown_action"
+            ]
+          },
+          "certain": {
+            "description": "false: something about the call is not known, and with one of its possible values the rule applies.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "obligations": {
+      "description": "Empty when the call is denied.",
+      "$ref": "urn:agentforge:contracts:policy:bundle:v1#/$defs/obligations"
+    },
+    "bundles": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["bundle_id", "version", "scope", "hash"],
+        "properties": {
+          "bundle_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
+          "version": { "type": "integer", "minimum": 1, "maximum": 1000000000 },
+          "scope": { "enum": ["platform", "tenant"] },
+          "hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+        }
+      }
+    }
+  }
+}

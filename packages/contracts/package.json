@@ -53,6 +53,8 @@
     "./authz/*": "./authz/*",
     "./errors/*": "./errors/*",
     "./events/*": "./events/*",
+    "./policy/v1": "./policy/v1.ts",
+    "./policy/*": "./policy/*",
     "./settings/v1": "./settings/v1.ts"
   },
   "scripts": {
