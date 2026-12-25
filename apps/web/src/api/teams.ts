@@ -139,7 +139,7 @@ export function validateTeam(draft: TeamDraft): TeamErrors {
     errors.name = `This can be at most ${TEAM_NAME_MAX} characters.`;
   const description = draft.description.trim();
   if (UNSAFE_TEXT.test(description.replace(/\n/g, "")))
-    errors.description = "Remove control characters.";
+    errors.description = "Remove control characters. Line breaks are fine.";
   else if (description.length > TEAM_DESCRIPTION_MAX)
     errors.description = `This can be at most ${TEAM_DESCRIPTION_MAX} characters.`;
   return errors;

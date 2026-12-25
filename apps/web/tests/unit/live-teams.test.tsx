@@ -166,6 +166,9 @@ describe("the teams API", () => {
     expect(validateTeam({ name: "a\u0007b", description: "" }).name).toMatch(/control/);
     expect(validateTeam({ name: "x".repeat(101), description: "" }).name).toMatch(/100/);
     expect(validateTeam({ name: "Ok", description: "two\nlines" })).toEqual({});
+    expect(validateTeam({ name: "Ok", description: "two\rlines" }).description).toBe(
+      "Remove control characters. Line breaks are fine.",
+    );
     expect(validateTeam({ name: "Ok", description: "x".repeat(501) }).description).toMatch(/500/);
     expect(teamBody({ name: " Ops ", description: "  " })).toEqual({ name: "Ops" });
   });
