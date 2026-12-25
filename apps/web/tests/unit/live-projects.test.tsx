@@ -171,13 +171,22 @@ describe("the projects API", () => {
         : page([project(1, { slug: "web-app" })], "c1");
     };
     const found = await findProject(client, ORG.id, "web");
-    expect(found.ok && found.data?.id).toBe(id("prj", 2));
+    expect(found.ok && found.data).toEqual({
+      project: expect.objectContaining({ id: id("prj", 2) }),
+      complete: true,
+    });
     expect(new URL(net.seen[0]!.url).searchParams.get("q")).toBe("web");
 
+    // Every matching project read, none at this address: there is none.
+    net.route = () => page([project(1, { slug: "web-app" })]);
+    const none = await findProject(client, ORG.id, "web");
+    expect(none.ok && none.data).toEqual({ project: null, complete: true });
+
+    // Stopped at the limit with more to read: not found among those read, which is not "none".
     net.seen = [];
     net.route = () => page([project(1, { slug: "web-app" })], "more");
     const missing = await findProject(client, ORG.id, "web");
-    expect(missing.ok && missing.data).toBeNull();
+    expect(missing.ok && missing.data).toEqual({ project: null, complete: false });
     expect(net.seen).toHaveLength(PROJECT_LOOKUP_PAGES);
   });
 
@@ -279,7 +288,12 @@ describe("the workspace frame's project", () => {
       { label: "Projects", href: "/team-1/projects" },
       { label: "New project" },
     ]);
-    const scope = (loaded: never) => ({ slug: "web", project: loaded, reload: () => {} });
+    const scope = (loaded: never) => ({
+      slug: "web",
+      project: loaded,
+      complete: true,
+      reload: () => {},
+    });
     expect(liveCrumbs("/projects/web", "/team-1", scope({ state: "loading" } as never))).toEqual([
       { label: "Projects", href: "/team-1/projects" },
       { label: "web" },
@@ -473,6 +487,21 @@ describe("the live Projects pages", () => {
     await render("/team-1/projects/hidden", <LiveProject />);
     expect(host.querySelector("h1")?.textContent).toBe("Project not found");
     expect(host.querySelector("a[href='/team-1/projects']")).not.toBeNull();
+  });
+
+  it("says the search stopped, not that there is no project, when it reached its limit", async () => {
+    // Every page is full and has another after it, and none holds the exact address.
+    serve({
+      [`GET /api/v1/orgs/${ORG.id}/projects`]: () =>
+        page([project(1, { slug: "far-away-2" })], "more"),
+    });
+    await render("/team-1/projects/far-away", <LiveProject />);
+    expect(host.querySelector("h1")?.textContent).toBe("Couldn't find this project");
+    expect(main().textContent).toContain(
+      `It isn't among the first ${PROJECT_LOOKUP_PAGES * 100} projects whose name or address matches`,
+    );
+    expect(main().textContent).not.toContain("Project not found");
+    expect(main().querySelector("a[href='/team-1/projects']")?.textContent).toBe("All projects");
   });
 
   it("changes a project against the revision it read, and after a 412 against the newer one", async () => {
