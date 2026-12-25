@@ -2,7 +2,7 @@
 
 What was checked for the staff administration, with which result, and what was not checked. How to run the backend and its tests is in [Local development](../../setup/local-development.md), and how it is built is in [ADR-0047](../../adr/ADR-0047-administration-entry-point.md).
 
-**State on 2026-12-24.** The requirements in [section 8 of the prompt](../../../prompts/03c-platform-administration-foundation.md#8-requirements) are built, except for what needs a deployment or the evidence vault ([Not checked](#not-checked)). A complete run passed on one computer. Hosted CI checks everything again on the pull request. [A security review](#the-security-review) on 2026-12-24 found mistakes, which are corrected in a pull request of their own. The owner has not formally accepted the phase.
+**State on 2026-12-24.** The requirements in [section 8 of the prompt](../../../prompts/03c-platform-administration-foundation.md#8-requirements) are built, except for what needs a deployment or the evidence vault ([Not checked](#not-checked)). A complete run passed on one computer. Hosted CI checks everything again on the pull request. [A security review](#the-security-review) on 2026-12-24 found mistakes, which are corrected in a pull request of their own. On 2026-12-25 the owner accepted the phase for development only (a written decision, recorded in coordination records not yet published). That covers neither staging nor production, and DC-ADM-011 to DC-ADM-018 in [the register](../../planning/deferred-capabilities.md) keep their due dates.
 
 ## Results
 
