@@ -367,9 +367,18 @@ export function ProjectEnvironments({ project }: { project: Project }) {
       if (result.ok) setRows(shown.filter((x) => x.id !== env.id));
       else setProblem(result.problem);
     };
+    // Read again after a refused rename, and the environment is not among the rows read now.
+    const renameGone = reread && renaming !== null && !shown.some((e) => e.id === renaming);
     return (
       <>
         {problem ? <LiveProblem problem={problem} /> : null}
+        {renameGone ? (
+          <Alert tone="info" title="The environment you were renaming is not in this list now">
+            {next
+              ? "It may be further on: show more environments to find it. The name you typed is kept."
+              : "Someone may have deleted it, or you can no longer see it. Nothing was renamed."}
+          </Alert>
+        ) : null}
         {shown.length === 0 ? (
           <p className="sd-empty" role="status">
             No environments yet.
