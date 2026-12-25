@@ -31,13 +31,31 @@ func Subjects(env string) string { return "af." + env + ".runtime.>" }
 // Subject is where an event goes (docs/api/conventions.md section 4.3).
 func Subject(env string, t events.Type) string { return "af." + env + ".runtime." + string(t) + ".v1" }
 
-// Setup makes the stream or brings its settings up to date. Its limits are those of the development
-// stream of the control plane. A full stream refuses new events, which then wait in the outbox.
-func Setup(ctx context.Context, js jetstream.JetStream, env string) error {
-	_, err := js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
+// settings are the limits of the development stream of the control plane. A full stream refuses new
+// events, which then wait in the outbox.
+func settings(env string) jetstream.StreamConfig {
+	return jetstream.StreamConfig{
 		Name: Stream, Subjects: []string{Subjects(env)}, Storage: jetstream.FileStorage, Discard: jetstream.DiscardNew,
 		MaxBytes: 256 << 20, MaxAge: 14 * 24 * time.Hour, Duplicates: 2 * time.Minute,
-	})
+	}
+}
+
+// Setup makes the stream or brings its settings up to date. It leaves the stream of another environment
+// alone: a relay that uses it would set its events aside.
+func Setup(ctx context.Context, js jetstream.JetStream, env string) error {
+	own := settings(env)
+	s, err := js.Stream(ctx, Stream)
+	if errors.Is(err, jetstream.ErrStreamNotFound) {
+		_, err = js.CreateStream(ctx, own) // It fails if somebody made another one in the meantime.
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	if there := s.CachedInfo().Config.Subjects; !slices.Equal(there, own.Subjects) {
+		return fmt.Errorf("the stream %s takes %v and not only %s: it was made for another environment. Each one needs a NATS server or account of its own", Stream, there, Subjects(env))
+	}
+	_, err = js.UpdateStream(ctx, own)
 	return err
 }
 

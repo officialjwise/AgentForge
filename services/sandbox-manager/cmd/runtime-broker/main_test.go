@@ -61,6 +61,21 @@ func TestEventsLeaveTheProgram(t *testing.T) {
 	}
 	untouched("after the refusal")
 
+	// By mistake the address is that of another environment. Its stream stays as it is, and a repetition
+	// with the right one goes on from there.
+	other, elsewhere := natstest.New(t)
+	if err := outbox.Setup(ctx, elsewhere, "dev"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("RUNTIME_OWNER_NATS_URL", other)
+	if err := migrate(ctx, log); err == nil || !strings.Contains(err.Error(), "another environment") {
+		t.Fatalf("migrate with the stream of another environment: %v", err)
+	}
+	if err := outbox.Check(ctx, elsewhere, "dev"); err != nil {
+		t.Errorf("the other environment has lost its stream: %v", err)
+	}
+	untouched("after a migrate that failed")
+
 	t.Setenv("RUNTIME_OWNER_NATS_URL", address)
 	for range 2 { // Again changes nothing.
 		if err := migrate(ctx, log); err != nil {

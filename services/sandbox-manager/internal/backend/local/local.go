@@ -583,13 +583,15 @@ func (a *Adapter) Artifacts(_ context.Context, run string) ([]domain.ArtifactRef
 
 func (a *Adapter) Cleanup(_ context.Context, run string) (domain.CleanupReport, error) {
 	report := domain.NewCleanupReport("run", run)
+	// Before the lock as well, which the removal of a large tree holds for long.
+	if _, err := a.ended(run); err != nil {
+		return report, err
+	}
 	a.changing.Lock()
 	defer a.changing.Unlock()
-	attempts := a.log.Attempts(func(at attemptlog.Attempt) bool { return at.Run == run })
-	for _, at := range attempts {
-		if at.Active() {
-			return report, domain.Errorf(domain.Conflict, "an attempt of the run has not ended")
-		}
+	attempts, err := a.ended(run)
+	if err != nil {
+		return report, err
 	}
 	forget := len(attempts) > 0
 	for _, at := range attempts {
@@ -626,6 +628,15 @@ func (a *Adapter) Cleanup(_ context.Context, run string) (domain.CleanupReport, 
 		return report, nil
 	}
 	return report, a.log.Forget(run)
+}
+
+// ended returns the attempts of a run, or refuses if one of them has not ended.
+func (a *Adapter) ended(run string) ([]attemptlog.Attempt, error) {
+	attempts := a.log.Attempts(func(at attemptlog.Attempt) bool { return at.Run == run })
+	if slices.ContainsFunc(attempts, attemptlog.Attempt.Active) {
+		return nil, domain.Errorf(domain.Conflict, "an attempt of the run has not ended")
+	}
+	return attempts, nil
 }
 
 // leftover says whether a process that an earlier life of the worker started may still run, and names

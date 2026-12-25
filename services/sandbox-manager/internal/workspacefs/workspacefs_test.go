@@ -303,6 +303,78 @@ func TestSymlinkSwapRace(t *testing.T) {
 	t.Logf("%d swaps, %d of %d reads refused", swaps, refusals, reads)
 }
 
+// The same one time, at the worst moment, and with a link to another directory of the workspace: no change
+// goes through it.
+func TestDirectorySwappedForLink(t *testing.T) {
+	f, dir := tree(t)
+	src, other := filepath.Join(dir, "src"), filepath.Join(dir, "other")
+	content := []byte("package main\n")
+	must(t, errors.Join(os.Mkdir(other, 0o755), os.WriteFile(filepath.Join(other, "main.go"), content, 0o644)))
+	for what, use := range map[string]func() error{
+		"delete": func() error { return f.Delete("src/main.go", Digest(content)) },
+		"edit": func() error {
+			_, _, _, err := f.Edit("src/main.go", Digest(content), []byte("changed"))
+			return err
+		},
+		"create": func() error {
+			_, err := f.Create("src/new", content, false)
+			return err
+		},
+	} {
+		swapped := 0
+		f.meanwhile = func(name string) {
+			if name == "src" {
+				swapped++
+				must(t, errors.Join(os.Rename(src, src+".old"), os.Symlink("other", src)))
+			}
+		}
+		want(t, what, use(), domain.PathConflict)
+		if swapped != 1 {
+			t.Fatalf("%s: the directory was swapped %d times", what, swapped)
+		}
+		must(t, errors.Join(os.Remove(src), os.Rename(src+".old", src)))
+	}
+	entries, _ := os.ReadDir(other)
+	if have, _ := os.ReadFile(filepath.Join(other, "main.go")); len(entries) != 1 || !bytes.Equal(have, content) {
+		t.Errorf("something behind the link changed: %v %q", entries, have)
+	}
+}
+
+// What somebody else writes at the path while a file is created or changed is not replaced. Between the
+// last look of an edit and its rename nothing can help, as the package comment says.
+func TestWriteBesideOthers(t *testing.T) {
+	f, dir := tree(t)
+	theirs := filepath.Join(dir, "theirs")
+	for path, use := range map[string]func() error{
+		"new": func() error {
+			_, err := f.Create("new", []byte("ours"), false)
+			return err
+		},
+		"src/main.go": func() error {
+			_, _, _, err := f.Edit("src/main.go", Digest([]byte("package main\n")), []byte("ours"))
+			return err
+		},
+	} {
+		must(t, os.WriteFile(theirs, []byte("theirs"), 0o600))
+		wrote := 0
+		f.meanwhile = func(name string) {
+			if name == filepath.Base(path) {
+				wrote++
+				must(t, os.Rename(theirs, filepath.Join(dir, path)))
+			}
+		}
+		want(t, path, use(), domain.PathConflict)
+		if have, _ := os.ReadFile(filepath.Join(dir, path)); wrote != 1 || string(have) != "theirs" {
+			t.Errorf("%s: %q after %d changes of somebody else", path, have, wrote)
+		}
+	}
+	for _, d := range []string{dir, filepath.Join(dir, "src")} {
+		if left, err := filepath.Glob(filepath.Join(d, ".agentforge-*")); err != nil || len(left) > 0 {
+			t.Errorf("temporary files are left: %v %v", left, err)
+		}
+	}
+}
+
 func TestConcurrentEdits(t *testing.T) {
 	f, _ := tree(t)
 	digest := Digest([]byte("package main\n"))

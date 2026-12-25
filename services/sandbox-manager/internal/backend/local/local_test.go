@@ -300,6 +300,28 @@ func TestStopDuringRemoval(t *testing.T) {
 	}
 }
 
+// A cleanup of a run that has not ended does not wait for it either. The broker asks for one when it does
+// not know what became of the run, and passes no stop on before it has the answer.
+func TestCleanupDuringRemoval(t *testing.T) {
+	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}})
+	req := start(t, a, workspace(t, a), nil, "sleep", "30")
+	a.changing.Lock()
+	defer a.changing.Unlock()
+	answered := make(chan error, 1)
+	go func() {
+		_, err := a.Cleanup(t.Context(), req.Run)
+		answered <- err
+	}()
+	select {
+	case err := <-answered:
+		if !domain.Is(err, domain.Conflict) {
+			t.Errorf("a cleanup of a run that has not ended: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the cleanup waits")
+	}
+}
+
 // following is a resume of the run of req.
 func following(req domain.StartRequest) domain.StartRequest {
 	req.Previous, req.Attempt, req.Token = req.Attempt, domain.NewID(domain.Attempt), req.Token+1
@@ -366,6 +388,22 @@ func TestCrash(t *testing.T) {
 	}
 }
 
+// crashed writes the journal of a worker that crashed while a process of this group ran, and returns its run.
+func crashed(t *testing.T, config Config, group int) (run string) {
+	t.Helper()
+	log, err := attemptlog.Open(config.State)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := domain.StartRequest{Tenant: domain.NewID(domain.Tenant), Run: domain.NewID(domain.Run), Attempt: domain.NewID(domain.Attempt), Token: 1}
+	_, _, begun := log.Begin(req, 1)
+	_, recorded := log.Append(req.Attempt, domain.AttemptEvent{Kind: domain.ProcessStarted, Process: "prc", PID: int64(group), BootID: bootID()})
+	if err := errors.Join(begun, log.Intend(req.Attempt), recorded, log.Close()); err != nil {
+		t.Fatal(err)
+	}
+	return req.Run
+}
+
 // A child that outlives the process that was started counts as well.
 func TestCrashLeavesChild(t *testing.T) {
 	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
@@ -379,28 +417,34 @@ func TestCrashLeavesChild(t *testing.T) {
 	if syscall.Kill(group, 0) == nil {
 		t.Fatal("the first process has not ended")
 	}
-	log, err := attemptlog.Open(config.State)
-	if err != nil {
-		t.Fatal(err)
-	}
-	req := domain.StartRequest{Tenant: domain.NewID(domain.Tenant), Run: domain.NewID(domain.Run), Attempt: domain.NewID(domain.Attempt), Token: 1}
-	_, _, begun := log.Begin(req, 1)
-	_, recorded := log.Append(req.Attempt, domain.AttemptEvent{Kind: domain.ProcessStarted, Process: "prc", PID: int64(group), BootID: bootID()})
-	if err := errors.Join(begun, log.Intend(req.Attempt), recorded, log.Close()); err != nil {
-		t.Fatal(err)
-	}
-	b := adapter(t, config)
+	run, b := crashed(t, config, group), adapter(t, config)
 	want := domain.CleanupItem{Kind: "process", Ref: "prc", Reason: "may_still_run"}
-	if r, err := b.Cleanup(t.Context(), req.Run); err != nil || !slices.Contains(r.Retained, want) {
+	if r, err := b.Cleanup(t.Context(), run); err != nil || !slices.Contains(r.Retained, want) {
 		t.Errorf("%+v %v", r, err)
 	}
 	syscall.Kill(-group, syscall.SIGKILL)
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		if r, err := b.Cleanup(t.Context(), req.Run); err == nil && !slices.Contains(r.Retained, want) {
+		if r, err := b.Cleanup(t.Context(), run); err == nil && !slices.Contains(r.Retained, want) {
 			break
 		} else if time.Now().After(end) {
 			t.Fatalf("after its end: %+v %v", r, err)
 		}
+	}
+}
+
+// A process that the worker may not signal is there all the same. Signal 0 only asks.
+func TestCrashBesideForbiddenProcess(t *testing.T) {
+	group := 2
+	for ; !errors.Is(syscall.Kill(-group, 0), syscall.EPERM); group++ {
+		if group == 1<<17 {
+			t.Skip("there is no process group of another user")
+		}
+	}
+	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
+	run := crashed(t, config, group)
+	want := domain.CleanupItem{Kind: "process", Ref: "prc", Reason: "may_still_run"}
+	if r, err := adapter(t, config).Cleanup(t.Context(), run); err != nil || !slices.Contains(r.Retained, want) {
+		t.Errorf("%+v %v", r, err)
 	}
 }
 

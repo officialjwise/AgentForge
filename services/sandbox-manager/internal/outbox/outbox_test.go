@@ -199,6 +199,11 @@ func TestRelayRefusesWrongEvent(t *testing.T) {
 
 func TestSetupTwice(t *testing.T) {
 	_, js := natstest.New(t)
+	old := settings("test")
+	old.MaxAge = time.Hour
+	if _, err := js.CreateStream(t.Context(), old); err != nil {
+		t.Fatal(err)
+	}
 	for range 2 {
 		if err := Setup(t.Context(), js, "test"); err != nil {
 			t.Fatal(err)
@@ -211,6 +216,20 @@ func TestSetupTwice(t *testing.T) {
 	c := stream.CachedInfo().Config
 	if c.MaxBytes != 256<<20 || c.MaxAge != 14*24*time.Hour || c.Discard != jetstream.DiscardNew || c.Subjects[0] != "af.test.runtime.>" {
 		t.Errorf("%+v", c)
+	}
+}
+
+// The stream of one environment is not taken away by another one on the same server.
+func TestSetupOfAnotherEnvironment(t *testing.T) {
+	_, js := natstest.New(t)
+	if err := Setup(t.Context(), js, "dev"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Setup(t.Context(), js, "test"); err == nil || !strings.Contains(err.Error(), "another environment") {
+		t.Errorf("a stream that is there for another environment: %v", err)
+	}
+	if err := Check(t.Context(), js, "dev"); err != nil {
+		t.Errorf("the first environment has lost its stream: %v", err)
 	}
 }
 

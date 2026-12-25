@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/fake"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
@@ -246,6 +248,57 @@ func TestVersions(t *testing.T) {
 	})
 	if !domain.Is(err, domain.InvalidTransition) {
 		t.Errorf("an illegal transition: %v", err)
+	}
+}
+
+// farewell calls a function before a connection says goodbye to the server.
+type farewell struct {
+	net.Conn
+	before func()
+}
+
+func (f farewell) Write(b []byte) (int, error) {
+	if len(b) > 0 && b[0] == 'X' { // The message Terminate.
+		f.before()
+	}
+	return f.Conn.Write(b)
+}
+
+// The lock is free before the connection closes. The server notices the close only later, and until then
+// it would refuse the next broker.
+func TestAloneGivesTheLockBack(t *testing.T) {
+	db := pgtest.New(t)
+	held := make(chan int, 100)
+	config := db.Runtime.Config()
+	dial := config.ConnConfig.DialFunc
+	config.ConnConfig.DialFunc = func(ctx context.Context, network, address string) (net.Conn, error) {
+		c, err := dial(ctx, network, address)
+		return farewell{c, func() {
+			n := -1
+			if err := db.Owner.QueryRow(context.Background(), `SELECT count(*) FROM pg_locks WHERE locktype='advisory'
+ AND database=(SELECT oid FROM pg_database WHERE datname=current_database())`).Scan(&n); err != nil {
+				t.Error(err)
+			}
+			held <- n
+		}}, err
+	}
+	pool, err := pgxpool.NewWithConfig(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	_, release, err := store.New(pool, "test").Alone(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+	select {
+	case n := <-held:
+		if n != 0 {
+			t.Errorf("%d locks were held when the connection closed", n)
+		}
+	default:
+		t.Error("the connection has not closed")
 	}
 }
 

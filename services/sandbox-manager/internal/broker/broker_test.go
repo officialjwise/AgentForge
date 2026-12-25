@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/local"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/events"
+	rpc "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1/runtimev1connect"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/policy"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/statemachine"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/store"
@@ -512,6 +514,65 @@ func TestCancelWhileAsking(t *testing.T) {
 	same(t, "states", b.states(run), "accepted provisioning ready running lost reconciling stopping")
 }
 
+// stumbling fails some stops although the connection holds.
+type stumbling struct {
+	backend.Adapter
+	fails *atomic.Int32
+}
+
+func (s stumbling) CancelRun(ctx context.Context, r domain.CancelRequest) error {
+	if s.fails.Add(-1) >= 0 {
+		return domain.Errorf(domain.Internal, "the stop failed")
+	}
+	return s.Adapter.CancelRun(ctx, r)
+}
+
+// A stop that failed at the worker is passed on again.
+func TestStopThatFails(t *testing.T) {
+	b := newBench(t, nil)
+	a := scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone))
+	s := stumbling{a, new(atomic.Int32)}
+	s.fails.Store(2)
+	id, _ := b.attach("one", s)
+	run := b.run(b.workspace(id), "sleep", "300")
+	b.reaches(run, statemachine.RunRunning)
+	b.cancel(run, domain.Terminate)
+	b.closes(run, domain.Killed)
+	once(t, a)
+}
+
+// prepared is a worker that has every attempt and has not started a process yet.
+type prepared struct{ backend.Adapter }
+
+func (prepared) Attempt(_ context.Context, run, attempt string) (domain.AttemptStatus, error) {
+	return domain.AttemptStatus{Run: run, Attempt: attempt, Phase: domain.PhasePrepared}, nil
+}
+
+func (prepared) Events(ctx context.Context, _, _ string, _ uint64) (<-chan domain.AttemptEvent, error) {
+	c := make(chan domain.AttemptEvent)
+	go func() { <-ctx.Done(); close(c) }()
+	return c, nil
+}
+
+func (prepared) CancelRun(context.Context, domain.CancelRequest) error { return nil }
+
+// A stop that was asked for while the worker was away shows as soon as the worker is back, also if the
+// process has not started (R21, then R7).
+func TestStopBeforeStart(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	c.loseStart.Store(true)
+	run := b.run(w, "sleep", "300")
+	b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+	b.cancel(run, domain.Terminate)
+	_, c = b.attach("one", prepared{a})
+	b.reaches(run, statemachine.RunStopping)
+	c.cut()
+	b.until("the backend is gone", func() bool { return b.b.connected(b.backendID()) == nil })
+	b.attach("one", a)
+	b.closes(run, domain.Killed)
+	once(t, a)
+}
+
 func (b *bench) resume(run string, previous string) (store.Run, error) {
 	b.Helper()
 	return b.b.ResumeRun(b.Context(), b.tenant, run, previous, b.decide(policy.ResumeRun, run, b.look(run).SpecHash))
@@ -860,6 +921,41 @@ func TestNoStartBesideLostRun(t *testing.T) {
 	once(t, a)
 }
 
+// A lost run keeps its place among those of the tenant, also for other workspaces: its process may go on.
+func TestLostRunKeepsItsPlace(t *testing.T) {
+	b, a, c, w := simple(t, func(c *Config) { c.PerTenant = 1 })
+	other := b.workspace(b.backendID())
+	run := b.run(w, "sleep", "300")
+	b.reaches(run, statemachine.RunRunning)
+	c.cut()
+	b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+	ask, on := make(chan struct{}, 10), make(chan struct{})
+	again := plug(a)
+	again.Adapter = asked{a, func() { ask <- struct{}{}; <-on }}
+	b.attach("one", again)
+	<-ask // The worker is there, and has not answered yet.
+	err := b.b.Store.In(t.Context(), b.tenant, func(tx *store.Tx) error {
+		target, err := tx.Backend(t.Context(), b.backendID(), false)
+		if err != nil {
+			return err
+		}
+		free, err := tx.Room(t.Context(), target, b.config.PerTenant)
+		if free {
+			t.Error("the lost run has given its place away")
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting := b.run(other, "true")
+	close(on)
+	b.reaches(run, statemachine.RunRunning)
+	b.cancel(run, domain.Terminate)
+	b.closes(run, domain.Killed)
+	b.closes(waiting, domain.Succeeded)
+}
+
 // realBackend is a bench with a local backend that starts real processes, and one workspace on it.
 // Connect connects a worker as this backend once nobody else is connected as it.
 func realBackend(t *testing.T, change func(*Config)) (b *bench, a *local.Adapter, config local.Config, connect func(backend.Adapter) *cable, workspace string) {
@@ -1019,6 +1115,43 @@ func TestHoldDuringCleanup(t *testing.T) {
 	}
 }
 
+// clogged fails the cleanup of one run until it is freed.
+type clogged struct {
+	backend.Adapter
+	run  *atomic.Pointer[string]
+	free *atomic.Bool
+}
+
+func (c clogged) Cleanup(ctx context.Context, run string) (domain.CleanupReport, error) {
+	if one := c.run.Load(); one != nil && *one == run && !c.free.Load() {
+		return domain.CleanupReport{}, domain.Errorf(domain.Internal, "the cleanup failed")
+	}
+	return c.Adapter.Cleanup(ctx, run)
+}
+
+// A workspace is in use, and is not removed, while one of its runs is still being cleaned up, also if
+// another one has closed.
+func TestDestroyDuringCleanup(t *testing.T) {
+	b := newBench(t, nil)
+	c := clogged{scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone)), new(atomic.Pointer[string]), new(atomic.Bool)}
+	id, _ := b.attach("one", c)
+	w := b.workspace(id)
+	run, other := b.run(w, "sleep", "300"), b.run(w, "sleep", "300")
+	c.run.Store(&run)
+	b.reaches(run, statemachine.RunRunning)
+	b.reaches(other, statemachine.RunRunning)
+	b.cancel(run, domain.Terminate)
+	b.reaches(run, statemachine.RunCleaningUp)
+	b.cancel(other, domain.Terminate)
+	b.closes(other, domain.Killed)
+	b.spaceIs(w, statemachine.WorkspaceInUse)
+	_, err := b.b.DestroyWorkspace(t.Context(), b.tenant, w, 0)
+	refuses(t, "removing a workspace while a run is being cleaned up", err, domain.InvalidTransition)
+	c.free.Store(true)
+	b.closes(run, domain.Killed)
+	b.spaceIs(w, statemachine.WorkspaceIdle)
+}
+
 func (b *bench) spaceIs(w string, want statemachine.WorkspaceState) {
 	b.Helper()
 	if space, _, err := b.b.Workspace(b.Context(), b.tenant, w); err != nil || space.State != want {
@@ -1063,6 +1196,177 @@ func TestDestroyWithoutRecords(t *testing.T) {
 	c.cut()
 	b.attach("one", scripted(t, dir, fake.Report(domain.TrustedLocalNone)))
 	gone(w)
+}
+
+// stuck fails the removal of the first workspace, and of every other one, until each is allowed. Then the
+// removal of the first one waits: before its files are removed, or late, after that and before the answer.
+type stuck struct {
+	backend.Adapter
+	first           string
+	late            bool
+	allowed, others *atomic.Bool
+	begun, on       chan struct{}
+}
+
+func newStuck(a backend.Adapter, first string, late bool) stuck {
+	return stuck{a, first, late, new(atomic.Bool), new(atomic.Bool), make(chan struct{}, 10), make(chan struct{})}
+}
+
+func (s stuck) wait() {
+	s.begun <- struct{}{}
+	<-s.on
+}
+
+func (s stuck) DestroyWorkspace(ctx context.Context, id string) (domain.CleanupReport, error) {
+	if id == s.first && !s.allowed.Load() || id != s.first && !s.others.Load() {
+		return domain.CleanupReport{}, domain.Errorf(domain.Internal, "the removal failed")
+	}
+	if id == s.first && s.late {
+		defer s.wait()
+	} else if id == s.first {
+		s.wait()
+	}
+	return s.Adapter.DestroyWorkspace(ctx, id)
+}
+
+// fill puts files into a real directory. Kept says whether all of them are there and unchanged.
+func fill(t *testing.T, dir string) (kept func() bool) {
+	t.Helper()
+	files := map[string]string{"notes": "to keep", "src/deep/main.go": "package main\n"}
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(content), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return func() bool {
+		for name, content := range files {
+			if have, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(have) != content {
+				return false
+			}
+		}
+		return true
+	}
+}
+
+// A hold keeps the files of a workspace whose removal the broker had still to repeat, also if it arrives
+// while the broker is busy with the removal of another one.
+func TestHoldBeforeRemoval(t *testing.T) {
+	t.Run("before the files of the other one are gone", func(t *testing.T) { holdBeforeRemoval(t, false) })
+	t.Run("after that", func(t *testing.T) { holdBeforeRemoval(t, true) })
+}
+
+func holdBeforeRemoval(t *testing.T, late bool) {
+	b, a, config, connect, one := realBackend(t, nil)
+	s := newStuck(a, one, late)
+	connect(s)
+	space, _, err := b.b.Workspace(t.Context(), b.tenant, one)
+	if err != nil {
+		t.Fatal(err)
+	}
+	two := one
+	for b.b.gate(two) == b.b.gate(one) { // Two workspaces can share a gate. The hold would wait then.
+		q := b.workspaceRequest(space.Backend, domain.Trusted)
+		q.Authorization = space.Authorization
+		hash, _ := q.Hash()
+		q.Decision = b.decide(policy.CreateWorkspace, b.project, hash)
+		made, err := b.b.CreateWorkspace(t.Context(), b.tenant, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		two = made.ID
+	}
+	if two < one {
+		t.Fatal("the broker takes them in the order of their IDs, so the second would come first")
+	}
+	first, second := filepath.Join(config.Roots[0], one), filepath.Join(config.Roots[0], two)
+	fill(t, first)
+	kept := fill(t, second)
+	for _, w := range []string{one, two} {
+		_, err := b.b.DestroyWorkspace(t.Context(), b.tenant, w, 0)
+		refuses(t, "a removal that fails", err, domain.Internal)
+		b.spaceIs(w, statemachine.WorkspaceTerminating)
+	}
+	s.allowed.Store(true)
+	<-s.begun // The broker has both on its list, and is at the first one.
+	if _, err := os.Stat(first); errors.Is(err, os.ErrNotExist) != late {
+		t.Errorf("the first one, at the time of the hold: %v", err)
+	}
+	if err := b.hold(two, true); err != nil {
+		t.Fatal(err)
+	}
+	s.others.Store(true)
+	close(s.on)
+	b.until("the first one is gone", func() bool {
+		w, _, err := b.b.Workspace(t.Context(), b.tenant, one)
+		return err == nil && w.State == statemachine.WorkspaceTerminated
+	})
+	if _, err := os.Stat(first); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the files of the first one: %v", err)
+	}
+	time.Sleep(4 * b.config.Sweep)
+	gate := b.b.gate(two)
+	gate.Lock()
+	_, err = b.b.terminate(b.tenant, two)
+	gate.Unlock()
+	refuses(t, "a removal of what is on hold", err, domain.InvalidTransition)
+	b.spaceIs(two, statemachine.WorkspaceQuarantined)
+	if !kept() {
+		t.Error("the workspace is on hold and its files are not what they were")
+	}
+
+	// Nor does the end of the hold remove them. That takes a new request.
+	if err := b.hold(two, false); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(4 * b.config.Sweep)
+	b.spaceIs(two, statemachine.WorkspaceFailed)
+	if !kept() {
+		t.Error("the files went with the hold")
+	}
+	if r, err := b.b.DestroyWorkspace(t.Context(), b.tenant, two, 0); err != nil || len(r.Removed) != 1 {
+		t.Errorf("a new request: %+v %v", r, err)
+	}
+	if _, err := os.Stat(second); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("after a new request: %v", err)
+	}
+}
+
+// A hold that arrives while the files of the same workspace are being removed is too late. It is refused,
+// and nothing looks as if it had kept them.
+func TestHoldDuringRemoval(t *testing.T) {
+	b, a, config, connect, w := realBackend(t, nil)
+	s := newStuck(a, w, false)
+	s.allowed.Store(true)
+	connect(s)
+	dir := filepath.Join(config.Roots[0], w)
+	fill(t, dir)
+	removed := make(chan error, 1)
+	go func() {
+		r, err := b.b.DestroyWorkspace(t.Context(), b.tenant, w, 0)
+		if err == nil && len(r.Removed) != 1 {
+			err = errors.New("the report names nothing")
+		}
+		removed <- err
+	}()
+	<-s.begun
+	held := make(chan error, 1)
+	go func() { held <- b.hold(w, true) }()
+	select {
+	case err := <-held:
+		t.Errorf("the hold was answered while the files were being removed: %v", err)
+		held <- err
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(s.on)
+	if err := <-removed; err != nil {
+		t.Error(err)
+	}
+	refuses(t, "a hold that is too late", <-held, domain.InvalidTransition)
+	b.spaceIs(w, statemachine.WorkspaceTerminated)
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the files: %v", err)
+	}
 }
 
 // The same if the files could not be removed.
@@ -1228,6 +1532,30 @@ func TestReports(t *testing.T) {
 	}
 	b.cancel(run, domain.Terminate)
 	b.closes(run, domain.Killed)
+}
+
+// Each call needs the permission that is written down here, and there is no other call.
+func TestPermissionOfEachCall(t *testing.T) {
+	calls := 0
+	for permission, names := range map[auth.Permission][]string{
+		auth.Read:            {"ListBackends", "GetBackend", "GetWorkspace", "GetRun", "StreamRunEvents", "ListArtifacts", "GetCleanupReport"},
+		auth.AuthorizeRoot:   {"AuthorizeLocalRoot", "RevokeLocalAuthorization"},
+		auth.ManageWorkspace: {"CreateWorkspace", "DestroyWorkspace"},
+		auth.Hold:            {"QuarantineWorkspace", "ReleaseWorkspace"},
+		auth.Execute:         {"CreateRun", "CancelRun", "ResumeRun"},
+		auth.ReadFiles:       {"ReadFile", "ListFiles", "StatFile"},
+		auth.WriteFiles:      {"CreateFile", "EditFile", "DeleteFile"},
+	} {
+		calls += len(names)
+		for _, name := range names {
+			if have := needs["/"+rpc.CallerServiceName+"/"+name]; have != permission {
+				t.Errorf("%s needs %q and not %q", name, have, permission)
+			}
+		}
+	}
+	if len(needs) != calls {
+		t.Errorf("%d calls have a permission and %d are written down", len(needs), calls)
+	}
 }
 
 // Another tenant learns nothing, not even that something exists.

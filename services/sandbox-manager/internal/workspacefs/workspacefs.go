@@ -62,6 +62,9 @@ type FS struct {
 	limit int64
 	// One write at a time, so that two edits through this API never both match the same hash.
 	writing sync.Mutex
+	// meanwhile is nil, except in tests: they put in what somebody else does between a look at the entry
+	// with this name and its use.
+	meanwhile func(name string)
 }
 
 // New takes over root, which has to be the directory of the workspace. A limit of 0 is DefaultLimit.
@@ -70,6 +73,12 @@ func New(root *os.Root, limit int64) *FS {
 		limit = DefaultLimit
 	}
 	return &FS{root: root, limit: limit}
+}
+
+func (f *FS) between(name string) {
+	if f.meanwhile != nil {
+		f.meanwhile(name)
+	}
 }
 
 // Close releases the directory.
@@ -166,7 +175,7 @@ func (f *FS) descend(path []string, create bool) (*os.Root, error) {
 		return nil, err
 	}
 	for _, name := range path {
-		next, err := step(dir, name, create)
+		next, err := f.step(dir, name, create)
 		dir.Close()
 		if err != nil {
 			return nil, err
@@ -176,7 +185,7 @@ func (f *FS) descend(path []string, create bool) (*os.Root, error) {
 	return dir, nil
 }
 
-func step(dir *os.Root, name string, create bool) (*os.Root, error) {
+func (f *FS) step(dir *os.Root, name string, create bool) (*os.Root, error) {
 	info, err := look(dir, name)
 	if create && errors.Is(err, fs.ErrNotExist) {
 		if err = dir.Mkdir(name, 0o755); err == nil || errors.Is(err, fs.ErrExist) {
@@ -192,6 +201,7 @@ func step(dir *os.Root, name string, create bool) (*os.Root, error) {
 	if !info.IsDir() {
 		return nil, syscall.ENOTDIR
 	}
+	f.between(name)
 	next, err := dir.OpenRoot(name)
 	if err != nil {
 		return nil, err
@@ -498,6 +508,7 @@ func (f *FS) Create(path string, content []byte, parents bool) (digest string, e
 		return "", refused(err)
 	}
 	defer dir.Remove(temporary)
+	f.between(name)
 	// A link, unlike a rename, fails if something has appeared at the path.
 	if err := dir.Link(temporary, name); err != nil {
 		return "", refused(err)
@@ -529,6 +540,7 @@ func (f *FS) Edit(path, expected string, content []byte) (digest string, added, 
 	if err != nil {
 		return fail(err)
 	}
+	f.between(name)
 	now, err := dir.Lstat(name)
 	if err != nil || !os.SameFile(before, now) || now.Size() != before.Size() || !now.ModTime().Equal(before.ModTime()) || links(now) > 1 {
 		dir.Remove(temporary)

@@ -148,7 +148,7 @@ func (s *Store) Alone(ctx context.Context) (lost <-chan struct{}, release func()
 		}
 		return nil, nil, known(err)
 	}
-	// The connection leaves the pool, so closing it is what ends the lock.
+	// The connection leaves the pool, so the lock ends with it if nothing else ends it.
 	held := conn.Hijack()
 	watch, stop := context.WithCancel(context.Background())
 	gone, ended := make(chan struct{}), make(chan struct{})
@@ -174,6 +174,9 @@ func (s *Store) Alone(ctx context.Context) (lost <-chan struct{}, release func()
 		<-ended
 		closing, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
+		// The server notices a closed connection only a little later. Until then a broker that starts
+		// right after this one would be refused.
+		_, _ = held.Exec(closing, "SELECT pg_advisory_unlock(hashtextextended('runtime.broker',0))")
 		_ = held.Close(closing)
 	}, nil
 }

@@ -35,7 +35,9 @@ type Adapter interface {
 	Artifacts(ctx context.Context, run string) ([]domain.ArtifactRef, error)
 	Files(workspace string) (Files, error)
 
-	// Cleanup removes what the attempts of a run left behind, except artifacts. It is idempotent.
+	// Cleanup removes what the attempts of a run left behind, except artifacts. It is idempotent. While
+	// an attempt has not ended it refuses with a conflict, and does so at once: the broker passes no
+	// stop on to the run before it has the answer.
 	Cleanup(ctx context.Context, run string) (domain.CleanupReport, error)
 }
 

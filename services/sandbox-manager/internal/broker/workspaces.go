@@ -343,14 +343,17 @@ func (b *Broker) terminating(ctx context.Context, tx *store.Tx, w *store.Workspa
 	return tx.MoveWorkspace(ctx, w, rule, "")
 }
 
-// terminate removes the files of a workspace in the state terminating (W9, W14). The caller holds its
-// gate.
+// terminate removes the files of a workspace in the state terminating (W9, W14), and of no other: what is
+// on hold is kept. The caller holds its gate, so the state does not change meanwhile.
 func (b *Broker) terminate(tenant, id string) (r domain.CleanupReport, err error) {
 	ctx, cancel := context.WithTimeout(b.ctx, workspaceTime)
 	defer cancel()
 	var target, journal string
 	err = b.Store.In(ctx, tenant, func(tx *store.Tx) error {
 		w, err := tx.Workspace(ctx, id)
+		if err == nil && w.State != statemachine.WorkspaceTerminating {
+			err = domain.Errorf(domain.InvalidTransition, "the workspace is %s, so its files are not removed", w.State)
+		}
 		target, journal = w.Backend, w.Journal
 		return err
 	})
@@ -467,26 +470,35 @@ func (b *Broker) sweep(tenant string) {
 		if !gate.TryLock() {
 			continue // Somebody is at it.
 		}
-		b.goOn(tenant, w)
+		b.goOn(tenant, w.ID)
 		gate.Unlock()
 	}
 }
 
-func (b *Broker) goOn(tenant string, w store.Workspace) {
+// goOn does what a workspace is waiting for. The caller holds its gate. The workspace is read again: the
+// round may have been busy with others for minutes, and somebody may have put this one on hold.
+func (b *Broker) goOn(tenant, id string) {
+	var w store.Workspace
+	err := b.Store.In(b.ctx, tenant, func(tx *store.Tx) (err error) {
+		w, err = tx.Workspace(b.ctx, id)
+		return err
+	})
+	if err != nil {
+		return // The next round looks again.
+	}
 	if b.connected(w.Backend) == nil {
 		// A workspace that was asked for is not made much later. Its caller has gone long ago.
 		if w.State != statemachine.WorkspaceRequested && w.State != statemachine.WorkspaceProvisioning || time.Since(w.LastActivity) < workspaceTime {
 			return
 		}
 	}
-	var err error
 	switch w.State {
 	case statemachine.WorkspaceRequested, statemachine.WorkspaceProvisioning:
 		_, err = b.provision(tenant, w.ID)
 	case statemachine.WorkspaceIdle:
 		moved := false
 		err = b.Store.In(b.ctx, tenant, func(tx *store.Tx) error {
-			// It is read again: somebody may have used it since.
+			// Read once more with the change: a run may have used it since.
 			w, err := tx.Workspace(b.ctx, w.ID)
 			if err != nil || w.State != statemachine.WorkspaceIdle || time.Since(w.LastActivity) < w.IdleTTL {
 				return err

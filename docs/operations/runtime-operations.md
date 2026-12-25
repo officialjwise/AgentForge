@@ -20,7 +20,7 @@ For whoever runs the broker of ForgeRuntime (Phase 4A, [ADR-0051](../adr/ADR-005
 
 ## Order of a start
 
-1. `runtime-broker migrate` applies the schema and makes the stream `AF_RUNTIME_V1`, or brings its settings up to date. Repeating it is safe.
+1. `runtime-broker migrate` applies the schema and makes the stream `AF_RUNTIME_V1`, or brings its settings up to date. Repeating it is safe. A NATS server, or an account of it, holds the stream of one environment only: if it is there for another one, `migrate` leaves it alone and fails. The schema is applied by then, and nothing has to be undone. Set `RUNTIME_OWNER_NATS_URL` to the right server or account and run `migrate` again: it skips what is applied and makes the stream.
 2. `runtime-broker` serves. With `RUNTIME_NATS_URL` it first looks at the stream. If that is not there or belongs to another environment, it stops and says so. No event is touched.
 
 ## Events that were set aside
