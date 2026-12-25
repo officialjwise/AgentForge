@@ -64,18 +64,26 @@ export class Mailer {
     return rowCount ? id : undefined;
   }
   // Tells a person about something that happened to their account or membership, and says whether that
-  // was possible. An address nobody has confirmed gets nothing. "by" is the person who did it; the
-  // message shows their name.
+  // was possible. An address nobody has confirmed gets nothing, and neither does somebody whose account is
+  // disabled, unless the message is about just that. "by" is the person who did it; the message shows
+  // their name.
   async notify(
     tx: PoolClient,
     user: string,
-    { by, ...mail }: Pick<Mail, "template" | "event" | "values" | "tenant"> & { by?: string },
+    {
+      by,
+      disabled = false,
+      ...mail
+    }: Pick<Mail, "template" | "event" | "values" | "tenant"> & {
+      by?: string;
+      disabled?: boolean;
+    },
   ) {
     const { rows } = await tx.query<Recipient & { email_verified: boolean; by: string | null }>(
       `SELECT u.email,u.email_verified,coalesce(u.display_name,u.name) AS name,u.time_zone,
  (SELECT coalesce(a.display_name,a.name) FROM control.users a WHERE a.id=$2) AS by
- FROM control.users u WHERE u.id=$1 AND u.status='active'`,
-      [user, by ?? null],
+ FROM control.users u WHERE u.id=$1 AND (u.status='active' OR $3)`,
+      [user, by ?? null, disabled],
     );
     const { email, email_verified, by: name, ...to } = rows[0] ?? {};
     if (!email || !email_verified) return false;

@@ -1,4 +1,5 @@
 import { slugify, type ProjectDraft, type ProjectErrors } from "./project-form";
+import { RESERVED_PROJECT_SLUGS } from "./reserved-addresses";
 import { UNSAFE_TEXT } from "./text-rules";
 
 /**
@@ -10,10 +11,10 @@ import { UNSAFE_TEXT } from "./text-rules";
 export type { ProjectDraft, ProjectErrors };
 
 /**
- * Addresses no project can have here, because a route of this app uses them: `/{org}/projects/new`
- * is the form for a new project. The API does not refuse them yet (DC-WEB-007), so this app does.
+ * Addresses no project can have, because a route of this app uses them: `/{org}/projects/new` is
+ * the form for a new project. The list is the contract's, the same one the API checks.
  */
-export const RESERVED_PROJECT_SLUGS = ["new"] as const;
+export { RESERVED_PROJECT_SLUGS };
 
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]+$/;
 export const PROJECT_SLUG_MAX = 63;
@@ -21,7 +22,7 @@ export const PROJECT_NAME_MAX = 200;
 export const PROJECT_DESCRIPTION_MAX = 2000;
 
 export function isReservedProjectSlug(slug: string): boolean {
-  return (RESERVED_PROJECT_SLUGS as readonly string[]).includes(slug);
+  return RESERVED_PROJECT_SLUGS.includes(slug);
 }
 
 /** Whether `slug` could be a project's address: the contract's pattern, and not reserved. */

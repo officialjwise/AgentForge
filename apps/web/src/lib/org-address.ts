@@ -1,4 +1,5 @@
 import { slugify } from "./project-form";
+import { RESERVED_ORG_SLUGS } from "./reserved-addresses";
 import { UNSAFE_TEXT } from "./text-rules";
 
 /**
@@ -7,18 +8,14 @@ import { UNSAFE_TEXT } from "./text-rules";
  * the authority; these are hints that save a round trip.
  */
 
-/**
- * Addresses no organization can have here, because a top-level route of this app uses them. The API
- * does not refuse them yet, so this app does until it does.
- */
-export const RESERVED_ORG_SLUGS = ["auth", "account", "api"] as const;
+export { RESERVED_ORG_SLUGS };
 
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]+$/;
 export const ORG_SLUG_MAX = 63;
 export const ORG_NAME_MAX = 200;
 
 export function isReservedOrgSlug(slug: string): boolean {
-  return (RESERVED_ORG_SLUGS as readonly string[]).includes(slug);
+  return RESERVED_ORG_SLUGS.includes(slug);
 }
 
 /** Whether `slug` could be an organization's address: the contract's pattern, and not reserved. */

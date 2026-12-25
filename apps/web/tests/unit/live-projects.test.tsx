@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -62,7 +64,12 @@ import {
 } from "@/components/live/projects";
 import { liveCrumbs, LiveWorkspaceLayout, projectSlugIn } from "@/components/live/workspace/shell";
 import type { Problem } from "@/lib/problems";
-import { isProjectSlug, projectBody, validateLiveProject } from "@/lib/project-address";
+import {
+  isProjectSlug,
+  projectBody,
+  RESERVED_PROJECT_SLUGS,
+  validateLiveProject,
+} from "@/lib/project-address";
 
 const ORIGIN = "http://localhost:3200";
 /** An ID in the contract's form: prefix, then 26 Crockford base-32 characters. */
@@ -195,6 +202,22 @@ describe("a project's address and fields", () => {
     expect(isProjectSlug("x")).toBe(false);
     expect(isProjectSlug("Web")).toBe(false);
     expect(isProjectSlug("x".repeat(64))).toBe(false);
+  });
+
+  it("reserves exactly the contract's list, which is exactly the fixed pages under a project", () => {
+    const contract = JSON.parse(
+      readFileSync(
+        resolve(__dirname, "../../../../packages/contracts/addresses/reserved.v1.json"),
+        "utf8",
+      ),
+    ) as { project: string[] };
+    expect([...RESERVED_PROJECT_SLUGS].sort()).toEqual([...contract.project].sort());
+    // Every fixed segment after /{org}/projects in the live app (the preview has one catch-all).
+    const projects = resolve(__dirname, "../../src/app/(live)/[org]/projects");
+    const fixed = readdirSync(projects, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && !d.name.startsWith("["))
+      .map((d) => d.name);
+    expect(fixed.sort()).toEqual([...RESERVED_PROJECT_SLUGS].sort());
   });
 
   it("explains each refusal at its field, and sends what the contract takes", () => {
@@ -343,6 +366,22 @@ describe("the live Projects pages", () => {
     // The sidebar lists the same organization's active projects.
     expect(host.querySelector("nav a[href='/team-1/projects']")).not.toBeNull();
     expect(host.textContent).not.toMatch(/Sample|simulat|Preview|fixture|synthetic/i);
+  });
+
+  it("leaves an organization at a reserved address out of the account menu", async () => {
+    const old = { ...ORG, id: id("org", 2), slug: "api", name: "Old Team" };
+    const other = { ...ORG, id: id("org", 3), slug: "team-3", name: "Team 3" };
+    serve({ "GET /api/v1/me/organizations": () => page([ORG, old, other]) });
+    await render("/team-1/projects", <LiveProjects />);
+    await act(async () => host.querySelector<HTMLButtonElement>("button.account-area")!.click());
+    const menu = host.querySelector("[role='menu'][aria-label='Account']")!;
+    const links = [...menu.querySelectorAll<HTMLAnchorElement>("a[role='menuitem']")].map((a) =>
+      a.getAttribute("href"),
+    );
+    expect(links).toContain("/team-1");
+    expect(links).toContain("/team-3");
+    expect(links).not.toContain("/api");
+    expect(menu.textContent).not.toContain("Old Team");
   });
 
   it("searches through the API and shows more on request", async () => {

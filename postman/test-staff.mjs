@@ -26,7 +26,7 @@ export async function prepare({ customers, arriving, guest, spare }, environment
   const here = arriving();
   Object.assign(environment, await staffValues(here));
   Object.assign(environment, session("spare", await here.visit(spare)));
-  // Workflow 8 takes this customer's password away.
+  // Workflow 8 takes away everything with which this customer signs in.
   environment.customer_email = await guest("kojo", { app: 1 });
   await customers.visit(environment.customer_email);
   for (const [email, apps] of [
@@ -87,13 +87,19 @@ export async function prepare({ customers, arriving, guest, spare }, environment
   };
   return {
     hooks,
-    // Workflow 4 invited somebody, and the relay made an account that has to go again.
-    async after({ run }) {
-      const email = `postman-${run}@staff.agentforge.test`;
-      return temporary.registered(email, temporary.staff).then(
-        () => [],
-        () => [`Nobody made an account for ${email}`],
+    // The relay made accounts that have to go again: for whom workflow 4 invited, and for whom workflow 8
+    // reset.
+    async after({ run, customer_email }) {
+      const made = [
+        [`postman-${run}@staff.agentforge.test`, temporary.staff],
+        [customer_email, temporary.customer],
+      ].map(([email, realm]) =>
+        temporary.registered(email, realm).then(
+          () => [],
+          () => [`Nobody made an account for ${email}`],
+        ),
       );
+      return (await Promise.all(made)).flat();
     },
   };
 }

@@ -315,7 +315,7 @@ export interface paths {
     put?: never;
     /**
      * Create an organization
-     * @description Creates the tenant, the organization, your owner role and the development entitlements together. The address (slug) is unique across AgentForge.
+     * @description Creates the tenant, the organization, your owner role and the development entitlements together. The address (slug) is unique across AgentForge. One that AgentForge uses for its own pages is refused with the reason address_reserved.
      */
     post: operations["createOrganization"];
     delete?: never;
@@ -358,7 +358,10 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Rename an organization or change its address */
+    /**
+     * Rename an organization or change its address
+     * @description An address that AgentForge uses for its own pages is refused with the reason address_reserved. An organization that already has one keeps it until you change it.
+     */
     patch: operations["updateOrganization"];
     trace?: never;
   };
@@ -686,7 +689,7 @@ export interface paths {
     put?: never;
     /**
      * Create a project
-     * @description A person who creates a project becomes its admin.
+     * @description A person who creates a project becomes its admin. An address (slug) that AgentForge uses for its own pages is refused with the reason address_reserved.
      */
     post: operations["createProject"];
     delete?: never;
@@ -709,7 +712,10 @@ export interface paths {
     delete?: never;
     options?: never;
     head?: never;
-    /** Change a project */
+    /**
+     * Change a project
+     * @description An address that AgentForge uses for its own pages is refused with the reason address_reserved. A project that already has one keeps it until you change it.
+     */
     patch: operations["updateProject"];
     trace?: never;
   };
@@ -1681,6 +1687,7 @@ export interface components {
        */
       reason?:
         | "account_disabled"
+        | "address_reserved"
         | "already_decided"
         | "already_invited"
         | "already_member"
