@@ -15,6 +15,7 @@ import { LiveLoginPanel } from "./login";
 import { LiveOrganizationProvider } from "./organization";
 import { LivePeoplePanel } from "./people";
 import { useLiveSession } from "./shared";
+import { LiveUsagePanel } from "./usage";
 
 const ALL_ENTRIES = sectionSearchEntries();
 
@@ -59,6 +60,8 @@ function Panel({ id, item }: { id: SettingsSectionId; item: readonly string[] })
       return <LiveGeneralPanel />;
     case "people":
       return <LivePeoplePanel item={item} />;
+    case "usage":
+      return <LiveUsagePanel />;
     default:
       return null;
   }

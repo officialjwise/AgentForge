@@ -19,6 +19,7 @@ export const PERSONAL_SECTIONS: ReadonlySet<SettingsSectionId> = new Set([
 export const LIVE_ORG_SECTIONS: Readonly<Partial<Record<SettingsSectionId, string>>> = {
   general: "setting.read",
   people: "member.read",
+  usage: "entitlement.read",
 };
 
 export type SectionAccess = "open" | "planned" | "no-access" | "needs-organization";
