@@ -326,7 +326,7 @@ func TestCancel(t *testing.T) {
 
 // 4A-F06 and 4A-F07.
 func TestNoDowngrade(t *testing.T) {
-	b, a, c, w := simple(t, nil)
+	b, a, c, w := simple(t, func(c *Config) { c.ChooseFake = true })
 	create := func(s domain.RunSpec) error {
 		_, err := b.b.CreateRun(t.Context(), b.tenant, b.request(s))
 		return err
@@ -380,6 +380,17 @@ func TestNoDowngrade(t *testing.T) {
 	}
 	once(t, a)
 	c.cut()
+}
+
+// A fake backend may say that it isolates, and does not. Outside of tests somebody has to name it.
+func TestFakeHasToBeNamed(t *testing.T) {
+	b := newBench(t, nil)
+	id, _ := b.attach("isolated", scripted(t, t.TempDir(), fake.Report(domain.VM)))
+	_, err := b.b.CreateWorkspace(t.Context(), b.tenant, b.workspaceRequest("", domain.Untrusted))
+	refuses(t, "a fake backend that the broker chose", err, domain.BackendUnavailable)
+	if _, err = b.b.CreateWorkspace(t.Context(), b.tenant, b.workspaceRequest(id, domain.Untrusted)); err != nil {
+		t.Errorf("one that was named: %v", err)
+	}
 }
 
 func TestLostConnection(t *testing.T) {
