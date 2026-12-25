@@ -660,8 +660,9 @@ export function rebaseDraft(
 }
 
 /**
- * Changing the project against the revision it was read at; a newer one is a 412. "Try again" then
- * reads the project and puts the draft on top of it, so the next save goes against that revision.
+ * Changing the project against the revision it was read at; a newer one is a 412. "Reload and keep
+ * my changes" reads the project and puts the draft on top of it, so the next save goes against that
+ * revision.
  */
 function EditProject({
   project,
@@ -745,13 +746,21 @@ function EditProject({
                 setDraft((d) => ({ ...d, ...c }));
               }}
             />
-            {problem ? (
-              <LiveProblem
-                problem={problem}
-                onRetry={
-                  problem.code === "precondition.failed" ? () => void readAgain() : undefined
+            {problem?.code === "precondition.failed" ? (
+              <Alert
+                tone="warning"
+                title="This project changed elsewhere"
+                actions={
+                  <Button size="sm" variant="secondary" onClick={() => void readAgain()}>
+                    Reload and keep my changes
+                  </Button>
                 }
-              />
+              >
+                Someone else saved a change after you opened it, so yours was not saved. Reload to
+                see their version; the fields you changed keep what you typed.
+              </Alert>
+            ) : problem ? (
+              <LiveProblem problem={problem} />
             ) : null}
             {rebased ? (
               <Alert tone="info" title="Updated to the latest version">

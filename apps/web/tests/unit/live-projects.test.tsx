@@ -525,18 +525,18 @@ describe("the live Projects pages", () => {
     const first = posts()[0]!;
     expect(first.headers.get("If-Match")).toBe('"4"');
     expect(JSON.parse(net.bodies[net.seen.indexOf(first)]!)).toEqual({ description: "Docs" });
-    expect(main().textContent).toContain("Changed by someone else");
+    expect(main().textContent).toContain("This project changed elsewhere");
     expect(main().textContent).not.toContain("Saved.");
 
-    // "Try again" reads the project; their name shows, and the description typed here stays.
-    await act(async () => button("Try again")!.click());
+    // "Reload and keep my changes" reads the project; their name shows, and the description typed here stays.
+    await act(async () => button("Reload and keep my changes")!.click());
     await settle();
     await settle();
     expect(host.querySelector("h1")?.textContent).toBe("Project One");
     expect(host.querySelector<HTMLInputElement>("#project-name")?.value).toBe("Project One");
     expect(host.querySelector<HTMLTextAreaElement>("#project-description")?.value).toBe("Docs");
     expect(main().textContent).toContain("Updated to the latest version");
-    expect(main().textContent).not.toContain("Changed by someone else");
+    expect(main().textContent).not.toContain("This project changed elsewhere");
 
     await act(async () => button("Save changes")!.click());
     await settle();
@@ -789,9 +789,9 @@ describe("the live Projects pages", () => {
       await act(async () => button("Save")!.click());
       await settle();
       expect(posts()[0]!.headers.get("If-Match")).toBe('"1"');
-      expect(main().textContent).toContain("Changed by someone else");
+      expect(main().textContent).toContain("This environment changed elsewhere");
 
-      await act(async () => button("Try again")!.click());
+      await act(async () => button("Reload")!.click());
       await settle();
       expect(reads).toBe(2);
       expect(main().textContent).toContain("Updated to the latest version");
@@ -805,7 +805,69 @@ describe("the live Projects pages", () => {
       expect(JSON.parse(net.bodies[net.seen.indexOf(posts()[1]!)]!)).toEqual({ name: "prod-2" });
       expect(host.querySelector(field)).toBeNull();
       expect(main().textContent).toContain("prod-2");
-      expect(main().textContent).not.toContain("Changed by someone else");
+      expect(main().textContent).not.toContain("This environment changed elsewhere");
+    });
+
+    it("says where the environment being renamed went when the list read again lacks it", async () => {
+      const p = project(1, { permissions: MANAGE });
+      let reads = 0;
+      serve({
+        ...base(p),
+        // Read again, the first page no longer holds it; the second page does, at revision 3.
+        [`GET /api/v1/orgs/${ORG.id}/projects/${p.id}/environments`]: (r) => {
+          reads++;
+          if (reads === 1) return page([env(1, { name: "prod" })]);
+          return new URL(r.url).searchParams.get("cursor") === "c2"
+            ? page([env(1, { name: "prod-eu", revision: 3 })])
+            : page([env(5, { name: "alpha" })], "c2");
+        },
+        [`PATCH /api/v1/orgs/${ORG.id}/projects/${p.id}/environments/${id("env", 1)}`]: () =>
+          problem(412, "precondition.failed"),
+      });
+      await render("/team-1/projects/project-1", <LiveProject />);
+      await act(async () =>
+        [...host.querySelectorAll("button")].find((b) => b.textContent === "Rename prod")!.click(),
+      );
+      const field = `#environment-rename-${id("env", 1)}`;
+      await typeInto(field, "prod-2");
+      await act(async () => button("Save")!.click());
+      await settle();
+      await act(async () => button("Reload")!.click());
+      await settle();
+      expect(host.querySelector(field)).toBeNull();
+      expect(main().textContent).toContain(
+        "The environment you were renaming is not in this list now",
+      );
+      expect(main().textContent).toContain("It may be further on");
+
+      await act(async () => button("Show more environments")!.click());
+      await settle();
+      expect(host.querySelector<HTMLInputElement>(field)?.value).toBe("prod-2");
+      expect(main().textContent).not.toContain("not in this list now");
+    });
+
+    it("says nothing was renamed when the environment is gone from the whole list", async () => {
+      const p = project(1, { permissions: MANAGE });
+      let reads = 0;
+      serve({
+        ...base(p),
+        [`GET /api/v1/orgs/${ORG.id}/projects/${p.id}/environments`]: () =>
+          ++reads === 1 ? page([env(1, { name: "prod" })]) : page([env(5, { name: "alpha" })]),
+        [`PATCH /api/v1/orgs/${ORG.id}/projects/${p.id}/environments/${id("env", 1)}`]: () =>
+          problem(412, "precondition.failed"),
+      });
+      await render("/team-1/projects/project-1", <LiveProject />);
+      await act(async () =>
+        [...host.querySelectorAll("button")].find((b) => b.textContent === "Rename prod")!.click(),
+      );
+      await typeInto(`#environment-rename-${id("env", 1)}`, "prod-2");
+      await act(async () => button("Save")!.click());
+      await settle();
+      await act(async () => button("Reload")!.click());
+      await settle();
+      expect(main().textContent).toContain("Someone may have deleted it");
+      expect(main().textContent).toContain("Nothing was renamed.");
+      expect(posts()).toHaveLength(1);
     });
 
     it("shows both read-only in an archived project", async () => {
