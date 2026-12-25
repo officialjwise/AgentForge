@@ -730,6 +730,89 @@ TEST_F(IngestorTest, EveryAlterationHasItsReason) {
   EXPECT_EQ(store().rejections().counts().listed.size(), 4U);
 }
 
+// ---- Unknown is null, and no raw reference ---------------------------------------------------
+
+/// What a source other than the sensor says about one call of a tool.
+[[nodiscard]] JsonValue tool_call(std::string_view run_id) {
+  return JsonValue::object({{"run_id", run_id}, {"tool", "synthetic-tool"}});
+}
+
+// Each of these passes the schemas of the event and of the envelope. The text of the refusal shows
+// that the check for placeholders gave it, and not a check before it.
+TEST_F(IngestorTest, AValueThatStandsInForUnknownIsRefusedAndRecorded) {
+  SimulatedSource source;
+  source.produce(1);
+  std::uint32_t number = 0;
+  const auto expect_named = [&](std::string_view field,
+                                const std::function<void(evidence::SourceRecord&)>& change) {
+    SCOPED_TRACE(field);
+    auto records = source.part(1, 1);
+    change(records.front());
+    const auto outcome = ingest(source, source.batch(records, ++number));
+    const auto expected =
+        "record 0: placeholders: " + std::string(field) + " holds a placeholder; unknown is null";
+    EXPECT_EQ(outcome.status, IngestStatus::refused) << to_string(outcome.status);
+    EXPECT_EQ(outcome.reason, "schema_invalid");
+    EXPECT_EQ(outcome.detail, expected);
+    const auto recorded = bodies(layout().rejections);
+    ASSERT_EQ(recorded.size(), number);
+    EXPECT_EQ(text(recorded.back(), "reason"), "schema_invalid");
+    EXPECT_EQ(text(recorded.back(), "detail"), expected);
+  };
+  expect_named("boot_id", [](evidence::SourceRecord& record) {
+    constexpr std::string_view kNoBoot = "00000000-0000-0000-0000-000000000000";
+    record.ordering.boot_id = std::string(kNoBoot);
+    record.event.set("boot_id", kNoBoot);
+  });
+  expect_named("observed_time_utc", [](evidence::SourceRecord& record) {
+    record.event.set("observed_time_utc", "1970-01-01T00:00:00Z");
+  });
+  expect_named("run_id", [](evidence::SourceRecord& record) {
+    record.event_type = "agent.tool_call";
+    record.event = tool_call("unknown");
+  });
+  EXPECT_TRUE(ledger().batches().empty());
+  EXPECT_TRUE(files_->files_under(layout().acquired).empty());
+
+  // The same record with a run that is known.
+  auto known = source.part(1, 1);
+  known.front().event_type = "agent.tool_call";
+  known.front().event = tool_call("run-7");
+  expect_accepted(source, source.batch(known, ++number));
+  const auto stored = read_held(store().derived(), ledger().batches().front());
+  ASSERT_TRUE(stored) << why(stored);
+  EXPECT_EQ(text(stored.value().records.at(0).envelope, "run_id"), "run-7");
+}
+
+// The vault takes no raw evidence, so no envelope of it names any, whatever a source says.
+TEST_F(IngestorTest, ARawReferenceIsNeverTakenFromWhatASourceSays) {
+  constexpr std::string_view kNamed = "synthetic-raw-object-0001";
+  SimulatedSource source;
+  source.produce(2);
+  // The sensor's contract has no such member.
+  auto records = source.part(1, 2);
+  records[0].event.set("raw_object_ref", kNamed);
+  records[1].predecessor_hash = evidence::source_record_hash(records[0]).value();
+  expect_refused(source, source.batch(records, 1), "schema_invalid");
+  EXPECT_TRUE(ledger().batches().empty());
+
+  // Members that a later sensor adds are tolerated, and those of another source are not known.
+  records[0].event.set("schema_version", "1.999");
+  records[1].event_type = "agent.tool_call";
+  records[1].event = tool_call("run-7");
+  records[1].event.set("raw_object_ref", kNamed);
+  records[1].predecessor_hash = evidence::source_record_hash(records[0]).value();
+  expect_accepted(source, source.batch(records, 2));
+  const auto stored = read_held(store().derived(), ledger().batches().front());
+  ASSERT_TRUE(stored) << why(stored);
+  ASSERT_EQ(stored.value().records.size(), 2U);
+  for (const auto& record : stored.value().records) {
+    EXPECT_EQ(*record.envelope.find("raw_object_ref"), JsonValue());
+    // What the source said stays in the event, as it said it.
+    EXPECT_EQ(text(*record.envelope.find("metadata"), "raw_object_ref"), kNamed);
+  }
+}
+
 // ---- Every reason of the registry -----------------------------------------------------------
 
 /// One refusal for each reason: the typed reason, its audit record, a copy where the registry asks
@@ -1502,6 +1585,159 @@ TEST_F(IngestorTest, ATenantWhoseLockWasHeldAtTheStartIsOpenedByItsNextBatch) {
   EXPECT_TRUE(ingestor_->not_yet_opened().empty());
   EXPECT_TRUE(ingestor_->blocked().empty());
   EXPECT_EQ(ledger(kTenantA).batches().size(), 2U);
+}
+
+/// A program that starts reads the log of refusals without a tenant under its lock and gives the
+/// lock back before it opens the tenants, however long that takes. Another program can write there
+/// meanwhile, and this one then finds what was written.
+TEST_F(IngestorTest, AStartDoesNotKeepTheLogWithoutATenantWhileItOpensTheTenants) {
+  ingestor_.reset();
+  const auto was_free = std::make_shared<std::vector<bool>>();
+  files_->set_fault_plan([files = files_.get(), was_free,
+                          unattributed = vault_->layout().unattributed_lock_file(),
+                          tenant = layout().lock_file](std::size_t, const Operation& operation) {
+    if (operation.kind == OperationKind::lock && operation.path == tenant) {
+      std::thread([&] {
+        const auto lock =
+            files->lock(unattributed, std::chrono::milliseconds(0), "another program");
+        was_free->push_back(static_cast<bool>(lock));
+      }).join();
+    }
+    return Fault{};
+  });
+  ASSERT_NO_FATAL_FAILURE(open_ingestor());
+  files_->set_fault_plan({});
+  ASSERT_FALSE(was_free->empty());
+  EXPECT_TRUE(std::ranges::all_of(*was_free, [](bool is_free) { return is_free; }));
+
+  SimulatedSource stranger({.collector_id = "col-9", .key_label = "key-9"});
+  stranger.produce(1);
+  {
+    TestSources other_sources("another program");
+    auto other_vault = Vault::open(*files_, kRoot, other_sources.get(), testing::test_tool());
+    ASSERT_TRUE(other_vault) << why(other_vault);
+    auto other = Ingestor::open(*other_vault.value());
+    ASSERT_TRUE(other) << why(other);
+    const auto refused = other.value()->ingest(stranger.submitter(), stranger.batch(1, 1, 1));
+    ASSERT_TRUE(refused) << why(refused);
+  }
+  expect_refused(stranger, stranger.batch(1, 1, 2), "unknown_collector");
+  EXPECT_FALSE(ingestor_->unattributed_problem().has_value());
+  EXPECT_EQ(bodies(vault_->layout().unattributed_rejections()).size(), 2U);
+}
+
+/// What a held lock hides at the start is found when the tenant is opened later. The tenant is
+/// closed then as it would have been at the start, and nothing is written to it.
+TEST_F(IngestorTest, DamageBehindALockThatWasHeldAtTheStartClosesTheTenantWhenItIsOpened) {
+  SimulatedSource one;
+  one.produce(4);
+  expect_accepted(one, one.batch(1, 2, 1));
+  auto held = vault_->lock_tenant(kTenantA);
+  ASSERT_TRUE(held);
+  ingestor_.reset();
+  ASSERT_NO_FATAL_FAILURE(open_ingestor());
+  ingestor_->store_for_many_tenants();
+  ASSERT_TRUE(ingestor_->not_yet_opened().contains(kTenantA));
+  const auto path = files_->files_under(layout().ledger).front();
+  auto damaged = files_->content(path);
+  damaged[damaged.size() / 2] = damaged[damaged.size() / 2] == 'a' ? 'b' : 'a';
+  files_->overwrite(path, damaged);
+  held.value().reset();
+
+  EXPECT_EQ(code_of(ingestor_->close_releases()), "log_corrupt");
+  EXPECT_TRUE(ingestor_->blocked().contains(kTenantA));
+  EXPECT_TRUE(ingestor_->not_yet_opened().empty());
+  EXPECT_EQ(code_of(ingestor_->ingest(one.submitter(), one.batch(3, 4, 2))), "log_corrupt");
+  EXPECT_EQ(code_of(ingestor_->coverage(one.submitter(), one.stream(), one.nonce())),
+            "log_corrupt");
+  EXPECT_EQ(files_->content(path), damaged) << "a closed tenant was written to";
+}
+
+/// A collector whose tenant is not free is told "not now" and never "nothing of yours is held".
+TEST_F(IngestorTest, AHelloForATenantThatIsNotFreeIsAnErrorAndNeverNothingHeld) {
+  using namespace std::chrono_literals;
+  SimulatedSource one;
+  one.produce(2);
+  expect_accepted(one, one.batch(1, 2, 1));
+  ingestor_->store_for_many_tenants();
+  auto held = vault_->lock_tenant(kTenantA);
+  ASSERT_TRUE(held);
+  const auto contents = [this] {
+    std::map<std::string, std::string> found;
+    for (const auto& path : files_->files_under(layout().directory)) {
+      found.emplace(path, files_->content(path));
+    }
+    return found;
+  };
+  const auto before = contents();
+  for (int round = 0; round < 3; ++round) {
+    EXPECT_EQ(code_of(ingestor_->coverage(one.submitter(), one.stream(), one.nonce())),
+              "lock_timeout");
+    EXPECT_EQ(code_of(ingestor_->admit(one.submitter(), one.stream(), one.nonce(), "HELLO")),
+              "lock_timeout");
+  }
+  EXPECT_EQ(contents(), before) << "a tenant was written to while another program held its lock";
+  EXPECT_FALSE(vault_->locks_waited_for_until().has_value())
+      << "the short wait is over with the call that asked for it";
+
+  held.value().reset();
+  std::this_thread::sleep_for(800ms);  // The tenant is left alone for three quarters of a second.
+  const auto said = ingestor_->coverage(one.submitter(), one.stream(), one.nonce());
+  ASSERT_TRUE(said) << why(said);
+  EXPECT_EQ(said.value(), 2U);
+  EXPECT_FALSE(vault_->locks_waited_for_until().has_value());
+}
+
+/// A silence is recorded once its tenant is free, and the check does not wait for that.
+TEST_F(IngestorTest, TheCheckForSilentStreamsDoesNotWaitForATenantThatIsNotFree) {
+  using namespace std::chrono_literals;
+  SimulatedSource one;
+  one.produce(1);
+  expect_accepted(one, one.batch(1, 1, 1));
+  ingestor_->store_for_many_tenants();
+  ASSERT_TRUE(ingestor_->heard(one.submitter(), one.stream(), 1'000));
+  sources_->advance(4);
+  auto held = vault_->lock_tenant(kTenantA);
+  ASSERT_TRUE(held);
+  std::string answer;
+  const auto took = on_another_thread([&] { answer = code_of(ingestor_->check_heartbeats()); });
+  EXPECT_EQ(answer, "lock_timeout");
+  EXPECT_LT(took, 3'000ms) << "the vault's usual wait for a lock is five seconds";
+  held.value().reset();
+  EXPECT_EQ(code_of(ingestor_->check_heartbeats()), "ok");
+  EXPECT_EQ(entries("heartbeat_missing", kTenantA).size(), 1U);
+}
+
+/// The last upkeep before the service ends has no next round, so it waits for a lock as the vault
+/// always does. Otherwise a query that is about to end would cost the tenant its last checkpoint
+/// and the summary of its refusals.
+TEST_F(IngestorTest, TheLastUpkeepWaitsForATenantThatIsNotFree) {
+  using namespace std::chrono_literals;
+  SimulatedSource one;
+  one.produce(1);
+  expect_accepted(one, one.batch(1, 1, 1));
+  auto forged = one.sign(one.part(1, 1), 1);
+  forged.manifest.config_version = "another";
+  for (int count = 0; count < 12; ++count) {
+    expect_refused(one, one.submit(forged, one.part(1, 1)), "signature_invalid");
+  }
+  ASSERT_EQ(store().rejections().waiting(), 2U);
+  ingestor_->store_for_many_tenants();
+  // Another program holds the lock when the step begins and gives it back a little later.
+  const auto step = [&](const std::function<VaultResult<void>()>& run) {
+    auto held = vault_->lock_tenant(kTenantA);
+    EXPECT_TRUE(held);
+    std::string answer;
+    std::thread writer([&] { answer = code_of(run()); });
+    std::this_thread::sleep_for(400ms);
+    held.value().reset();
+    writer.join();
+    return answer;
+  };
+  EXPECT_EQ(step([this] { return ingestor_->summarize(true); }), "ok");
+  EXPECT_EQ(store().rejections().waiting(), 0U);
+  EXPECT_EQ(step([this] { return ingestor_->checkpoint(true); }), "ok");
+  EXPECT_EQ(entries("checkpoint_written", kTenantA).size(), 1U);
 }
 
 }  // namespace

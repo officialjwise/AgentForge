@@ -79,11 +79,17 @@ export const hostile: Record<string, [Facts, LoadedBundle]> = {
     ours(list(75, (i) => "**/*AAB*" + i + "*/**")),
   ],
 };
-export function measure(rounds: number, work: () => unknown) {
+// The milliseconds in which a processor worked for this process. They stand still while other programs have
+// their turn, and go on in a loop that is slow.
+export const worked = () => {
+  const { user, system } = process.cpuUsage();
+  return (user + system) / 1000;
+};
+export function measure(rounds: number, work: () => unknown, clock = () => performance.now()) {
   const times = Array.from({ length: rounds }, () => {
-    const start = performance.now();
+    const start = clock();
     work();
-    return performance.now() - start;
+    return clock() - start;
   }).sort((a, b) => a - b);
   const at = (share: number) => times[Math.ceil(times.length * share) - 1]!;
   return { p50: at(0.5), p95: at(0.95), p99: at(0.99), most: at(1) };
