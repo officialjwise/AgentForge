@@ -21,6 +21,8 @@ import {
   createProject,
   getProject,
   listProjects,
+  PROJECT_LOOKUP_PAGE_SIZE,
+  PROJECT_LOOKUP_PAGES,
   PROJECT_QUERY_MAX,
   setProjectArchived,
   updateProject,
@@ -518,7 +520,7 @@ export function LiveProject() {
   const scope = useProjectScope();
   const m = useLiveOrganization();
   if (!scope || (scope.project.state === "done" && scope.project.data === null))
-    return <ProjectNotFound orgSlug={m.slug} />;
+    return <ProjectNotFound orgSlug={m.slug} complete={scope?.complete ?? true} />;
   if (scope.project.state === "loading") return <Loading what="the project" />;
   if (scope.project.state === "failed")
     return (
@@ -535,15 +537,23 @@ export function LiveProject() {
 
 /**
  * The same state for a project that does not exist and a private one the person may not see, so
- * the page says nothing about projects they can't open.
+ * the page says nothing about projects they can't open. When the search stopped at its limit
+ * first, the page says that instead of "not found": the project may be further on.
  */
-function ProjectNotFound({ orgSlug }: { orgSlug: string }) {
+function ProjectNotFound({ orgSlug, complete }: { orgSlug: string; complete: boolean }) {
   return (
     <div className="stack">
-      <PageHeader
-        title="Project not found"
-        lede="There is no project at this address that you can open."
-      />
+      {complete ? (
+        <PageHeader
+          title="Project not found"
+          lede="There is no project at this address that you can open."
+        />
+      ) : (
+        <PageHeader
+          title="Couldn't find this project"
+          lede={`It isn't among the first ${PROJECT_LOOKUP_PAGES * PROJECT_LOOKUP_PAGE_SIZE} projects whose name or address matches this one. Search for it by name on the Projects page.`}
+        />
+      )}
       <div>
         <Link href={`/${orgSlug}/projects`} className="af-btn" data-variant="secondary">
           All projects

@@ -50,27 +50,47 @@ export async function listProjects(
   );
 }
 
-/** How many pages of 100 are read at most to find a project by its address. */
+/** How many pages are read at most to find a project by its address, and how long each is. */
 export const PROJECT_LOOKUP_PAGES = 5;
+export const PROJECT_LOOKUP_PAGE_SIZE = 100;
+
+/** What a search for a project's address found. */
+export interface ProjectLookup {
+  /** The project at the address, or null when none was found. */
+  project: Project | null;
+  /**
+   * Whether every matching project was read. False when paging stopped at `PROJECT_LOOKUP_PAGES`
+   * with more to read, so a null project then means "not among those read", not "none".
+   */
+  complete: boolean;
+}
 
 /**
- * The project at this address, or null when there is none the person may see. The API has no read
- * by address, so this searches for it (`q` matches names and addresses) and keeps only an exact
- * address. Paging stops at `PROJECT_LOOKUP_PAGES`.
+ * The project at this address, if the person may see it. The API has no read by address, so this
+ * searches for it (`q` matches names and addresses) and keeps only an exact address. Paging stops
+ * at `PROJECT_LOOKUP_PAGES`.
  */
 export async function findProject(
   client: ApiClient,
   orgId: string,
   slug: string,
-): Promise<ApiResult<Project | null>> {
+): Promise<ApiResult<ProjectLookup>> {
   let cursor: string | null = null;
   for (let pageNo = 1; ; pageNo++) {
-    const result = await listProjects(client, orgId, { q: slug, cursor, limit: 100 });
+    const result = await listProjects(client, orgId, {
+      q: slug,
+      cursor,
+      limit: PROJECT_LOOKUP_PAGE_SIZE,
+    });
     if (!result.ok) return result;
     const found = result.data.data.find((p) => p.slug === slug) ?? null;
     cursor = result.data.nextCursor;
     if (found || !cursor || pageNo === PROJECT_LOOKUP_PAGES)
-      return { ok: true, data: found, response: result.response };
+      return {
+        ok: true,
+        data: { project: found, complete: found !== null || !cursor },
+        response: result.response,
+      };
   }
 }
 
