@@ -294,6 +294,8 @@ In the complete run `environment` had 22 tests, `unit` 89 and 9 for the scripts,
 
 **What the first start does not show.** The bootstrap of the first owner is only rehearsed there, and keeps nothing. A new member of staff signs in without a role and is refused the list of staff. The example staff then get their roles directly in the local database, which the audit trail says. The real bootstrap with a passkey, and the first sign-in of somebody who was invited, are in `live/staff.test.ts`.
 
+The first start also goes through both Postman collections like somebody who sends one request after the other and does nothing in between. **20 of the 32 workflows came to their end, and 12 did not:** 1, 5, 10, 14, 15 and 16 for customers, and 1, 2, 4, 8, 9 and 10 for staff. They need something that Postman alone cannot do, such as a browser, the answer of another person or a value that the owner decides ([which step needs what](../../../postman/README.md#workflows)). The step passes when all other workflows do, and what fails in these 12 does not count there. In the complete run a program does what is needed by hand, and all 575 requests of both collections answered as expected.
+
 These runs do not contain what was merged after that commit, nor the [three cases that had no test](#three-cases-that-had-no-test).
 
 ## Requirements
