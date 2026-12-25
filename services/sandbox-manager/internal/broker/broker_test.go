@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"math/rand/v2"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -202,6 +203,51 @@ func TestDecisions(t *testing.T) {
 	}
 	if r = b.closes(r.ID, ""); r.Reason != domain.DecisionRequired {
 		t.Errorf("after the end of its grant: %s", r.Reason)
+	}
+	if n := len(a.Starts()); n != 0 {
+		t.Errorf("%d attempts were started", n)
+	}
+}
+
+// A decision is good for a start until it expires, also when the run has waited for its backend. This
+// goes through the verifier, since the broker knows only what that tells it.
+func TestDecisionExpiresWhileWaiting(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	folder := t.TempDir()
+	v, err := policy.NewStaticDevVerifier("test", folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := b.request(command(w, "true"))
+	for r := range b.desk.grants {
+		if r.Ref != q.Decision {
+			continue
+		}
+		var d policy.Document
+		d.Decision.ID, d.Decision.Effect, d.Decision.Action = r.Ref, "allow", r.Action
+		d.Decision.Resource.ID, d.Decision.Resource.Tenant = r.Resource, r.Tenant
+		d.Binding.Hash, d.Binding.Project, d.Binding.Principal, d.Binding.Mode = r.Hash, b.project, b.person, "agent"
+		d.Binding.Grant, d.Binding.Expires = "grant-1", time.Now().Add(500*time.Millisecond)
+		content, err := json.Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(folder, r.Ref+".json"), content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if b.desk.grants[r], err = v.Verify(t.Context(), r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.cut()
+	r, err := b.b.CreateRun(t.Context(), b.tenant, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(600 * time.Millisecond)
+	b.attach("one", a)
+	if r = b.closes(r.ID, ""); r.Reason != domain.DecisionRequired || r.Last.State != statemachine.AttemptNotStarted {
+		t.Errorf("%s, %s", r.Reason, r.Last.State)
 	}
 	if n := len(a.Starts()); n != 0 {
 		t.Errorf("%d attempts were started", n)

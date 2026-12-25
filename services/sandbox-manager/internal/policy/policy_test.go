@@ -72,6 +72,24 @@ func TestVerify(t *testing.T) {
 			}
 		})
 	}
+	// What is granted ends with the decision or with its grant, whichever is first.
+	for name, grant := range map[string]time.Duration{"no end of the grant": 0, "grant ends first": 30 * time.Second, "decision expires first": time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			d := good()
+			want := d.Binding.Expires
+			if grant != 0 {
+				ends := time.Now().Add(grant)
+				d.Binding.Ends = &ends
+				if ends.Before(want) {
+					want = ends
+				}
+			}
+			write(t, folder, request.Ref, d, 0o600)
+			if g, err := v.Verify(t.Context(), request); err != nil || g.Until == nil || !g.Until.Equal(want) {
+				t.Errorf("until %v instead of %v, %v", g.Until, want, err)
+			}
+		})
+	}
 	t.Run("files that are not accepted", func(t *testing.T) {
 		path := filepath.Join(folder, request.Ref+".json")
 		check := func(what string) {
