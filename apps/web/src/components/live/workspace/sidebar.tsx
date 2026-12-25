@@ -1,6 +1,14 @@
 "use client";
 
-import { ChevronRight, ChevronsUpDown, FolderKanban, LogOut, Plus, Settings } from "lucide-react";
+import {
+  Activity,
+  ChevronRight,
+  ChevronsUpDown,
+  FolderKanban,
+  LogOut,
+  Plus,
+  Settings,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Avatar } from "@agentforge/ui/react";
@@ -18,7 +26,8 @@ import { useLiveSession, useRead } from "../settings/shared";
 import { signedInName } from "../signed-in";
 
 /**
- * The live workspace's sidebar: Projects, the organization's active projects, and the account menu.
+ * The live workspace's sidebar: Projects, Recent activity for those who may read the audit trail,
+ * the organization's active projects, and the account menu.
  * Pages that no service provides yet (tasks, agents, plugins and the rest) are not linked here; they
  * arrive with their phases. Search is not drawn until there is something to search.
  */
@@ -44,6 +53,7 @@ export function LiveSidebar({
 }) {
   const home = `/${m.slug}`;
   const projects = `${home}/projects`;
+  const activity = `${home}/activity`;
   const suffix = placement.drawer ? "drawer" : "side";
   return (
     <>
@@ -67,6 +77,15 @@ export function LiveSidebar({
             current={pathname === projects || pathname.startsWith(`${projects}/`)}
             onNavigate={placement.onNavigate}
           />
+          {allows(m, "audit.read") ? (
+            <NavItem
+              href={activity}
+              label="Recent activity"
+              icon={<Activity size={20} aria-hidden="true" className="flex-none" />}
+              current={pathname === activity}
+              onNavigate={placement.onNavigate}
+            />
+          ) : null}
         </ul>
       </nav>
       <div className="sidebar-scroll rail-hide">

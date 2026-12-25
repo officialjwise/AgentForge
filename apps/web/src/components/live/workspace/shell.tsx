@@ -162,6 +162,7 @@ export function liveCrumbs(
   project: ProjectScopeValue | null,
 ): Crumb[] {
   if (path === "/projects") return [{ label: "Projects" }];
+  if (path === "/activity") return [{ label: "Recent activity" }];
   if (path === "/projects/new")
     return [{ label: "Projects", href: `${orgHref}/projects` }, { label: "New project" }];
   if (project) {
