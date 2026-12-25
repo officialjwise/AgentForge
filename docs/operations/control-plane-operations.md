@@ -201,7 +201,9 @@ What would make the wait for the new link shorter is in the register: [DC-ADM-01
 
 ### A customer's account
 
-For a customer the reset is enough, also when somebody else was in their account. They get a new account at Keycloak, with their name and address and nothing else. The one from before is deleted, and with it the password, the second factors, the connected Google and GitHub accounts, every session and every page or link that was still open. In AgentForge they stay the same person with the same organizations. From the decision until this work is done, nobody can sign in to the account.
+The reset ends every way to sign in as this person, also for somebody else who was in their account. They get a new account at Keycloak, with their name and address and nothing else. The one from before is deleted, and with it the password, the second factors, the connected Google and GitHub accounts, every session and every page or link that was still open. In AgentForge they stay the same person with the same organizations. From the decision until this work is done, nobody can sign in to the account.
+
+The reset undoes nothing that somebody else did as this person before it, such as new service identities, invitations and roles. The organization's own audit trail shows that, and the console does not. Ask somebody who answers for the organization to go through it and to undo what is not theirs.
 
 The customer gets an email. They choose "Forgot password?" on the sign-in page and connect their accounts again afterwards. That link goes to the address on their account, so look at the address in the console before you ask for the reset:
 

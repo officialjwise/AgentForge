@@ -429,6 +429,12 @@ test("signing in with Google and GitHub", async (t) => {
   // Somebody who had the password and one code, and read the mail for a while, prepares every way back that
   // the pages and programs offer. Each of these says later whether it leads into the account.
   type Ways = Record<string, () => Promise<boolean>>;
+  // Where the last of them ended, for the log: a way that led nowhere says why.
+  let ended = "";
+  const shown = (page: any) =>
+    page.left
+      ? "sent to " + page.left.origin + page.left.pathname
+      : `${page.id} ${page.status} ${page.title}: ${page.text.slice(0, 200)}`;
   const security = "&return=/settings/security";
   const tokens = `${base}/realms/${realm}/protocol/openid-connect`;
   const program = { client_id: "forge-cli" };
@@ -442,13 +448,27 @@ test("signing in with Google and GitHub", async (t) => {
     kit: Kit,
   ) {
     const mine = (json: any) => json?.user?.id === user;
-    const byToken = async (token?: string) =>
-      !!token && mine((await f.ask(token, "GET", "/api/v1/auth/session")).json);
-    const bySession = async (b: Browser) => mine((await b.ask("GET", "/api/v1/auth/session")).json);
+    const answer = ({ status, json }: { status: number; json: any }) =>
+      `${status} ${json?.code ?? json?.error?.code ?? ""}`.trim();
+    const byToken = async (body?: { access_token?: string; error?: string }) => {
+      ended = "no token: " + body?.error;
+      if (!body?.access_token) return false;
+      const here = await f.ask(body.access_token, "GET", "/api/v1/auth/session");
+      ended = "a token, and here " + answer(here);
+      return mine(here.json);
+    };
+    const bySession = async (b: Browser) => {
+      const here = await b.ask("GET", "/api/v1/auth/session");
+      ended = "a session, and here " + answer(here);
+      return mine(here.json);
+    };
     const byPage = async ({ b, page }: At) => {
+      ended = shown(page);
       if (page.left?.origin !== id.webOrigin) return false;
-      await b.ask("GET", page.left.pathname + page.left.search);
-      return bySession(b);
+      const { status } = await b.ask("GET", page.left.pathname + page.left.search);
+      const inside = await bySession(b);
+      ended = `${shown(page)} ${status}, ${ended}`;
+      return inside;
     };
     // Pages in the browser in which they are signed in.
     const open = (action: string) => {
@@ -508,7 +528,7 @@ test("signing in with Google and GitHub", async (t) => {
       return () => post(tokens + "/token", fields);
     };
     const { body: held } = await (await device())();
-    assert.equal(await byToken(held.access_token), true);
+    assert.equal(await byToken(held), true);
     const fetchLater = await device();
     const accountOfKeycloak = await accountPage(tab(at).page);
     const passwords = async () => {
@@ -539,16 +559,18 @@ test("signing in with Google and GitHub", async (t) => {
         const next = tab(at);
         return byPage(await begin("", next.b, next.page));
       },
-      "the account page of the provider": async () =>
-        (await accountOfKeycloak("GET", "credentials")).ok,
-      "a token": () => byToken(held.access_token),
+      "the account page of the provider": async () => {
+        const { ok, status } = await accountOfKeycloak("GET", "credentials");
+        ended = "the provider said " + status;
+        return ok;
+      },
+      "a token": () => byToken(held),
       "a new token": async () => {
         const { refresh_token } = held;
         const fields = { ...program, grant_type: "refresh_token", refresh_token };
-        return byToken((await post(tokens + "/token", fields)).body?.access_token);
+        return byToken((await post(tokens + "/token", fields)).body);
       },
-      "a command line that was let in": async () =>
-        byToken((await fetchLater()).body?.access_token),
+      "a command line that was let in": async () => byToken((await fetchLater()).body),
       "a sign-in that was not finished here": () => byPage(finished),
       "a page to connect another account": async () => {
         await simulated.approve(google.page, someone(theirs.email));
@@ -574,7 +596,7 @@ test("signing in with Google and GitHub", async (t) => {
         return byPage(passkey);
       },
       "a link to another address": async () => {
-        await new Page().open(move);
+        ended = shown(await new Page().open(move));
         const moved = await accountOf(elsewhere);
         // Put back, so that everything after it is tried on the same account.
         if (moved) await people.kc.put(moved.path, { email: who.email });
@@ -633,15 +655,18 @@ test("signing in with Google and GitHub", async (t) => {
         if (await byPage(alone)) return true;
         // The password was refused, so nothing that comes after it is asked for.
         if (alone.page.tag("kc-form-login")) return false;
+        const tried = ["the password was taken, then " + ended];
         for (const key of kit.passkeys) {
           const next = await begun();
           try {
             if (!next.page.tag("webauth")) await another(next.page, "Use a passkey");
             await key.use(next.page);
-          } catch {
+          } catch (e) {
+            tried.push("a passkey: " + (e as Error).message);
             continue;
           }
           if (await byPage(next)) return true;
+          tried.push("a passkey: " + ended);
         }
         const there = await accountOf(who.email);
         const held: { id: string; userLabel?: string }[] = await people.kc.get(
@@ -649,7 +674,10 @@ test("signing in with Google and GitHub", async (t) => {
         );
         for (const { label, value } of kit.apps) {
           const selectedCredentialId = held.find((c) => c.userLabel === label)?.id;
-          if (!selectedCredentialId) continue;
+          if (!selectedCredentialId) {
+            tried.push("an app: not on the account");
+            continue;
+          }
           const next = await begun();
           // A code is accepted once, and the round before may have used the one of this moment.
           for (const ahead of [1, 0, -1]) {
@@ -658,8 +686,10 @@ test("signing in with Google and GitHub", async (t) => {
             await forgive(who.email);
             await next.page.submit("kc-otp-login-form", { otp, selectedCredentialId });
             if (await byPage(next)) return true;
+            tried.push("an app: " + ended);
           }
         }
+        ended = tried.join("; ");
         return false;
       },
     };
@@ -677,16 +707,20 @@ test("signing in with Google and GitHub", async (t) => {
     // Keycloak ends such a page after five minutes by itself, and then it would prove nothing.
     assert.ok(age < 200, `The pages are ${age} s old`);
     const led: string[] = [],
+      refused: Record<string, string> = {},
       stopped: Record<string, string> = {};
     for (const [way, attempt] of Object.entries(ways))
       try {
+        ended = "";
         await forgive(email);
         if (await attempt()) led.push(way);
+        else refused[way] = ended;
       } catch (e) {
         stopped[way] = (e as Error).message;
       }
     t.diagnostic(`${when}, ${age} s old, led in: ${JSON.stringify(led)}`);
-    t.diagnostic(`${when}, stopped before the end: ${JSON.stringify(stopped)}`);
+    t.diagnostic(`${when}, refused: ${JSON.stringify(refused, null, 1)}`);
+    t.diagnostic(`${when}, stopped before the end: ${JSON.stringify(stopped, null, 1)}`);
     // A password that was taken is a way in, whatever comes after it.
     const taken = kit.passwords.splice(0).length;
     if (taken) led.push(`${taken} new passwords`);
