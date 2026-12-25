@@ -536,7 +536,7 @@ test("knows the files that matter", () => {
     for (const risk of ["read_only", "workspace_write"] as const)
       assert.equal(decide(invoke(about(risk, path))).effect, "allow", risk + " " + path);
   // An exception has to be spelled exactly. In any other spelling the file counts as one with secrets.
-  for (const path of [".ENV.example", "apps/api/.env.EXAMPLE", "id_ed25519.PUB"])
+  for (const path of [".ENV.example", "apps/api/.env.Example", "id_ed25519.PUB"])
     assert.deepEqual(codes(decide(invoke(about("read_only", path)))), ["secret_files"], path);
   // Reading what decides about the pipeline is fine.
   for (const path of guarded)
