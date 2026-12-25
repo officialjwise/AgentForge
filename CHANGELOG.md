@@ -6,6 +6,15 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Three more cases of a staff reset (2026-12-25)
+
+- Tests only. `live/staff.test.ts` now also covers a setup link that nobody had opened before the
+  reset, a reset of the first owner and of an owner whom a recovery appointed, and a sign-in with a
+  device code. It tries 20 ways of somebody else, first without a reset, where every one has to lead
+  in, and then after a reset, where none did.
+- The [evidence of Phase 3C](docs/evidence/phase-3c/README.md#the-complete-run-on-main) has the
+  complete run and the clean first start on `main` with both resets.
+
 ### Phase 5A.1: the policy engine, a library that nothing calls yet (2026-12-25)
 
 - `@agentforge/policy-engine` judges one exact call of an agent by reviewed rules: it may happen, somebody
