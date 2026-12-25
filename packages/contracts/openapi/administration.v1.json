@@ -2625,7 +2625,7 @@
         "operationId": "resetStaffAuthenticators",
         "tags": ["Staff administration"],
         "summary": "Remove the password and every authenticator of a member of staff",
-        "description": "For somebody who lost their passkeys. Class C: a second person has to approve it in every case. Every session ends, and the identity provider sends the person a link for a new password and a new passkey. The password goes as well, because whoever knew only that could register a passkey of their own.",
+        "description": "For somebody who lost their passkeys, or whose account may be in the wrong hands. Class C: a second person has to approve it in every case. Every session ends, and nobody signs in as this person until the identity provider has done the work. If it cannot be done, the account from before may still work, so suspend the person first when somebody else may be in it. The person gets a new account at the identity provider and a link for a new password and a new passkey. The account from before is deleted, so nothing that was registered, sent or left open for it works any more. Somebody who is suspended stays so and gets the link when they are reinstated.",
         "x-agentforge-duty": { "staff.authenticators.reset": "C" },
         "security": [{ "session": [], "csrf": [] }],
         "parameters": [
@@ -5971,8 +5971,8 @@
       "post": {
         "operationId": "resetUserMfa",
         "tags": ["Customers"],
-        "summary": "Remove a customer's password and second factor",
-        "description": "Class C: a second person has to approve it in every case. The password goes as well, because whoever knew only that could register a second factor of their own. The way back is “Forgot password?” on the sign-in page, whose link goes to the person's address. The person and the administrators of their organizations are told. The request stays in state approved until the identity provider has done it. The reason is shown to whoever it concerns: it stands in their own audit trail and in the email about it.",
+        "summary": "Remove every way in which a customer signs in",
+        "description": "Class C: a second person has to approve it in every case. The person gets a new account at the identity provider, with the same name and address and nothing else. So the password, the second factor and connected Google and GitHub accounts are gone, every session is over, and no page or link from before works any more. In AgentForge everything stays as it is. The way back is “Forgot password?” on the sign-in page, whose link goes to the person's address. A disabled account can be reset as well, and stays disabled. Nobody can sign in to the account before the identity provider has done its part, and until then the request stays in state approved. The reason is shown to whoever it concerns: it stands in their own audit trail and in the email about it.",
         "x-agentforge-duty": { "user.mfa.reset": "C" },
         "security": [{ "session": [], "csrf": [] }],
         "parameters": [

@@ -28,6 +28,7 @@ const SHARED = [
   "components/settings/settings-context.tsx",
   "components/settings/layout.tsx",
   "components/settings/links.tsx",
+  "components/workspace/controls.tsx",
 ].map((p) => join(SRC, p));
 
 /** The live entry points: live routes, the shared root files, the live components and SHARED. */
@@ -85,6 +86,21 @@ describe("the live app's imports", () => {
       .filter(([file]) => FORBIDDEN.some((f) => file === `${f}.ts` || file.startsWith(`${f}/`)))
       .map(([, chain]) => chain.map((p) => relative(SRC, p)).join(" → "));
     expect(leaks).toEqual([]);
+  });
+
+  it("hold none of the sample markers that the isolation run looks for in the build", () => {
+    // The same list as e2e/isolation.spec.ts, read from there, so that hosted CI, which runs no
+    // isolation build, notices a sample address or label in live source too.
+    const spec = readFileSync(resolve(__dirname, "../../e2e/isolation.spec.ts"), "utf8");
+    const list = /const needles = \[([^\]]*)\]/.exec(spec)?.[1] ?? "";
+    const needles = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]!);
+    expect(needles.length).toBeGreaterThan(5);
+    expect(needles).toContain("example.test");
+    const found = [...reach(entryPoints()).keys()].flatMap((file) => {
+      const text = readFileSync(file, "utf8");
+      return needles.filter((n) => text.includes(n)).map((n) => `${n} in ${relative(SRC, file)}`);
+    });
+    expect(found).toEqual([]);
   });
 
   it("would notice an import of the preview", () => {

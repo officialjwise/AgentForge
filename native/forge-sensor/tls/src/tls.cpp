@@ -26,6 +26,7 @@
 #include <sys/socket.h>
 #include <sys/types.h>
 
+#include "key_digest.hpp"
 #include "openssl_errors.hpp"
 #include "posix_socket.hpp"
 
@@ -642,6 +643,9 @@ class TlsConnection final : public Connection {
   [[nodiscard]] const std::string& peer_identity() const noexcept override {
     return peer_identity_;
   }
+  [[nodiscard]] const std::string& peer_key_sha256() const noexcept override {
+    return peer_key_sha256_;
+  }
 
  private:
   /// Called with mutex_ held.
@@ -667,7 +671,12 @@ class TlsConnection final : public Connection {
             failure(ConnectionErrorCode::identity,
                     "the client certificate's identity changed during the handshake"));
       }
+      auto key = detail::public_key_sha256(certificate);
+      if (!key) {
+        return R::failure(std::move(key).error());
+      }
       peer_identity_ = std::move(identity).value();
+      peer_key_sha256_ = std::move(key).value();
     } else {
       peer_identity_ = expected_name_;
     }
@@ -789,6 +798,7 @@ class TlsConnection final : public Connection {
   Role role_;
   std::string expected_name_;
   std::string peer_identity_;
+  std::string peer_key_sha256_;
   std::mutex mutex_;
   std::atomic<bool> closed_{false};
   // Guarded by mutex_.

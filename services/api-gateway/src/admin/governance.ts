@@ -210,12 +210,15 @@ export class Governance {
       d.written++;
       return answer("executed", { review_id: reviews[0] ? external("rvw", reviews[0]) : null });
     }
-    // A change that waits for a decision.
+    // A change that waits for a decision, or for the identity provider. Once the work there was given up,
+    // nothing waits any more, and the same can be decided again.
     const digest = sha256(canonical(parameters));
     const { rows: same } = await d.tx.query(
-      `SELECT 1 FROM platform.approvals WHERE closed_at IS NULL
- AND state=ANY('{proposed,cooling_off,approved}') AND kind=$1
- AND parameters-$2::text[]=$3::jsonb-$2::text[] AND ($4::uuid IS NULL OR requested_by=$4) LIMIT 1`,
+      `SELECT 1 FROM platform.approvals a WHERE a.closed_at IS NULL
+ AND a.state=ANY('{proposed,cooling_off,approved}') AND a.kind=$1
+ AND a.parameters-$2::text[]=$3::jsonb-$2::text[] AND ($4::uuid IS NULL OR a.requested_by=$4)
+ AND NOT EXISTS (SELECT 1 FROM platform.provider_jobs j WHERE j.approval_id=a.id AND j.state='failed'
+  OFFSET 0) LIMIT 1`,
       [kind, handler.adds ?? [], parameters, handler.personal ? d.actor : null],
     );
     if (same.length) throw refuse("resource.conflict", "already_requested");

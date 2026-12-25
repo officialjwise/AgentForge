@@ -30,9 +30,18 @@ export function signedInName(session: Session): string {
 /**
  * A live page for somebody signed in. It reads the session first; signed out, it opens the sign-in
  * page and keeps this address to come back to. Signed in, it gives its content the session, and the
- * person's own Settings and signing out sit in the footer.
+ * person's own Settings and signing out sit in the footer. A page inside an organization passes
+ * `settings="page"` and renders `LiveSettingsDialog` itself, with the membership it read.
  */
-export function SignedIn({ panel, children }: { panel: BrandPanel; children: ReactNode }) {
+export function SignedIn({
+  panel,
+  settings = "personal",
+  children,
+}: {
+  panel: BrandPanel;
+  settings?: "personal" | "page";
+  children: ReactNode;
+}) {
   const router = useRouter();
   const here = useReturnHere();
   const [read, setRead] = useState<SessionState>({ state: "loading" });
@@ -130,7 +139,7 @@ export function SignedIn({ panel, children }: { panel: BrandPanel; children: Rea
           ) : null}
           {children}
         </Page>
-        <LiveSettingsDialog />
+        {settings === "personal" ? <LiveSettingsDialog /> : null}
       </SettingsNavProvider>
     </LiveSessionProvider>
   );

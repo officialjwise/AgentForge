@@ -355,6 +355,13 @@ describe("sign-in return address", () => {
     expect(safeReturn("/northwind/logs?env=env-staging")).toBe("/northwind/logs?env=env-staging");
     // Only the /auth segment is refused, not a longer one.
     expect(safeReturn("/authors")).toBe("/authors");
+    // Dots inside a segment, or in the query, are not dot segments.
+    expect(safeReturn("/northwind/releases/v1.2")).toBe("/northwind/releases/v1.2");
+    expect(safeReturn("/a..b/.well")).toBe("/a..b/.well");
+    expect(safeReturn("/northwind/logs?q=..")).toBe("/northwind/logs?q=..");
+    // The query keeps its own encoding, and a trailing slash is not a double one.
+    expect(safeReturn("/northwind/logs?q=a%2Fb")).toBe("/northwind/logs?q=a%2Fb");
+    expect(safeReturn("/northwind/")).toBe("/northwind/");
   });
 
   it("rejects other sites, protocol-relative links, scripts and auth loops", () => {
@@ -366,6 +373,36 @@ describe("sign-in return address", () => {
       "/auth/sign-in",
       "/AUTH/sign-in",
       "/auth",
+      "/./auth/sign-in",
+      "/x/../auth/sign-in",
+      "/%2e/auth",
+      "/%2E/auth",
+      "/x/%2E%2e/auth",
+      "/x/.%2e/auth",
+      "/x/.%2E/auth",
+      "/x/%2E./auth",
+      "/northwind/..",
+      "/.",
+      // Encoded slashes and backslashes, raw backslashes and double slashes in the path.
+      "/x%2f..%2fauth/sign-in",
+      "/x%2F..%2Fauth",
+      "/%2f%2fevil.example",
+      "/%2F/evil.example",
+      "/%5cevil.example",
+      "/x%5C..%5Cauth",
+      "/x\\..\\auth",
+      "\\\\evil.example",
+      "///evil.example",
+      "/x//auth/sign-in",
+      "/northwind//projects",
+      // Full addresses to other sites, in any case, and other schemes.
+      "http://evil.example",
+      "HTTPS://evil.example/x",
+      "//EVIL.example",
+      "data:text/html,x",
+      // Spaces and control characters.
+      "/ x",
+      "/x\tauth",
       "northwind",
       "",
       null,
@@ -443,6 +480,25 @@ describe("settings dialog locations", () => {
     }
     expect(parseLocation(null)).toBeNull();
     expect(parseLocation("billing.nope")?.anchor).toBeNull();
+  });
+
+  it("takes the API's ids in an item, and still refuses dots, slashes and escapes there", () => {
+    const user = "usr_0aaaaaaaaaaaaaaaaaaaaaaaa2";
+    expect(parseLocation(`people/member/${user}`)?.item).toEqual(["member", user]);
+    expect(parseLocation("people/team/team_0aaaaaaaaaaaaaaaaaaaaaaaa1")?.item).toEqual([
+      "team",
+      "team_0aaaaaaaaaaaaaaaaaaaaaaaa1",
+    ]);
+    for (const bad of [
+      "people/member/usr_1.2",
+      "people/member/..",
+      "people/member/a%2fb",
+      "people/member/a\\b",
+      "people/member/_leading",
+      "people/member/USR_1",
+    ]) {
+      expect(parseLocation(bad)?.section ?? null, bad).toBeNull();
+    }
   });
 
   it("keeps other parameters when opening or closing", () => {

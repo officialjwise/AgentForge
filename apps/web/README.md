@@ -53,7 +53,7 @@ preview panel. They are not authorization.
 | `public/brand` | Official GitHub and Google marks for the sign-in buttons ([provenance](docs/brand-assets.md)) |
 | `src/components/settings` | The Settings dialog and its panels (Personal, Workspace, Plan, Engineering) |
 | `src/components/screens` | Work screens and the auth screens |
-| `src/app/(live)` | Live-app routes (`*.live.tsx`, compiled only in a build without the preview): sign in, create account, signed out, session expired, access denied, choosing and creating an organization, and an organization's start page at `/{org}`. The root (`src/app/page.tsx`) opens the organization chosen last, or the choice. Signed-in pages carry the person's own Settings and signing out in their footer |
+| `src/app/(live)` | Live-app routes (`*.live.tsx`, compiled only in a build without the preview): sign in, create account, signed out, session expired, access denied, the invitation link (`/auth/invitation`), choosing and creating an organization, and an organization's start page at `/{org}`. The root (`src/app/page.tsx`) opens the organization chosen last, or the choice. Signed-in pages carry Settings and signing out in their footer; on an organization's page Settings also has People (members, teams and invitations), as the membership's permissions allow |
 | `src/api` | The browser's API client, the in-memory CSRF token, sign-in links and sign-out |
 | `src/components/live` | The live app's pages, on the server's answers, with no sample data |
 | `src/components/settings/SettingsFrame.tsx`, `layout.tsx`, `links.tsx`, `src/lib/settings-sections.ts` | The Settings dialog's frame, sections and layout, shared by the preview and the live app; they hold no sample data |

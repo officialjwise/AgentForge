@@ -81,6 +81,16 @@ class Connection {
   /// collector side: the server name the certificate was verified against.
   [[nodiscard]] virtual const std::string& peer_identity() const noexcept = 0;
 
+  /// Which key the peer proved to hold, fixed at the handshake: SHA-256 of its certificate's public
+  /// key as a DER SubjectPublicKeyInfo, as 64 lowercase hexadecimal digits. Two certificates for
+  /// one identity differ here unless they share a key.
+  ///
+  /// Empty means "not available" and never matches anything: whoever compares it with an enrolled
+  /// key refuses an empty value. On the receiver side a TLS connection always has it, because a
+  /// handshake without it fails. The collector side leaves it empty, and so does a connection
+  /// without certificates.
+  [[nodiscard]] virtual const std::string& peer_key_sha256() const noexcept;
+
  protected:
   Connection() = default;
 };
