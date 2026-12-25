@@ -92,6 +92,8 @@ Known limits:
 - After a crash of the worker, leftovers of a write can remain, and a file can refuse changes through the API (4B).
 - Events can be sent more than once between worker and broker when a subscription falls behind. The broker stores each once. A bound on the repeats is needed before output is streamed to terminals (4B).
 - The end of a process group on the local backend is best effort (4B).
+- An artifact is stored as `not_reviewed` and `standard`. Nothing sets, returns or acts on these two marks yet. Whoever builds redaction or longer retention has to.
+- A backend can report itself as `degraded`. The broker stores that and goes on giving it work. Neither of the two backends of 4A ever says so on its own.
 - Events that were set aside are released by hand; published outbox rows are not removed yet; artifact content stays with the worker.
 
 [Runtime operations](../../operations/runtime-operations.md) says what to do.
