@@ -70,6 +70,7 @@ import {
   RESERVED_PROJECT_SLUGS,
   validateLiveProject,
 } from "@/lib/project-address";
+import { RESERVED_PROJECT_SLUGS as SHARED_RESERVED_PROJECT_SLUGS } from "@/lib/reserved-addresses";
 
 const ORIGIN = "http://localhost:3200";
 /** An ID in the contract's form: prefix, then 26 Crockford base-32 characters. */
@@ -212,6 +213,8 @@ describe("a project's address and fields", () => {
       ),
     ) as { project: string[] };
     expect([...RESERVED_PROJECT_SLUGS].sort()).toEqual([...contract.project].sort());
+    // The very list of lib/reserved-addresses, read from the contract, not a copy of it.
+    expect(RESERVED_PROJECT_SLUGS).toBe(SHARED_RESERVED_PROJECT_SLUGS);
     // Every fixed segment after /{org}/projects in the live app (the preview has one catch-all).
     const projects = resolve(__dirname, "../../src/app/(live)/[org]/projects");
     const fixed = readdirSync(projects, { withFileTypes: true })
