@@ -80,6 +80,8 @@ function OrganizationGate({
 interface ProjectScopeValue {
   slug: string;
   project: Loaded<Project | null>;
+  /** False when the search stopped at its page limit before reading every matching project. */
+  complete: boolean;
   reload: () => void;
 }
 
@@ -100,9 +102,11 @@ export function useProjectScope(): ProjectScopeValue | null {
  */
 function useProjectLookup(orgId: string, slug: string | null): ProjectScopeValue | null {
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{ key: string; loaded: Loaded<Project | null> } | null>(
-    null,
-  );
+  const [result, setResult] = useState<{
+    key: string;
+    loaded: Loaded<Project | null>;
+    complete: boolean;
+  } | null>(null);
   useEffect(() => {
     if (!slug) return;
     let live = true;
@@ -112,8 +116,9 @@ function useProjectLookup(orgId: string, slug: string | null): ProjectScopeValue
       setResult({
         key,
         loaded: r.ok
-          ? { state: "done", data: r.data }
+          ? { state: "done", data: r.data.project }
           : { state: "failed", problem: r.problem, retryAfter: r.retryAfter },
+        complete: r.ok ? r.data.complete : true,
       });
     });
     return () => {
@@ -122,13 +127,15 @@ function useProjectLookup(orgId: string, slug: string | null): ProjectScopeValue
   }, [orgId, slug, attempt]);
   if (!slug) return null;
   // While the same project is read again, its last answer stays, so the page is not redrawn.
-  const current =
-    result?.key === `${slug}#${attempt}`
-      ? result.loaded
-      : result?.key.startsWith(`${slug}#`) && result.loaded.state === "done"
-        ? result.loaded
-        : { state: "loading" as const };
-  return { slug, project: current, reload: () => setAttempt((n) => n + 1) };
+  const kept =
+    result?.key === `${slug}#${attempt}` ||
+    (result?.key.startsWith(`${slug}#`) && result.loaded.state === "done");
+  return {
+    slug,
+    project: kept && result ? result.loaded : { state: "loading" },
+    complete: kept && result ? result.complete : true,
+    reload: () => setAttempt((n) => n + 1),
+  };
 }
 
 /** The project address in a path under the organization, when the path is a project's page. */
