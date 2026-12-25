@@ -38,6 +38,17 @@ export interface SidebarPlacement {
   toggleRef?: Ref<HTMLButtonElement>;
 }
 
+/**
+ * Draws a build's sidebar. The frame hands the placement over as props, so the ref and the
+ * handlers that read refs are passed to a component, never to a function called during render.
+ */
+function SidebarSlot({
+  render,
+  ...placement
+}: SidebarPlacement & { render: (placement: SidebarPlacement) => ReactNode }) {
+  return render(placement);
+}
+
 export function ShellFrame({
   sidebar,
   scopeLabel,
@@ -136,14 +147,15 @@ export function ShellFrame({
       </a>
 
       <aside id={SIDEBAR_ID} className="app-sidebar" aria-label="AgentForge navigation">
-        {sidebar({
-          drawer: false,
-          band,
-          drawerOpen,
-          onOpenDrawer: openDrawer,
-          onSearch: search,
-          toggleRef,
-        })}
+        <SidebarSlot
+          render={sidebar}
+          drawer={false}
+          band={band}
+          drawerOpen={drawerOpen}
+          onOpenDrawer={openDrawer}
+          onSearch={search}
+          toggleRef={toggleRef}
+        />
       </aside>
 
       <dialog
@@ -161,20 +173,21 @@ export function ShellFrame({
           if (event.target === event.currentTarget) setDrawerOpen(false);
         }}
       >
-        {drawerOpen
-          ? sidebar({
-              drawer: true,
-              band,
-              drawerOpen: true,
-              onOpenDrawer: openDrawer,
-              onCloseDrawer: () => setDrawerOpen(false),
-              onNavigate: () => setDrawerOpen(false),
-              onSearch: () => {
-                setDrawerOpen(false);
-                search();
-              },
-            })
-          : null}
+        {drawerOpen ? (
+          <SidebarSlot
+            render={sidebar}
+            drawer
+            band={band}
+            drawerOpen
+            onOpenDrawer={openDrawer}
+            onCloseDrawer={() => setDrawerOpen(false)}
+            onNavigate={() => setDrawerOpen(false)}
+            onSearch={() => {
+              setDrawerOpen(false);
+              search();
+            }}
+          />
+        ) : null}
       </dialog>
 
       <div className="app-main">
