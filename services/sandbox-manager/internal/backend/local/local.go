@@ -59,6 +59,7 @@ type Adapter struct {
 	// tree takes long, so a stop never waits for it. Whoever needs both takes it before mu.
 	changing sync.Mutex
 	files    map[string]*workspacefs.FS
+	openRoot func(string) (*os.Root, error) // os.OpenRoot, unless a test comes in between.
 
 	mu   sync.Mutex
 	live map[string]*attempt
@@ -122,6 +123,7 @@ func New(config Config) (*Adapter, error) {
 	}
 	return &Adapter{
 		config: config, log: log, artifacts: store, files: map[string]*workspacefs.FS{}, live: map[string]*attempt{},
+		openRoot: os.OpenRoot,
 	}, nil
 }
 
@@ -285,8 +287,13 @@ func (a *Adapter) open(workspace string) (*workspacefs.FS, string, error) {
 	if err != nil || !info.IsDir() {
 		return nil, "", notReady.Because(err)
 	}
-	root, err := os.OpenRoot(path)
+	root, err := a.openRoot(path)
 	if err != nil {
+		return nil, "", notReady.Because(err)
+	}
+	// What was opened is what was looked at, and not something that took its place.
+	if opened, err := root.Stat("."); err != nil || !os.SameFile(info, opened) {
+		root.Close()
 		return nil, "", notReady.Because(err)
 	}
 	f := workspacefs.New(root, 0)
