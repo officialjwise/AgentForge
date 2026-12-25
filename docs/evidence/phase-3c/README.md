@@ -231,7 +231,7 @@ Local runs on 25 December 2026, on the computer described [above](#results), wit
 
 The first run failed because of the test. It did not follow the link with which Keycloak offers to go on after "This page expired". Three ways also shared one browser: signing in there makes its other pages run out, so the test itself had closed the page for a new passkey. Each of these ways now has a browser of its own. For the page behind an opened link, the log now says where Keycloak ended, and not that the test found no form. Nothing that the test expects was relaxed.
 
-The session that did the security review accepted these tests at `c75e5ec72e8df01f9e017a45a008ef9782955fb5` on the same day. What came after that commit changes documents only.
+The session that did the security review accepted these tests at `c75e5ec72e8df01f9e017a45a008ef9782955fb5` on the same day. After it this change adds documents only. Then its branch took in `main` at `5d9468f76cdbf535bcda79db328d26e8b026588d`, which brings the policy engine of Phase 5A.1. That changes nothing in `services/` or `infrastructure/identity`, so the `live` suite did not run again on this computer.
 
 What the test does not show by itself:
 
