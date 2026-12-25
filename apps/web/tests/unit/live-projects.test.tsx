@@ -498,4 +498,174 @@ describe("the live Projects pages", () => {
     expect(button("Archive project")).toBeUndefined();
     expect(host.querySelector("#project-name")).toBeNull();
   });
+
+  describe("a project's access and environments", () => {
+    const person = (n: number, role = "project_developer") => ({
+      user_id: id("usr", n),
+      name: `Person ${n}`,
+      email: `person${n}@example.test`,
+      role,
+      granted_at: "2026-12-11T10:00:00Z",
+      revision: 1,
+    });
+    const orgMember = (n: number) => ({
+      user_id: id("usr", n),
+      name: `Person ${n}`,
+      email: `person${n}@example.test`,
+      role: "member",
+      teams: [],
+      joined_at: "2026-12-02T10:00:00Z",
+      revision: 1,
+      is_you: false,
+    });
+    const env = (n: number, over: Record<string, unknown> = {}) => ({
+      id: id("env", n),
+      name: `env-${n}`,
+      class: "development",
+      revision: 1,
+      created_at: "2026-12-11T10:00:00Z",
+      updated_at: "2026-12-11T10:00:00Z",
+      ...over,
+    });
+    const READ = ["project.read", "project.member.read", "environment.read"];
+    const MANAGE = [...READ, "project.member.manage", "environment.manage"];
+    const base = (p: Project) => ({
+      [`GET /api/v1/orgs/${ORG.id}/projects`]: () => page([p]),
+      [`GET /api/v1/orgs/${ORG.id}/projects/${p.id}/members`]: () =>
+        page([person(2, "project_admin")]),
+      [`GET /api/v1/orgs/${ORG.id}/projects/${p.id}/environments`]: () =>
+        page([env(1, { name: "prod", class: "production" })]),
+      [`GET /api/v1/orgs/${ORG.id}/members`]: () => page([orgMember(2), orgMember(3)]),
+    });
+
+    it("shows who has which role, and the environments without values that have no source", async () => {
+      const p = project(1, { permissions: READ, visibility: "private" });
+      serve(base(p));
+      await render("/team-1/projects/project-1", <LiveProject />);
+      expect(main().textContent).toContain("Person 2");
+      expect(main().textContent).toContain("Project admin");
+      expect(main().textContent).toContain("Only the people here");
+      expect(main().textContent).toContain("prod");
+      expect(main().textContent).toContain("Production");
+      expect(main().textContent).toContain("Health, address and region: not available yet");
+      // Reading gives no controls.
+      expect(button("Remove")).toBeUndefined();
+      expect(button("Add environment")).toBeUndefined();
+      expect(host.querySelector("#project-access-person")).toBeNull();
+    });
+
+    it("gives a person a role, changes one and removes one", async () => {
+      const p = project(1, { permissions: MANAGE });
+      serve({
+        ...base(p),
+        [`PUT /api/v1/orgs/${ORG.id}/projects/${p.id}/members/${id("usr", 3)}`]: () =>
+          json(200, person(3, "project_viewer")),
+        [`PUT /api/v1/orgs/${ORG.id}/projects/${p.id}/members/${id("usr", 2)}`]: () =>
+          json(200, person(2, "project_maintainer")),
+        [`DELETE /api/v1/orgs/${ORG.id}/projects/${p.id}/members/${id("usr", 2)}`]: () =>
+          json(204, null),
+      });
+      await render("/team-1/projects/project-1", <LiveProject />);
+      const choose = async (selector: string, value: string) => {
+        const el = host.querySelector<HTMLSelectElement>(selector)!;
+        await act(async () => {
+          el.value = value;
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+      };
+      // Person 2 already has a role, so only person 3 is offered.
+      const offered = [...host.querySelectorAll("#project-access-person option")].map(
+        (o) => o.textContent,
+      );
+      expect(offered).toEqual(["Choose a person…", "Person 3 (person3@example.test)"]);
+      await choose("#project-access-person", id("usr", 3));
+      await choose("#project-access-role", "project_viewer");
+      await act(async () => button("Add")!.click());
+      await settle();
+      expect(JSON.parse(net.bodies[net.seen.indexOf(posts()[0]!)]!)).toEqual({
+        role: "project_viewer",
+      });
+      expect(main().textContent).toContain("Person 3");
+
+      const label = [...host.querySelectorAll("label")].find(
+        (l) => l.textContent === "Role of Person 2",
+      )!;
+      const roleOf2 = host.ownerDocument.getElementById(label.htmlFor) as HTMLSelectElement;
+      await act(async () => {
+        roleOf2.value = "project_maintainer";
+        roleOf2.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await settle();
+      expect(posts()[1]!.method).toBe("PUT");
+      await act(async () => button("Remove")!.click());
+      await settle();
+      expect(posts()[2]!.method).toBe("DELETE");
+      expect(main().textContent).not.toContain("Person 2");
+    });
+
+    it("adds, renames and deletes an environment, with a name the project already has at its field", async () => {
+      const p = project(1, { permissions: MANAGE });
+      let creates = 0;
+      serve({
+        ...base(p),
+        [`POST /api/v1/orgs/${ORG.id}/projects/${p.id}/environments`]: () =>
+          ++creates === 1 ? problem(409, "resource.conflict") : json(201, env(2, { name: "qa" })),
+        [`PATCH /api/v1/orgs/${ORG.id}/projects/${p.id}/environments/${id("env", 2)}`]: () =>
+          json(200, env(2, { name: "qa-2", revision: 2 })),
+        [`DELETE /api/v1/orgs/${ORG.id}/projects/${p.id}/environments/${id("env", 2)}`]: () =>
+          json(204, null),
+      });
+      await render("/team-1/projects/project-1", <LiveProject />);
+      await typeInto("#environment-name", "Bad Name");
+      await act(async () => button("Add environment")!.click());
+      expect(main().textContent).toContain("lowercase letters");
+      expect(posts()).toHaveLength(0);
+      await typeInto("#environment-name", "qa");
+      await act(async () => button("Add environment")!.click());
+      await settle();
+      expect(main().textContent).toContain(
+        "This project already has an environment with this name.",
+      );
+      await act(async () => button("Add environment")!.click());
+      await settle();
+      // The same environment sent again keeps its key.
+      expect(posts()[0]!.headers.get("Idempotency-Key")).toBe(
+        posts()[1]!.headers.get("Idempotency-Key"),
+      );
+      expect(JSON.parse(net.bodies[net.seen.indexOf(posts()[1]!)]!)).toEqual({
+        name: "qa",
+        class: "development",
+      });
+
+      const renameQa = [...host.querySelectorAll("button")].find(
+        (b) => b.textContent === "Rename qa",
+      )!;
+      await act(async () => renameQa.click());
+      await typeInto(`#environment-rename-${id("env", 2)}`, "qa-2");
+      await act(async () => button("Save")!.click());
+      await settle();
+      expect(posts()[2]!.headers.get("If-Match")).toBe('"1"');
+      expect(main().textContent).toContain("qa-2");
+
+      const deleteQa = [...host.querySelectorAll("button")].find(
+        (b) => b.textContent === "Delete qa-2",
+      )!;
+      await act(async () => deleteQa.click());
+      expect(posts()).toHaveLength(3);
+      await act(async () => button("Delete environment")!.click());
+      await settle();
+      expect(posts()[3]!.method).toBe("DELETE");
+      expect(main().textContent).not.toContain("qa-2");
+    });
+
+    it("shows both read-only in an archived project", async () => {
+      const p = project(1, { permissions: MANAGE, status: "archived" });
+      serve(base(p));
+      await render("/team-1/projects/project-1", <LiveProject />);
+      expect(main().textContent).toContain("Person 2");
+      expect(main().textContent).toContain("prod");
+      expect(button("Remove")).toBeUndefined();
+      expect(button("Add environment")).toBeUndefined();
+    });
+  });
 });
