@@ -599,6 +599,46 @@ func TestWorkerNeverReturns(t *testing.T) {
 	}
 }
 
+// mute is a worker whose connection holds and that cannot say what became of a run.
+type mute struct {
+	backend.Adapter
+	ended bool // It says that the run has ended, and has no report of it.
+}
+
+func (m mute) Attempt(_ context.Context, run, attempt string) (domain.AttemptStatus, error) {
+	if m.ended {
+		return domain.AttemptStatus{Run: run, Attempt: attempt, Phase: domain.PhaseFinished}, nil
+	}
+	return domain.AttemptStatus{}, context.DeadlineExceeded
+}
+
+func (m mute) Events(context.Context, string, string, uint64) (<-chan domain.AttemptEvent, error) {
+	return nil, context.DeadlineExceeded
+}
+
+// The bound of the reconciliation holds for a worker that is there as well.
+func TestWorkerCannotSay(t *testing.T) {
+	for name, ended := range map[string]bool{"no answer": false, "an end without a report": true} {
+		t.Run(name, func(t *testing.T) {
+			b, a, c, w := simple(t, func(c *Config) { c.Reconcile = 300 * time.Millisecond })
+			run := b.run(w, "sleep", "300")
+			b.reaches(run, statemachine.RunRunning)
+			c.cut()
+			_, c = b.attach("one", mute{a, ended})
+			r := b.reaches(run, statemachine.RunUnknownOutcome)
+			if r.Reason != domain.OutcomeUnknown || r.Last.State != statemachine.AttemptUnknownOutcome {
+				t.Errorf("%s, %s", r.Reason, r.Last.State)
+			}
+			// It can still be stopped.
+			c.cut()
+			b.attach("one", a)
+			b.cancel(run, domain.Terminate)
+			b.closes(run, "")
+			once(t, a)
+		})
+	}
+}
+
 // A stop reaches a process whose run counts as unknown, whenever it is asked for. The run closes only
 // after its process has ended, and that would take five minutes without the stop.
 func TestStopAfterUnknownOutcome(t *testing.T) {
