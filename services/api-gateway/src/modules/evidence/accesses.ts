@@ -15,6 +15,7 @@ import { append } from "../../db/audit";
 import { scoped } from "../../db/transaction";
 import { emit } from "../../outbox/writer";
 import { earlier, fits, newestScope, shownSince, type CaseScope, type Shown } from "./scopes";
+import { owe, soon } from "./statements";
 import { StoreFailure, type Attested, type ForensicStore, type Released } from "./store";
 export interface Plan<Q> {
   readonly operation: string;
@@ -131,8 +132,8 @@ export class Accesses {
     await s.tx.query(
       `INSERT INTO control.evidence_access_records (tenant_id,access_id,attempt,case_id,
  scope_revision,operation,query,query_hash,purpose,actor_type,actor_id,client_id,session_ref,mfa_at,
- decision_id,policy_version,correlation_id)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,to_timestamp($14),$15,$16,$17)`,
+ decision_id,policy_version,correlation_id,vault_id)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,to_timestamp($14),$15,$16,$17,$18)`,
       [
         s.tenant,
         id,
@@ -151,6 +152,7 @@ export class Accesses {
         s.decisionId,
         s.decision.policy_version,
         ctx.request_id,
+        this.store.vault ?? null,
       ],
     );
     await s.tx.query(
@@ -210,11 +212,12 @@ export class Accesses {
     // Somebody has closed this attempt as interrupted already, so nothing may be shown any more.
     if (!(await settle(s.tx, id, attempt))) throw new Problem("evidence.store_unavailable");
     const outcome = failure?.ending ?? "completed",
-      ids = failure ? [] : released!.evidence_ids.filter((id) => !without.has(id));
+      ids = failure ? [] : released!.evidence_ids.filter((id) => !without.has(id)),
+      trace = released?.trace ?? failure?.trace;
     await s.tx.query(
       `INSERT INTO control.evidence_access_outcomes
- (tenant_id,access_id,attempt,outcome,code,record_count,evidence_ids,custody_id)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+ (tenant_id,access_id,attempt,outcome,code,record_count,evidence_ids,custody_id,refusal_custody_id,
+ process_end,process_exit,duration_ms) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
       [
         s.tenant,
         id,
@@ -224,8 +227,15 @@ export class Accesses {
         ids.length,
         ids,
         released?.custody_id ?? null,
+        // What the store wrote down about its own refusal. Ours has none, and is not one of the store.
+        failure?.custody_id ?? null,
+        trace?.end ?? null,
+        trace?.exit ?? null,
+        trace?.duration_ms ?? null,
       ],
     );
+    if (outcome === "unknown" && this.store.vault)
+      await owe(s.tx, { tenant_id: s.tenant, access_id: id, attempt }, failure!.code, soon);
     await s.audit("evidence.accessed", "case", at.case_id, {
       access_id: at.access_id,
       operation,
@@ -303,8 +313,9 @@ async function closed(tx: PoolClient, { tenant_id, access_id, attempt }: Open) {
     policy_version: string;
     correlation_id: string;
     scope_revision: number;
+    vault_id: string | null;
   }>(
-    `SELECT c.organization_id,r.case_id,r.operation,r.query_hash,r.actor_type,r.actor_id,r.decision_id,
+    `SELECT c.organization_id,r.vault_id,r.case_id,r.operation,r.query_hash,r.actor_type,r.actor_id,r.decision_id,
  r.policy_version,r.correlation_id,r.scope_revision FROM control.evidence_access_records r
  JOIN control.cases c ON c.id=r.case_id WHERE r.access_id=$1 AND r.attempt=$2`,
     [access_id, attempt],
@@ -319,6 +330,8 @@ async function closed(tx: PoolClient, { tenant_id, access_id, attempt }: Open) {
  VALUES ($1,$2,$3,$4,'interrupted')`,
     [tenant_id, access_id, attempt, outcome],
   );
+  // The store finished with it long ago, if it was asked at all.
+  if (r.vault_id) await owe(tx, { tenant_id, access_id, attempt }, "interrupted", "0 seconds");
   await append(tx, tenant_id, {
     actor_type: "system",
     actor_id: "evidence-access",

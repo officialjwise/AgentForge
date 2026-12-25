@@ -2,6 +2,7 @@
 // custody and its own right to refuse. This service states who asks, for which case and under which
 // decision, and shows nothing that the store did not release.
 import type { Principal } from "../../common/auth";
+import type { Trace } from "../../vault/client";
 import type { CaseScope } from "./scopes";
 export interface Attested {
   // One request keeps its ID when it is tried again. Every attempt is decided anew.
@@ -27,6 +28,8 @@ export interface Released<T> {
   readonly custody_id: string;
   readonly evidence_ids: readonly string[];
   readonly value: T;
+  // How the call ended, where the store is another process.
+  readonly trace?: Trace;
 }
 export type Page = { readonly limit: number; readonly cursor: string | null };
 export type EvidenceQuery = Page & {
@@ -85,11 +88,16 @@ export class StoreFailure extends Error {
     // Written down and logged. A caller never sees it.
     readonly code: string,
     readonly ending: Ending,
+    // How the call ended, and the store's own record of its refusal.
+    readonly trace?: Trace,
+    readonly custody_id: string | null = null,
   ) {
     super(code);
   }
 }
 export interface ForensicStore {
+  // The name of the store, where it is another process that has to be told what this service knows.
+  readonly vault?: string;
   list(at: Attested, query: EvidenceQuery): Promise<Released<Listing<Envelope>>>;
   get(at: Attested, query: { readonly evidence_id: string }): Promise<Released<Envelope>>;
   // The whole record as well. Only the reference is shown; the rest is compared with the case.
