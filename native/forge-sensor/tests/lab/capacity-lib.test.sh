@@ -27,7 +27,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/capacity-lib-test.XXXXXX")"
 . "$here/../../../../scripts/testing/scenario-ledger.sh"
 # shellcheck disable=SC2016 # expanded at exit, when the ledger runs it
 ledger_on_exit 'rm -rf -- "$work"'
-ledger_init capacity-lib.test.sh 1 2 3 4 5 6 7 8 9 10
+ledger_init capacity-lib.test.sh 1 2 3 4 5 6 7 8 9 10 11
 passed=0
 failed=0
 
@@ -467,8 +467,13 @@ ledger_end 9
 
 ledger_begin 10
 # 10. Delivery steps (I2, step schema 1.4): the spool is the sink, and delivery losses count.
-dl='.schema_version = "1.4" | .configuration = "I2" | .delivery = {
+# The collector sequences 16 lifecycle records of its own besides the kernel's 30025 data events,
+# as it does in delivery mode (the correction of section 11).
+dl='.schema_version = "1.4" | .configuration = "I2" |
+  .sensor_counters.pipeline.sequenced = "30041" | .sensor_counters.pipeline.sink_accepted = "30041" |
+  .delivery = {
   drained: true, spool_loss: "0", transport_loss: "0", receiver_events: "30025",
+  receiver_lifecycle_records: 16,
   sender: {pending_records: 0, quarantined_events: 0, unsendable_records: 0, settle_failures: 0}}'
 expect_class "I2 with every delivery count zero and the receiver complete" loss_free "$(fixture "$dl")"
 expect_class "I1 step without a delivery member is unchanged" loss_free "$(fixture '.schema_version = "1.4" | .configuration = "I1"')"
@@ -479,9 +484,9 @@ for k in pending_records quarantined_events unsendable_records settle_failures; 
   expect_class "I2 sender $k" lossy "$(fixture "$dl | .delivery.sender.$k = 2")"
 done
 expect_class "I2 receiver holds fewer records than the spool accepted" lossy \
-  "$(fixture "$dl | .delivery.receiver_events = \"30024\"")" "receiver stored"
+  "$(fixture "$dl | .delivery.receiver_events = \"30024\"")" "receiver stored events"
 expect_class "I2 receiver holds more records than the spool accepted" lossy \
-  "$(fixture "$dl | .delivery.receiver_events = \"30026\"")" "receiver stored"
+  "$(fixture "$dl | .delivery.receiver_events = \"30026\"")" "receiver stored events"
 expect_class "I2 spool loss unknown (null) is invalid, never zero" invalid \
   "$(fixture "$dl | .delivery.spool_loss = null")" "delivery.spool_loss"
 expect_class "I2 transport loss as a number is invalid" invalid \
@@ -496,11 +501,74 @@ expect_class "I2 fractional sender count is invalid" invalid \
   "$(fixture "$dl | .delivery.sender.settle_failures = 0.5")" "settle_failures"
 expect_class "I2 delivery member not an object is invalid" invalid "$(fixture '.delivery = "yes"')" "not an object"
 expect_class "I2 kernel loss still counts with delivery complete" lossy \
-  "$(fixture "$dl | $sc.pipeline.queue_dropped = \"5\" | $sc.pipeline.sequenced = \"30030\" |
+  "$(fixture "$dl | $sc.pipeline.queue_dropped = \"5\" | $sc.pipeline.sequenced = \"30046\" |
      $sc.kernel_groups.seq_allocated = \"30030\" | $sc.source_counters.received = \"30030\" |
      $sc.pipeline.parser_accepted = \"30030\"")" "queue drops"
 
 ledger_end 10
+
+ledger_begin 11
+# 11. Lifecycle records in delivery steps (correction of 2026-12-25, before any pilot repetition).
+# The first lab run of P-f, run 20261225T143720Z at 28f14892, lost nothing: the kernel numbered
+# 10,023 data events, the collector sequenced 16 lifecycle records besides them (sink accepted
+# 10,039), and the receiver stored 10,023 events and 16 lifecycle records. The classifier of
+# 28f14892 called it lossy because it compared the receiver's events and the kernel's count with
+# sink_accepted, which includes the lifecycle records. Both kinds are now counted on both sides.
+evidence="$here/../../../../docs/evidence/phase-1d-p/lab-runs"
+pf="$evidence/20261225T143720Z-file-net-capacity-delivery/capacity-step.json"
+[[ -s "$pf" ]] || fail "the P-f step file is missing: $pf"
+pf_variant() {
+  local file
+  file="$(mktemp "$work/pf.XXXXXX")"
+  jq "$1" "$pf" >"$file"
+  printf '%s\n' "$file"
+}
+expect_class "P-f run 20261225T143720Z (real, I2, 16 lifecycle records) is loss-free" loss_free "$pf"
+got="$(capacity_classify "$pf")"
+expect_eq "P-f run: lifecycle records the collector sequenced" 16 \
+  "$(jq -r .counters.lifecycle_sequenced <<<"$got")"
+expect_eq "P-f run: data events the sink accepted" 10023 \
+  "$(jq -r .counters.data_accepted_by_sink <<<"$got")"
+expect_class "P-f run with one event lost at the receiver" lossy \
+  "$(pf_variant '.delivery.receiver_events = "10022"')" "receiver stored events"
+expect_class "P-f run with one lifecycle record lost at the receiver" lossy \
+  "$(pf_variant '.delivery.receiver_lifecycle_records = 15')" "receiver stored lifecycle records"
+expect_class "P-f run with one event lost and hidden by one extra lifecycle record (total unchanged)" lossy \
+  "$(pf_variant '.delivery.receiver_events = "10022" | .delivery.receiver_lifecycle_records = 17')" \
+  "receiver stored events"
+expect_class "the hidden loss is also seen on the lifecycle side" lossy \
+  "$(pf_variant '.delivery.receiver_events = "10022" | .delivery.receiver_lifecycle_records = 17')" \
+  "receiver stored lifecycle records"
+expect_class "P-f run with one more lifecycle record at the receiver than the collector sequenced" lossy \
+  "$(pf_variant '.delivery.receiver_lifecycle_records = 17')" "receiver stored lifecycle records"
+expect_class "P-f run whose sink accepted one data event fewer than the kernel numbered" lossy \
+  "$(pf_variant '.sensor_counters.pipeline.sink_accepted = "10038" | .sensor_counters.pipeline.sink_rejected = "1"')" \
+  "sink accepted != records numbered by the kernel"
+expect_class "P-f run without the receiver's lifecycle count is invalid, never loss-free" invalid \
+  "$(pf_variant 'del(.delivery.receiver_lifecycle_records)')" "receiver_lifecycle_records"
+expect_class "P-f run with the lifecycle count as a string is invalid" invalid \
+  "$(pf_variant '.delivery.receiver_lifecycle_records = "16"')" "receiver_lifecycle_records"
+expect_class "P-f run with fewer records sequenced than data handed to the sequencer is invalid" invalid \
+  "$(pf_variant '.sensor_counters.pipeline.sequenced = "10022" | .sensor_counters.pipeline.sink_accepted = "10022"')" \
+  "sequenced < data records"
+# I1: a step without delivery has no lifecycle records; any it has is unexplained.
+expect_class "I1 step with records sequenced beyond its data records is invalid" invalid \
+  "$(fixture "$sc.pipeline.sequenced = \"30026\" | $sc.pipeline.sink_accepted = \"30026\"")" "unexplained"
+expect_class "I1 step with a userspace filter drop is still lossy, as before" lossy \
+  "$(fixture "$sc.pipeline.filtered = \"1\" | $sc.pipeline.sequenced = \"30024\" | $sc.pipeline.sink_accepted = \"30024\"")" \
+  "sink accepted != records numbered by the kernel"
+# I1: every real step of the 60fb75a sweep keeps the class of its independent classification.
+real="$here/../../../../docs/evidence/phase-1d/lab-runs/capacity-corrected-60fb75a"
+real_count=0
+while IFS= read -r line; do
+  run="$(jq -r .run_dir <<<"$line")"
+  want="$(jq -r .independent_class <<<"$line")"
+  expect_class "real I1 step $run keeps its independent class" "$want" "$real/$run/capacity-step.json"
+  real_count=$((real_count + 1))
+done <"$real/independent-classification.ndjson"
+expect_eq "real I1 steps checked" 27 "$real_count"
+
+ledger_end 11
 
 printf 'capacity-lib tests: %d passed, %d failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

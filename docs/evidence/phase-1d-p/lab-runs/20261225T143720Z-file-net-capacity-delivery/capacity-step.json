@@ -1,0 +1,255 @@
+{
+  "schema": "agentforge.sensor.lab_capacity_step",
+  "schema_version": "1.4",
+  "commit": "28f14892ad5efbd6a03aff25b9eeaa53a6f28efe",
+  "kernel": "6.8.0-155-generic",
+  "configuration": "I2",
+  "ring_bytes": 4194304,
+  "format": "json",
+  "requested_rate_per_second": 1000,
+  "requested_seconds": 10,
+  "burst_opens": 0,
+  "offered_opens": 10000,
+  "workload_target_opens": 10000,
+  "workload_elapsed_ns": 9999537639,
+  "achieved_rate_per_second": 1000,
+  "achieved_rate_per_second_exact": 1000.046,
+  "workload_max_backlog_opens": 39,
+  "workload_met_requested_rate": true,
+  "file_records_stored": "10018",
+  "file_records_delivered": "10018",
+  "file_records_emitted_by_kernel": "10018",
+  "records_numbered_by_kernel": "10023",
+  "records_accepted_by_sink": "10039",
+  "file_records_lost_in_kernel": "0",
+  "kernel_seq_gaps": "0",
+  "queue_dropped": "0",
+  "sink_rejected": "0",
+  "received": "10023",
+  "reconciliation_ok": true,
+  "sensor_counters": {
+    "kernel_groups": {
+      "seq_allocated": "10023",
+      "recursion_misses": "0",
+      "file": {
+        "enter_seen": "11108",
+        "enter_filtered": "1090",
+        "stored": "10018",
+        "store_failed": "0",
+        "exit_seen": "11109",
+        "exit_filtered": "1090",
+        "exit_without_enter": "1",
+        "skipped_by_mode": "0",
+        "emitted": "10018",
+        "rb_reserve_failed": "0",
+        "read_errors": "0",
+        "compat_ignored": "0"
+      },
+      "network": {
+        "seen": "0",
+        "filtered": "0",
+        "unattributed_transitions": "0",
+        "intermediate": "0",
+        "emitted": "0",
+        "rb_reserve_failed": "0",
+        "track_failed": "0",
+        "read_errors": "0"
+      },
+      "file_calls_map": {
+        "entries": "0",
+        "capacity": "8192"
+      },
+      "sockets_map": {
+        "entries": "0",
+        "capacity": "8192"
+      }
+    },
+    "kernel_counters": {
+      "seen": "241",
+      "filtered": "236",
+      "thread_exits_ignored": "0",
+      "emitted": "5",
+      "rb_reserve_failed": "0",
+      "read_errors": "0"
+    },
+    "source_counters": {
+      "received": "10023",
+      "dropped_at_source": "0",
+      "malformed": "0"
+    },
+    "pipeline": {
+      "parser_accepted": "10023",
+      "parser_rejected": "0",
+      "filtered": "0",
+      "dropped_by_policy": "0",
+      "normalize_failed": "0",
+      "sequenced": "10039",
+      "queue_dropped": "0",
+      "sink_accepted": "10039",
+      "sink_rejected": "0"
+    },
+    "undelivered_at_stop": "0",
+    "kernel_seq_gaps": "0",
+    "reconciliation": {
+      "kernel": true,
+      "file_group": true,
+      "network_group": true,
+      "sequence_allocation": true,
+      "kernel_to_userspace": true,
+      "pipeline": true
+    },
+    "degraded_reasons": []
+  },
+  "loader_cpu_seconds_by_thread_during_workload": [
+    {
+      "comm": "forge_sensor_sm",
+      "seconds": 0
+    },
+    {
+      "comm": "forge_sensor_sm",
+      "seconds": 0.04
+    },
+    {
+      "comm": "forge_sensor_sm",
+      "seconds": 0
+    },
+    {
+      "comm": "forge_sensor_sm",
+      "seconds": 0.18
+    },
+    {
+      "comm": "forge_sensor_sm",
+      "seconds": 0.22
+    }
+  ],
+  "loader_memory_kib": {
+    "peak_rss_after_workload": 28964,
+    "rss_at_gate_open": 23780,
+    "rss_after_workload": 25900
+  },
+  "guest_mem_available_kib": {
+    "at_gate_open": 1731300,
+    "after_workload": 1733948
+  },
+  "detach": {
+    "ok": true,
+    "before": {
+      "af_programs": 0,
+      "af_maps": 0,
+      "links_all": 1
+    },
+    "after": {
+      "af_programs": 0,
+      "af_maps": 0,
+      "links_all": 1
+    }
+  },
+  "health_figures": {
+    "schema": "agentforge.capacity.health-figures",
+    "schema_version": "1.0",
+    "interval_ms": 1000,
+    "records": 17,
+    "valid_records": 17,
+    "gaps": 0,
+    "queue": {
+      "valid": true,
+      "label": "exact",
+      "high_watermark": "39",
+      "capacity": "4096",
+      "reached_capacity": false
+    },
+    "time_at_capacity": {
+      "valid": true,
+      "label": "sampled",
+      "samples": 17,
+      "samples_at_capacity": 0,
+      "time_at_capacity_ms": 0
+    },
+    "rates": {
+      "kernel_numbered": {
+        "valid": false,
+        "label": "sampled",
+        "status": "invalid",
+        "reason": "counter malformed"
+      },
+      "queue_pushed": {
+        "valid": true,
+        "label": "sampled",
+        "status": "measured",
+        "intervals": 16,
+        "p50_per_second": 1000.84,
+        "max_per_second": 1001.353
+      },
+      "queue_popped": {
+        "valid": true,
+        "label": "sampled",
+        "status": "measured",
+        "intervals": 16,
+        "p50_per_second": 1000.84,
+        "max_per_second": 1001.353
+      },
+      "sink_accepted": {
+        "valid": true,
+        "label": "sampled",
+        "status": "measured",
+        "intervals": 16,
+        "p50_per_second": 1000.84,
+        "max_per_second": 1001.353
+      },
+      "batches_acked": {
+        "valid": true,
+        "label": "sampled",
+        "status": "measured",
+        "intervals": 16,
+        "p50_per_second": 4.995,
+        "max_per_second": 49.169
+      }
+    }
+  },
+  "delivery": {
+    "drained": true,
+    "spool_loss": "0",
+    "transport_loss": "0",
+    "sender": {
+      "connect_attempts": 1,
+      "sessions": 1,
+      "reconnects": 0,
+      "batches_sent": 55,
+      "loss_batches_sent": 0,
+      "durable_acks": 55,
+      "non_durable_acks": 0,
+      "duplicates": 0,
+      "settled_by_coverage": 0,
+      "retryable_rejections": 0,
+      "quarantined": 0,
+      "quarantined_events": 0,
+      "unsendable_records": 0,
+      "settle_failures": 0,
+      "pending_records": 0
+    },
+    "receiver_events": "10023",
+    "receiver_lifecycle_records": 16,
+    "receiver_batches": {
+      "new": 55,
+      "duplicate": 0,
+      "rejected": 0,
+      "other_collectors": 0
+    },
+    "stream": {
+      "boot_id": "f3b513d6-ce7a-4e0f-8042-64988c8a3633",
+      "stream_epoch": "1",
+      "stream_nonce": "f78b22f5114073a71d44b9e5231b6159",
+      "last_sequence": "10039"
+    },
+    "degraded_reasons": [],
+    "spool": {
+      "commit_state_writes": "55",
+      "commit_state_bytes_written": "4235",
+      "commit_state_write_failures": "0",
+      "commit_state_last_bytes": "77",
+      "commit_state_out_of_order": "0",
+      "commit_state_out_of_order_max": "0",
+      "commit_state_reset": false
+    }
+  }
+}

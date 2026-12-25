@@ -19,6 +19,20 @@
 # value (a missing member, or spool or transport loss reported as null) makes the step invalid,
 # never loss-free: the collector reports null when it cannot account for its loss.
 #
+# Lifecycle records (correction of 2026-12-25, before any pilot repetition): in delivery mode the
+# collector also sequences its own lifecycle records (sensor_start, config_loaded, heartbeats,
+# sensor_stop), so "sequenced" and "sink_accepted" count data events and lifecycle records
+# together, while the kernel numbers data events only. The first lab run of P-f (run
+# 20261225T143720Z: kernel 10,023, sink 10,039, receiver 10,023 events and 16 lifecycle records)
+# showed that the assumption "the receiver's events equal the spool's sink_accepted" is false.
+# Both sides are now counted on their own:
+#   data handed to the sequencer = parser_accepted - filtered - dropped_by_policy - normalize_failed
+#   lifecycle records the collector sequenced = sequenced - data handed to the sequencer
+# Data accepted by the sink (sink_accepted minus the collector's lifecycle records) must equal the
+# records the kernel numbered; the receiver's events must equal that data count, and the
+# receiver's lifecycle records must equal the collector's. A step without a delivery member (I1)
+# must have no lifecycle records at all: any it has is unexplained and makes the step invalid.
+#
 # Trailing kernel loss: sequence gaps are counted per CPU as the highest delivered number minus
 # the records delivered, so a record lost after the last delivered record of its CPU is not a
 # gap. It is counted only by the reservation failures, which is why the kernel reservation
@@ -43,6 +57,7 @@ def required_paths: [
   ["sensor_counters", "kernel_seq_gaps"],
   ["sensor_counters", "pipeline", "parser_accepted"],
   ["sensor_counters", "pipeline", "parser_rejected"],
+  ["sensor_counters", "pipeline", "filtered"],
   ["sensor_counters", "pipeline", "dropped_by_policy"],
   ["sensor_counters", "pipeline", "normalize_failed"],
   ["sensor_counters", "pipeline", "sequenced"],
@@ -70,7 +85,10 @@ def decimal_ok: type == "string" and test("^(0|[1-9][0-9]{0,19})$");
         | select(($d[$k]) | decimal_ok | not) | "delivery.\($k) missing, unknown or not a decimal string"),
        (["pending_records", "quarantined_events", "unsendable_records", "settle_failures"][] as $k
         | select(($d.sender[$k] | type) != "number" or $d.sender[$k] < 0 or $d.sender[$k] != ($d.sender[$k] | floor))
-        | "delivery.sender.\($k) missing or not a count")
+        | "delivery.sender.\($k) missing or not a count"),
+       (select(($d.receiver_lifecycle_records | type) != "number" or $d.receiver_lifecycle_records < 0
+               or $d.receiver_lifecycle_records != ($d.receiver_lifecycle_records | floor))
+        | "delivery.receiver_lifecycle_records missing or not a count")
      ]
    end) as $delivery_malformed
 | if ($malformed | length) > 0 or ($rec_failures | length) > 0 or ($delivery_malformed | length) > 0 then
@@ -95,6 +113,7 @@ def decimal_ok: type == "string" and test("^(0|[1-9][0-9]{0,19})$");
        kernel_seq_gaps: ($s.kernel_seq_gaps | tonumber),
        parser_accepted: ($s.pipeline.parser_accepted | tonumber),
        parser_rejected: ($s.pipeline.parser_rejected | tonumber),
+       filtered: ($s.pipeline.filtered | tonumber),
        dropped_by_policy: ($s.pipeline.dropped_by_policy | tonumber),
        normalize_failed: ($s.pipeline.normalize_failed | tonumber),
        sequenced: ($s.pipeline.sequenced | tonumber),
@@ -104,6 +123,10 @@ def decimal_ok: type == "string" and test("^(0|[1-9][0-9]{0,19})$");
     | . + {kernel_reserve_failed_total:
              (.file_reserve_failed + .network_reserve_failed + .process_reserve_failed)}
     | . + {trailing_kernel_loss_not_seen_as_gaps: (.dropped_at_source - .kernel_seq_gaps)}
+    # The two kinds of record the pipeline sequences, each from its own counters (see the header).
+    | . + {data_to_sequencer: (.parser_accepted - .filtered - .dropped_by_policy - .normalize_failed)}
+    | . + {lifecycle_sequenced: (.sequenced - .data_to_sequencer)}
+    | . + {data_accepted_by_sink: (.sink_accepted - .lifecycle_sequenced)}
     | . as $c
     # Stage identities, checked on every step of the 422ac47 baseline before adoption.
     | [ (if $c.seq_allocated != $c.received + $c.dropped_at_source
@@ -116,7 +139,14 @@ def decimal_ok: type == "string" and test("^(0|[1-9][0-9]{0,19})$");
         (if $c.received != $c.parser_accepted + $c.parser_rejected
          then "received != parser accepted + parser rejected" else empty end),
         (if $c.sequenced != $c.sink_accepted + $c.queue_dropped + $c.sink_rejected
-         then "sequenced != sink accepted + queue dropped + sink rejected" else empty end)
+         then "sequenced != sink accepted + queue dropped + sink rejected" else empty end),
+        (if $c.data_to_sequencer < 0
+         then "parser accepted < filtered + dropped by policy + normalization failures" else empty end),
+        (if $c.lifecycle_sequenced < 0
+         then "sequenced < data records handed to the sequencer" else empty end),
+        (if $d == null and $c.lifecycle_sequenced != 0
+         then "records sequenced beyond the data records in a step without delivery (unexplained)"
+         else empty end)
       ] as $identity_failures
     | if ($identity_failures | length) > 0 then
         {class: "invalid", reasons: $identity_failures, counters: $c}
@@ -142,7 +172,9 @@ def decimal_ok: type == "string" and test("^(0|[1-9][0-9]{0,19})$");
           (if $c.dropped_by_policy > 0 then "dropped by policy" else empty end),
           (if $c.queue_dropped > 0 then "queue drops" else empty end),
           (if $c.sink_rejected > 0 then "sink rejections" else empty end),
-          (if $c.sink_accepted != $c.seq_allocated
+          # Data events only: without delivery the collector has no lifecycle records (an identity
+          # above), so this is the same comparison as before the correction for I1 steps.
+          (if $c.data_accepted_by_sink != $c.seq_allocated
            then "sink accepted != records numbered by the kernel" else empty end),
           (if $d == null then empty else
              (if ($d.spool_loss | tonumber) > 0 then "spool loss" else empty end),
@@ -152,8 +184,11 @@ def decimal_ok: type == "string" and test("^(0|[1-9][0-9]{0,19})$");
              (if $d.sender.quarantined_events > 0 then "quarantined records" else empty end),
              (if $d.sender.unsendable_records > 0 then "unsendable records" else empty end),
              (if $d.sender.settle_failures > 0 then "settle failures" else empty end),
-             (if ($d.receiver_events | tonumber) != $c.sink_accepted
-              then "receiver stored != records the spool accepted" else empty end)
+             (if ($d.receiver_events | tonumber) != $c.data_accepted_by_sink
+              then "receiver stored events != data events the spool accepted" else empty end),
+             (if $d.receiver_lifecycle_records != $c.lifecycle_sequenced
+              then "receiver stored lifecycle records != lifecycle records the collector sequenced"
+              else empty end)
            end)
         ] as $losses
         | {class: (if ($losses | length) == 0 then "loss_free" else "lossy" end),
