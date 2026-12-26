@@ -6,6 +6,28 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, fourteenth slice: Recent activity in the live app
+
+- `/{org}/activity` shows the organization's audit trail, newest first, to a role with
+  `audit.read`: owners, admins, security admins and auditors. The sidebar links it only for them;
+  others see a refusal, and nothing is read.
+- Filters by type (the part of an action before the dot) and outcome, as the contract takes them,
+  with cursor paging. Each row says who acted and what, or what was refused and why. An action
+  the app does not know is shown by its name, and a missing name is said plainly.
+- Each entry's own record (target, decision, correlation, hash and details) opens in place. Rows
+  link nowhere, because most of what they name has no page yet.
+- "Is the chain consistent?" asks the server to recompute the hash chain and shows its answer:
+  consistent, with the head to note for a later check; not consistent at an entry; or consistent so
+  far, with an offer to go on. The page says what this shows and what it does not: a consistent
+  chain shows that no entry was changed without changing every later one, and whether the trail as
+  a whole was replaced can be seen only against a head noted earlier.
+- "Check from a head you noted" sends a noted entry number and hash as `after` and `after_hash`. If
+  the server refuses that head at its own number, the page says the head is not in the trail.
+  Otherwise it says the head still has the same hash and the entries after it follow from it.
+  Nothing is kept in the browser.
+- The preview's free-text search, project filter and task, review, test, deployment and finding
+  types are not drawn: the API has no text search, and those have no service yet.
+
 ### Phase 3D-4, thirteenth slice: Settings → API Access in the live app
 
 - On an organization's page, Settings → API Access opens with `service_identity.read` and lists
