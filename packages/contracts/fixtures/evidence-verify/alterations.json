@@ -356,6 +356,16 @@
       "detected": false
     },
     {
+      "name": "ledger-cut-with-checkpoints-expected",
+      "attacker": "export_key",
+      "description": "The same, and the trust file names the hash of the export that the reader expects",
+      "verdict": "fail",
+      "reasons": [
+        "hash_mismatch"
+      ],
+      "detected": true
+    },
+    {
       "name": "ledger-cut-with-checkpoints-pinned",
       "attacker": "export_key",
       "description": "The same, and the trust file pins the later checkpoint",
@@ -407,6 +417,16 @@
         "stream_end_not_reported"
       ],
       "detected": false
+    },
+    {
+      "name": "newest-batch-elided-with-custody-expected",
+      "attacker": "export_key",
+      "description": "The same, and the trust file names the hash of the export that the reader expects",
+      "verdict": "fail",
+      "reasons": [
+        "hash_mismatch"
+      ],
+      "detected": true
     },
     {
       "name": "scope-narrowed",

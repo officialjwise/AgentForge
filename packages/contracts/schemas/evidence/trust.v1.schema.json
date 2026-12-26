@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agentforge:contracts:evidence:trust:v1",
   "title": "AgentForge evidence trust file v1 (draft)",
-  "description": "What a reader of an export bundle trusts, stated by the reader and obtained apart from the bundle: the public keys it accepts, the tenant it expects and checkpoints it holds a copy of. The offline verifier takes nothing of this from the bundle (ADR-0053). A key counts only with the purpose, the owner, the validity and the status that this file states; the records in a bundle's key-records.jsonl are for information. A pinned checkpoint is the only thing that shows a history rewritten by whoever holds the vault's own keys, because the receipts in a bundle are the vault's own statements. The file is no signed document: whoever can change it decides what is trusted, so it is kept and passed on as carefully as the reader's conclusions need. It holds no private key. Readers also enforce: every key record's own rules (evidence/key-record.v1); no key_id twice; no ledger position pinned twice; position at most 18446744073709551615.",
+  "description": "What a reader of an export bundle trusts, stated by the reader and obtained apart from the bundle: the public keys it accepts, the tenant it expects, checkpoints it holds a copy of and, where the reader knows it, the hash of the one export it expects. The offline verifier takes nothing of this from the bundle (ADR-0053). A key counts only with the purpose, the owner, the validity and the status that this file states; the records in a bundle's key-records.jsonl are for information. A pinned checkpoint is the only thing that shows a history rewritten by whoever holds the vault's own keys, because the receipts in a bundle are the vault's own statements. The file is no signed document: whoever can change it decides what is trusted, so it is kept and passed on as carefully as the reader's conclusions need. It holds no private key. Readers also enforce: every key record's own rules (evidence/key-record.v1); no key_id twice; no ledger position pinned twice; position at most 18446744073709551615.",
   "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/.",
   "type": "object",
   "required": [
@@ -28,6 +28,11 @@
         "null"
       ],
       "pattern": "^tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "expected_export_manifest_hash": {
+      "description": "H(agentforge/evidence/v1/export-manifest, canonical(export manifest)) of the one export the reader expects, as told by whoever made the export and not read from the bundle. A bundle with another manifest fails: it is the only sign of a bundle that was changed and signed again with the vault's export key alone. Left out when the reader does not know it, and the report then says so. The file then fits any bundle.",
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
     },
     "keys": {
       "description": "Each valid against evidence/key-record.v1.schema.json.",

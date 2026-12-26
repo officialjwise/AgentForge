@@ -102,6 +102,43 @@ TEST_F(VerifierTest, AWholeBundlePassesOnlyWhenItsCaveatsAreAccepted) {
   EXPECT_EQ(caveats.size(), 4U) << problems(report);
 }
 
+/// What the export printed is the one thing that a holder of the export key cannot change.
+TEST_F(VerifierTest, OnlyTheExportThatTheReaderExpectsPasses) {
+  fill();
+  auto bundle = exported();
+  const auto checks = [](const evidence::VerificationReport& report, std::string_view check) {
+    std::vector<evidence::VerificationItem> found;
+    std::ranges::copy_if(report.items, std::back_inserter(found),
+                         [check](const auto& item) { return item.check == check; });
+    return found;
+  };
+
+  auto reader = trust();
+  const auto unsaid = verify(bundle, reader, lenient());
+  EXPECT_EQ(unsaid.verdict, Verdict::pass) << problems(unsaid);
+  EXPECT_TRUE(checks(unsaid, "expected_export").empty());
+  ASSERT_EQ(checks(unsaid, "trust_file").size(), 1U);
+  EXPECT_NE(checks(unsaid, "trust_file").front().detail.find("does not say which export"),
+            std::string::npos);
+
+  reader.expected_export_manifest_hash = manifest_hash_of(bundle);
+  const auto same = verify(bundle, reader, lenient());
+  EXPECT_EQ(same.verdict, Verdict::pass) << problems(same);
+  ASSERT_EQ(checks(same, "expected_export").size(), 1U);
+  EXPECT_EQ(checks(same, "expected_export").front().reason, ReasonCode::hash_matches);
+
+  // Nothing is wrong with this one but that it was signed again.
+  change_manifest(bundle, [](evidence::exports::ExportManifest& manifest) {
+    manifest.reason = "for somebody else";
+  });
+  EXPECT_EQ(verify(bundle, trust(), lenient()).verdict, Verdict::pass);
+  const auto other = verify(bundle, reader, lenient());
+  EXPECT_EQ(other.verdict, Verdict::fail);
+  ASSERT_EQ(checks(other, "expected_export").size(), 1U);
+  EXPECT_EQ(checks(other, "expected_export").front().status, VerificationStatus::failed);
+  EXPECT_EQ(checks(other, "expected_export").front().reason, ReasonCode::hash_mismatch);
+}
+
 TEST_F(VerifierTest, EveryCheckOfARecordIsInTheReport) {
   fill();
   const auto report = verify(exported(), trust(), strict());
@@ -263,6 +300,43 @@ TEST_F(VerifierTest, AGapThatWasFilledLaterIsNone) {
   const auto report = verify(exported(), trust(), lenient());
   EXPECT_EQ(report.verdict, Verdict::pass) << problems(report);
   EXPECT_TRUE(with(report, ReasonCode::sequence_gap_undeclared).empty());
+}
+
+TEST_F(VerifierTest, WhatIsLeftOfAGapIsReported) {
+  first_.source().produce(12);
+  const auto one = first_.batch(1, 3, 1);
+  static_cast<void>(first_.batch(4, 5, 2));  // Signed, and it never arrives.
+  const auto three = first_.batch(6, 7, 3);
+  static_cast<void>(first_.batch(8, 9, 4));  // Neither does this one.
+  const auto five = first_.batch(10, 12, 5);
+  for (const auto* batch : {&one, &five, &three}) {
+    take(first_, *batch);
+  }
+  register_scope(scope_of());
+  ASSERT_EQ(entries("gap_filled").size(), 1U);
+  const auto report = verify(exported(), trust(), lenient());
+  EXPECT_EQ(report.verdict, Verdict::incomplete) << problems(report);
+  EXPECT_TRUE(is_noted(report, ReasonCode::sequence_gap_undeclared, "the records 4 to 5 of src-a"));
+  EXPECT_TRUE(is_noted(report, ReasonCode::sequence_gap_undeclared, "the records 8 to 9 of src-a"));
+  EXPECT_FALSE(is_noted(report, ReasonCode::sequence_gap_undeclared, "the records 4 to 9"));
+}
+
+/// A collector whose clock is ahead is wrong for every record. One finding says it for the batch.
+TEST_F(VerifierTest, RecordsObservedAfterTheyArrivedAreOneFinding) {
+  for (std::uint64_t sequence = 1; sequence <= 3; ++sequence) {
+    auto event = first_.source().process_event(sequence);
+    event.set("observed_time_utc", "2026-03-01T12:00:0" + std::to_string(4 + sequence) + "Z");
+    first_.source().add("sensor.process", std::move(event));
+  }
+  take(first_, first_.batch(1, 3, 1));
+  register_scope(scope_of());
+  const auto report = verify(exported(), trust(), lenient());
+  const auto found = with(report, ReasonCode::ordering_inconsistent);
+  ASSERT_EQ(found.size(), 1U) << problems(report);
+  EXPECT_EQ(found.front().check, "arrival_times");
+  EXPECT_NE(found.front().detail.find("3 records"), std::string::npos) << found.front().detail;
+  EXPECT_NE(found.front().detail.find("2026-03-01T12:00:07Z"), std::string::npos)
+      << found.front().detail;
 }
 
 TEST_F(VerifierTest, ASilentCollectorIsReported) {

@@ -216,10 +216,10 @@ class EvidenceReader {
     } else if (type == "checkpoint_written") {
       add_checkpoint(position, body);
     } else if (type == "gap_detected") {
-      gaps_.push_back({.position = position,
-                       .stream = stream_text(body),
-                       .missing = {{range_of(body)}},
-                       .is_declared = is_true(body, "declared")});
+      const auto range = range_of(body);
+      gaps_.emplace(position, Gap{.stream = stream_text(body),
+                                  .missing = {{range.first, range.last}},
+                                  .is_declared = is_true(body, "declared")});
     } else if (type == "gap_filled") {
       fill_gap(decimal_of(body, "gap_position").value_or(0), range_of(body));
     } else {
@@ -268,9 +268,9 @@ class EvidenceReader {
     std::uint64_t last = 0;
   };
   struct Gap {
-    std::uint64_t position = 0;
     std::string stream;
-    std::vector<Range> missing;
+    /// The last missing number by the first one. The ranges do not overlap.
+    std::map<std::uint64_t, std::uint64_t> missing;
     bool is_declared = false;
   };
   [[nodiscard]] static Range range_of(const JsonValue& body) {
@@ -281,24 +281,30 @@ class EvidenceReader {
     return text_of(body, "source_id") + " in epoch " + text_of(body, "stream_epoch");
   }
   void fill_gap(std::uint64_t gap_position, Range filled) {
-    const auto gap = std::ranges::find(gaps_, gap_position, &Gap::position);
-    if (gap == gaps_.end()) {
+    const auto gap = gaps_.find(gap_position);
+    if (gap == gaps_.end() || filled.first > filled.last) {
       return;
     }
-    std::vector<Range> left;
-    for (const auto& range : gap->missing) {
-      if (filled.last < range.first || filled.first > range.last) {
-        left.push_back(range);
+    auto& missing = gap->second.missing;
+    // The ranges do not overlap. So the first one to look at is the last that begins at or before.
+    auto range = missing.upper_bound(filled.first);
+    if (range != missing.begin()) {
+      --range;
+    }
+    while (range != missing.end() && range->first <= filled.last) {
+      const auto [first, last] = *range;
+      if (last < filled.first) {
+        ++range;
         continue;
       }
-      if (filled.first > range.first) {
-        left.push_back({.first = range.first, .last = filled.first - 1});
+      range = missing.erase(range);
+      if (first < filled.first) {
+        missing.emplace(first, filled.first - 1);
       }
-      if (filled.last < range.last) {
-        left.push_back({.first = filled.last + 1, .last = range.last});
+      if (last > filled.last) {
+        missing.emplace(filled.last + 1, last);
       }
     }
-    gap->missing = std::move(left);
   }
   void report_links() {
     for (const auto& [stream, detail] : unlinked_) {
@@ -308,11 +314,11 @@ class EvidenceReader {
   /// A gap that the vault recorded, and of which the bundle does not say that it was filled, is a
   /// gap, also where the records on both sides of it are not in the bundle.
   void report_gaps() {
-    for (const auto& gap : gaps_) {
-      for (const auto& range : gap.missing) {
-        const auto detail = position_text(gap.position) + ": the records " +
-                            evidence::to_decimal(range.first) + " to " +
-                            evidence::to_decimal(range.last) + " of " + gap.stream +
+    for (const auto& [position, gap] : gaps_) {
+      for (const auto& [first, last] : gap.missing) {
+        const auto detail = position_text(position) + ": the records " +
+                            evidence::to_decimal(first) + " to " + evidence::to_decimal(last) +
+                            " of " + gap.stream +
                             " were missing, and nothing in the bundle says that they came";
         if (gap.is_declared) {
           examination_->findings->warn(subject_, "annotation", ReasonCode::sequence_gap_declared,
@@ -398,7 +404,8 @@ class EvidenceReader {
   std::string subject_;
   EvidenceLog log_;
   ClockOrder clock_;
-  std::vector<Gap> gaps_;
+  /// By the position of the entry that names the gap.
+  std::map<std::uint64_t, Gap> gaps_;
   /// By stream, with what to say about it.
   std::map<std::string, std::string> unlinked_;
   std::size_t good_ = 0;

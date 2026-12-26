@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -69,6 +70,7 @@ class AlterationTest : public testing::VerifierFixture {
   struct Reader {
     std::vector<evidence::KeyRecord> keys;
     std::vector<PinnedCheckpoint> pins;
+    std::optional<evidence::Sha256Digest> expected_export;
   };
   using Alter = std::function<void(BundleEditor&, Reader&)>;
   using Alterations = std::map<std::string, Alter>;
@@ -433,6 +435,11 @@ void AlterationTest::add_batches(Alterations& all) {
     hide_batch_3(editor);
     editor.sign();
   };
+  all["newest-batch-elided-with-custody-expected"] = [](BundleEditor& editor, Reader& reader) {
+    reader.expected_export = manifest_hash_of(editor.bundle());
+    hide_batch_3(editor);
+    editor.sign();
+  };
 }
 
 void AlterationTest::add_records(Alterations& all) {
@@ -585,6 +592,12 @@ void AlterationTest::add_logs(Alterations& all) {
     drop_later_checkpoints(editor);
     editor.sign();
   };
+  all["ledger-cut-with-checkpoints-expected"] = [](BundleEditor& editor, Reader& reader) {
+    reader.expected_export = manifest_hash_of(editor.bundle());
+    cut_before_batch_3(editor);
+    drop_later_checkpoints(editor);
+    editor.sign();
+  };
   all["time-backdated-by-vault"] = [](BundleEditor& editor, Reader&) {
     backdate(editor, batch(1), true);
   };
@@ -612,13 +625,14 @@ TEST_F(AlterationTest, EveryCaseIsFoundWithItsReason) {
     const auto wanted = expected.find(name);
     ASSERT_NE(wanted, expected.end()) << "not in alterations.json";
     BundleEditor editor(honest, vault_->keys());
-    Reader reader{.keys = keys(), .pins = {}};
+    Reader reader{.keys = keys(), .pins = {}, .expected_export = std::nullopt};
     alter(editor, reader);
     if (HasFatalFailure()) {
       return;
     }
     auto trust = trust_in(reader.keys);
     trust.pinned_checkpoints = reader.pins;
+    trust.expected_export_manifest_hash = reader.expected_export;
     // The most that a reader can allow. What is found here is found under every policy.
     const auto report = verify(editor.bundle(), trust, lenient());
     EXPECT_EQ(to_string(report.verdict), wanted->second.verdict) << problems(report);
@@ -634,10 +648,16 @@ TEST_F(AlterationTest, EveryCaseIsFoundWithItsReason) {
     EXPECT_EQ(report.verdict != testing::Verdict::pass, wanted->second.detected);
     undetected += wanted->second.detected ? 0U : 1U;
     expected.erase(wanted);
+    // A reader who knows the hash of the export finds every change of its files, whoever signed.
+    if (editor.bundle().files != honest.files) {
+      trust.expected_export_manifest_hash = manifest_hash_of(honest);
+      EXPECT_EQ(verify(editor.bundle(), trust, lenient()).verdict, testing::Verdict::fail);
+    }
   }
   EXPECT_TRUE(expected.empty()) << expected.begin()->first << " has no alteration";
-  // The known limits: a vault that rewrites everything it ever said, and an exporter that leaves
-  // the newest records off and shows their entries as those of another case, or not at all.
+  // The known limits without a value from outside: a vault that rewrites everything it ever said,
+  // and an exporter that leaves the newest records off and shows their entries as those of another
+  // case, or not at all.
   EXPECT_EQ(undetected, 3U);
 }
 

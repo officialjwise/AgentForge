@@ -86,8 +86,14 @@ evidence::Result<TrustFile> read_trust_file(std::string_view text) {
     return Read::failure(document.error());
   }
   const auto& value = document.value();
-  if (!has_members(value, {"trust_version", "policy_version", "expected_tenant_id", "keys",
-                           "pinned_checkpoints"})) {
+  const bool names_export = value.find("expected_export_manifest_hash") != nullptr;
+  const bool is_complete =
+      names_export
+          ? has_members(value, {"trust_version", "policy_version", "expected_tenant_id", "keys",
+                                "pinned_checkpoints", "expected_export_manifest_hash"})
+          : has_members(value, {"trust_version", "policy_version", "expected_tenant_id", "keys",
+                                "pinned_checkpoints"});
+  if (!is_complete) {
     return invalid<TrustFile>("unexpected or missing members");
   }
   if (text_of(value, "trust_version") != "1") {
@@ -101,6 +107,12 @@ evidence::Result<TrustFile> read_trust_file(std::string_view text) {
     trust.expected_tenant_id = text_of(value, "expected_tenant_id");
     if (!evidence::parse_id("tnt", *trust.expected_tenant_id)) {
       return invalid<TrustFile>("expected_tenant_id: not a tenant identifier");
+    }
+  }
+  if (names_export) {
+    trust.expected_export_manifest_hash = hash_of(value, "expected_export_manifest_hash");
+    if (!trust.expected_export_manifest_hash.has_value()) {
+      return invalid<TrustFile>("expected_export_manifest_hash: not a hash");
     }
   }
   if (auto keys = read_keys(value, trust); !keys) {

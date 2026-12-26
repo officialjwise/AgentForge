@@ -55,7 +55,10 @@ void state_inputs(const TrustFile& trust, Findings& findings) {
   findings.verified("program:" + std::string(kProgramName), "program", ReasonCode::fields_match,
                     "version " + std::string(kProgramVersion));
   findings.verified("trust:" + trust.file_hash.to_string(), "trust_file", ReasonCode::fields_match,
-                    std::to_string(trust.keys.size()) + " keys");
+                    std::to_string(trust.keys.size()) + " keys" +
+                        (trust.expected_export_manifest_hash.has_value()
+                             ? ""
+                             : "; it does not say which export the reader expects"));
 }
 
 /// The first question about a bundle: is it all of the case, and is it as the vault holds it?
@@ -67,6 +70,23 @@ void state_inputs(const TrustFile& trust, Findings& findings) {
          (contents.is_redacted() ? "with redacted records" : "with full records");
 }
 
+/// Whoever holds the export key can change a bundle and sign it again. Only what the reader learned
+/// apart from the bundle can show that.
+void check_expected_export(const Examination& examination, const evidence::Sha256Digest& hash) {
+  const auto& expected = examination.trust->expected_export_manifest_hash;
+  if (!expected.has_value()) {
+    return;  // Said with the trust file.
+  }
+  const auto subject = examination.contents->subject();
+  if (*expected == hash) {
+    examination.findings->verified(subject, "expected_export", ReasonCode::hash_matches);
+  } else {
+    examination.findings->failed(subject, "expected_export", ReasonCode::hash_mismatch,
+                                 "the trust file expects the export with the manifest hash " +
+                                     expected->to_string() + ", and this is another one");
+  }
+}
+
 void check_manifest(const Examination& examination) {
   const auto& contents = *examination.contents;
   const auto& stated = contents.stated();
@@ -76,6 +96,10 @@ void check_manifest(const Examination& examination) {
     findings.verified(
         subject, "export_manifest", ReasonCode::fields_match,
         "export_manifest_hash " + hash.value().to_string() + "; " + extent_of(contents));
+    check_expected_export(examination, hash.value());
+  } else {
+    findings.failed(subject, "export_manifest", ReasonCode::malformed,
+                    std::string(to_string(hash.error().code)));
   }
   auto signature = evidence::exports::verify_export_signature(
       contents.manifest, examination.options->policy, examination.trust->keys,

@@ -1,5 +1,6 @@
 #include "agentforge/forensics/verifier/trust_file.hpp"
 
+#include <algorithm>
 #include <string>
 #include <string_view>
 
@@ -26,7 +27,7 @@ TEST(TrustFileTest, TakesWhatTheContractSays) {
         << text_of(item, "name") << (trust ? "" : ": " + trust.error().detail);
     accepted += expected ? 1U : 0U;
   }
-  EXPECT_EQ(accepted, 2U);
+  EXPECT_EQ(accepted, 3U);
 }
 
 TEST(TrustFileTest, HoldsWhatItSays) {
@@ -41,6 +42,23 @@ TEST(TrustFileTest, HoldsWhatItSays) {
   ASSERT_EQ(trust.pinned_checkpoints.size(), 1U);
   EXPECT_EQ(trust.pinned_checkpoints.front().position, 12U);
   EXPECT_EQ(trust.file_hash, evidence::tagged_hash(evidence::HashTag::raw_object, text).value());
+  EXPECT_FALSE(trust.expected_export_manifest_hash.has_value()) << "this reader does not know it";
+}
+
+TEST(TrustFileTest, NamesTheExportThatTheReaderExpects) {
+  const auto cases = contract("fixtures/evidence-verify/trust-files.json");
+  const auto& list = *cases.find("cases")->if_array();
+  const auto found = std::ranges::find_if(
+      list, [](const auto& item) { return text_of(item, "name") == "expected-export"; });
+  ASSERT_NE(found, list.end());
+  const auto read = read_trust_file(evidence::canonicalize(*found->find("document")).value());
+  ASSERT_TRUE(read);
+  std::string digits;
+  for (int index = 0; index < 32; ++index) {
+    digits += "ef";
+  }
+  ASSERT_TRUE(read.value().expected_export_manifest_hash.has_value());
+  EXPECT_EQ(read.value().expected_export_manifest_hash->to_string(), "sha256:" + digits);
 }
 
 /// People write this file, so it can have spaces and any order. The strict rules of the profile

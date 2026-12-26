@@ -62,7 +62,7 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
   "evidence/released/source-record.v1.0.schema.json":
     "d2d424475db78fc53be274e77be151805dd95edf9bceb760a2212043396f4d0c",
   "evidence/released/trust.v1.0.schema.json":
-    "b049f99517aa3bb98620ac6a697906d970ea99d0aee7527c6b5db2b7c9757908",
+    "c3c14fd40cede77e0773d650aff5983e4b0021a9706994d5b396e82f55e86ea1",
   "evidence/released/verification-report.v1.0.schema.json":
     "37a57e3cdf61f54f9c5e7408e3664c54f40a28030b8fc264eef747e61bcde808",
   "evidence-access/released/access-request.v1.0.schema.json":

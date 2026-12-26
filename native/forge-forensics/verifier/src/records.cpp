@@ -48,6 +48,7 @@ class RecordCheck {
     for (const auto& envelope : contents_->envelopes) {
       check_envelope(envelope);
     }
+    report_times();
     check_leftovers();
     check_completeness();
     check_counts();
@@ -291,7 +292,7 @@ class RecordCheck {
     } else {
       findings_->verified(subject, "derived_fields", ReasonCode::fields_match);
     }
-    note_time(record, view, subject);
+    note_time(record, view);
     const auto fit = examination_->contracts->check_event(record.event_type, record.event);
     if (!fit.known) {
       findings_->unverifiable(subject, "event_contract", ReasonCode::not_understood,
@@ -303,8 +304,9 @@ class RecordCheck {
     }
   }
 
-  /// A record cannot arrive before it was observed, unless one of the two clocks was wrong.
-  void note_time(const SourceRecord& record, const BatchView& view, const std::string& subject) {
+  /// A record cannot arrive before it was observed, unless one of the two clocks was wrong. Such a
+  /// clock is wrong for every record of a batch, so there is one finding for all of them.
+  void note_time(const SourceRecord& record, const BatchView& view) {
     const auto observed = time_of(record.event, "observed_time_utc");
     if (view.accepted == nullptr || !view.accepted->ingested_at.has_value() ||
         !observed.has_value()) {
@@ -313,10 +315,20 @@ class RecordCheck {
     const auto bound = decimal_of(record.event, "time_uncertainty_ns").value_or(0);
     const auto seconds = static_cast<std::int64_t>((bound / 1'000'000'000) + 1);
     if (*observed > evidence::add_seconds(*view.accepted->ingested_at, seconds)) {
-      findings_->warn(subject, "arrival_times", ReasonCode::ordering_inconsistent,
-                      "its source observed it at " + evidence::format_utc(*observed) +
-                          ", and the vault says that it arrived at " +
-                          evidence::format_utc(*view.accepted->ingested_at));
+      auto& early = early_[view.manifest->manifest.batch_id];
+      ++early.records;
+      early.latest = std::max(early.latest.value_or(*observed), *observed);
+      early.arrived = *view.accepted->ingested_at;
+    }
+  }
+  void report_times() {
+    for (const auto& [batch_id, early] : early_) {
+      findings_->warn(batch_subject(batch_id), "arrival_times", ReasonCode::ordering_inconsistent,
+                      evidence::to_decimal(early.records) +
+                          " records were observed after they arrived: the last of them at " +
+                          evidence::format_utc(*early.latest) +
+                          " by its source, and the vault says that the batch arrived at " +
+                          evidence::format_utc(early.arrived));
     }
   }
 
@@ -482,6 +494,13 @@ class RecordCheck {
   std::map<std::string, std::uint64_t, std::less<>> exported_per_batch_;
   std::vector<SourceRecord> exported_records_;
   std::vector<SourceRecord> authentic_records_;
+  /// Records that their source observed later than they arrived.
+  struct Early {
+    std::uint64_t records = 0;
+    std::optional<evidence::UtcTime> latest;
+    evidence::UtcTime arrived;
+  };
+  std::map<std::string, Early, std::less<>> early_;
   std::size_t in_scope_ = 0;
   std::size_t events_in_contract_ = 0;
 };

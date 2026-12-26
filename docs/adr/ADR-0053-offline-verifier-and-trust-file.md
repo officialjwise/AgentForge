@@ -30,9 +30,11 @@ The rules for deriving an envelope from a signed record are written in the verif
 
 ### 2. The trust file
 
-The reader states what the reader trusts in a file of its own (`trust.v1.schema.json`): key records, the expected tenant and checkpoints of which the reader has an independent copy. Nothing of this is ever taken from the bundle.
+The reader states what the reader trusts in a file of its own (`trust.v1.schema.json`): key records, the expected tenant, checkpoints of which the reader has an independent copy and, where the reader knows it, the hash of the one export that is expected. Nothing of this is ever taken from the bundle.
 
 The key records in a bundle are compared with the trust file. They can never make a key trusted. They can take trust away: when the bundle shows a revocation, a retirement or an earlier end that the trust file does not have, the finding is unverifiable, because the reader's file is out of date. Such a statement can be believed whoever makes it, since it never makes a false bundle pass. Any other difference is a warning.
+
+**The expected export** (`expected_export_manifest_hash`, optional). `forge-evidence export` prints the hash of the export manifest, and the vault writes the same hash into its custody ledger before the bundle leaves. The export manifest covers every file of the bundle. So a bundle that was changed and signed again with the export key alone has another hash, and it fails. Nothing inside a bundle can show that. Without the member no verdict changes, and the item `trust_file` says that the reader named no export. The hash has to reach the reader by another way than the bundle. The value shows changes made after the export only: a vault that changed its history before the export prints the hash of the changed bundle.
 
 The file is not signed. Whoever can change it decides what is trusted. It has no member for its minor version; a program refuses a member it does not know.
 
@@ -44,6 +46,7 @@ The file is not signed. Whoever can change it decides what is trusted. It has no
 | A receipt in a bundle never makes an anchor independent, even when it says so | Receipts are not signed. The vault wrote them into its own bundle |
 | A checkpoint pinned in the trust file speaks against a vault that rewrote its own statements, up to the position of the pin | Everything the vault alone says is signed with the vault's keys. What the collectors signed is another matter: their chains contradict a batch that was removed from the middle of a stream, without any pin |
 | A pin is never silent. The same checkpoint in the bundle verifies it. Another one at its position, or two linked checkpoints on both sides of it, fail. A bundle that does not reach the position, or lacks the checkpoint there, makes it unverifiable (`checkpoint_missing`). Pins of other ledgers are counted | A reader who pinned something has to learn whether it was compared |
+| A bundle with another export manifest than the one the trust file expects fails (`hash_mismatch`, check `expected_export`) | The export key signs whatever its holder gives it |
 | A checkpoint after the end of the excerpt fails, and so does a pin that names it | The vault ends every excerpt at its newest checkpoint. A later one shows that entries were cut off, and it proves nothing about what is there |
 | The scope of the case is the one that the vault registered. Another scope under the same version fails. A bundle without the registration, or with a newer one, is unverifiable | `case-scope.json` and the export manifest are signed with the export key alone. The registration stands in the custody ledger, under another key |
 | A declared loss explains a gap only when it covers the whole gap of the same source and epoch, and the batch that carries it is signed by a trusted key and holds the record | An unsigned statement can be written by anybody (ADR-0040, section 7) |
@@ -74,7 +77,9 @@ The vault writes four times when a batch arrives: two in the ledger entry of the
 | A gap that nothing in the bundle shows as filled | `sequence_gap_undeclared`, or `sequence_gap_declared` when the source stated the loss. Neither passes |
 | A refused submission that contradicts held evidence; a used epoch again; an epoch without its link | Warning with the code of the matter |
 | Missing heartbeats, a stated loss, a statement without records, a range that came again, two contents for one version of the scope | Warning `vault_notice` |
-| A verification by the vault itself that did not pass | `vault_verification_failed`, unverifiable. No honest bundle needs it, so `--allow-warnings` does not accept it |
+| A verification by the vault itself that did not pass, where the bundle shows it | `vault_verification_failed`, unverifiable. No honest bundle needs it, so `--allow-warnings` does not accept it. **No bundle of today's exporter shows it**, see the paragraph below |
+
+**Limit: the vault's own failed check does not reach a bundle.** The vault records the check of a tenant without a case and without naming objects. The exporter shows a record without a case only when it names exported objects. So this record is always among the elided entries, also when its result was `fail`, and the report does not say so. The rule in the last row of the table is there for the time when the exporter shows the record. Its test puts the record into a bundle by hand. No fixture and no expected result depends on the record being elided.
 
 Every check runs, also after one that failed. A manifest of a later minor version than the program knows is not altered, only unknown: the verdict is `incomplete`. Nothing in such a bundle was checked, its signature neither, and the report says so. Manifests of versions 1.0 and 1.1 are read. When a manifest does not say which parts no redaction touched, the report says so (DC-EVD-030, DC-EVD-034).
 
@@ -125,7 +130,7 @@ Seventeen reason codes were added at the end of the registry (`reason-codes.json
 | `vault_notice` | warning | The vault recorded something unusual about a source or the case |
 | `vault_verification_failed` | unverifiable | The vault checked its own evidence, and the result was not `pass` |
 
-**What a report is about.** The report contract has no member for it, so four items say it in every report: `trust_file` has the hash of the trust file in its subject, `export_manifest` the hash of the export manifest and whether it is the whole case or selected records, full or redacted, `program` the version of the program, and `pins` the number of pinned checkpoints for the ledger. "0 pinned checkpoints" is how a report says that nothing speaks against a rewritten vault.
+**What a report is about.** The report contract has no member for it, so four items say it in every report: `trust_file` has the hash of the trust file in its subject, `export_manifest` the hash of the export manifest and whether it is the whole case or selected records, full or redacted, `program` the version of the program, and `pins` the number of pinned checkpoints for the ledger. `trust_file` also says when the reader named no expected export. "0 pinned checkpoints" is how a report says that nothing speaks against a rewritten vault.
 
 ### 6. Exit status
 
@@ -140,7 +145,7 @@ A report file is never overwritten, gets its name only when it is complete, and 
 
 ### 7. The controlled alteration suite
 
-`packages/contracts/fixtures/evidence-verify/alterations.json` lists the cases with the verdict and the reasons that have to be found. The tests change copies of a bundle that the real vault exported. The attacker has no key, the vault's export key, all of the vault's keys, or a key that the reader trusts for another collector or another vault. The expected verdict is the one with warnings allowed. A case that is only incomplete by default would otherwise look detected.
+`packages/contracts/fixtures/evidence-verify/alterations.json` lists the cases with the verdict and the reasons that have to be found. The tests change copies of a bundle that the real vault exported. The attacker has no key, the vault's export key, all of the vault's keys, or a key that the reader trusts for another collector or another vault. The expected verdict is the one with warnings allowed. A case that is only incomplete by default would otherwise look detected. In addition every case that changes the bundle is checked with the hash of the honest export in the trust file, and has to fail.
 
 ### 8. Signing in the collector
 
@@ -153,8 +158,8 @@ A report file is never overwritten, gets its name only when it is complete, and 
 ## What the verifier cannot show
 
 - **A vault that rewrites its own statements.** With all its keys a vault can change what only it says, for example when a batch arrived. When it changes both of its ledgers and keeps the order of its times, no check speaks against it without a pinned checkpoint. The suite contains this case as one that is not detected (`time-backdated-by-vault`). Identifiers contain the time at which they were made. That time is no evidence (ADR-0024), the vault can choose it, and nothing here compares it.
-- **Newest records that the exporter left off.** This needs the export key alone. The entries of the last batches can be shown as elided, or the bundle can end at an earlier checkpoint with nothing after it. It then looks like an honest export with other cases in between, or like one from an earlier time. The suite has both as not detected (`newest-batch-elided-with-custody`, `ledger-cut-with-checkpoints`). A pinned later checkpoint makes the second one `incomplete`. The first one leaves only the warnings.
-- **Whether a selection is one.** That a bundle holds selected records, and which ones were asked for, is a statement under the export key alone. Whoever holds it can present a part of a case as a selection, and leave off the end of a batch with the warning `records_outside_export`.
+- **Newest records that the exporter left off.** This needs the export key alone. The entries of the last batches can be shown as elided, or the bundle can end at an earlier checkpoint with nothing after it. It then looks like an honest export with other cases in between, or like one from an earlier time. The suite has both as not detected (`newest-batch-elided-with-custody`, `ledger-cut-with-checkpoints`). A pinned later checkpoint makes the second one `incomplete`. The first one leaves only the warnings. **Both fail when the trust file names the expected export** (`…-expected` in the suite). Without that value nothing in the bundle shows them.
+- **Whether a selection is one.** That a bundle holds selected records, and which ones were asked for, is a statement under the export key alone. Whoever holds it can present a part of a case as a selection, and leave off the end of a batch with the warning `records_outside_export`. Here too the expected export shows it.
 - **A newer scope whose registration was elided.** The report says when the bundle shows a newer version than the exported one. An elided registration cannot be told from any other elided entry.
 - **How a batch reached the vault.** `ingest_authentication` in the envelope is the vault's word. The collector, boot, epoch and number that an event names itself are not compared with those of its signed record (DC-EVD-017).
 - **Why an entry was left out.** An elided entry keeps its hash. It can belong to another case. It can also belong to this case and hold a hash that a reader could guess from, as every entry of a single record in a redacted bundle does, or concern the vault as a whole, such as a recovery after a crash (ADR-0040, section 10A). The bundle does not say which. The report gives their number and positions.

@@ -26,6 +26,8 @@ struct TrustFile {
   std::optional<std::string> expected_tenant_id;
   evidence::KeyRegistry keys;
   std::vector<PinnedCheckpoint> pinned_checkpoints;
+  /// The one export the reader expects. Unset when the reader does not know its hash.
+  std::optional<evidence::Sha256Digest> expected_export_manifest_hash;
   /// H(raw-object, the bytes of the file), so that a report names what it rests on.
   evidence::Sha256Digest file_hash;
 };

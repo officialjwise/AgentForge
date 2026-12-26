@@ -108,6 +108,14 @@ class VerifierFixture : public forensics::testing::AccessFixture {
     return trust;
   }
   [[nodiscard]] TrustFile trust() const { return trust_in(keys()); }
+  /// What `forge-evidence export` prints about a bundle.
+  [[nodiscard]] static evidence::Sha256Digest manifest_hash_of(const bundle::Bundle& bundle) {
+    const auto document = evidence::parse_json(bundle.files.at("export-manifest.json"));
+    EXPECT_TRUE(document);
+    const auto decoded = evidence::exports::decode_signed_export_manifest(document.value());
+    EXPECT_TRUE(decoded);
+    return evidence::exports::export_manifest_hash(decoded.value().manifest).value();
+  }
   /// The key with this purpose that is not of the other tenant's collector.
   [[nodiscard]] static evidence::KeyRecord& key_for(std::vector<evidence::KeyRecord>& keys,
                                                     evidence::KeyPurpose purpose,
