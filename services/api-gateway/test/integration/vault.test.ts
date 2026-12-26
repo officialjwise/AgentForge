@@ -606,13 +606,14 @@ test("telling the vault what nobody knows", async (t) => {
     }
   });
   // How many tries of its task are used up. Undefined: there is no task any more.
-  const used = async (w: World) => {
-    const [row] = (await f.beyond(
-      "SELECT tries FROM control.vault_statements_due WHERE tenant_id=$1",
-      [w.tenant],
-    )) as { tries: number }[];
-    return row?.tries;
-  };
+  const used = (w: World) =>
+    scoped(f.db, cfg, { tenant: w.tenant }, async (tx) => {
+      const { rows } = await tx.query<{ readonly tries: number }>(
+        "SELECT tries FROM control.vault_statements_due",
+      );
+      assert.ok(rows.length <= 1);
+      return rows[0]?.tries;
+    });
   await t.test("what reaches nobody is no try", async () => {
     const { q, a } = await unknown({ breaks: "dies" });
     const n = v.received().length;
