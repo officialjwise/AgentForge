@@ -14,6 +14,26 @@ releasable artifacts exist; until then entries are grouped by phase.
 - The register entries DC-EVD-010, 012, 014 and 015 say the same. The custody of production keys (OD-07), and
   with it DC-ADM-005, is due before production instead of before the 2A gate; it does not block development.
 
+### Phase 3D-4, tenth slice: the workspace frame and Projects in the live app
+
+- Every page under `/{org}` shares the workspace frame of the approved design: the sidebar and the
+  top bar stay while the pages change. The sidebar has Projects, the organization's active projects
+  and the account menu; the other entries arrive with the services behind them.
+- `/{org}` is the start page: the organization's status, the platform's notices, then its projects
+  or the first steps. Connecting a repository and describing a task are marked Planned.
+- `/{org}/projects` lists the projects the person can see, with search and status through the API
+  and further pages on request. `/{org}/projects/new` creates one, private by default, with one
+  `Idempotency-Key` per body; a taken or reserved address is said at its field.
+- `/{org}/projects/{address}` is a project: its details, changes with `If-Match`, archive and
+  restore, the people with a project role and the environments, each following the project's own
+  `permissions`. A project somebody may not see shows the same page as one that does not exist.
+  An archived project is read-only. Environment health, address and region say "not available
+  yet", never sample values. Repositories, tasks, changes, tests and deployments are marked Planned.
+- Project addresses are in the links, as in the server's e-mails; `new` is reserved for the form.
+- The reserved addresses are the contract's list, the same one the API checks. The account menu's
+  "Switch organization" leaves out an organization at such an address, which can't open here; the
+  page for choosing one lists it with a note.
+
 ### Three more cases of a staff reset (2026-12-25)
 
 - Tests only. `live/staff.test.ts` now also covers a setup link that nobody had opened before the
