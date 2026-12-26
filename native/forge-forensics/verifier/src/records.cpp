@@ -27,6 +27,8 @@ using evidence::JsonValue;
 using evidence::Sha256Digest;
 using evidence::SourceRecord;
 
+using BatchIds = std::set<std::string, std::less<>>;
+
 class RecordCheck {
  public:
   RecordCheck(const Examination& examination, const EvidenceLog& log, const BatchViews& batches)
@@ -53,7 +55,7 @@ class RecordCheck {
     check_completeness();
     check_counts();
     tally();
-    return check_streams(exported_records_);
+    return check_streams(exported_records_, {});
   }
 
   [[nodiscard]] OwnProof prove() {
@@ -74,8 +76,7 @@ class RecordCheck {
     }
     own.losses = evidence::sensor_loss_ranges(authentic_records_);
     own.outside = numbers_outside();
-    static_cast<void>(check_streams(authentic_records_));
-    check_overlaps();
+    static_cast<void>(check_streams(authentic_records_, check_overlaps()));
     return own;
   }
 
@@ -485,10 +486,10 @@ class RecordCheck {
   /// A loss explains a gap only when its statement is signed. No contract carries a statement about
   /// the end of a stream yet, so every stream says that it has none.
   [[nodiscard]] std::vector<evidence::ScopeVerdict> check_streams(
-      const std::vector<SourceRecord>& records) {
+      const std::vector<SourceRecord>& records, const BatchIds& left_out) {
     std::vector<evidence::SignedManifest> manifests;
     for (const auto& [batch_id, view] : *batches_) {
-      if (view.manifest != nullptr) {
+      if (view.manifest != nullptr && !left_out.contains(batch_id)) {
         manifests.push_back(*view.manifest);
       }
     }
@@ -584,9 +585,11 @@ class RecordCheck {
     return outside;
   }
 
-  /// Two signed batches for the same numbers. verify_streams() names only the second of them, and
-  /// nothing says which of the two is right.
-  void check_overlaps() {
+  /// Two signed batches for the same numbers: nothing says which of the two is right. Returns the
+  /// names of all such batches. verify_streams() would name only the second of two, and hold the
+  /// next batch against the first, so what it says would depend on their hashes.
+  [[nodiscard]] BatchIds check_overlaps() {
+    BatchIds contested;
     std::map<evidence::StreamKey, std::vector<const evidence::BatchManifest*>> streams;
     for (const auto& [batch_id, view] : *batches_) {
       if (view.manifest != nullptr) {
@@ -599,16 +602,18 @@ class RecordCheck {
       const evidence::BatchManifest* furthest = nullptr;
       for (const auto* manifest : manifests) {
         if (furthest != nullptr && manifest->first_sequence <= furthest->last_sequence) {
-          for (const auto* one : {furthest, manifest}) {
-            findings_->failed(batch_subject(one->batch_id), "manifest_chain",
-                              ReasonCode::equivocation, "two signed batches for the same numbers");
-          }
+          contested.insert({furthest->batch_id, manifest->batch_id});
         }
         if (furthest == nullptr || manifest->last_sequence > furthest->last_sequence) {
           furthest = manifest;
         }
       }
     }
+    for (const auto& batch_id : contested) {
+      findings_->failed(batch_subject(batch_id), "manifest_chain", ReasonCode::equivocation,
+                        "two signed batches for the same numbers");
+    }
+    return contested;
   }
 
   const Examination* examination_;

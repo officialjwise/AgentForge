@@ -61,7 +61,7 @@ The finished program contains socket functions of the cryptographic library, whi
 | The two contracts compile in strict mode | PASS on the Mac |
 | Build and tests of the engine (`Provenance.*`), of the connection to the verifier and of the two commands | NOT RUN |
 | Contract tests with the two contracts | NOT RUN |
-| Tests that add a manifest, a record, an envelope or a proof to a good bundle and expect all its records to stay verified | NOT RUN |
+| Tests that add a manifest, a record, an envelope, a proof or a receipt to a good bundle and expect all its records to stay verified; and that a changed receipt or a broken ledger proves no time for a key that has ended | NOT RUN |
 | Golden documents for the contracts | Not made yet: they come from the first real run |
 
 ## 6. Blocked and not run

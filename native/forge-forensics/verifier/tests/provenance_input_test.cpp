@@ -14,6 +14,7 @@
 #include "agentforge/evidence/canonical.hpp"
 #include "agentforge/evidence/hash.hpp"
 #include "agentforge/evidence/ids.hpp"
+#include "agentforge/evidence/keys.hpp"
 #include "agentforge/evidence/manifest.hpp"
 #include "agentforge/evidence/source_record.hpp"
 #include "agentforge/evidence/testing.hpp"
@@ -111,6 +112,26 @@ class ProvenanceInputTest : public testing::VerifierFixture {
   }
   [[nodiscard]] static std::string subject_of(const evidence::SignedManifest& manifest) {
     return "manifest:" + evidence::manifest_hash(manifest.manifest).value().to_string();
+  }
+  static constexpr const char* kReceipts = "anchor-receipts.jsonl";
+  static void date_all(Lines& receipts, std::string_view time) {
+    for (auto& receipt : receipts) {
+      receipt.set("anchored_utc", std::string(time));
+    }
+  }
+  /// The vault's own word about when something existed is enough.
+  [[nodiscard]] static Options with_anchors() {
+    auto options = lenient();
+    options.policy.allow_non_independent_anchors = true;
+    return options;
+  }
+  [[nodiscard]] TrustFile revoked_from(std::string_view from) const {
+    auto known = keys();
+    auto& key = key_for(known, evidence::KeyPurpose::batch_signing, "col-1");
+    key = evidence::revoke_key(key, evidence::testing::utc("2026-06-01T00:00:00Z"),
+                               evidence::testing::utc(from), "stolen")
+              .value();
+    return trust_in(known);
   }
   /// Before everything that is there, because many checks believe the first of two.
   static void put_first(Lines& lines, JsonValue line) {
@@ -299,7 +320,63 @@ TEST_F(ProvenanceInputTest, TwoSignedBatchesForTheSameNumbersExcludeTheRecords) 
     for (const auto& evidence_id : ids_of(2)) {
       EXPECT_EQ(standing_of(input, evidence_id), Standing::excluded) << losses;
     }
+    for (const auto& evidence_id : ids_of(3)) {
+      EXPECT_EQ(standing_of(input, evidence_id), Standing::verified) << losses;
+    }
   }
+}
+
+/// A receipt from before the key began, for every checkpoint. Nobody signs a receipt.
+TEST_F(ProvenanceInputTest, AnAddedReceiptTakesNothingAway) {
+  fill();
+  BundleEditor editor(exported(), vault_->keys());
+  editor.edit(kReceipts, [](Lines& lines) {
+    auto added = lines;
+    date_all(added, "2025-01-01T00:00:00Z");
+    lines.insert(lines.end(), added.begin(), added.end());
+  });
+  const auto report = verify(editor.bundle(), trust(), with_anchors());
+  EXPECT_EQ(report.verdict, Verdict::fail);
+  EXPECT_FALSE(with(report, ReasonCode::key_not_yet_valid).empty()) << problems(report);
+  EXPECT_EQ(count(input_of(editor.bundle(), trust(), with_anchors()), Standing::verified), 10U);
+}
+
+/// A key that was revoked before the evidence was anchored. An older time in the receipts makes the
+/// signatures good in the report, and still no record is verified.
+TEST_F(ProvenanceInputTest, AChangedReceiptGivesNothingBack) {
+  fill();
+  const auto known = revoked_from("2026-02-01T00:00:00Z");
+  BundleEditor editor(exported(), vault_->keys());
+  EXPECT_EQ(count(input_of(editor.bundle(), known, with_anchors()), Standing::verified), 0U);
+  editor.edit(kReceipts, [](Lines& lines) { date_all(lines, "2026-01-15T00:00:00Z"); });
+  const auto report = verify(editor.bundle(), known, with_anchors());
+  EXPECT_EQ(report.verdict, Verdict::fail);
+  EXPECT_FALSE(with(report, ReasonCode::key_revoked_later).empty()) << problems(report);
+  EXPECT_EQ(count(input_of(editor.bundle(), known, with_anchors()), Standing::verified), 0U);
+}
+
+/// The time of a key that ended is proven through the ledger. A break in it takes only that away.
+TEST_F(ProvenanceInputTest, ABrokenLedgerProvesNoTime) {
+  fill();
+  const auto ended = revoked_from("2026-05-01T00:00:00Z");
+  BundleEditor editor(exported(), vault_->keys());
+  EXPECT_EQ(count(input_of(editor.bundle(), ended, with_anchors()), Standing::verified), 10U);
+  editor.edit("evidence-ledger.jsonl", [](Lines& lines) {
+    const auto shown = std::ranges::find_if(lines, [](const JsonValue& line) {
+      const auto* body = line.find("body");
+      return body != nullptr && body->find("recorded_at_utc") != nullptr;
+    });
+    auto body = *shown->find("body");
+    body.set("recorded_at_utc", "2026-03-01T00:00:00Z");
+    shown->set("body", body);
+  });
+  const auto report = verify(editor.bundle(), ended, with_anchors());
+  EXPECT_FALSE(with(report, ReasonCode::key_revoked_later).empty()) << problems(report);
+  EXPECT_TRUE(std::ranges::any_of(report.items, [](const auto& item) {
+    return item.check == "ledger_chain" && item.status == VerificationStatus::failed;
+  })) << problems(report);
+  EXPECT_EQ(count(input_of(editor.bundle(), ended, with_anchors()), Standing::verified), 0U);
+  EXPECT_EQ(count(input_of(editor.bundle(), trust(), with_anchors()), Standing::verified), 10U);
 }
 
 /// That the bytes as received are missing makes the bundle fail. The records of that batch are

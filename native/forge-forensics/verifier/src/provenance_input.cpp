@@ -29,6 +29,8 @@ constexpr std::array<std::string_view, 4> kNotAboutTheRecords{"record_in_export"
                                                               "custody", "arrival_times"};
 constexpr std::string_view kKeySubject = "key:";
 
+using Subjects = std::set<std::string, std::less<>>;
+
 /// What a list of findings says about each record.
 class Judgement {
  public:
@@ -80,8 +82,6 @@ class Judgement {
     return "manifest:" + (hash ? hash.value().to_string() : std::string());
   }
 
-  using Subjects = std::set<std::string, std::less<>>;
-
   const BatchViews* batches_;
   Subjects failed_;
   Subjects unverifiable_;
@@ -125,25 +125,25 @@ class InputBuilder {
   /// the bundle, so in it a record can fail because of something that anybody added.
   void prove() {
     const auto& examination = *checked_->examination;
+    const Checkpoints no_times;
+    const auto& times = has_whole_time_proofs() ? *checked_->checkpoints : no_times;
     Findings apart;
-    Contents signed_part{
-        .manifest = contents_->manifest,
-        .scope = contents_->scope,
-        .evidence_log = {},
-        .custody_log = {},
-        .checkpoints = {},
-        .receipts = {},
-        .key_records = {},
-        .batch_manifests = authentic_manifests(examination, *checked_->log, *checked_->checkpoints),
-        .proofs = {},
-        .envelopes = {},
-        .source_records = {},
-        .originals = contents_->originals};
+    Contents signed_part{.manifest = contents_->manifest,
+                         .scope = contents_->scope,
+                         .evidence_log = {},
+                         .custody_log = {},
+                         .checkpoints = {},
+                         .receipts = {},
+                         .key_records = {},
+                         .batch_manifests = authentic_manifests(examination, *checked_->log, times),
+                         .proofs = {},
+                         .envelopes = {},
+                         .source_records = {},
+                         .originals = contents_->originals};
     auto alone = examination;
     alone.contents = &signed_part;
     alone.findings = &apart;
-    const auto batches =
-        check_batches(alone, *checked_->log, *checked_->custody, *checked_->checkpoints);
+    const auto batches = check_batches(alone, *checked_->log, *checked_->custody, times);
     alone.contents = contents_;
     own_ = prove_records(alone, *checked_->log, batches);
     Judgement judgement(batches);
@@ -158,6 +158,35 @@ class InputBuilder {
     for (const auto& [evidence_id, envelope] : own_.envelopes) {
       standings_.emplace(evidence_id, judgement.standing_of(*envelope, record_of(*envelope)));
     }
+  }
+
+  /// A time proof decides whether the signature of a key that ended counts, and whether one came
+  /// too early. It rests on receipts, which nobody signs, and on the ledger between a batch and a
+  /// checkpoint. So it needs the files that the vault signed for and a ledger without a break.
+  [[nodiscard]] bool has_whole_time_proofs() const {
+    Subjects files;
+    for (const auto& file : contents_->stated().files) {
+      if (file.role == "checkpoints" || file.role == "anchor_receipts") {
+        files.insert("file:" + file.path);
+      }
+    }
+    const auto ledger = log_subject(checked_->log->walk);
+    const auto manifest = contents_->subject();
+    bool is_chained = false;
+    bool is_signed = false;
+    for (const auto& item : report_->items) {
+      const bool is_chain = item.subject == ledger && item.check == "ledger_chain";
+      const bool is_signature = item.subject == manifest && item.check == "signature";
+      const bool is_owner = item.subject == manifest && item.check == "key_owner";
+      if (is_chain || is_signature) {
+        (is_chain ? is_chained : is_signed) = is_good(item);
+      }
+      if (item.status == VerificationStatus::failed &&
+          (is_chain || is_signature || is_owner || files.contains(item.subject))) {
+        return false;
+      }
+    }
+    return is_chained && is_signed;
   }
 
   void add_records(provenance::Input& input) const {
