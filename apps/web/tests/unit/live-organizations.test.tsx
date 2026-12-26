@@ -59,9 +59,10 @@ import { LiveHome } from "@/components/live/auth";
 import {
   createOrganizationFieldErrors,
   LiveCreateOrganization,
-  LiveOrganizationHome,
+  LiveOrganizationStart,
   LiveSelectOrganization,
 } from "@/components/live/organizations";
+import { LiveWorkspaceLayout } from "@/components/live/workspace/shell";
 import { isOrgSlug, RESERVED_ORG_SLUGS, validateOrganization } from "@/lib/org-address";
 import type { Problem } from "@/lib/problems";
 
@@ -342,6 +343,8 @@ describe("the live organization pages", () => {
       if (key === "GET /api/v1/me/invitations") return page([]);
       if (key === "GET /api/v1/notices") return json(200, { changes_paused: false, notices: [] });
       if (key === "GET /api/v1/invitations/pending") return problem(404, "resource.not_found");
+      // The start page's and the sidebar's projects.
+      if (r.method === "GET" && /^\/api\/v1\/orgs\/[^/]+\/projects$/.test(path(r))) return page([]);
       throw new Error(`unexpected ${key}`);
     };
   }
@@ -511,7 +514,11 @@ describe("the live organization pages", () => {
   it("shows the same state for an organization that doesn't exist and one of somebody else's", async () => {
     nav.pathname = "/elsewhere";
     serve({ "GET /api/v1/me/organizations": () => page([membership(1)]) });
-    await render(<LiveOrganizationHome slug="elsewhere" />);
+    await render(
+      <LiveWorkspaceLayout slug="elsewhere">
+        <LiveOrganizationStart />
+      </LiveWorkspaceLayout>,
+    );
     expect(host.textContent).toContain("Organization not found");
     expect(net.seen.some((r) => path(r).startsWith("/api/v1/orgs/"))).toBe(false);
   });
@@ -537,7 +544,11 @@ describe("the live organization pages", () => {
           ],
         }),
     });
-    await render(<LiveOrganizationHome slug="team-1" />);
+    await render(
+      <LiveWorkspaceLayout slug="team-1">
+        <LiveOrganizationStart />
+      </LiveWorkspaceLayout>,
+    );
     await settle();
     expect(host.querySelector("h1")?.textContent).toBe("Team 1");
     expect(host.textContent).toContain("Your role: Owner.");
@@ -547,11 +558,42 @@ describe("the live organization pages", () => {
     expect(host.textContent).not.toMatch(/Sample|simulat|Preview|Northwind/i);
   });
 
+  it("says who may create the first project, as the permission matrix has it", async () => {
+    nav.pathname = "/team-1";
+    const m = membership(1, { role: "auditor", permissions: [] });
+    serve({
+      "GET /api/v1/me/organizations": () => page([m]),
+      [`GET /api/v1/orgs/${m.id}`]: () => json(200, organization(m)),
+    });
+    await render(
+      <LiveWorkspaceLayout slug="team-1">
+        <LiveOrganizationStart />
+      </LiveWorkspaceLayout>,
+    );
+    await settle();
+    // project.create belongs to owners, admins and members: the same words as the Projects pages.
+    const matrix = JSON.parse(
+      readFileSync(
+        resolve(process.cwd(), "../../packages/contracts/authz/permission-matrix.v1.json"),
+        "utf8",
+      ),
+    ) as { actions: Record<string, { allow: string[] }> };
+    expect(matrix.actions["project.create"]!.allow).toEqual(["org_owner", "org_admin", "member"]);
+    expect(host.querySelector("main")?.textContent).toContain(
+      "An owner, admin or member can create one",
+    );
+    expect(host.querySelector("main a[href='/team-1/projects/new']")).toBeNull();
+  });
+
   it("shows a suspended organization as closed", async () => {
     nav.pathname = "/team-1";
     const m = membership(1, { status: "suspended" });
     serve({ "GET /api/v1/me/organizations": () => page([m]) });
-    await render(<LiveOrganizationHome slug="team-1" />);
+    await render(
+      <LiveWorkspaceLayout slug="team-1">
+        <LiveOrganizationStart />
+      </LiveWorkspaceLayout>,
+    );
     expect(host.textContent).toContain("Team 1 is suspended");
     // Everything in it would be refused, so nothing in it is asked for.
     expect(net.seen.some((r) => path(r).startsWith("/api/v1/orgs/"))).toBe(false);
@@ -578,7 +620,11 @@ describe("the live organization pages", () => {
   it("keeps an organization's address for after signing in", async () => {
     nav.pathname = "/team-1";
     serve({ "GET /api/v1/auth/session": () => problem(401, "auth.unauthenticated") });
-    await render(<LiveOrganizationHome slug="team-1" />);
+    await render(
+      <LiveWorkspaceLayout slug="team-1">
+        <LiveOrganizationStart />
+      </LiveWorkspaceLayout>,
+    );
     expect(nav.replaced).toEqual(["/auth/sign-in?return=%2Fteam-1"]);
   });
 });

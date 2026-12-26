@@ -1,13 +1,16 @@
 "use client";
 
-import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Button } from "@agentforge/ui/react";
 import { MODEL_PROFILES } from "@/data/preview";
 import { useOverrides } from "@/lib/prefs";
 import { useOrgContext } from "@/preview/context";
 import type { Task } from "@/preview/types";
+import { ListRow } from "@/components/workspace/page-parts";
 import { Status, Time } from "@/components/workspace/ui";
+
+// Moved to a module without preview imports, so live pages can use it; re-exported unchanged.
+export { ListRow };
 
 export function modelLabel(id: string): string {
   return MODEL_PROFILES.find((m) => m.id === id)?.label ?? id;
@@ -64,34 +67,6 @@ export function Pager({
         Next
       </Button>
     </nav>
-  );
-}
-
-/** One row of a list: a primary link and wrapping metadata, so nothing truncates mid-word on a phone. */
-export function ListRow({
-  href,
-  title,
-  meta,
-  aside,
-  children,
-}: {
-  href: string;
-  title: ReactNode;
-  meta?: ReactNode;
-  aside?: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <li className="list-row">
-      <div className="min-w-0">
-        <Link href={href} className="list-title">
-          {title}
-        </Link>
-        {children ? <div className="list-body">{children}</div> : null}
-        {meta ? <div className="meta-line">{meta}</div> : null}
-      </div>
-      {aside ? <div className="list-aside">{aside}</div> : null}
-    </li>
   );
 }
 

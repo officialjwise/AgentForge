@@ -7,8 +7,6 @@ import {
   FolderKanban,
   History,
   MessagesSquare,
-  PanelLeftClose,
-  PanelLeftOpen,
   Pin,
   PinOff,
   Plus,
@@ -16,19 +14,17 @@ import {
   Search,
   Settings,
   SquarePen,
-  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type Ref } from "react";
 import { Avatar } from "@agentforge/ui/react";
 import { orgStatusNote } from "@/lib/org-status";
-import { setPref, usePrefs } from "@/lib/prefs";
 import { ROLE_LABELS } from "@/preview/capabilities";
 import { useOrgContext, type OrgContext } from "@/preview/context";
 import { ENTRIES, orgHref, type EntryDef } from "@/preview/routes";
 import { usePreviewState, useStore, type ItemRef } from "@/preview/store";
-import { Mark } from "@/components/shell/Logo";
+import { NavItem, SidebarHeader } from "@/components/shell/sidebar-parts";
 import { useSettingsNav } from "@/components/settings/settings-context";
 import { ENTRY_ICONS } from "./icons";
 import { MenuButton, type MenuItem } from "./Menu";
@@ -36,82 +32,6 @@ import { MoreButton } from "./MorePanel";
 import type { ViewportBand } from "./viewport";
 
 const SignOutIcon = ENTRY_ICONS["sign-out"]!;
-
-export const SIDEBAR_ID = "app-sidebar";
-export const DRAWER_ID = "app-drawer";
-
-/**
- * The one sidebar toggle. It stays in the sidebar header in both states. On wide screens it expands
- * or collapses the sidebar and remembers the choice (ui.sidebar.collapsed, this device). In the
- * 768-1023 px band the sidebar is always a rail, and the toggle opens the full sidebar as a drawer
- * instead, so a narrow window never rewrites the wide-screen preference.
- */
-export function SidebarToggle({
-  band,
-  drawerOpen,
-  onOpenDrawer,
-  buttonRef,
-}: {
-  band: ViewportBand;
-  drawerOpen: boolean;
-  onOpenDrawer: () => void;
-  buttonRef?: Ref<HTMLButtonElement>;
-}) {
-  const prefs = usePrefs();
-  const collapsed = prefs["ui.sidebar.collapsed"];
-  const tablet = band === "tablet";
-  const expanded = tablet ? drawerOpen : !collapsed;
-  const label = expanded ? "Collapse sidebar" : "Expand sidebar";
-  return (
-    <button
-      ref={buttonRef}
-      type="button"
-      className="icon-button sidebar-toggle has-tip"
-      aria-label={label}
-      data-tip={label}
-      aria-expanded={expanded}
-      aria-controls={tablet ? DRAWER_ID : SIDEBAR_ID}
-      onClick={() => (tablet ? onOpenDrawer() : setPref("ui.sidebar.collapsed", !collapsed))}
-    >
-      {expanded ? (
-        <PanelLeftClose size={20} aria-hidden="true" />
-      ) : (
-        <PanelLeftOpen size={20} aria-hidden="true" />
-      )}
-    </button>
-  );
-}
-
-function NavItem({
-  href,
-  label,
-  icon,
-  current,
-  onNavigate,
-  primary,
-}: {
-  href: string;
-  label: string;
-  icon: React.ReactNode;
-  current: boolean;
-  onNavigate?: () => void;
-  primary?: boolean;
-}) {
-  return (
-    <li>
-      <Link
-        href={href}
-        className={`nav-link has-tip${primary ? " nav-primary" : ""}`}
-        data-tip={label}
-        aria-current={current ? "page" : undefined}
-        onClick={onNavigate}
-      >
-        {icon}
-        <span className="nav-label">{label}</span>
-      </Link>
-    </li>
-  );
-}
 
 interface ResolvedItem {
   ref: ItemRef;
@@ -403,49 +323,17 @@ export function SidebarBody({
 
   return (
     <>
-      <div className="sidebar-header">
-        <Link
-          href={ctx.href("")}
-          className="brand-link has-tip"
-          data-tip="Home"
-          aria-label="AgentForge home"
-          aria-current={onHome ? "page" : undefined}
-          onClick={onNavigate}
-        >
-          <Mark size={26} />
-          <span className="brand-name rail-hide">AgentForge</span>
-        </Link>
-        {drawer ? (
-          band === "tablet" ? (
-            <button
-              type="button"
-              className="icon-button sidebar-toggle"
-              aria-label="Collapse sidebar"
-              aria-expanded="true"
-              aria-controls={DRAWER_ID}
-              onClick={onCloseDrawer}
-            >
-              <PanelLeftClose size={18} aria-hidden="true" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Close navigation menu"
-              onClick={onCloseDrawer}
-            >
-              <X size={18} aria-hidden="true" />
-            </button>
-          )
-        ) : (
-          <SidebarToggle
-            band={band}
-            drawerOpen={drawerOpen}
-            onOpenDrawer={onOpenDrawer}
-            buttonRef={toggleRef}
-          />
-        )}
-      </div>
+      <SidebarHeader
+        homeHref={ctx.href("")}
+        onHome={onHome}
+        drawer={drawer}
+        band={band}
+        drawerOpen={drawerOpen}
+        onOpenDrawer={onOpenDrawer}
+        onCloseDrawer={onCloseDrawer}
+        onNavigate={onNavigate}
+        toggleRef={toggleRef}
+      />
       <nav aria-label="Primary" className="sidebar-primary">
         <ul className="nav-list">
           <NavItem
