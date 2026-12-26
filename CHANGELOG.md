@@ -6,6 +6,46 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, thirteenth slice: Settings → API Access in the live app
+
+- On an organization's page, Settings → API Access opens with `service_identity.read` and lists
+  the organization's service identities: kind, client ID, credential, when it was issued, its
+  actions and its status.
+- With `service_identity.manage`, a new key gets a name, a kind and its actions, exactly the
+  contract's lists. It has either a client secret or the program's own public key (EC P-256), and a
+  pasted private key is refused before anything is sent. The answer is shown once: the secret is
+  kept only in the panel's memory until it is dismissed. A repeated request says the secret was
+  already shown, and a key-based identity never has one.
+- Rotating a credential and disabling an identity each ask first. A rotation shows the new client ID
+  once, and a disabled identity stays listed. The key policy has no source on the server, so it is
+  not drawn.
+
+### Phase 3D-4, twelfth slice: Settings → Usage in the live app
+
+- On an organization's page, Settings → Usage opens with `entitlement.read`. It shows what
+  `GET /api/v1/orgs/{org_id}/entitlements` sends, in the approved groups: This period for metered
+  items (there are none yet), Included in your plan for seats, projects, service identities and
+  cases, and Breakdown, marked Planned.
+- Only a measured count is written as a number. Unknown or unavailable usage never reads as zero,
+  and an unknown limit never reads as none or unlimited. A count over its limit is said. There are
+  no sample figures and no amounts.
+
+### Phase 3D-4, eleventh slice: Settings → General in the live app
+
+- On an organization's page, Settings → General opens with `setting.read`. It shows the
+  organization's settings from `GET /api/v1/orgs/{org_id}/settings` in the approved groups:
+  Organization defaults (invitation expiry) and Security policy (who needs a second factor, the
+  longest session, idle sign-out, and how long a second factor counts as fresh).
+- Limits, units, defaults, descriptions, who may change each setting and whether it is locked come
+  from the server's items. A key the app has no words for is still shown, by its key.
+- One Save sends each changed setting with `PUT …/settings/{key}` against that setting's own
+  revision. A value outside the server's limits is not sent. A value looser than the platform allows
+  (`exceeds_restriction`) is reported beside its setting. Another administrator's save (412) offers
+  the latest values. A security change that needs a recent second factor offers that sign-in, and
+  the change is not sent. "Use inherited value" goes back to the platform's value.
+- The workspace type and the Always on list are not drawn in the live app, and Settings search
+  leaves them out.
+
 ### Phase 4A: the runtime broker, its worker and two backends (2026-12-25)
 
 - `services/sandbox-manager`, the first Go code of the platform: a broker that starts, stops, resumes and
@@ -506,7 +546,6 @@ database role and contract, with no graphical interface.
   The support operations are covered since PR #48; see the entry above.
 
 ### Phase 2B foundation: contracts and pure rules of the evidence vault (not a completed phase)
-
 
 - **ADR-0040** is accepted for the development implementation of the evidence vault, under the
   conditions it lists. Acceptance for production is separate.
