@@ -6,7 +6,7 @@ import type { Logger } from "pino";
 import { trace } from "../../common/errors/problem";
 import { external, uuid } from "../../common/ids";
 import { scoped, type Retry } from "../../db/transaction";
-import type { EvidenceVault, Outcome } from "../../vault/client";
+import { own, type EvidenceVault, type Outcome } from "../../vault/client";
 import { scopeDigest } from "../../vault/document";
 import { utc } from "../../vault/request";
 import { caseScope } from "../../vault/scope";
@@ -69,8 +69,11 @@ function heard(outcome: Outcome): Told {
     return { result: "absent", code: null, custody_id: null, trace };
   return { result: "failed", code: outcome.code, custody_id: null, trace };
 }
+// Nobody was there, or every place was taken. The store has heard nothing, so this was no try.
+const unsaid = (o: Outcome) => !o.served && (o.code === own.unreachable || o.code === own.busy);
 export class Statements {
   private running: Promise<void> | undefined;
+  private stopping = false;
   constructor(
     private readonly db: Pool,
     private readonly retry: Retry,
@@ -83,24 +86,27 @@ export class Statements {
   tell() {
     return (this.running ??= this.pass().finally(() => (this.running = undefined)));
   }
-  // What has begun may finish.
+  // What has begun may finish, and nothing else begins. The other tasks stay.
   async stop() {
+    this.stopping = true;
     await this.running;
   }
   private async pass() {
-    // While nobody listens, no try is used up. The tasks stay.
-    if (!this.vault.listens) return;
+    // While nobody listens, nothing is tried. The tasks stay.
+    if (this.stopping || !this.vault.listens) return;
     const { rows } = await this.db.query<Of>(
       `SELECT tenant_id,access_id,attempt FROM control.vault_statements_due
  WHERE due_at<=now() ORDER BY due_at LIMIT 20`,
     );
-    for (const of of rows)
+    for (const of of rows) {
+      if (this.stopping) return;
       try {
         await this.one(of);
       } catch (e) {
         const access_id = external("acc", of.access_id);
         this.log.error({ event: "evidence.statement_open", access_id, ...trace(e) });
       }
+    }
   }
   private within<T>({ tenant_id }: Of, fn: (tx: PoolClient) => Promise<T>) {
     return scoped(this.db, this.retry, { tenant: tenant_id }, fn);
@@ -109,11 +115,12 @@ export class Statements {
     const begun = await this.within(of, (tx) => this.begin(tx, of));
     if (!begun) return;
     const { task, about, spent } = begun;
-    const told = spent
-      ? untold("interrupted")
-      : about.vault_id === this.vault.id
-        ? heard(await this.say(task, about))
-        : untold("another_vault");
+    let told = untold(spent ? "interrupted" : "another_vault");
+    if (!spent && about.vault_id === this.vault.id) {
+      const outcome = await this.say(task, about);
+      if (unsaid(outcome)) return this.within(of, (tx) => this.giveBack(tx, task));
+      told = heard(outcome);
+    }
     await this.within(of, (tx) => this.write(tx, task, about, told));
     const { result, code } = told;
     this.log[result === "failed" ? "error" : "info"]({
@@ -143,6 +150,14 @@ export class Statements {
       [of.access_id, of.attempt, tries, pause],
     );
     return { task: { ...due, tries }, about: await this.about(tx, of), spent };
+  }
+  // Unless somebody has counted another one meanwhile. The next try is not before the pause is over.
+  private async giveBack(tx: PoolClient, { access_id, attempt, tries }: Task) {
+    await tx.query(
+      `UPDATE control.vault_statements_due SET tries=tries-1
+ WHERE access_id=$1 AND attempt=$2 AND tries=$3`,
+      [access_id, attempt, tries],
+    );
   }
   private async about(tx: PoolClient, { access_id, attempt }: Of) {
     const { rows } = await tx.query<About>(

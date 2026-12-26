@@ -10,7 +10,7 @@ import type { Access, Scope } from "../../authz/access";
 import { context } from "../../common/correlation/context";
 import { canonical, sha256 } from "../../common/crypto";
 import { invalidField, Problem, refuse, trace } from "../../common/errors/problem";
-import { external, uuid } from "../../common/ids";
+import { external, internal, uuid } from "../../common/ids";
 import { append } from "../../db/audit";
 import { scoped } from "../../db/transaction";
 import { emit } from "../../outbox/writer";
@@ -103,7 +103,7 @@ export class Accesses {
   // stays as it is, and ours says that nothing was shown.
   private async objection<Q>(
     { s, at, operation, only, whileClosed }: Begun<Q>,
-    { evidence_ids, custody_id }: Released<unknown>,
+    { evidence_ids, custody_id, accesses = [] }: Released<unknown>,
     shown: readonly Shown[],
   ) {
     const now = await this.access.still(s);
@@ -111,7 +111,8 @@ export class Accesses {
     if (now.status === "closed" && !whileClosed) return new StoreFailure("case_closed", "refused");
     if (now.scope_revision !== at.scope.revision)
       return new StoreFailure("scope_changed", "refused");
-    if (fits(at.tenant_id, at.scope, evidence_ids, shown, only)) return;
+    const right = fits(at.tenant_id, at.scope, evidence_ids, shown, only);
+    if (right && !(await elsewhere(s, accesses))) return;
     this.log.error({
       event: "security.evidence_outside_case",
       request_id: at.correlation_id,
@@ -292,6 +293,18 @@ interface Open {
   tenant_id: string;
   access_id: string;
   attempt: number;
+}
+// Whether one of them was for another case, by our own records. The entries of a custody history name
+// no case, so this is all that can be noticed here. What another organization or another service asked
+// for is not among the records that this transaction sees.
+async function elsewhere(s: Scope, accesses: readonly string[]) {
+  const ids = accesses.map((id) => internal("acc", id)).filter((id) => id !== undefined);
+  if (!ids.length) return false;
+  const { rowCount } = await s.tx.query(
+    `SELECT 1 FROM control.evidence_access_records WHERE access_id=ANY($1) AND case_id<>$2 LIMIT 1`,
+    [ids, s.case.id],
+  );
+  return rowCount !== 0;
 }
 // Only one of the two ends an attempt: the request itself or the job that finds it abandoned.
 async function settle(tx: PoolClient, id: string, attempt: number) {

@@ -18,6 +18,24 @@ export interface Run {
 // How long a program that has ended may leave its output open. Something it started holds it then.
 const grace = 250;
 const none = Buffer.alloc(0);
+// Nothing runs without a process ID. A file that is missing or closed ends in an event, one that is
+// damaged or not reachable by its path in an exception.
+function begin(program: string, args: readonly string[]) {
+  try {
+    // Detached makes it the first of a group of its own, and the group is what gets ended.
+    const child = spawn(program, args, {
+      cwd: "/",
+      env: {},
+      detached: true,
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    child.on("error", () => undefined);
+    return child.pid === undefined ? undefined : { child, group: -child.pid };
+  } catch {
+    return;
+  }
+}
+// Never rejects: whatever is wrong with the program is one of the ends above.
 export function run(
   program: string,
   args: readonly string[],
@@ -45,19 +63,12 @@ export function run(
         overflow,
       });
     };
-    // Detached makes it the first of a group of its own, and the group is what gets ended.
-    const child = spawn(program, args, {
-      cwd: "/",
-      env: {},
-      detached: true,
-      stdio: ["pipe", "pipe", "ignore"],
-    });
-    child.on("error", () => undefined);
-    if (child.pid === undefined) {
+    const started = begin(program, args);
+    if (!started) {
       resolve({ end: "not_started", exit: null, duration_ms: 0, output: none, overflow: false });
       return;
     }
-    const group = -child.pid;
+    const { child, group } = started;
     const kill = () => {
       try {
         process.kill(group, "SIGKILL");
