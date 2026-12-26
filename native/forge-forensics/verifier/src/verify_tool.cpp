@@ -371,8 +371,13 @@ class Run {
     if (!examined) {
       return complain("no verdict: " + examined.error().detail, VerifyStatus::internal);
     }
+    // Also without --report: a verdict that cannot be put on record is none.
+    auto document = evidence::canonical_report(examined.value().report);
+    if (!document) {
+      return complain("no verdict: the report cannot be written as JSON", VerifyStatus::internal);
+    }
     // Everything is made before the first file is written.
-    auto made = make(examined.value());
+    auto made = make(examined.value(), std::move(document).value());
     if (!made) {
       const bool is_limit = made.error().code == evidence::ErrorCode::invalid_argument;
       return complain(made.error().detail, is_limit ? VerifyStatus::usage : VerifyStatus::internal);
@@ -396,16 +401,12 @@ class Run {
     return status;
   }
 
-  [[nodiscard]] evidence::Result<Made> make(const Examined& examined) const {
+  [[nodiscard]] evidence::Result<Made> make(const Examined& examined, std::string report) const {
     using Making = evidence::Result<Made>;
     Made made;
     if (!request_->report.empty()) {
-      auto document = evidence::canonical_report(examined.report);
-      if (!document) {
-        return Making::failure(std::move(document).error());
-      }
       made.files.push_back(
-          {.what = "the report", .path = request_->report, .text = std::move(document).value()});
+          {.what = "the report", .path = request_->report, .text = std::move(report)});
     }
     if (request_->command == Command::verify) {
       return Making::success(std::move(made));
