@@ -57,7 +57,8 @@ struct Command {
 // ---- What several commands need --------------------------------------------------------------
 
 /// The vault of --root as every writer opens it. What recovery did is said on `err`.
-[[nodiscard]] VaultResult<OpenedVault> open_root(const Invocation& run);
+[[nodiscard]] VaultResult<OpenedVault> open_root(const Invocation& run,
+                                                 const FileSystemWrapper& wrap = {});
 
 /// The same without recovery, for what looks at a vault and repairs nothing.
 [[nodiscard]] VaultResult<OpenedVault> open_root_as_it_is(const Invocation& run);

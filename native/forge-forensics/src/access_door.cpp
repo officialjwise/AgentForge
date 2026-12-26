@@ -15,19 +15,24 @@ using access::AccessErrorCode;
 using access::AccessRefusal;
 using evidence::JsonValue;
 
-/// A refusal stands whether or not it could be written down: nothing was released.
-void record_without_tenant(Vault& vault, const AccessRefusal& refused, Refusal entry) {
+/// A refusal stands whether or not it could be written down: nothing was released. Says whether it
+/// was.
+[[nodiscard]] bool record_without_tenant(Vault& vault, const AccessRefusal& refused,
+                                         Refusal entry) {
   entry.channel = kAccessChannel;
   entry.reason = to_string(refused.code);
   entry.detail = refused.detail;
   const auto lock = vault.lock_unattributed();
   if (!lock) {
-    return;
+    return false;
   }
   const auto log = open_unattributed(vault);
-  if (log) {
-    static_cast<void>(log.value()->record(entry, vault.sources().clock->now_utc()));
+  if (!log) {
+    return false;
   }
+  // Without a position it was only counted, in a log object that ends here: the log is full.
+  const auto recorded = log.value()->record(entry, vault.sources().clock->now_utc());
+  return recorded && recorded.value().has_value();
 }
 
 }  // namespace
@@ -58,8 +63,10 @@ VaultResult<access::ServiceKeyRegistry> trusted_service_keys(const RegistryState
   return VaultResult<access::ServiceKeyRegistry>::success(std::move(trusted));
 }
 
-ReceivedRequest receive_request(Vault& vault, std::string_view document) {
-  const auto received_at = vault.sources().clock->now_utc();
+ReceivedRequest receive_request(Vault& vault, std::string_view document,
+                                std::optional<evidence::UtcTime> received_at_utc,
+                                access::NonceWindow* used) {
+  const auto received_at = received_at_utc.value_or(vault.sources().clock->now_utc());
   const auto keys = trusted_service_keys(vault.registry().state());
   if (!keys) {
     return {.refusal = refusal_of(keys.error())};
@@ -73,20 +80,33 @@ ReceivedRequest receive_request(Vault& vault, std::string_view document) {
       entry.received_hash = hash.value();
     }
     entry.received_bytes = document.size();
-    record_without_tenant(vault, verified.error(), std::move(entry));
-    return {.refusal = verified.error()};
+    const bool recorded = record_without_tenant(vault, verified.error(), std::move(entry));
+    return {.refusal = verified.error(), .recorded = recorded};
   }
   auto call = attested_call(verified.value(), document);
   if (!call) {
     return {.refusal = refusal_of(call.error())};
   }
   call.value().context.received_at_utc = received_at;
-  return {.refusal = std::nullopt,
+  std::optional<AccessRefusal> used_before;
+  if (used != nullptr) {
+    used_before = used->admit(verified.value().request, received_at);
+  }
+  bool recorded = false;
+  if (used_before.has_value()) {
+    Refusal entry;
+    entry.submitter_id = verified.value().request.service_id;
+    entry.received_hash = call.value().context.received_hash;
+    entry.received_bytes = call.value().context.received_bytes;
+    recorded = record_without_tenant(vault, *used_before, std::move(entry));
+  }
+  return {.refusal = std::move(used_before),
+          .recorded = recorded,
           .call = std::move(call).value(),
           .tenant_id = verified.value().request.tenant_id};
 }
 
-AccessRefusal refuse_unknown_tenant(Vault& vault, const AccessContext& context) {
+RefusalWithoutTenant refuse_unknown_tenant(Vault& vault, const AccessContext& context) {
   AccessRefusal refused{.code = AccessErrorCode::case_not_registered,
                         .detail = "the vault has no such tenant",
                         .registered_scope_version = std::nullopt};
@@ -96,8 +116,12 @@ AccessRefusal refuse_unknown_tenant(Vault& vault, const AccessContext& context) 
   }
   entry.received_hash = context.received_hash;
   entry.received_bytes = context.received_bytes;
-  record_without_tenant(vault, refused, std::move(entry));
-  return refused;
+  const bool recorded = record_without_tenant(vault, refused, std::move(entry));
+  return {.refusal = std::move(refused), .recorded = recorded};
+}
+
+bool record_turned_away(Vault& vault, const AccessRefusal& refusal) {
+  return record_without_tenant(vault, refusal, Refusal{});
 }
 
 VaultResult<std::string> encode_unauthenticated(const AccessRefusal& refusal) {

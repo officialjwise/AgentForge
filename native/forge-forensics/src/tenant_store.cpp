@@ -28,6 +28,29 @@ template <typename T>
          (used / percent == quota / kPercent && used * kPercent >= quota * percent);
 }
 
+/// Does the log hold this entry at this position? A checkpoint names it.
+[[nodiscard]] VaultResult<void> holds(const SegmentedLog& log, const LogHead& named) {
+  if (named.position == 0) {
+    return VaultResult<void>::success();
+  }
+  const auto entry = "entry " + std::to_string(named.position);
+  if (named.position > log.head().position) {
+    return vault_fail<void>(VaultErrorCode::log_truncated, log.options().log_id +
+                                                               ": ends at entry " +
+                                                               std::to_string(log.head().position) +
+                                                               ", and " + entry + " was there");
+  }
+  const auto stored = log.read_at(named.position);
+  if (!stored) {
+    return pass_on<void>(stored.error());
+  }
+  return stored.value().entry_hash == named.entry_hash
+             ? VaultResult<void>::success()
+             : vault_fail<void>(
+                   VaultErrorCode::log_corrupt,
+                   log.options().log_id + ": " + entry + " is not the one a checkpoint names");
+}
+
 }  // namespace
 
 std::uint32_t TenantPolicies::warning_percent() const {
@@ -52,11 +75,17 @@ std::string_view capacity_level(std::uint64_t used, std::uint64_t quota,
 VaultResult<std::unique_ptr<TenantStore>> TenantStore::open(Vault& vault,
                                                             const std::string& tenant_id,
                                                             RejectionLimits limits) {
-  using Opened = std::unique_ptr<TenantStore>;
   const auto lock = vault.lock_tenant(tenant_id);
   if (!lock) {
-    return pass_on<Opened>(lock.error());
+    return pass_on<std::unique_ptr<TenantStore>>(lock.error());
   }
+  return open_locked(vault, tenant_id, limits);
+}
+
+VaultResult<std::unique_ptr<TenantStore>> TenantStore::open_locked(Vault& vault,
+                                                                   const std::string& tenant_id,
+                                                                   RejectionLimits limits) {
+  using Opened = std::unique_ptr<TenantStore>;
   auto opened = open_unfinished(vault, tenant_id, limits);
   if (!opened) {
     return opened;
@@ -365,6 +394,49 @@ VaultResult<void> TenantStore::check_objects() {
     quarantine_bytes_ += object.bytes;
   }
   return VaultResult<void>::success();
+}
+
+VaultResult<void> TenantStore::check_again() {
+  const auto newest = anchor_->newest();
+  if (!newest) {
+    return pass_on<void>(newest.error());
+  }
+  const auto& held = newest.value();
+  const auto& mark = ledger_->state().checkpoint();
+  if (held.has_value() && held->head().position > (mark.has_value() ? mark->position : 0)) {
+    return vault_fail<void>(VaultErrorCode::recovery_needed, "a checkpoint without its entry");
+  }
+  if (mark.has_value() && (!held.has_value() || held->hash != mark->hash)) {
+    return vault_fail<void>(VaultErrorCode::anchor_invalid,
+                            "the anchor does not hold the checkpoint that the ledger names");
+  }
+  if (held.has_value()) {
+    if (auto same = holds(ledger_->log(), held->head()); !same) {
+      return same;
+    }
+  }
+  if (mark.has_value()) {
+    if (auto same = holds(custody_->log(), mark->custody_head); !same) {
+      return same;
+    }
+    if (auto same = holds(rejections_->log(), mark->rejections_head); !same) {
+      return same;
+    }
+  }
+  // refresh() goes on without the rejection log. A full check does not.
+  if (rejections_problem_.has_value()) {
+    return pass_on<void>(*rejections_problem_);
+  }
+  if (auto checked = check_references(); !checked) {
+    return checked;
+  }
+  if (auto checked = check_objects(); !checked) {
+    return checked;
+  }
+  return disposed_and_present_ == 0
+             ? VaultResult<void>::success()
+             : vault_fail<void>(VaultErrorCode::recovery_needed,
+                                "an original that was disposed of is still stored");
 }
 
 VaultResult<std::unique_ptr<FileLock>> TenantStore::lock_current() {

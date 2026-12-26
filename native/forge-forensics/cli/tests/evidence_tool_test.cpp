@@ -467,6 +467,32 @@ TEST_F(EvidenceToolTest, ACaseShowsWhatItsScopeCovers) {
                 ToolStatus::refused);
 }
 
+// A lock that another program holds is answered with a document that a program can read, as a
+// service gets it, and not only with a line for a person.
+TEST_F(EvidenceToolTest, AQueryThatDoesNotGetTheLockGetsARefusalDocument) {
+  const auto tenant = enroll_with_files();
+  ingest_all();
+  const auto case_id = make_case(tenant);
+  const std::vector<std::string> query{"query", "--tenant",    tenant,         "--case",
+                                       case_id, "--operation", "evidence.list"};
+  const auto lock = (fs::path(scratch_.at("vault")) / "tenants" / tenant / "lock").string();
+  const auto files = make_posix_file_system(SyncMode::process_crash_only);
+  auto held = files->lock(lock, std::chrono::milliseconds(0), "a test");
+  ASSERT_TRUE(held);
+
+  const auto refused = give(query);
+
+  EXPECT_EQ(refused.status, ToolStatus::vault) << refused.err;
+  const auto document = refused.document();
+  EXPECT_EQ(text(document, "status"), "refused");
+  EXPECT_EQ(text(document, "error.code"), "lock_timeout");
+  EXPECT_TRUE(document.find("result")->is_null());
+  EXPECT_EQ(refused.out.find("evd_"), std::string::npos);
+
+  held.value().reset();
+  EXPECT_EQ(give(query).status, ToolStatus::ok);
+}
+
 TEST_F(EvidenceToolTest, EvidenceOfAnotherTenantIsNotReached) {
   const auto first = enroll_with_files("col-1");
   ingest_all();
@@ -974,6 +1000,41 @@ TEST_F(AccessCommandTest, TheWaitForTheTenantsLockIsPartOfTheTimeLimit) {
   EXPECT_EQ(served.status, ToolStatus::ok) << served.out << served.err;
   // The command left the lock free.
   EXPECT_TRUE(files->lock(of_tenant("lock").string(), std::chrono::milliseconds(0), "a test"));
+}
+
+// The registry's lock is taken while the vault is opened, before the request is looked at. That
+// wait is inside the limit too, and whoever does not get the lock gets a document.
+TEST_F(AccessCommandTest, TheWaitForTheRegistrysLockIsPartOfTheTimeLimitToo) {
+  ASSERT_EQ(ask(registration()).status, ToolStatus::ok);
+  const auto custody_before = content(of_tenant("custody/segment-000001.jsonl"));
+  const auto registry_lock = scratch_.at("vault") + "/registry.lock";
+  const auto files = make_posix_file_system(SyncMode::process_crash_only);
+  auto held = files->lock(registry_lock, std::chrono::milliseconds(0), "a test");
+  ASSERT_TRUE(held);
+
+  const auto began = std::chrono::steady_clock::now();
+  const auto refused = ask_within("1", listing());
+  const auto waited = std::chrono::steady_clock::now() - began;
+
+  EXPECT_EQ(refused.status, ToolStatus::vault) << refused.err;
+  const auto document = refused.document();
+  EXPECT_EQ(text(document, "status"), "refused");
+  EXPECT_EQ(text(document, "error.code"), "lock_timeout");
+  EXPECT_TRUE(document.find("result")->is_null());
+  EXPECT_TRUE(document.find("access_id")->is_null()) << "nobody looked at the request yet";
+  EXPECT_GE(waited, std::chrono::milliseconds(900));
+  EXPECT_LT(waited, std::chrono::milliseconds(4'000)) << "it waited as if it had no limit";
+  EXPECT_EQ(content(of_tenant("custody/segment-000001.jsonl")), custody_before);
+
+  // A lock that comes free within the limit is waited for, and the call is served.
+  std::thread releases([&held] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    held.value().reset();
+  });
+  const auto served = ask_within("3", listing());
+  releases.join();
+  EXPECT_EQ(served.status, ToolStatus::ok) << served.out << served.err;
+  EXPECT_TRUE(files->lock(registry_lock, std::chrono::milliseconds(0), "a test"));
 }
 
 TEST_F(AccessCommandTest, ARevokedServiceKeyEndsItsAccess) {

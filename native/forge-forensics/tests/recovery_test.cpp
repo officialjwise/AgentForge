@@ -1,6 +1,7 @@
 #include "agentforge/forensics/recovery.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -14,6 +15,8 @@
 
 #include <gtest/gtest.h>
 
+#include "agentforge/forensics/deadline_file_system.hpp"
+#include "agentforge/forensics/tenant_store.hpp"
 #include "vault_fixture.hpp"
 
 // The program is stopped at every single operation, in every way the model of the file system
@@ -185,6 +188,50 @@ class RecoveryTest : public testing::VaultFixture {
     EXPECT_TRUE(ingestor_->recovered().empty());
     ASSERT_TRUE(ingestor_->blocked().empty());
   }
+  /// What a program with a time limit leaves behind.
+  struct Limited {
+    std::unique_ptr<MemoryFileSystem> left;
+    /// How often it looked at the disk: a status, a listing or a read.
+    std::size_t looks = 0;
+    bool stopped = false;
+  };
+  /// The program of a call with a time limit, on a copy of `from`: it opens the vault and the
+  /// tenant as `forge-evidence access` does, and from its look number `allowed` on its time is
+  /// over. Whatever stops it must be the limit, and say so.
+  [[nodiscard]] Limited open_within(const MemoryFileSystem& from,
+                                    std::optional<std::size_t> allowed) {
+    using Time = DeadlineFileSystem::Time;
+    constexpr std::chrono::hours kNever{1'000};
+    auto copy = from.after_process_death();
+    const auto* memory = copy.get();
+    const auto looks = std::make_shared<std::size_t>(0);
+    DeadlineFileSystem limited(std::move(copy), [looks] {
+      return Time{} + std::chrono::nanoseconds(static_cast<std::int64_t>((*looks)++));
+    });
+    limited.read_until(allowed.has_value()
+                           ? Time{} + std::chrono::nanoseconds(static_cast<std::int64_t>(*allowed))
+                           : Time{} + kNever);
+    Limited result;
+    const auto note = [&result](const VaultError& error) {
+      result.stopped = true;
+      EXPECT_EQ(error.code, VaultErrorCode::lock_timeout)
+          << to_string(error.code) << ": " << error.detail;
+    };
+    {
+      const std::string tenant(kTenantA);
+      auto opened = recover_vault(limited, testing::kRoot, sources_->get(), testing::test_tool());
+      if (!opened) {
+        note(opened.error());
+      } else if (const auto recovered = recover_tenant(*opened.value().vault, tenant); !recovered) {
+        note(recovered.error());
+      } else if (const auto store = TenantStore::open(*opened.value().vault, tenant); !store) {
+        note(store.error());
+      }
+    }
+    result.left = memory->after_process_death();
+    result.looks = *looks;
+    return result;
+  }
   [[nodiscard]] VaultErrorCode blocked_code() const {
     const auto found = ingestor_->blocked().find(kTenantA);
     return found == ingestor_->blocked().end() ? VaultErrorCode::invalid_argument
@@ -352,6 +399,57 @@ TEST_P(RecoveryPartsTest, AStoppedRecoveryIsContinued) {
   }
   EXPECT_GT(stops, 10U);
   RecordProperty("cases", static_cast<int>(stops));
+}
+
+// A call with a time limit stops looking at the vault when its time is over, wherever recovery is
+// then (DeadlineFileSystem). That is not the death of a process: the program goes on, with an
+// error in its hand. It must not take the error for damage, and what it had begun to write it
+// finishes. The next start continues, as after any other stop.
+TEST_P(RecoveryPartsTest, AStoppedRecoveryAtTheTimeLimitOfACallIsContinued) {
+  const auto operations = operations_of_work();
+  const auto half = [](const Operation& operation) {
+    return Fault{.kind = Fault::Kind::crash, .partial_bytes = operation.bytes / 2};
+  };
+  std::size_t stops = 0;
+  std::size_t left_half_done = 0;
+  for (std::size_t stop = GetParam(); stop < operations; stop += kParts) {
+    start_over();
+    plan(stop, half);
+    run_until_crash([this] { work(); });
+    const auto left = files_->after_process_death();
+    if (!is_new_case(*left)) {
+      continue;
+    }
+    stop_and_renew_sources(2);
+    restart_on(left->after_process_death());
+    if (ingestor_->recovered().empty() && moved_.empty()) {
+      continue;
+    }
+    stop_and_renew_sources(2);
+    const auto whole = open_within(*left, std::nullopt);
+    ASSERT_FALSE(whole.stopped);
+    for (std::size_t allowed = 0; allowed < whole.looks; ++allowed) {
+      SCOPED_TRACE("operation " + std::to_string(stop) + ", then time over at look " +
+                   std::to_string(allowed));
+      stop_and_renew_sources(2);
+      auto limited = open_within(*left, allowed);
+      EXPECT_TRUE(limited.stopped);
+      ++stops;
+      if (!is_new_case(*limited.left)) {
+        continue;  // It left the files as it found them.
+      }
+      ++left_half_done;
+      restart_on(std::move(limited.left));
+      ASSERT_NO_FATAL_FAILURE(expect_everything_answered_is_held());
+      ASSERT_NO_FATAL_FAILURE(expect_that_recovery_is_finished());
+      if (HasFailure()) {
+        return;
+      }
+    }
+  }
+  EXPECT_GT(stops, 10U);
+  RecordProperty("cases", static_cast<int>(stops));
+  RecordProperty("left_half_done", static_cast<int>(left_half_done));
 }
 
 // The last entry of a batch, cut at each of its bytes before its flush.

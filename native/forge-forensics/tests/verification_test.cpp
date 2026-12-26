@@ -11,6 +11,7 @@
 
 #include <gtest/gtest.h>
 
+#include "agentforge/evidence/canonical.hpp"
 #include "agentforge/forensics/disposition.hpp"
 #include "agentforge/forensics/object_store.hpp"
 #include "agentforge/forensics/placement.hpp"
@@ -67,6 +68,107 @@ class VerificationTest : public testing::VaultFixture {
   SimulatedSource source_;
   SimulatedSource plain_{{.source_id = "col-1", .nonce_digit = 'b'}};
 };
+
+// A program that keeps a tenant open verifies it under one lock: nobody writes between the
+// opening, the verification and what the program records about the files afterwards.
+TEST_F(VerificationTest, AnOpenStoreIsVerifiedUnderTheLockOfItsCaller) {
+  const std::string tenant(kTenantA);
+  const auto lock = vault_->lock_tenant(tenant);
+  ASSERT_TRUE(lock) << why(lock);
+  // Whoever takes the lock itself would wait in vain.
+  const auto waits = TenantStore::open(*vault_, tenant);
+  ASSERT_FALSE(waits);
+  EXPECT_EQ(waits.error().code, VaultErrorCode::lock_timeout);
+  const auto custody_before = bodies(layout().custody).size();
+
+  const auto opened = TenantStore::open_locked(*vault_, tenant);
+  ASSERT_TRUE(opened) << why(opened);
+  EXPECT_EQ(opened.value()->ledger().log().head(), store().ledger().log().head());
+  const auto verified =
+      verify_open_tenant(*opened.value(), VerificationScope::logs_and_objects, actor());
+
+  ASSERT_TRUE(verified) << why(verified);
+  EXPECT_EQ(verified.value().verdict, Verdict::pass);
+  const auto report = report_of(verified.value());
+  EXPECT_EQ(count(report, "originals"), "3");
+  EXPECT_EQ(count(report, "envelopes"), "8");
+  EXPECT_EQ(count(report, "signatures"), "2");
+  EXPECT_EQ(count(report, "problem_count"), "0");
+  const auto records = bodies(layout().custody);
+  ASSERT_EQ(records.size(), custody_before + 1);
+  EXPECT_EQ(text(records.back(), "action"), "verification");
+  EXPECT_EQ(text(records.back(), "custody_id"), verified.value().custody_id);
+  EXPECT_EQ(text(*records.back().find("details"), "verdict"), "pass");
+}
+
+// The same checks as for a store that is opened for the verification alone: nothing is lost.
+TEST_F(VerificationTest, AnOpenStoreIsHeldAgainstTheSameChecks) {
+  const std::string tenant(kTenantA);
+  const auto usual = report_of(verify());
+  {
+    const auto lock = vault_->lock_tenant(tenant);
+    ASSERT_TRUE(lock) << why(lock);
+    const auto opened = TenantStore::open_locked(*vault_, tenant);
+    ASSERT_TRUE(opened) << why(opened);
+    const auto verified =
+        verify_open_tenant(*opened.value(), VerificationScope::logs_and_objects, actor());
+    ASSERT_TRUE(verified) << why(verified);
+    const auto kept_open = report_of(verified.value());
+    // One custody record lies between the two, and it is counted. Everything else is the same.
+    EXPECT_EQ(evidence::canonicalize(*kept_open.find("objects")).value(),
+              evidence::canonicalize(*usual.find("objects")).value());
+    EXPECT_EQ(evidence::canonicalize(*kept_open.find("logs")->find("evidence")).value(),
+              evidence::canonicalize(*usual.find("logs")->find("evidence")).value());
+  }
+  // A stored object that changed is found by both in the same way.
+  change_byte(files_->files_under(layout().acquired).front());
+  const auto usual_now = verify();
+  EXPECT_EQ(usual_now.verdict, Verdict::fail);
+  const auto lock = vault_->lock_tenant(tenant);
+  ASSERT_TRUE(lock) << why(lock);
+  const auto opened = TenantStore::open_locked(*vault_, tenant);
+  ASSERT_TRUE(opened) << why(opened);
+  const auto verified =
+      verify_open_tenant(*opened.value(), VerificationScope::logs_and_objects, actor());
+  ASSERT_TRUE(verified) << why(verified);
+  EXPECT_EQ(verified.value().verdict, Verdict::fail);
+  EXPECT_EQ(count(report_of(verified.value()), "problem_count"),
+            count(report_of(usual_now), "problem_count"));
+}
+
+// In steps it is the same check, also when the lock is free in between and a batch arrives then.
+TEST_F(VerificationTest, InStepsItFindsTheSameAndLeavesWhatArrivesToTheNextTime) {
+  const auto usual = report_of(verify());
+  auto opened = TenantStore::open(*vault_, std::string(kTenantA));
+  ASSERT_TRUE(opened) << why(opened);
+  auto& kept = *opened.value();
+  std::unique_ptr<SteppedVerification> stepped;
+  {
+    const auto lock = kept.lock_current();
+    ASSERT_TRUE(lock) << why(lock);
+    stepped = std::make_unique<SteppedVerification>(kept, VerificationScope::logs_and_objects);
+  }
+  std::size_t steps = 0;
+  for (bool more = true; more; ++steps) {
+    const auto lock = kept.lock_current();
+    ASSERT_TRUE(lock) << why(lock);
+    const auto step = stepped->step();
+    ASSERT_TRUE(step) << why(step);
+    more = step.value();
+    ASSERT_LT(steps, 100U);
+  }
+  EXPECT_GT(steps, 3U) << "one for each batch, and the one that finds none";
+  const auto lock = kept.lock_current();
+  ASSERT_TRUE(lock) << why(lock);
+  const auto verified = stepped->finish(actor());
+  ASSERT_TRUE(verified) << why(verified);
+  EXPECT_EQ(verified.value().verdict, Verdict::pass);
+  const auto report = report_of(verified.value());
+  EXPECT_EQ(evidence::canonicalize(*report.find("objects")).value(),
+            evidence::canonicalize(*usual.find("objects")).value());
+  EXPECT_EQ(evidence::canonicalize(*report.find("logs")->find("evidence")).value(),
+            evidence::canonicalize(*usual.find("logs")->find("evidence")).value());
+}
 
 TEST_F(VerificationTest, EverythingThatArrivedIsReadAndCounted) {
   const auto custody_before = store().custody().log().head().position;

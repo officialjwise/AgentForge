@@ -1,8 +1,10 @@
 // What the ingestion service does between two submissions: checkpoints and heartbeats.
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,6 +40,22 @@ void keep_first(VaultResult<void>& result, VaultResult<void> next) {
     result = std::move(next);
   }
 }
+
+/// While it lives, the registry's lock is tried once and not waited for.
+class RegistryTriedOnce {
+ public:
+  explicit RegistryTriedOnce(Registry& registry) noexcept
+      : registry_(&registry), before_(registry.wait_for_lock_at_most({})) {}
+  RegistryTriedOnce(const RegistryTriedOnce&) = delete;
+  RegistryTriedOnce& operator=(const RegistryTriedOnce&) = delete;
+  RegistryTriedOnce(RegistryTriedOnce&&) = delete;
+  RegistryTriedOnce& operator=(RegistryTriedOnce&&) = delete;
+  ~RegistryTriedOnce() { static_cast<void>(registry_->wait_for_lock_at_most(before_)); }
+
+ private:
+  Registry* registry_;
+  std::chrono::milliseconds before_;
+};
 
 }  // namespace
 
@@ -115,12 +133,15 @@ VaultResult<void> Ingestor::note_unattributed_end(bool all) {
   if (!due || unattributed_->log().head().position <= recorded()) {
     return VaultResult<void>::success();
   }
-  const auto lock = vault_->lock_unattributed();
+  // Between two calls neither this log's lock nor the registry's is waited for: this program would
+  // keep the first while it waits for the second. The next round tries again.
+  std::optional<RegistryTriedOnce> tried_once;
+  if (waits_briefly_ && !all) {
+    tried_once.emplace(vault_->registry());
+  }
+  const auto lock = begin_unattributed(all);
   if (!lock) {
     return VaultResult<void>::failure(lock.error());
-  }
-  if (auto current = unattributed_->refresh(); !current) {
-    return current;
   }
   if (auto synced = unattributed_->sync(); !synced) {
     return synced;

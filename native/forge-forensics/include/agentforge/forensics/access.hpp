@@ -2,9 +2,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "agentforge/evidence/access/access_request.hpp"
 #include "agentforge/evidence/access/errors.hpp"
@@ -92,6 +94,20 @@ struct AccessOptions {
   std::int64_t deadline_seconds = kReleaseDeadlineSeconds;
   /// Batches read for one page of a list. A page that ends here says how to go on.
   std::size_t batches_per_page = 64;
+  /// Serve only the operations that read: kind read or state in operations.json. One that changes
+  /// a registered scope or states a custody fact is refused with operation_unsupported, and the
+  /// refusal is recorded like every other.
+  bool reads_only = false;
+  // A member that may be left out has an initializer, or compilers on Linux warn about it.
+  // NOLINTBEGIN(readability-redundant-member-init)
+  /// Called under the tenant's lock, after what other processes appended was read and before
+  /// anything is looked up or recorded. For an operation that reads it is called a second time,
+  /// under the same lock, when the answer is built and before the attempt goes on record, so
+  /// that everything read lies between two looks at the files. An error refuses the call as
+  /// refusal_of() says, and nothing is recorded. For a program that keeps the store open and
+  /// must know that the files are still the ones it verified. Unset: nothing is asked.
+  std::function<VaultResult<void>(TenantStore&)> still_intact{};
+  // NOLINTEND(readability-redundant-member-init)
 };
 
 struct AccessAnswer {
@@ -123,11 +139,18 @@ struct AccessAnswer {
 [[nodiscard]] VaultResult<std::string> encode_access_response(const AccessContext& context,
                                                               const AccessAnswer& answer);
 
+/// Outcome codes of a release_failed that came too late, and what each says about the data. The
+/// first: the time limit was reached before a byte of the answer was written, so nothing left.
+inline constexpr std::string_view kDeadlineExceeded = "call_deadline_exceeded";
+/// The second: all of the answer was written to the caller's channel, and the limit was reached
+/// before that could be recorded as completed. The caller must discard it, but the data did leave.
+inline constexpr std::string_view kSentAfterDeadline = "response_sent_after_deadline";
+
 /// Serves the operations of operations.json for one tenant. Not thread-safe.
 class EvidenceAccess {
  public:
   explicit EvidenceAccess(TenantStore& store, AccessOptions options = {})
-      : store_(&store), options_(options) {}
+      : store_(&store), options_(std::move(options)) {}
 
   /// Checks the call against the vault's own state and records it. When the answer has data, its
   /// custody record is durable. The registered scope decides what is in scope: what the caller
@@ -137,8 +160,9 @@ class EvidenceAccess {
 
   /// Records how a release ended: completed, when all of the response was written and flushed to
   /// the caller's channel, or failed with a snake_case code. true: it is recorded as completed.
-  /// false: as failed, also because it took too long. An error: nothing was recorded, and the
-  /// caller must not be told of a success. invalid_argument: the store is another tenant's.
+  /// false: as failed, also when all of it was written but too late (kSentAfterDeadline). An
+  /// error: nothing was recorded, and the caller must not be told of a success. invalid_argument:
+  /// the store is another tenant's.
   [[nodiscard]] VaultResult<bool> finish(const AccessContext& context, const AccessAnswer& answer,
                                          std::string_view failure = {});
 

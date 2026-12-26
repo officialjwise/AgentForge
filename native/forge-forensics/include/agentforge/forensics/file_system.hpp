@@ -42,6 +42,13 @@ struct FileStatus {
   /// The low nine bits of the mode.
   std::uint32_t permissions{0};
   bool owned_by_process_user{false};
+  /// What tells one state of a file from another without reading it: the volume and the file's
+  /// number on it, and when its content and its attributes last changed, in nanoseconds. A process
+  /// without administrator rights cannot set the change time back. All 0 for a missing file.
+  std::uint64_t device{0};
+  std::uint64_t file_number{0};
+  std::int64_t modified_ns{0};
+  std::int64_t changed_ns{0};
 };
 
 struct VolumeInfo {

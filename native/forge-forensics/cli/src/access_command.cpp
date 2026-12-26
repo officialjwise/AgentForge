@@ -3,8 +3,12 @@
 #include <chrono>
 #include <cstdint>
 #include <iterator>
+#include <memory>
+#include <optional>
+#include <utility>
 
 #include "agentforge/forensics/access_door.hpp"
+#include "agentforge/forensics/deadline_file_system.hpp"
 #include "command.hpp"
 #include "release_to.hpp"
 
@@ -14,7 +18,6 @@ namespace {
 using evidence::access::AccessErrorCode;
 using evidence::access::AccessRefusal;
 
-constexpr std::string_view kDeadlineExceeded = "call_deadline_exceeded";
 constexpr std::string_view kWriteFailed = "response_write_failed";
 constexpr std::string_view kTimeLimit = "--time-limit-seconds";
 /// A call may not be allowed longer than the time after which a release without an outcome counts
@@ -38,6 +41,18 @@ void explain(const AccessRefusal& refusal, std::ostream& err) {
   return text && write_all(text.value(), out)
              ? status_of(answer.refusal->code)  // NOLINT(bugprone-unchecked-optional-access)
              : ToolStatus::release_unfinished;
+}
+
+/// The document stays although its attempt is on record. Nothing of it has left, so the caller gets
+/// a refusal. The custody ledger already holds release_attempted, so what follows it there is
+/// release_failed with this outcome code and not release_refused.
+[[nodiscard]] ToolStatus withhold(EvidenceAccess& access, const AccessCall& call,
+                                  AccessAnswer answer, std::string_view outcome,
+                                  AccessRefusal refusal, std::ostream& out, std::ostream& err) {
+  static_cast<void>(access.finish(call.context, answer, outcome));
+  answer.refusal = std::move(refusal);
+  answer.result = evidence::JsonValue(nullptr);
+  return write_refusal(call.context, answer, out, err);
 }
 
 /// Up to one byte more than a request may have, so that a longer one is seen as such.
@@ -80,7 +95,20 @@ void explain(const AccessRefusal& refusal, std::ostream& err) {
   if (!limit) {
     return fail(limit);
   }
-  auto opened = open_root(run);
+  // The request is read before the vault is opened. The limit counts from its receipt, and
+  // everything after it lies inside the limit: the wait for every lock, the registry's included,
+  // and the reading of the logs while the vault and the tenant are opened.
+  const auto document = read_request(*run.in);
+  const auto received_at = run.sources.clock->now_utc();
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(limit.value());
+  DeadlineFileSystem* limited = nullptr;
+  auto opened = open_root(run, [&](std::unique_ptr<VaultFileSystem> files) {
+    auto within = std::make_unique<DeadlineFileSystem>(std::move(files));
+    within->wait_for_locks_until(until);
+    within->read_until(until);
+    limited = within.get();
+    return within;
+  });
   if (!opened) {
     if (is_wrong_usage(opened.error())) {
       return refuse_usage(opened.error().detail);
@@ -91,11 +119,8 @@ void explain(const AccessRefusal& refusal, std::ostream& err) {
   if (const auto checked = check_keystore(vault, keystore.value()); !checked) {
     return fail(checked);
   }
-  const auto document = read_request(*run.in);
-  // The limit counts from the receipt of the request, and the wait for a lock is part of it.
-  vault.wait_for_locks_until(std::chrono::steady_clock::now() +
-                             std::chrono::seconds(limit.value()));
-  const auto received = receive_request(vault, document);
+  vault.wait_for_locks_until(until);
+  const auto received = receive_request(vault, document, received_at);
   if (received.refusal.has_value()) {
     return ended(refuse_to(*received.refusal, *run.out, *run.err));
   }
@@ -107,9 +132,14 @@ void explain(const AccessRefusal& refusal, std::ostream& err) {
   if (!store) {
     const auto refusal = store.error().code == VaultErrorCode::not_registered ||
                                  store.error().code == VaultErrorCode::not_found
-                             ? refuse_unknown_tenant(vault, call.context)
+                             ? refuse_unknown_tenant(vault, call.context).refusal
                              : refusal_of(store.error());
     return ended(write_refusal(call.context, {.refusal = refusal}, *run.out, *run.err));
+  }
+  // The store is open. From here its own deadline decides, which records what it refuses; a read
+  // that failed now would end the call without that record.
+  if (limited != nullptr) {
+    limited->read_until(std::nullopt);
   }
   EvidenceAccess access(*store.value(),
                         {.deadline_seconds = static_cast<std::int64_t>(limit.value())});
@@ -146,30 +176,62 @@ ToolStatus refuse_to(const AccessRefusal& refusal, std::ostream& out, std::ostre
                                               : ToolStatus::release_unfinished;
 }
 
+ToolStatus refuse_to(const AccessContext& context, const AccessAnswer& answer, std::ostream& out,
+                     std::ostream& err) {
+  return write_refusal(context, answer, out, err);
+}
+
 ToolStatus serve_to(EvidenceAccess& access, const AccessCall& call, evidence::Clock& clock,
-                    std::ostream& out, std::ostream& err) {
+                    std::ostream& out, std::ostream& err, const ReleaseHooks& hooks) {
+  const auto done = [&hooks](std::string_view step) {
+    if (hooks.done) {
+      hooks.done(step);
+    }
+  };
   auto answer = access.serve(call);
+  done("answered_and_recorded");
   if (answer.operator_alert) {
     warn_of_foreign_case(err);
   }
   if (answer.refusal.has_value()) {
+    if (hooks.refused) {
+      hooks.refused(answer.refusal->code);
+    }
     return write_refusal(call.context, answer, out, err);
   }
   const auto text = encode_access_response(call.context, answer);
-  const bool late = answer.release_until.has_value() && clock.now_utc() >= *answer.release_until;
-  if (!text || late) {
-    // Nothing has left yet, so the caller gets a refusal. The custody ledger already holds
-    // release_attempted, so what follows it there is release_failed and not release_refused.
-    static_cast<void>(access.finish(call.context, answer, late ? kDeadlineExceeded : kWriteFailed));
-    answer.refusal = AccessRefusal{
-        .code = late ? AccessErrorCode::limit_exceeded : AccessErrorCode::internal_error,
-        .detail = late ? "the call took too long" : text.error().detail,
-        .registered_scope_version = std::nullopt};
-    answer.result = evidence::JsonValue(nullptr);
-    return write_refusal(call.context, answer, out, err);
+  if (!text) {
+    return withhold(access, call, std::move(answer), kWriteFailed,
+                    {.code = AccessErrorCode::internal_error,
+                     .detail = text.error().detail,
+                     .registered_scope_version = std::nullopt},
+                    out, err);
+  }
+  // The last look at the files, when there is one: the document is ready and nothing has left.
+  bool lock_late = false;
+  if (answer.release_until.has_value() && hooks.before_release) {
+    const auto intact = hooks.before_release();
+    done("checked_before_release");
+    lock_late = !intact && intact.error().code == VaultErrorCode::lock_timeout;
+    if (!intact && !lock_late) {
+      return withhold(access, call, std::move(answer), kNotShownIntact, refusal_of(intact.error()),
+                      out, err);
+    }
+  }
+  if (lock_late || (answer.release_until.has_value() && clock.now_utc() >= *answer.release_until)) {
+    return withhold(access, call, std::move(answer), kDeadlineExceeded,
+                    {.code = AccessErrorCode::limit_exceeded,
+                     .detail = "the call took too long",
+                     .registered_scope_version = std::nullopt},
+                    out, err);
+  }
+  if (answer.release_until.has_value() && hooks.releasing) {
+    hooks.releasing();
   }
   const bool written = write_all(text.value(), out);
+  done("released");
   const auto finished = access.finish(call.context, answer, written ? "" : kWriteFailed);
+  done("outcome_recorded");
   if (!finished) {
     err << kEvidenceToolName
         << ": the outcome could not be recorded: " << to_string(finished.error().code) << '\n';
