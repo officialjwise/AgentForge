@@ -1,5 +1,7 @@
 #include "output.hpp"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -23,6 +25,17 @@ JsonValue texts_to_json(const std::vector<std::string>& texts) {
   return result;
 }
 
+std::string source_kind_of(const Record& record) {
+  constexpr std::size_t kLongestName = 64;
+  auto kind = text_in(record.event, "source_kind").value_or("not_stated");
+  const auto is_letter = [](char c) { return c >= 'a' && c <= 'z'; };
+  const bool is_name = !kind.empty() && kind.size() <= kLongestName && is_letter(kind.front()) &&
+                       std::ranges::all_of(kind, [&](char c) {
+                         return is_letter(c) || (c >= '0' && c <= '9') || c == '_';
+                       });
+  return is_name ? kind : "not_readable";
+}
+
 JsonValue header_to_json(const Input& input) {
   std::map<Standing, std::uint64_t> standings{
       {Standing::verified, 0}, {Standing::unverifiable, 0}, {Standing::excluded, 0}};
@@ -31,7 +44,7 @@ JsonValue header_to_json(const Input& input) {
   for (const auto& record : input.records) {
     ++standings[record.standing];
     if (record.standing != Standing::excluded) {
-      ++kinds[text_in(record.event, "source_kind").value_or("not_stated")];
+      ++kinds[source_kind_of(record)];
     }
   }
   JsonObject records;

@@ -99,7 +99,7 @@ No record says how often a heartbeat is due. The usual time is the median of at 
 
 ### 5. The same input gives the same bytes
 
-The output is canonical JSON (ADR-0024) and does not depend on the order of the records. Above a limit there is an error and no partial graph. The optional Mermaid drawing leaves records and batches out, and reduces text from evidence to a small set of signs, so that nothing in it can end a label.
+The output is canonical JSON (ADR-0024) and does not depend on the order of the records. Above a limit there is an error and no partial graph. The optional Mermaid drawing shows the verdict and how many records were left out, because a picture is passed on without its document. It leaves records and batches out, and reduces text from evidence to a small set of signs, so that nothing in it can end a label.
 
 ### 6. Contracts and commands
 

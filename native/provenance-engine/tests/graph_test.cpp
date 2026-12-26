@@ -362,9 +362,10 @@ TEST(GraphTest, AboveTheLimitThereIsNoGraph) {
 TEST(MermaidTest, NothingFromTheEvidenceCanEndALabel) {
   Sensor sensor;
   sensor.file(7, R"({"path":"/a\"]; click n1 \"javascript:alert(1)\" <img src=x>\n%%{init}%%"})");
-  const auto drawn = graph_to_mermaid(graph_of(input_of(sensor.records)), 200);
+  const auto input = input_of(sensor.records);
+  const auto drawn = graph_to_mermaid(graph_of(input), input, 200);
   ASSERT_TRUE(drawn);
-  EXPECT_NE(drawn.value().find("[\"path /a???? click n1 ?javascript:alert?1??"), std::string::npos)
+  EXPECT_NE(drawn.value().find("[\"path /a??? click n1 ?javascript:alert?1??"), std::string::npos)
       << drawn.value();
   EXPECT_EQ(drawn.value().find("<img"), std::string::npos);
   EXPECT_EQ(drawn.value().find("%%{"), std::string::npos);
@@ -374,9 +375,26 @@ TEST(MermaidTest, NothingFromTheEvidenceCanEndALabel) {
 TEST(MermaidTest, ALargeGraphIsRefused) {
   Sensor sensor;
   sensor.exec(1, std::nullopt);
-  const auto graph = graph_of(input_of(sensor.records));
-  EXPECT_TRUE(graph_to_mermaid(graph, 3));
-  EXPECT_FALSE(graph_to_mermaid(graph, 2));
+  const auto input = input_of(sensor.records);
+  const auto graph = graph_of(input);
+  EXPECT_TRUE(graph_to_mermaid(graph, input, 3));
+  EXPECT_FALSE(graph_to_mermaid(graph, input, 2));
+}
+
+/// A picture is passed on without the document it belongs to.
+TEST(MermaidTest, ADrawingSaysWhatItIsWorth) {
+  Sensor sensor;
+  sensor.exec(1, std::nullopt).standing = Standing::excluded;
+  sensor.exec(2, std::nullopt).standing = Standing::unverifiable;
+  sensor.exec(3, std::nullopt).event.set("source_kind", "\"] <b>");
+  auto input = input_of(sensor.records);
+  input.verdict = "fail";
+  const auto drawn = graph_to_mermaid(graph_of(input), input, 200);
+  ASSERT_TRUE(drawn);
+  EXPECT_NE(drawn.value().find("Verdict: fail. Records left out: 1. Not verifiable: 1. Kinds of "
+                               "source: not_readable synthetic_fixture."),
+            std::string::npos)
+      << drawn.value();
 }
 
 }  // namespace

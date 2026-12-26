@@ -13,6 +13,9 @@ namespace agentforge::provenance {
 
 /// What both documents say about their own origin: engine, versions, input and how much of it.
 [[nodiscard]] evidence::JsonValue header_to_json(const Input& input);
+/// The source_kind that the event states: "not_stated" when there is none, and "not_readable" when
+/// it is not a name.
+[[nodiscard]] std::string source_kind_of(const Record& record);
 [[nodiscard]] evidence::JsonValue interval_to_json(const Interval& interval);
 [[nodiscard]] evidence::JsonValue coverage_to_json(const std::vector<Annotation>& annotations);
 [[nodiscard]] evidence::JsonValue texts_to_json(const std::vector<std::string>& texts);

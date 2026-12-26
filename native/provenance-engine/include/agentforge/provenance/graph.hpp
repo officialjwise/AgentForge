@@ -101,8 +101,10 @@ struct GraphLimits {
 
 /// A Mermaid flowchart without the records and batches themselves, for graphs a person can read.
 /// Text from evidence is reduced to letters, digits and a few signs, so that nothing in it can end
-/// a label. Fails with invalid_argument when there are more nodes.
-[[nodiscard]] evidence::Result<std::string> graph_to_mermaid(const Graph& graph,
+/// a label. The drawing shows the verdict, how much was left out and what kind of source the
+/// records come from, because it can travel without the document. Fails with invalid_argument when
+/// there are more nodes.
+[[nodiscard]] evidence::Result<std::string> graph_to_mermaid(const Graph& graph, const Input& input,
                                                              std::size_t max_nodes);
 
 }  // namespace agentforge::provenance

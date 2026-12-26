@@ -1,11 +1,13 @@
 #include <algorithm>
 #include <cstddef>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 
 #include "agentforge/evidence/encoding.hpp"
 #include "agentforge/provenance/graph.hpp"
+#include "output.hpp"
 #include "reading.hpp"
 
 namespace agentforge::provenance {
@@ -64,13 +66,35 @@ constexpr std::size_t kLabelLength = 60;
   return node.id;
 }
 
+/// What a reader has to know before believing the picture.
+[[nodiscard]] std::string about(const Input& input) {
+  std::size_t excluded = 0;
+  std::size_t unverifiable = 0;
+  std::set<std::string> kinds;
+  for (const auto& record : input.records) {
+    excluded += record.standing == Standing::excluded ? 1U : 0U;
+    unverifiable += record.standing == Standing::unverifiable ? 1U : 0U;
+    if (record.standing != Standing::excluded) {
+      kinds.insert(source_kind_of(record));
+    }
+  }
+  std::string text = "Verdict: " + label(input.verdict) +
+                     ". Records left out: " + std::to_string(excluded) +
+                     ". Not verifiable: " + std::to_string(unverifiable) + ". Kinds of source:";
+  for (const auto& kind : kinds) {
+    text += " " + label(kind);
+  }
+  return text + (input.is_redacted ? ". Redacted." : ".");
+}
+
 [[nodiscard]] bool is_drawn(const Node& node) {
   return node.type != NodeType::evidence_record && node.type != NodeType::acquired_batch;
 }
 
 }  // namespace
 
-evidence::Result<std::string> graph_to_mermaid(const Graph& graph, std::size_t max_nodes) {
+evidence::Result<std::string> graph_to_mermaid(const Graph& graph, const Input& input,
+                                               std::size_t max_nodes) {
   using Drawn = evidence::Result<std::string>;
   const auto count = static_cast<std::size_t>(std::ranges::count_if(graph.nodes, is_drawn));
   if (count > max_nodes) {
@@ -82,6 +106,7 @@ evidence::Result<std::string> graph_to_mermaid(const Graph& graph, std::size_t m
   std::string text =
       "%% Evidence records and batches are not drawn. A dashed line is not observed.\n"
       "flowchart LR\n";
+  text += "  about[\"" + about(input) + "\"]\n";
   std::map<std::string_view, std::string> names;
   for (const auto& node : graph.nodes) {
     if (!is_drawn(node)) {

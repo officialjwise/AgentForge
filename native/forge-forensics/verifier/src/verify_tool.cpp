@@ -430,7 +430,7 @@ class Run {
       return added;
     }
     if (!request_->mermaid.empty()) {
-      auto drawing = provenance::graph_to_mermaid(graph.value(), request_->max_nodes);
+      auto drawing = provenance::graph_to_mermaid(graph.value(), input, request_->max_nodes);
       if (!drawing) {
         return Adding::failure(std::move(drawing).error());
       }

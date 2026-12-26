@@ -201,6 +201,7 @@ TEST_F(VerifyToolTest, WritesAGraphWithTheVerdictAsItsStatus) {
   EXPECT_NE(ran.out.find("The graph has 16 nodes and 12 relations"), std::string::npos) << ran.out;
   EXPECT_TRUE(content("graph.json").starts_with("{"));
   EXPECT_NE(content("graph.mmd").find("flowchart LR"), std::string::npos);
+  EXPECT_NE(content("graph.mmd").find("Verdict: incomplete."), std::string::npos);
   EXPECT_NE(content("report.json").find(R"("verdict":"incomplete")"), std::string::npos);
   EXPECT_EQ(run(given).status, 74) << "earlier files stay as they are";
 
