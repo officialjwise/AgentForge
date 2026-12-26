@@ -145,14 +145,15 @@ const answer = (r, more) =>
     result: null,
     ...more,
   }) + "\n";
-// An authenticated request leaves a record of its refusal, unless nothing could be written.
+// An authenticated request leaves a record of its refusal, unless nothing could be written. A test can
+// ask for that with any code.
 function refuse(code, r, registered = null) {
   // After one of these the real one serves this organization nothing until it is started again.
   if (r && ["vault_unverified", "internal_error"].includes(code))
     writeFileSync(file("closed-" + r.tenant_id), "");
   const known = codes[code],
     custody_id =
-      r && (known?.recorded_as ?? "none") === "release_refused"
+      r && !behaviour.unrecorded && (known?.recorded_as ?? "none") === "release_refused"
         ? record("release_refused", r, { outcome_code: code })
         : null;
   print(
