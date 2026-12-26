@@ -27,6 +27,7 @@ releasable artifacts exist; until then entries are grouped by phase.
   staging or production the API refuses to start when they name a vault. Migration 0025.
   [ADR-0052](docs/adr/ADR-0052-reading-evidence-through-the-vault.md) has the decisions and what is
   still missing.
+
 ### Two more tests of the evidence vault, and the records of Phase 2A (2026-12-25)
 
 - Tests only. A value that stands in for "unknown" is refused when evidence arrives, and a source cannot put

@@ -27,6 +27,8 @@ export interface Listing<T> {
 export interface Released<T> {
   readonly custody_id: string;
   readonly evidence_ids: readonly string[];
+  // The accesses that a custody history names.
+  readonly accesses?: readonly string[];
   readonly value: T;
   // How the call ended, where the store is another process.
   readonly trace?: Trace;

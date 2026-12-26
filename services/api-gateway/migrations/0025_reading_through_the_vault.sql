@@ -35,7 +35,7 @@ CREATE TABLE control.vault_statements_due (
  observed_at timestamptz NOT NULL DEFAULT now(),
  -- Not before the store has certainly finished with the access itself.
  due_at timestamptz NOT NULL,
- -- Counted before a try begins, so a stop in the middle uses it up.
+ -- Counted before a try begins, so a stop in the middle uses it up. Given back when it reached nobody.
  tries integer NOT NULL DEFAULT 0 CHECK (tries BETWEEN 0 AND 3),
  PRIMARY KEY (access_id,attempt),
  FOREIGN KEY (tenant_id,access_id,attempt)

@@ -340,7 +340,9 @@ if (r.operation === "evidence.list") {
   result = { item: item(found) };
   evidence_ids = [found.evidence_id];
 } else {
-  const { items, next_cursor } = page(ledger().filter((e) => e.case_id === r.case_id));
+  const { items, next_cursor } = page(
+    ledger().filter((e) => e.case_id === r.case_id || e.case_id === behaviour.mixes),
+  );
   const entries = items.map((e, i) => ({
     custody_id: e.custody_id,
     ledger_position: String(i + 1),
