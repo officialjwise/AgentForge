@@ -68,7 +68,7 @@ The file is not signed. Whoever can change it decides what is trusted. It has no
 
 **Times.** An envelope states the time of the observation, its bound and the reason for a missing one exactly as they follow from the signed event. It never states when the event itself happened, because no source says that yet. This holds for every type of event.
 
-The vault writes four times when a batch arrives: two in the ledger entry of the acceptance, one in that of the commit, one in the custody record. They have to be in this order and within a minute. The times of the shown entries of a ledger must not run backwards, and a record is not observed after it arrived. An honest vault breaks these rules when its clock is set back, or when it stopped in the middle and wrote the custody record after its next start. So each is a warning with the times (`ordering_inconsistent`).
+The vault writes four times when a batch arrives: two in the ledger entry of the acceptance, one in that of the commit, one in the custody record. They have to be in this order and within a minute. The times of the shown entries of a ledger must not run backwards, and a record is not observed after it arrived. An honest vault breaks these rules when its clock is set back, or when it stopped in the middle and wrote the custody record after its next start. So each is a warning with the times (`ordering_inconsistent`). **Limit:** a time that was changed so that the order holds and all four stay within that minute is not reported by this check.
 
 **What the vault noticed.** The exporter shows what the vault wrote down about the sources of the case. The report repeats it, so that nobody has to read the ledger for it:
 

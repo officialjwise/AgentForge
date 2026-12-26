@@ -24,7 +24,20 @@ AddressSanitizer and ThreadSanitizer do not work on this Mac (REC-0B-08). They r
 
 What changed after that run: the corrections of these findings, a shorter network check with the same patterns, one more test (a batch whose manifest names no collector), and a correction in the schema reader of the vault: a pattern counts as a 64-bit number only when the whole text is one, so that the names of scopes in a report can be checked against the contract. 
 
-An independent review by reading then found gaps in the verifier and in the signer. They were closed, each with a test: a ledger that ends before a kept checkpoint, a narrower scope signed with the export key, times that do not follow from the signed event, the vault's own findings, arrival times that contradict each other, a new key after a lost one, and a rotation while the collector runs. A second review added the expected export to the trust file, and found that the record of the vault's own failed check never reaches a bundle, which is now stated as a limit (ADR-0053, section 4). **Second run, on the committed code: NOT RUN yet.** Until then nothing in this record shows that the present code works.
+An independent review by reading then found gaps in the verifier and in the signer. They were closed, each with a test: a ledger that ends before a kept checkpoint, a narrower scope signed with the export key, times that do not follow from the signed event, the vault's own findings, arrival times that contradict each other, a new key after a lost one, and a rotation while the collector runs. A second review added the expected export to the trust file, and found that the record of the vault's own failed check never reaches a bundle, which is now stated as a limit (ADR-0053, section 4). 
+**Second run: FAIL.** 2026-12-26 from 07:52Z to 08:13Z, on the committed code, `8d5b9d78`. The Mac was on battery and did not sleep.
+
+| Check | Result |
+|---|---|
+| Build of everything | PASS |
+| New tests of the verifier and of signing, the fuzz seeds and the golden vectors | 131 passed, **3 failed** |
+| All native tests without the crash matrix. The new tests are among them | 1,616 passed, the same **3 failed** |
+| Contract tests (`packages/contracts`, vitest) and `tsc` | 786 passed, 0 failed; `tsc` PASS |
+| `clang-tidy` 18 on the changed source files | **6 findings** |
+
+The three tests were written after the first run and had never run: `ATimeChangedInOneLedgerIsReported`, `ASilentCollectorIsReported` and `AnOriginalIsNotWithheldForNothing`. By reading, the fault is in the tests: a change of 30 seconds where the verifier allows a minute, a collector that had never sent a heartbeat, and a wrong number of batches in a manifest that the test signs itself. The tests and the six findings were corrected in `2caed45a`.
+
+**Third run, on the corrected code: NOT RUN yet.** Until it passes, nothing in this record shows that the present code works.
 
 ## 3. The alteration suite
 
