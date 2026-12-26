@@ -169,6 +169,42 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     assert.equal(ledger(other.tenant_id).length, before);
   });
 
+  // Its entries name neither a case nor an organization, so nobody but the vault can keep them apart.
+  await t.test("a custody history names nothing of another case or organization", async () => {
+    // Two cases of one organization look at the same evidence.
+    const one = await inquiry(p),
+      two = await inquiry(p),
+      id = p.held.an_evidence_id;
+    for (const w of [one, two, other])
+      for (const path of ["/evidence", "/evidence/" + w.held.an_evidence_id, "/custody"])
+        assert.equal((await get(w, path)).status, 200);
+    for (const about of ["", "&evidence_id=" + id]) {
+      const before = ledger(p.tenant_id),
+        named: string[] = [];
+      let cursor = "";
+      do {
+        const a = await get(one, "/custody?limit=3" + about + cursor);
+        assert.equal(a.status, 200, JSON.stringify(a.json));
+        named.push(...a.json.data.map((e: { id: string }) => e.id));
+        cursor = a.json.page.has_more ? "&cursor=" + a.json.page.next_cursor : "";
+      } while (cursor);
+      const mine = before.filter((e) => e.case_id === one.case_id),
+        theirs = new Set(ledger(other.tenant_id).map((e) => e.custody_id)),
+        all = new Map(ledger(p.tenant_id).map((e) => [e.custody_id, e]));
+      assert.ok(theirs.size && before.some((e) => e.case_id === two.case_id));
+      for (const custody_id of named) {
+        assert.ok(!theirs.has(custody_id), custody_id);
+        // About one record it also says what was done with the batch, which belongs to no case.
+        const of_case = all.get(custody_id)!.case_id;
+        assert.ok(of_case === one.case_id || (about && of_case === null), custody_id);
+      }
+      // And it leaves out nothing of its own.
+      const expected = about ? mine.filter((e) => e.details.evidence_ids?.includes(id)) : mine;
+      assert.ok(expected.length >= 2);
+      for (const e of expected) assert.ok(named.includes(e.custody_id), e.custody_id);
+    }
+  });
+
   await t.test("a scope with an end shows nothing from after it", async (t) => {
     if (!facts.split_at_utc) return t.skip("nothing was stored later");
     const early = await inquiry(p, { ingested_until: facts.split_at_utc }),
