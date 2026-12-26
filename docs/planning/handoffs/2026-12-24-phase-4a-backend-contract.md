@@ -7,7 +7,7 @@
 | Environment           | macOS local (arm64) with a disposable PostgreSQL 16; hosted CI on x86-64 Linux with PostgreSQL 17.12. Not the lab         |
 | Branch                | `feat/runtime-backend-contract`                                                                                           |
 | Starting `main` SHA   | `c5ff7423`                                                                                                                |
-| Ending state          | A draft pull request, [#57](https://github.com/officialjwise/AgentForge/pull/57). Not merged, not accepted. See section 8 |
+| Ending state          | Merged on 2026-12-25 with [#57](https://github.com/officialjwise/AgentForge/pull/57). Merging is not acceptance. See section 8 |
 | Model and effort used | `opus`; see section 10                                                                                                    |
 
 ## 1. Scope executed and scope not executed
@@ -85,6 +85,7 @@ Known limits:
 - A child that leaves its process group outlives its run, and nobody sees it (4B).
 - A process that a restarted worker cannot reach has no time limit any more. Its run stays `unknown_outcome` and needs attention, and its workspace is blocked until the process has ended. **Required for 4B:** a time limit that ends such a process although its worker is gone, and a way for an authorized person to settle a run about which nobody can say anything any more. Without the second, a run whose worker lost its journal, or crashed while it started the process, blocks its workspace for good.
 - A run in `unknown_outcome` holds no place in the limits.
+- The worker is asked to start a run after the start is stored, with a limit of 30 s, and the request does not carry the end of the decision. So a program can begin after its decision has ended, and the worker cannot check it. The start itself is stored directly after the last look at the end.
 - A file change can be there without its event: after a crash of the broker between the two, a timeout, a lost connection or an error of the database.
 - A hold that is accepted after a removal has timed out at the broker does not stop that removal at the worker.
 - A workspace that a crash of the broker left in `requested` is made later without a new look at the expiry of its decision. A permission that is taken back while the worker is already making the workspace does not stop that call, and the workspace cannot be used afterwards.
@@ -92,13 +93,15 @@ Known limits:
 - After a crash of the worker, leftovers of a write can remain, and a file can refuse changes through the API (4B).
 - Events can be sent more than once between worker and broker when a subscription falls behind. The broker stores each once. A bound on the repeats is needed before output is streamed to terminals (4B).
 - The end of a process group on the local backend is best effort (4B).
+- An artifact is stored as `not_reviewed` and `standard`. Nothing sets, returns or acts on these two marks yet. Whoever builds redaction or longer retention has to.
+- A backend can report itself as `degraded`. The broker stores that and goes on giving it work. Neither of the two backends of 4A ever says so on its own.
 - Events that were set aside are released by hand; published outbox rows are not removed yet; artifact content stays with the worker.
 
 [Runtime operations](../../operations/runtime-operations.md) says what to do.
 
 ## 6B. Findings of the independent review
 
-The review of `558b1dbf` found defects that this handoff had not named. Those below are fixed on the same branch. The owner decided on 2026-12-25 which findings have to be fixed before a merge, and author and reviewer agreed on the split of the low ones: T12, T15, T16 and T19 are recorded in the known limits above, with their texts corrected. T21 to T25 were found when the reviewer looked at the fixes, at `f7cdcfc3`.
+The review of `558b1dbf` found defects that this handoff had not named. Those below are fixed on the same branch. The owner decided on 2026-12-25 which findings have to be fixed before a merge, and author and reviewer agreed on the split of the low ones: T12, T15, T16 and T19 are recorded in the known limits above, with their texts corrected. T21 to T25 were found when the reviewer looked at the fixes, at `f7cdcfc3`, and T26 in the hosted run of their commit, `d4be1d4f`.
 
 | Finding | What was wrong                                                                                                                                                                                                                                                                                                                                                                                    | Now                                                                                                                                                                                                                                                                                                              |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -123,6 +126,9 @@ The review of `558b1dbf` found defects that this handoff had not named. Those be
 | T23     | A workspace could be put on hold and lose its files all the same, if the broker still had to repeat its removal and was busy with another one. It stayed on hold, and no report said that the files were gone                                                                                                                                                                                     | The broker reads a workspace again before it goes on with it, and removes files only while the state is `terminating`. A hold that arrives while the files of the same workspace are being removed waits and is then refused |
 | T24 | Nine protections worked, but no test failed when one of them was taken away: the permission that each call needs; a stop that failed at the worker is passed on again; a stop from before a reconnect shows as such; a lost run keeps its place in the limits; a workspace is not removed while one of its runs is being cleaned up; a process that the worker may not signal counts as running; and three checks of the file API against changes that somebody else makes at the same moment | Each of the nine has a test, and none of them depends on luck: the test itself puts the change of somebody else between the look and the use. The file API has a point for that, which only tests use. Nothing else in the code changed |
 | T25 | Now and then a broker was refused right after another one had stopped, since the database still held its lock | The lock is given back before the connection is closed. The old test noticed the fault in 2 of 60 rounds; a new one looks at the lock at the moment of the close |
+| T26 | A test of the relay expected its second look at an event within a pause of 37 to 50 ms, so it failed on a slow machine. One hosted job failed for it | The test sets the times itself. The relay was right and is unchanged |
+| T27 | The end of a decision was checked before the locks for the limits. If these were slow, a run could start up to 30 s after its decision had ended. Found after the merge | It is checked again when all locks are held, directly before the start is stored, and by the clock of the database |
+| T28 | A run gave up on a missing backend 30 s after it was accepted, not 30 s after the backend went missing. A run that had waited longer failed at the first short break, and so did every such run after a restart of the broker. Nothing was started. Found after the merge | The time counts from the moment the run finds its backend missing |
 
 What was run after the fixes of T1 to T20, on 2026-12-25 on macOS (arm64) with a throwaway PostgreSQL 16, at `f7cdcfc3`. The results in section 4 are those of the commits named there.
 
@@ -152,6 +158,59 @@ What was run after the fixes of T21 to T25, on the same day and machine, with th
 | `packages/contracts` | | NOT RUN again, nothing in it changed |
 | `aarch64` Linux | | NOT RUN |
 
+What was run for T26, on the same day and machine, with the code of its commit, `106e4032`. It changes one test and nothing else.
+
+| Check | Exit code | Result |
+| --- | --- | --- |
+| `go vet ./...` and `go test -race -count=1 -v ./...` | 0 | PASS, 447 tests and subtests, none skipped |
+| The tests of the outbox five times with and five times without the race detector | 0 | PASS |
+| The old test with 60 ms of delay added | 1 | It fails, as in the hosted run |
+| The new test with 60 ms of delay eight times, and with 2 s | 0 | PASS |
+| Three parts of the relay taken away, one at a time: the pause, keeping the event, and the end after the last try | 1 each | PASS, a test fails every time |
+
+Hosted CI on x86-64 Linux passed on `f7cdcfc3`, `106e4032` and the merged head `e01acdb6`, each at the first attempt, with all 21 jobs. On `d4be1d4f` the runtime job failed for T26, and that job was not repeated.
+
+What was run for the acceptance, on 2026-12-25 on macOS (arm64) with a throwaway PostgreSQL 16. The first part is the merged commit `a8fb9750`, on battery.
+
+| Check | Exit code | Result |
+| --- | --- | --- |
+| `go vet ./...`, `make fmt-check lint-proto generate-check licenses staticcheck` | 0 | PASS |
+| `go test -race -count=1 -v ./...` | 0 | PASS, 20 packages with tests, 447 tests and subtests, none skipped |
+| Random sequences of starts, stops, resumes, holds and crashes | 0 | PASS, 200 |
+| `make fuzz`, three targets for 15 s each | 0 | PASS |
+| `runtimectl contract-test` for the fake and the local backend | 0 | PASS, 0 failed in each |
+| `make breaking` against `f7cdcfc3` | 0 | PASS |
+| The same check with one field taken out of a contract | 100 | PASS, it has to fail |
+| Tests of `packages/contracts` | 0 | PASS, 766 tests |
+| 4A-N05, 4A-N06, 4A-N07, with `fsync` off | 0 | 74 of 74 paths refused and no read left the workspace during 2,499 swaps; 2.7 s and 2.0 s; at most 11.3 MiB |
+
+An independent check of the acceptance then asked for a test of the two marks that are stored with an artifact. Two more gaps were found on the way: no test showed that a degraded backend still gets work, or that a backend whose tenancy or architecture is not verified is never chosen by itself. The code was right in all three cases and is unchanged. The second part was run with these tests, at `da836f0a`, on AC (charging).
+
+| Check | Exit code | Result |
+| --- | --- | --- |
+| `go vet` and `go test -race -count=1 -v`, for `internal/domain` and `internal/broker` | 0 | PASS, 74 tests and subtests, none skipped |
+| Six parts taken away, one at a time: two of the marks, two for a degraded backend, tenancy, architecture | 1 each | PASS, a test fails every time |
+| 4A-N01, 4A-N03, 4A-N04, with `fsync` on | 0 | One run from 100 calls; 10,010 events read again from 100 places in 2.0 s; 4 runs reconciled 0.7 s after the worker came back |
+| `aarch64` Linux | | NOT RUN |
+
+What was run for T27 and T28, on 2026-12-26 on the same machine, on AC (charged). The independent check asked for T27 to be fixed before the acceptance, and named the mistakes that the tests have to notice. The first part is `72137732`, the commit with both corrections.
+
+| Check | Exit code | Result |
+| --- | --- | --- |
+| `go vet ./...`, `make fmt-check staticcheck` | 0 | PASS |
+| `go test -race -count=1 -v ./...` | 0 | PASS, 20 packages with tests, 453 tests and subtests, none skipped |
+| The three new tests ten times with the race detector | 1 | **FAIL.** Two passed in all ten rounds, `TestPatienceCountsFromTheBreak` failed in 6 of 10 |
+| Ten mistakes, one at a time: four for T27, four for T28, two in the same function | 1 each | PASS, a test fails every time |
+
+The failure was a mistake in the test. It sets back the time of a run by an hour, and did so for every run in its database. If the second run of the test was lost at that moment, the broker gave up waiting for its worker, as it should. Now only the waiting run is set back. The broker is unchanged. The second part is `d894c917`, the commit with this correction.
+
+| Check | Exit code | Result |
+| --- | --- | --- |
+| `go vet` and `go test -race -count=1 -v`, for `internal/broker` | 0 | PASS, 72 tests and subtests, none skipped |
+| The three new tests 30 times with the race detector | 0 | PASS, 30 of 30 each |
+| The four mistakes for T28 again | 1 each | PASS, `TestPatienceCountsFromTheBreak` fails every time |
+| `aarch64` Linux | | NOT RUN |
+
 ## 6A. Deferred capabilities review
 
 Not reconciled here: the register belongs to the coordinating session. Proposed for it: `DC-SEN-052` names "the sandbox rule at Phase 4A", but 4A has no sandbox, so the rule about `io_uring` belongs to 4C. The limits of section 6 need entries.
@@ -162,11 +221,11 @@ NOT APPLICABLE. The lab was not used. The disposable PostgreSQL cluster on the M
 
 ## 8. Commit and PR status
 
-| PR                                                         | Head SHA                                             | CI on head           | Merge method | Merge SHA | State                               |
-| ---------------------------------------------------------- | ---------------------------------------------------- | -------------------- | ------------ | --------- | ----------------------------------- |
-| [#57](https://github.com/officialjwise/AgentForge/pull/57) | See the pull request | See the pull request |              |           | Draft, waits for the owner's review |
+| PR | Head SHA | CI on head | Merge method | Merge SHA | State |
+| --- | --- | --- | --- | --- | --- |
+| [#57](https://github.com/officialjwise/AgentForge/pull/57) | `e01acdb6` | [21 of 21 jobs passed](https://github.com/officialjwise/AgentForge/actions/runs/51847721759), first attempt | Merge commit | `a8fb9750`, with the same files as the head | Merged on 2026-12-25, not accepted |
 
-This session does not merge it.
+The coordinating session merged it, after an independent review of this head. Since then `main` has Protobuf contracts, so `make breaking` compares with them.
 
 ## 9. Open owner decisions
 
@@ -193,4 +252,4 @@ For 4B: `opus` at `high`, as in `prompts/MODEL-STRATEGY.md`.
 
 ## 12. Next-session instruction
 
-> Review the pull request of Phase 4A. Do not start 4B before Daniel has accepted 4A.
+> Phase 4B starts only once the whole Phase 3 gate has passed, evidence items included, and an independent check has confirmed it. The exception that let 4A start early does not cover it. Until 4C every run is synthetic test work, and nothing is isolated.

@@ -21,6 +21,8 @@ export interface Behaviour {
   readonly says?: string;
   // An authenticated request is refused with this code.
   readonly refuses?: string;
+  // Its own record of the refusal could not be written.
+  readonly unrecorded?: true;
   // The exit code for a code that the contract does not have.
   readonly exit?: number;
   // Milliseconds before it goes on.

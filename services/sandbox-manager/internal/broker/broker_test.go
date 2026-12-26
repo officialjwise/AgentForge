@@ -69,6 +69,12 @@ func TestRunToTheEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 4A-F14. Nobody has looked through the output yet, and nobody has asked for it to be kept longer.
+	var marks []string
+	if err := b.db.Owner.QueryRow(t.Context(), "SELECT array_agg(redaction_state||'/'||retention_class) FROM runtime.artifacts").Scan(&marks); err != nil {
+		t.Fatal(err)
+	}
+	same(t, "what is stored about the artifact", marks, "not_reviewed/standard")
 	if space, _, err := b.b.Workspace(t.Context(), b.tenant, w); err != nil || space.State != statemachine.WorkspaceIdle {
 		t.Errorf("the workspace is %s, %v", space.State, err)
 	}
@@ -255,6 +261,172 @@ func TestDecisionExpiresWhileWaiting(t *testing.T) {
 	if n := len(a.Starts()); n != 0 {
 		t.Errorf("%d attempts were started", n)
 	}
+}
+
+// A decision can end while a start waits for the locks of the limits. The test holds one of them until
+// the broker waits for it, and only then ends the decision, so nothing depends on how fast anything is.
+func TestDecisionEndsBehindLock(t *testing.T) {
+	const tenants, backends = "runtime.tenant_scopes", "runtime.backends"
+	for name, c := range map[string]struct {
+		table string
+		ends  bool
+	}{
+		"the lock of the organization":      {tenants, true},
+		"the lock of the backend":           {backends, true},
+		"a decision that goes on is enough": {backends, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Without the health and the sweep nobody but the run waits for the lock.
+			b, a, _, w := simple(t, func(c *Config) { c.Health, c.Sweep = time.Hour, time.Hour })
+			ctx := t.Context()
+			held, err := b.db.Owner.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer held.Rollback(context.Background())
+			if _, err := held.Exec(ctx, "SELECT 1 FROM "+c.table+" FOR NO KEY UPDATE"); err != nil {
+				t.Fatal(err)
+			}
+			run := b.run(w, "true")
+			b.until("the start waits for the lock", func() bool {
+				var waits bool
+				err := b.db.Owner.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid)))", held.Conn().PgConn().PID()).Scan(&waits)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return waits
+			})
+			until := "clock_timestamp()"
+			if !c.ends {
+				until += "+interval '1 hour'"
+			}
+			if _, err := b.db.Owner.Exec(ctx, "UPDATE runtime.run_attempts SET valid_until="+until); err != nil {
+				t.Fatal(err)
+			}
+			if err := held.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if !c.ends {
+				b.closes(run, domain.Succeeded)
+				once(t, a)
+				return
+			}
+			if r := b.closes(run, ""); r.Reason != domain.DecisionRequired || r.Last.State != statemachine.AttemptNotStarted {
+				t.Errorf("%s, %s", r.Reason, r.Last.State)
+			}
+			if n := len(a.Starts()); n != 0 {
+				t.Errorf("%d attempts were started", n)
+			}
+		})
+	}
+}
+
+// A run that waits for a place does not wait longer than its decision lasts, even if no place gets free.
+func TestDecisionEndsWithoutPlace(t *testing.T) {
+	b, a, _, w := simple(t, func(c *Config) { c.PerTenant = 1 })
+	busy := b.run(w, "sleep", "30")
+	b.reaches(busy, statemachine.RunRunning)
+	run := b.run(w, "true")
+	if _, err := b.db.Owner.Exec(t.Context(), "UPDATE runtime.run_attempts SET valid_until=clock_timestamp() WHERE state='created'"); err != nil {
+		t.Fatal(err)
+	}
+	if r := b.closes(run, ""); r.Reason != domain.DecisionRequired || r.Last.State != statemachine.AttemptNotStarted {
+		t.Errorf("%s, %s", r.Reason, r.Last.State)
+	}
+	if r := b.look(busy); r.State != statemachine.RunRunning {
+		t.Errorf("the other run is %s", r.State)
+	}
+	b.cancel(busy, domain.Graceful)
+	b.closes(busy, domain.Cancelled)
+	if n := len(a.Starts()); n != 1 {
+		t.Errorf("%d attempts were started", n)
+	}
+}
+
+// The patience with a missing backend counts from the moment a run finds it missing, however long the
+// run has waited before. The test takes the steps of the driver itself, so it also decides when they
+// happen. A new driver knows nothing of earlier times, like that of a broker that has just started.
+func TestPatienceCountsFromTheBreak(t *testing.T) {
+	b, a, c, w := simple(t, func(c *Config) { c.PerTenant = 1 })
+	other := b.workspace(b.backendID())
+	run := b.run(w, "false")
+	r := b.closes(run, domain.Failed)
+	d := &driver{b: b.b, tenant: b.tenant, run: run, wake: make(chan struct{}, 1)}
+	b.until("the driver of the broker has left", func() bool {
+		b.b.mu.Lock()
+		defer b.b.mu.Unlock()
+		if b.b.drivers[run] != nil {
+			return false
+		}
+		b.b.drivers[run] = d.wake
+		return true
+	})
+	step := func() store.Run {
+		t.Helper()
+		select {
+		case d.wake <- struct{}{}: // So the step does not pause.
+		default:
+		}
+		if _, err := d.step(); err != nil {
+			t.Fatal(err)
+		}
+		return b.look(run)
+	}
+	// resumed starts another attempt while the backend is away, and takes its first step an hour later.
+	resumed := func() {
+		t.Helper()
+		if _, err := b.b.ResumeRun(t.Context(), b.tenant, run, r.Last.ID, b.decide(policy.ResumeRun, run, r.SpecHash)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.db.Owner.Exec(t.Context(), "UPDATE runtime.runs SET state_since=state_since-interval '1 hour' WHERE state='accepted'"); err != nil {
+			t.Fatal(err)
+		}
+		if r = step(); r.State != statemachine.RunAccepted {
+			t.Fatalf("a run that has waited for an hour is %s (%s) at the first look without a backend", r.State, r.Reason)
+		}
+	}
+	ends := func() {
+		t.Helper()
+		for limit := time.Now().Add(40 * time.Second); r.State != statemachine.RunClosed; r = step() {
+			if time.Now().After(limit) {
+				t.Fatalf("the run is still %s", r.State)
+			}
+		}
+	}
+
+	// A short break, while another run has the only place.
+	busy := b.run(other, "sleep", "30")
+	b.reaches(busy, statemachine.RunRunning)
+	c.cut()
+	resumed()
+	_, c = b.attach("one", a)
+	if r = step(); r.State != statemachine.RunAccepted || !d.missing.IsZero() {
+		t.Errorf("the backend is back: %s, missing since %v", r.State, d.missing)
+	}
+	b.cancel(busy, domain.Graceful)
+	b.closes(busy, domain.Cancelled)
+	ends()
+	if r.Result != domain.Failed || r.Last.No != 2 || len(a.Starts()) != 3 {
+		t.Errorf("after a short break: %q, attempt %d, %d starts", r.Result, r.Last.No, len(a.Starts()))
+	}
+
+	c.cut()
+	resumed()
+	d.missing = d.missing.Add(-b.b.Patience) // The break lasts too long.
+	if r = step(); r.State != statemachine.RunFailed || r.Reason != domain.BackendUnavailable {
+		t.Errorf("after a long break: %s, %s", r.State, r.Reason)
+	}
+	_, c = b.attach("one", a)
+	ends()
+
+	c.cut()
+	resumed() // The next attempt has a patience of its own.
+	b.attach("one", a)
+	ends()
+	if r.Result != domain.Failed || len(a.Starts()) != 4 {
+		t.Errorf("after another short break: %q, %d starts", r.Result, len(a.Starts()))
+	}
+	once(t, a)
 }
 
 func (b *bench) cancel(run string, mode domain.CancelMode) store.Run {
@@ -1621,6 +1793,16 @@ func TestAttach(t *testing.T) {
 	_, err = b.b.Attach(t.Context(), auth.Worker{Tenant: b.tenant, Name: "empty", Kind: domain.Fake}, wire, wire.gone)
 	refuses(t, "an empty report", err, domain.Invalid)
 
+	// 4A-F03. A backend that is not quite well says so, and still takes work.
+	a.SetHealth(domain.Health{State: domain.Degraded, ReasonCodes: []string{"test.slow"}})
+	b.until("it is stored as degraded", func() bool {
+		var state string
+		err := b.db.Owner.QueryRow(t.Context(), "SELECT status||':'||connected FROM runtime.backends WHERE name='one'").Scan(&state)
+		return err == nil && state == "degraded:true"
+	})
+	if _, err := b.b.CreateWorkspace(t.Context(), b.tenant, b.workspaceRequest(id, domain.Trusted)); err != nil {
+		t.Errorf("a workspace on a degraded backend: %v", err)
+	}
 	a.SetHealth(domain.Health{State: domain.Unavailable, ReasonCodes: []string{"test"}})
 	_, err = b.b.CreateWorkspace(t.Context(), b.tenant, b.workspaceRequest(id, domain.Trusted))
 	refuses(t, "a workspace on a backend that is not well", err, domain.BackendUnavailable)

@@ -48,6 +48,9 @@ type driver struct {
 	doubted *connection
 	// looks counts how often a worker was asked in vain whether a process is left.
 	looks int
+	// missing is since when an accepted run finds its backend missing. It is not stored: after a restart
+	// of the broker every worker has to come back first, so the time begins anew.
+	missing time.Time
 }
 
 func (d *driver) doubt(c *connection) {
@@ -127,6 +130,9 @@ func (d *driver) step() (closed bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	if r.State != statemachine.RunAccepted {
+		d.missing = time.Time{}
+	}
 	switch r.State {
 	case statemachine.RunAccepted:
 		return false, d.dispatch(r)
@@ -154,8 +160,13 @@ var errWait = errors.New("not yet")
 func (d *driver) dispatch(r store.Run) error {
 	changes := d.b.changes()
 	conn, err := d.b.usable(d.b.ctx, r.Backend)
-	if err != nil {
-		if left := time.Until(r.Since.Add(d.b.Patience)); left > 0 {
+	if err == nil {
+		d.missing = time.Time{}
+	} else {
+		if d.missing.IsZero() {
+			d.missing = time.Now()
+		}
+		if left := time.Until(d.missing.Add(d.b.Patience)); left > 0 {
 			d.b.wait(min(left, time.Second), d.wake, changes)
 			return nil
 		}
@@ -169,7 +180,10 @@ func (d *driver) dispatch(r store.Run) error {
 		if conn == nil {
 			return no(domain.BackendUnavailable)
 		}
-		if until := r.Last.Until; until != nil && !time.Now().Before(*until) {
+		// Here for a run that goes on waiting. For one that starts, the look after the locks counts.
+		if over, err := tx.Over(ctx, r.Last.ID); err != nil {
+			return err
+		} else if over {
 			return no(domain.DecisionRequired)
 		}
 		w, err := tx.Workspace(ctx, r.Workspace)
@@ -197,6 +211,13 @@ func (d *driver) dispatch(r store.Run) error {
 		}
 		if !free {
 			return errWait
+		}
+		// The transaction may have waited for its locks. Now it holds all of them, so nothing but the
+		// start itself comes after this look.
+		if over, err := tx.Over(ctx, r.Last.ID); err != nil {
+			return err
+		} else if over {
+			return no(domain.DecisionRequired)
 		}
 		r.Last.Journal = conn.journal
 		if err := tx.Move(ctx, r, "R2", store.Outcome{}); err != nil {
