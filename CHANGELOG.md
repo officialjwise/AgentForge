@@ -6,6 +6,13 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Traceability of Phase 2A: vetted cryptography and named tests (2026-12-26)
+
+- Records only. The row of NFR-SEC-002 names the Phase 2A code, the tests of the key and signature rules and
+  a dependency review: OpenSSL is the only cryptographic library in `native/evidence-integrity`, with no
+  hand-written primitive. Its Phase 2A part is In progress; keys in production come later.
+- The rows of FR-FOR-001, NFR-FOR-001 and FR-EVD-004 name their tests.
+
 ### Two more tests of the evidence vault, and the records of Phase 2A (2026-12-25)
 
 - Tests only. A value that stands in for "unknown" is refused when evidence arrives, and a source cannot put
