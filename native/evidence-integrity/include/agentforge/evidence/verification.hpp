@@ -77,9 +77,27 @@ enum class ReasonCode : std::uint8_t {
   stream_end_unclean,
   stream_end_unknown,
   stream_end_not_reported,
+  // Export bundles (appended by Phase 2C; ADR-0053).
+  tenant_mismatch,  // failed: an object names another tenant than the export or the trust file
+  record_missing_in_scope,  // failed: the ledger shows a record of the export that the bundle does
+                            // not hold
+  replay_detected,          // failed: one source record under two evidence IDs
+  pinned_checkpoint_mismatch,  // failed: the bundle contradicts a checkpoint pinned in the trust
+                               // file
+  checkpoint_missing,          // unverifiable: a checkpoint that is named or needed is not supplied
+  anchor_missing,              // unverifiable: a checkpoint without a receipt
+  custody_record_missing,      // unverifiable: a step that leaves a custody record shows none
+  original_disposed,           // unverifiable: the original bytes were disposed of after ingestion
+  derived_fields_unverifiable,  // unverifiable: a redacted record cannot be hashed again
+  batch_unsigned,               // unverifiable: nobody signed the batch
+  records_outside_export,       // warning: the batch also holds records that the export leaves out
+  entries_elided,               // warning: ledger entries whose content the vault left out
+  key_record_differs,           // warning: the bundle describes a trusted key differently
+  not_understood,               // unverifiable: a type or version this verifier does not know
+  tenant_unchecked,             // warning: the reader named no tenant to compare with
 };
 
-inline constexpr std::array<std::string_view, 49> kReasonCodeNames{
+inline constexpr std::array<std::string_view, 64> kReasonCodeNames{
     "signature_valid",
     "key_retired_within_grace",
     "key_retired_proven_before",
@@ -129,6 +147,21 @@ inline constexpr std::array<std::string_view, 49> kReasonCodeNames{
     "stream_end_unclean",
     "stream_end_unknown",
     "stream_end_not_reported",
+    "tenant_mismatch",
+    "record_missing_in_scope",
+    "replay_detected",
+    "pinned_checkpoint_mismatch",
+    "checkpoint_missing",
+    "anchor_missing",
+    "custody_record_missing",
+    "original_disposed",
+    "derived_fields_unverifiable",
+    "batch_unsigned",
+    "records_outside_export",
+    "entries_elided",
+    "key_record_differs",
+    "not_understood",
+    "tenant_unchecked",
 };
 
 [[nodiscard]] std::string_view to_string(VerificationStatus status) noexcept;

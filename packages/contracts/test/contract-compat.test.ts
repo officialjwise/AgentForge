@@ -61,6 +61,8 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
     "9afecbdee41f7ed90c04a9494e97252eb77b2d3749993658cb1f8cbf8f36df5d",
   "evidence/released/source-record.v1.0.schema.json":
     "d2d424475db78fc53be274e77be151805dd95edf9bceb760a2212043396f4d0c",
+  "evidence/released/trust.v1.0.schema.json":
+    "b049f99517aa3bb98620ac6a697906d970ea99d0aee7527c6b5db2b7c9757908",
   "evidence/released/verification-report.v1.0.schema.json":
     "37a57e3cdf61f54f9c5e7408e3664c54f40a28030b8fc264eef747e61bcde808",
   "evidence-access/released/access-request.v1.0.schema.json":
@@ -229,6 +231,7 @@ describe("released contract snapshots (NFR-EVD-001)", () => {
       "evidence/retention-policy.v1",
       "evidence/service-key-record.v1",
       "evidence/source-record.v1",
+      "evidence/trust.v1",
       "evidence/verification-report.v1",
       "evidence-access/access-request.v1",
       "evidence-access/access-response.v1",

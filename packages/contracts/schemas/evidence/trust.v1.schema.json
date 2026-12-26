@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence:trust:v1",
+  "title": "AgentForge evidence trust file v1 (draft)",
+  "description": "What a reader of an export bundle trusts, stated by the reader and obtained apart from the bundle: the public keys it accepts, the tenant it expects and checkpoints it holds a copy of. The offline verifier takes nothing of this from the bundle (ADR-0053). A key counts only with the purpose, the owner, the validity and the status that this file states; the records in a bundle's key-records.jsonl are for information. A pinned checkpoint is the only thing that shows a history rewritten by whoever holds the vault's own keys, because the receipts in a bundle are the vault's own statements. The file is no signed document: whoever can change it decides what is trusted, so it is kept and passed on as carefully as the reader's conclusions need. It holds no private key. Readers also enforce: every key record's own rules (evidence/key-record.v1); no key_id twice; no ledger position pinned twice; position at most 18446744073709551615.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/.",
+  "type": "object",
+  "required": [
+    "trust_version",
+    "policy_version",
+    "expected_tenant_id",
+    "keys",
+    "pinned_checkpoints"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "trust_version": {
+      "const": "1"
+    },
+    "policy_version": {
+      "description": "The verification policy the reader expects (ADR-0025). A verifier that has another one refuses the file.",
+      "const": "1"
+    },
+    "expected_tenant_id": {
+      "description": "The tenant whose evidence the reader expects, or null when the reader does not know it. With null the report says that nobody checked it.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "keys": {
+      "description": "Each valid against evidence/key-record.v1.schema.json.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1024,
+      "items": {
+        "type": "object"
+      }
+    },
+    "pinned_checkpoints": {
+      "description": "Checkpoints the reader has from an independent copy. Empty when there is none: a rewrite of the whole vault then cannot be seen, and the report says so.",
+      "type": "array",
+      "maxItems": 1024,
+      "items": {
+        "type": "object",
+        "required": [
+          "ledger_id",
+          "position",
+          "checkpoint_hash"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "ledger_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+          },
+          "position": {
+            "description": "Number of entries the checkpoint covers, from 1.",
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,19}$"
+          },
+          "checkpoint_hash": {
+            "description": "H(agentforge/evidence/v1/checkpoint, canonical(checkpoint)).",
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        }
+      }
+    }
+  }
+}
