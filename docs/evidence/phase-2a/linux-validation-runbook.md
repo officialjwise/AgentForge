@@ -203,7 +203,7 @@ Expected: the compiler line names `clang++-18`; 99 of 99; 0 lines with a sanitiz
 
 **Time limits.** The limits that apply are the ones the build gives each test: 300 s for every discovered test, 120 s for the generator comparison and for each corpus replay. `ctest --timeout` sets a limit only for tests that have none, so it changes nothing here and this revision does not pass it. A test that reaches its limit is a FAIL (section 10).
 
-**GCC is not part of this section.** On 2026-12-22 the same preset built with the guest's GCC 13.3.0 passed 96 of 99 tests and hit the time limit on three, with no sanitizer report; the cost came from `detect_stack_use_after_return=1` and is unexplained (evidence record, 9.3; deferred-capabilities register, DC-VAL-007). That step is recorded as a FAIL and stays one. A GCC sanitizer build made for that investigation uses its own tree (`-B build/asan-gcc`) and is recorded as a diagnostic, never as step 32.
+**GCC is not part of this section.** On 2026-12-22 the same preset built with the guest's GCC 13.3.0 passed 96 of 99 tests and hit the time limit on three, with no sanitizer report; the cost came from `detect_stack_use_after_return=1` and is unexplained (evidence record, 9.3; DC-VAL-007, recorded in coordination records not yet published). That step is recorded as a FAIL and stays one. A GCC sanitizer build made for that investigation uses its own tree (`-B build/asan-gcc`) and is recorded as a diagnostic, never as step 32.
 
 ## 7. TSan, separately
 

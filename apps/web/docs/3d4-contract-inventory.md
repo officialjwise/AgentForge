@@ -130,11 +130,11 @@ Checked one by one against the schemas, not the prose (private script; summary h
 | Operation | Forge Web use | Status |
 |---|---|---|
 | `GET/POST /orgs/{org_id}/projects`, `GET .../projects/{project_id}` | Projects list, create, detail | drawn |
-| `PATCH .../projects/{project_id}` | Edit name, description, visibility | not drawn |
-| `POST .../archive`, `POST .../restore` | Archive and restore | partial: restore drawn on the project page (S5, S10); archive not drawn |
-| `GET .../projects/{project_id}/members`, `PUT/DELETE .../members/{user_id}` | Project access (409 `archived`) | not drawn |
+| `PATCH .../projects/{project_id}` | Edit name, description, visibility | live app: the project page (`If-Match`, 412) |
+| `POST .../archive`, `POST .../restore` | Archive and restore | live app: both on the project page; the preview draws restore (S5, S10) |
+| `GET .../projects/{project_id}/members`, `PUT/DELETE .../members/{user_id}` | Project access (409 `archived`) | live app: the project page; not in the preview |
 | `GET .../environments` | Environments page | partial (C5) |
-| `POST/PATCH/DELETE .../environments[/{environment_id}]` | Create, rename, delete an environment (409 `archived`) | not drawn |
+| `POST/PATCH/DELETE .../environments[/{environment_id}]` | Create, rename, delete an environment (409 `archived`) | live app: the project page; not in the preview |
 
 ### API access, settings, usage, audit
 
