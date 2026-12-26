@@ -73,7 +73,11 @@ describe("the planned workspace pages", () => {
 });
 
 describe("the planned page route", () => {
-  beforeEach(() => nav.notFound.mockClear());
+  // A block, not an arrow that returns: vitest runs a function returned from beforeEach as a
+  // teardown, and mockClear returns the mock, which throws.
+  beforeEach(() => {
+    nav.notFound.mockClear();
+  });
 
   it("answers a planned address with its page", async () => {
     const element = await Page({ params: Promise.resolve({ org: "team-1", section: "tasks" }) });
