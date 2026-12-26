@@ -62,7 +62,8 @@ export function LivePeoplePanel({ item }: { item: readonly string[] }) {
   );
 }
 
-function OrganizationScopeLine() {
+/** Says who a change on this page reaches: everyone in the organization. */
+export function OrganizationScopeLine() {
   const org = useLiveOrganization();
   return (
     <p className="sd-scope" data-scope="organization">
