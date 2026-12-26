@@ -18,9 +18,11 @@ ALTER TABLE control.evidence_access_outcomes
  ADD CONSTRAINT duration_of_a_process CHECK ((process_end IS NULL)=(duration_ms IS NULL)),
  ADD CONSTRAINT one_custody_record CHECK (custody_id IS NULL OR refusal_custody_id IS NULL),
  ADD CONSTRAINT refused_by_the_store CHECK (refusal_custody_id IS NULL OR outcome<>'completed'),
- -- Only a program that ended well can have delivered an answer.
+ -- Only a program that ended well can have delivered an answer. One that was stopped has no exit code, and
+ -- a check that comes out as unknown would let it pass.
  ADD CONSTRAINT delivered_whole
-  CHECK (process_end IS NULL OR (custody_id IS NULL AND outcome<>'completed') OR process_exit=0);
+  CHECK (process_end IS NULL OR (custody_id IS NULL AND outcome<>'completed')
+   OR process_exit IS NOT DISTINCT FROM 0);
 -- What the store has to be told: that nobody knows how an access of this service ended. A row comes in the
 -- transaction that writes the unknown outcome and leaves in the one that writes how the last try ended.
 CREATE TABLE control.vault_statements_due (
