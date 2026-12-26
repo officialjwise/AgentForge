@@ -25,7 +25,8 @@ function begin(program: string, args: readonly string[]) {
     // Detached makes it the first of a group of its own, and the group is what gets ended.
     const child = spawn(program, args, {
       cwd: "/",
-      env: {},
+      // Node hands this one of its own settings to every child, unless it is named here.
+      env: { NODE_V8_COVERAGE: undefined },
       detached: true,
       stdio: ["pipe", "pipe", "ignore"],
     });
