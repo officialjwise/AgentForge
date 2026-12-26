@@ -241,6 +241,8 @@ TEST_F(VerifyToolTest, GraphAndTimelineTakeTheirOwnOptionsOnly) {
     EXPECT_EQ(run(wrong).status, 64) << wrong.back();
   }
   EXPECT_EQ(run(as("graph", {"--out", out, "--mermaid", out})).status, 74);
+  EXPECT_EQ(run(as("graph", {"--out", out, "--report", out + ".partial"})).status, 74);
+  EXPECT_FALSE(fs::exists(out + ".partial"));
   EXPECT_EQ(run(as("graph", {"--out", directory_.at("bundle/x.json")})).status, 74);
   EXPECT_FALSE(fs::exists(out));
 }

@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <functional>
 #include <map>
-#include <set>
 #include <tuple>
 #include <utility>
 
@@ -22,13 +21,41 @@ using evidence::JsonValue;
 
 constexpr std::string_view kGraphVersion = "1";
 
-/// Everything known about one process, from all records.
+/// Everything known about one process, from all records. What a verified record states is told
+/// apart from the rest.
 struct ProcessView {
+  struct Exit {
+    std::optional<std::int64_t> raw_code;
+    bool is_verified = false;
+  };
   ProcessFact identity;
-  std::set<std::string> task_names;
-  std::set<std::string> execs;
-  std::map<std::string, std::optional<std::int64_t>> exits;
+  /// With whether a verified record states it.
+  std::map<std::string, bool> task_names;
+  std::map<std::string, bool> execs;
+  std::map<std::string, Exit> exits;
+  bool is_verified = false;
+  /// From verified records alone when there are any about the process itself.
   bool has_unresolved_workload = false;
+  bool is_seen_verified = false;
+
+  /// Does any record show it, as far as a record of this standing may rely on it?
+  [[nodiscard]] bool has_exec(bool only_verified) const {
+    return std::ranges::any_of(
+        execs, [only_verified](const auto& exec) { return exec.second || !only_verified; });
+  }
+};
+
+/// What became of a socket, and whether a verified record says so.
+struct SocketView {
+  struct Outcome {
+    bool is_stated = false;
+    bool is_verified = false;
+    [[nodiscard]] bool holds_for(bool verified_record) const {
+      return verified_record ? is_verified : is_stated;
+    }
+  };
+  Outcome established;
+  Outcome failed;
 };
 
 struct Backing {
@@ -58,7 +85,11 @@ class GraphBuilder {
       }
     }
     std::ranges::sort(graph_.excluded_ids);
-    std::ranges::sort(records, {}, &Record::evidence_id);
+    // Verified records come first: where two name the same thing, their words are taken.
+    std::ranges::sort(records, [](const Record* left, const Record* right) {
+      return std::pair(!is_verified(*left), left->evidence_id) <
+             std::pair(!is_verified(*right), right->evidence_id);
+    });
     std::vector<std::pair<const Record*, Mapped>> mapped;
     mapped.reserve(records.size());
     for (const auto* record : records) {
@@ -81,32 +112,52 @@ class GraphBuilder {
   }
 
  private:
+  [[nodiscard]] static bool is_verified(const Record& record) {
+    return record.standing == Standing::verified;
+  }
+
   /// Nodes, processes and what became of every socket: all of it before the first edge.
   void learn(const Record& record, Mapped& facts) {
     for (auto& node : facts.nodes) {
       const auto id = node.id;
-      nodes_.emplace(id, std::move(node));
+      auto& known = nodes_.emplace(id, std::move(node)).first->second;
+      known.is_verified = known.is_verified || is_verified(record);
     }
     for (const auto& fact : facts.processes) {
       auto& view =
           processes_.try_emplace(fact.node_id, ProcessView{.identity = fact}).first->second;
-      if (fact.task_name.has_value()) {
-        view.task_names.insert(*fact.task_name);
-      }
-      if (fact.kind == ProcessFact::Kind::exec) {
-        view.execs.insert(record.evidence_id);
-      } else if (fact.kind == ProcessFact::Kind::exit) {
-        view.exits.emplace(record.evidence_id, fact.raw_exit_code);
-      }
-      view.has_unresolved_workload |= fact.has_unresolved_workload;
+      learn_process(record, fact, view);
     }
     if (facts.socket.has_value()) {
+      auto& socket = sockets_[*facts.socket];
       if (facts.unmapped == "connection_not_established") {
-        failed_.insert(*facts.socket);
+        note(socket.failed, record);
       } else if (is_connection(facts)) {
-        established_.insert(*facts.socket);
+        note(socket.established, record);
       }
     }
+  }
+  static void learn_process(const Record& record, const ProcessFact& fact, ProcessView& view) {
+    const bool verified = is_verified(record);
+    view.is_verified = view.is_verified || verified;
+    if (fact.task_name.has_value()) {
+      auto& name = view.task_names[*fact.task_name];
+      name = name || verified;
+    }
+    if (fact.kind == ProcessFact::Kind::exec) {
+      view.execs.emplace(record.evidence_id, verified);
+    } else if (fact.kind == ProcessFact::Kind::exit) {
+      view.exits.emplace(record.evidence_id, ProcessView::Exit{.raw_code = fact.raw_exit_code,
+                                                               .is_verified = verified});
+    }
+    if (fact.kind != ProcessFact::Kind::named_as_parent && (verified || !view.is_seen_verified)) {
+      view.is_seen_verified = verified;  // Verified records come first.
+      view.has_unresolved_workload = view.has_unresolved_workload || fact.has_unresolved_workload;
+    }
+  }
+  static void note(SocketView::Outcome& outcome, const Record& record) {
+    outcome.is_stated = true;
+    outcome.is_verified = outcome.is_verified || is_verified(record);
   }
   [[nodiscard]] static bool is_connection(const Mapped& facts) {
     return std::ranges::any_of(facts.assertions, [](const Assertion& assertion) {
@@ -115,18 +166,22 @@ class GraphBuilder {
   }
 
   [[nodiscard]] bool connect(const Record& record, Mapped& facts) {
+    // A verified record is completed by verified ones only.
+    const bool verified = is_verified(record);
     for (auto& assertion : facts.assertions) {
-      if (assertion.type == EdgeType::started_by && processes_.at(assertion.to).execs.empty()) {
+      if (assertion.type == EdgeType::started_by &&
+          !processes_.at(assertion.to).has_exec(verified)) {
         // The record names the parent, and nothing at hand shows what that process was.
         assertion.claim = Claim::unresolved;
       }
       if (assertion.method == "sensor_tcp_connect" && facts.socket.has_value()) {
         // Another event of the same socket says how the attempt ended.
-        if (failed_.contains(*facts.socket)) {
+        const auto& socket = sockets_.at(*facts.socket);
+        if (socket.failed.holds_for(verified)) {
           facts.unmapped = "connection_not_established";
           continue;
         }
-        if (established_.contains(*facts.socket)) {
+        if (socket.established.holds_for(verified)) {
           facts.unmapped = "part_of_an_established_connection";
           continue;
         }
@@ -152,10 +207,20 @@ class GraphBuilder {
 
   [[nodiscard]] static Node process_node(const std::string& id, const ProcessView& view) {
     JsonArray exits;
-    for (const auto& [evidence_id, code] : view.exits) {
-      exits.push_back(JsonValue::object(
-          {{"evidence_id", evidence_id},
-           {"raw_exit_code", code.has_value() ? JsonValue(*code) : JsonValue()}}));
+    for (const auto& [evidence_id, exit] : view.exits) {
+      exits.push_back(
+          JsonValue::object({{"evidence_id", evidence_id},
+                             {"is_verified", exit.is_verified},
+                             {"raw_exit_code", exit.raw_code.has_value() ? JsonValue(*exit.raw_code)
+                                                                         : JsonValue()}}));
+    }
+    JsonArray execs;
+    for (const auto& [evidence_id, verified] : view.execs) {
+      execs.push_back(JsonValue::object({{"evidence_id", evidence_id}, {"is_verified", verified}}));
+    }
+    JsonArray names;
+    for (const auto& [name, verified] : view.task_names) {
+      names.push_back(JsonValue::object({{"name", name}, {"is_verified", verified}}));
     }
     return {.id = id,
             .type = NodeType::process,
@@ -163,20 +228,21 @@ class GraphBuilder {
                 {{"boot_id", view.identity.boot_id},
                  {"pid", view.identity.pid},
                  {"start_time_ns", evidence::to_decimal(view.identity.start_time_ns)},
-                 {"task_names", texts_to_json({view.task_names.begin(), view.task_names.end()})},
-                 {"exec_evidence_ids", texts_to_json({view.execs.begin(), view.execs.end()})},
+                 {"task_names", std::move(names)},
+                 {"execs", std::move(execs)},
                  {"exits", std::move(exits)},
-                 {"has_unresolved_workload", view.has_unresolved_workload}})};
+                 {"has_unresolved_workload", view.has_unresolved_workload}}),
+            .is_verified = view.is_verified};
   }
 
   /// The time from the first record to the last. A side that is open for one record is open for
   /// all.
-  static void cover_time(Edge& edge, const std::vector<Backing>& backings) {
+  static void cover_time(Edge& edge, const std::vector<const Record*>& records) {
     bool is_first = true;
     bool has_clock = true;
-    const auto& origin = *backings.front().record;
-    for (const auto& backing : backings) {
-      const auto& record = *backing.record;
+    const auto& origin = *records.front();
+    for (const auto* each : records) {
+      const auto& record = *each;
       const auto interval = interval_of(record);
       if (is_first) {
         edge.time = interval;
@@ -219,27 +285,36 @@ class GraphBuilder {
               .time = {},
               .monotonic = std::nullopt};
     std::vector<Support> supports;
-    // One edge has one method, so all of its records make the same claim. A rule can still be more
-    // confident of one record than of another: the least of them counts.
+    // One edge has one method, so all of its records make the same kind of claim. A rule can still
+    // be more confident of one record than of another, and one can leave open what another shows:
+    // the least of them counts. Where verified records state it, the others have no say.
+    const bool has_verified = std::ranges::any_of(
+        view.backings, [](const Backing& backing) { return is_verified(*backing.record); });
     auto confidence = Confidence::high;
     auto claim = Claim::stated;
+    std::vector<const Record*> decisive;
     for (const auto& backing : view.backings) {
       const auto& record = *backing.record;
-      const bool is_verified = record.standing == Standing::verified;
       supports.push_back({.evidence_id = record.evidence_id,
                           .source_id = record.stream.source_id,
                           .source_type = record.source_type,
                           .collector_id = record.collector_id,
-                          .is_verified = is_verified});
+                          .is_verified = is_verified(record)});
       edge.evidence_ids.push_back(record.evidence_id);
-      if (!is_verified) {
+      if (!is_verified(record)) {
         edge.unverified_ids.push_back(record.evidence_id);
+        if (has_verified) {
+          continue;
+        }
       }
       claim = std::max(claim, backing.claim);
       confidence = std::max(confidence, backing.rule_confidence);
+      decisive.push_back(&record);
     }
+    std::ranges::sort(edge.evidence_ids);
+    std::ranges::sort(edge.unverified_ids);
     edge.judgement = judge(claim, confidence, supports);
-    cover_time(edge, view.backings);
+    cover_time(edge, decisive);
     return edge;
   }
 
@@ -254,6 +329,7 @@ class GraphBuilder {
       graph_.edges.push_back(make_edge(key, std::move(view)));
     }
     for (auto& [reason, ids] : unmapped_) {
+      std::ranges::sort(ids);
       graph_.unmapped.push_back({.reason = reason, .evidence_ids = std::move(ids)});
     }
     graph_.coverage = describe_coverage(*input_);
@@ -265,9 +341,8 @@ class GraphBuilder {
   std::map<std::string, ProcessView, std::less<>> processes_;
   std::map<EdgeKey, EdgeView> edges_;
   std::map<std::string, std::vector<std::string>, std::less<>> unmapped_;
-  /// Sockets, as "process/cookie".
-  std::set<std::string, std::less<>> established_;
-  std::set<std::string, std::less<>> failed_;
+  /// By "process/cookie".
+  std::map<std::string, SocketView, std::less<>> sockets_;
 };
 
 }  // namespace
@@ -354,6 +429,7 @@ JsonValue graph_to_json(const Graph& graph, const Input& input) {
     nodes.push_back(JsonValue::object({{"id", node.id},
                                        {"kind", to_string(kind_of(node.type))},
                                        {"type", to_string(node.type)},
+                                       {"is_verified", node.is_verified},
                                        {"attributes", node.attributes}}));
   }
   JsonArray edges;

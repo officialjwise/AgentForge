@@ -1,7 +1,9 @@
 #include "agentforge/provenance/graph.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -54,14 +56,18 @@ TEST(GraphTest, AnExecStatesTheProcessItsUserItsCollectorAndItsParent) {
   ASSERT_NE(process, nullptr);
   EXPECT_EQ(testing::text(process->attributes),
             R"({"boot_id":"00000000-0000-4000-8000-00000000000a",)"
-            R"("exec_evidence_ids":["evd_a_1002"],)"
-            R"("exits":[{"evidence_id":"evd_a_1003","raw_exit_code":256}],)"
+            R"("execs":[{"evidence_id":"evd_a_1002","is_verified":true}],)"
+            R"("exits":[{"evidence_id":"evd_a_1003","is_verified":true,"raw_exit_code":256}],)"
             R"("has_unresolved_workload":false,"pid":7,"start_time_ns":"7000",)"
-            R"("task_names":["task-7"]})");
+            R"("task_names":[{"is_verified":true,"name":"task-7"}]})");
+  EXPECT_TRUE(process->is_verified);
   const auto parents = edges(graph, EdgeType::started_by);
   ASSERT_EQ(parents.size(), 1U);
   EXPECT_EQ(parents.front().from, kProcess7);
-  EXPECT_EQ(parents.front().judgement.relation, Relation::observed);
+  // The kernel can have given it another parent before the exec, so this is a conclusion.
+  EXPECT_EQ(parents.front().judgement,
+            (Judgement{.relation = Relation::inferred, .confidence = Confidence::medium}));
+  EXPECT_EQ(parents.front().method, "sensor_parent_at_exec");
   EXPECT_EQ(parents.front().evidence_ids, std::vector<std::string>{"evd_a_1002"});
   EXPECT_EQ(edges(graph, EdgeType::associated, "user:").size(), 2U);
   EXPECT_EQ(edges(graph, EdgeType::observed_by, "collector:col-a").size(), 2U);
@@ -113,6 +119,179 @@ TEST(GraphTest, UnverifiedRecordsNeverMakeAnObservation) {
     EXPECT_EQ(edge.judgement.confidence, Confidence::low);
     EXPECT_EQ(edge.unverified_ids, edge.evidence_ids);
   }
+}
+
+TEST(GraphTest, AnUnverifiableExecDoesNotShowTheParentOfAVerifiedOne) {
+  Sensor sensor;
+  sensor.exec(1, std::nullopt).standing = Standing::unverifiable;
+  sensor.exec(7, 1);
+  auto graph = graph_of(input_of(sensor.records));
+  EXPECT_EQ(edges(graph, EdgeType::started_by).front().judgement.relation, Relation::unknown);
+  EXPECT_EQ(
+      testing::text(
+          *node(graph, edges(graph, EdgeType::started_by).front().to)->attributes.find("execs")),
+      R"([{"evidence_id":"evd_a_1001","is_verified":false}])");
+
+  // The same relation from a record that is not verified itself.
+  sensor.records.back().standing = Standing::unverifiable;
+  graph = graph_of(input_of(sensor.records));
+  EXPECT_EQ(edges(graph, EdgeType::started_by).front().judgement,
+            (Judgement{.relation = Relation::inferred, .confidence = Confidence::low}));
+}
+
+TEST(GraphTest, AnUnverifiableEndDoesNotDecideAVerifiedConnect) {
+  constexpr std::string_view kConnect = R"({"operation":"tcp_connect","old_state":"close"})";
+  for (const std::string_view end :
+       {std::string_view(R"({"operation":"tcp_close","old_state":"syn_sent"})"),
+        std::string_view("{}")}) {
+    Sensor sensor;
+    sensor.network(7, kConnect);
+    sensor.network(7, end).standing = Standing::unverifiable;
+    const auto graph = graph_of(input_of(sensor.records));
+    const auto used = edges(graph, EdgeType::used);
+    const auto connect = std::ranges::find(used, "sensor_tcp_connect", &Edge::method);
+    ASSERT_NE(connect, used.end()) << end;
+    EXPECT_EQ(connect->judgement.relation, Relation::unknown);
+    for (const auto& item : graph.unmapped) {
+      EXPECT_EQ(item.evidence_ids, std::vector<std::string>{"evd_a_1002"}) << item.reason;
+    }
+  }
+}
+
+TEST(GraphTest, WhatOnlyAnUnverifiableRecordSaysAboutAProcessIsMarked) {
+  Sensor sensor;
+  sensor.exec(7, std::nullopt);
+  sensor.exit(7, 0).standing = Standing::unverifiable;
+  auto process = *sensor.records.back().event.find("process");
+  process.set("comm", "other");
+  sensor.records.back().event.set("process", process);
+  sensor.exec(8, std::nullopt).standing = Standing::unverifiable;
+  const auto graph = graph_of(input_of(sensor.records));
+  const auto& known = *node(graph, kProcess7);
+  EXPECT_TRUE(known.is_verified);
+  EXPECT_EQ(testing::text(*known.attributes.find("task_names")),
+            R"([{"is_verified":false,"name":"other"},{"is_verified":true,"name":"task-7"}])");
+  EXPECT_EQ(testing::text(*known.attributes.find("exits")),
+            R"([{"evidence_id":"evd_a_1002","is_verified":false,"raw_exit_code":0}])");
+  EXPECT_EQ(std::ranges::count_if(graph.nodes,
+                                  [](const Node& each) {
+                                    return each.type == NodeType::process && !each.is_verified;
+                                  }),
+            1);
+}
+
+/// Everything the graph says on the ground of verified records, as text.
+[[nodiscard]] std::string on_verified_ground(const Graph& graph) {
+  const auto verified_part = [](const Node& each) {
+    if (each.type != NodeType::process) {
+      return testing::text(each.attributes);
+    }
+    auto attributes = each.attributes;
+    for (const auto* name : {"task_names", "execs", "exits"}) {
+      evidence::JsonArray kept;
+      for (const auto& item : *each.attributes.find(name)->if_array()) {
+        if (*item.find("is_verified")->if_bool()) {
+          kept.push_back(item);
+        }
+      }
+      attributes.set(name, std::move(kept));
+    }
+    return testing::text(attributes);
+  };
+  const auto moment = [](const std::optional<evidence::UtcTime>& time) {
+    return time.has_value() ? evidence::format_utc(*time) : std::string("open");
+  };
+  std::string text;
+  std::vector<std::string> verified_records;
+  for (const auto& each : graph.nodes) {
+    if (each.is_verified) {
+      text += each.id + " " + verified_part(each) + "\n";
+      if (each.type == NodeType::evidence_record) {
+        verified_records.push_back(each.id.substr(std::string_view("record:").size()));
+      }
+    }
+  }
+  for (const auto& edge : graph.edges) {
+    if (edge.evidence_ids.size() == edge.unverified_ids.size()) {
+      continue;
+    }
+    text += edge.from + " " + std::string(to_string(edge.type)) + " " + edge.to + " " +
+            std::string(to_string(edge.judgement.relation)) + " " +
+            std::string(to_string(edge.judgement.confidence)) + " " + edge.method + " " +
+            testing::text(edge.attributes) + " " + moment(edge.time.from) + " " +
+            moment(edge.time.to) + " " + std::string(to_string(edge.time.basis));
+    if (edge.monotonic.has_value()) {
+      text +=
+          " " + std::to_string(edge.monotonic->first) + "-" + std::to_string(edge.monotonic->last);
+    }
+    for (const auto& id : edge.evidence_ids) {
+      text +=
+          std::ranges::find(edge.unverified_ids, id) == edge.unverified_ids.end() ? " " + id : "";
+    }
+    text += "\n";
+  }
+  for (const auto& item : graph.unmapped) {
+    for (const auto& id : item.evidence_ids) {
+      text += std::ranges::find(verified_records, id) == verified_records.end()
+                  ? ""
+                  : item.reason + " " + id + "\n";
+    }
+  }
+  return text;
+}
+
+/// Whatever somebody adds who holds no trusted key, nothing that is said on the ground of verified
+/// records changes. The liar names the same collector, boot, processes, paths and sockets.
+TEST(GraphTest, UnverifiableRecordsChangeNothingThatRestsOnVerifiedOnes) {
+  testing::Numbers numbers(97);
+  std::size_t mixed = 0;
+  for (int round = 0; round < 300; ++round) {
+    Sensor sensor;
+    for (int index = 0; index < 14; ++index) {
+      const auto pid = static_cast<int>(1 + numbers.below(4));
+      const auto at = 1 + numbers.below(1'000);
+      const auto kind = numbers.below(6);
+      const auto cookie =
+          numbers.below(2) == 0 ? R"("socket_cookie":"1")" : R"("socket_cookie":"2")";
+      const auto network = [&](std::string_view members) -> Record& {
+        return sensor.network(pid, "{" + std::string(members) + "," + cookie + "}", at);
+      };
+      auto& record =
+          kind == 0   ? sensor.exec(pid, static_cast<int>(1 + numbers.below(4)), at)
+          : kind == 1 ? sensor.exit(pid, static_cast<int>(numbers.below(3)), at)
+          : kind == 2
+              ? sensor.file(pid, numbers.below(2) == 0 ? "{}" : R"({"result":"ENOENT"})", at)
+          : kind == 3 ? network(R"("operation":"tcp_connect","old_state":"close")")
+          : kind == 4 ? network(R"("operation":"tcp_close","old_state":"syn_sent")")
+                      : network(R"("operation":"tcp_established","addr_scope":"unknown")");
+      if (numbers.below(3) != 0) {
+        record.event_time = testing::utc("2026-03-01T12:00:00Z");
+        record.event_time->seconds += static_cast<std::int64_t>(numbers.below(100));
+        record.event_uncertainty_ms = 1 + numbers.below(900);
+      }
+      if (numbers.below(5) == 0) {
+        record.event.set("workload",
+                         testing::json(numbers.below(2) == 0
+                                           ? R"({"id":null})"
+                                           : R"({"id":"w1","attribution_method":"proc_lookup"})"));
+      }
+      if (numbers.below(2) == 0) {
+        record.standing = Standing::unverifiable;
+        record.batch_id.reset();
+      }
+    }
+    auto verified_alone = sensor.records;
+    std::erase_if(verified_alone,
+                  [](const Record& each) { return each.standing != Standing::verified; });
+    const auto together = graph_of(input_of(sensor.records));
+    ASSERT_EQ(on_verified_ground(together),
+              on_verified_ground(graph_of(input_of(std::move(verified_alone)))))
+        << round;
+    mixed += static_cast<std::size_t>(std::ranges::count_if(together.edges, [](const Edge& edge) {
+      return !edge.unverified_ids.empty() && edge.unverified_ids.size() < edge.evidence_ids.size();
+    }));
+  }
+  EXPECT_GT(mixed, 100U) << "the test needs relations with records of both kinds";
 }
 
 TEST(GraphTest, AnExcludedRecordSupportsNothingAndIsNamed) {
@@ -259,6 +438,23 @@ TEST(GraphTest, AConnectionIsUsedWhenItWasEstablished) {
   }
 }
 
+/// Many ways lead to a closed socket. Only some of them begin with a connection.
+TEST(GraphTest, ACloseShowsAConnectionOnlyAfterAStateThatNeedsOne) {
+  const auto graph_after = [](const std::string& old_state) {
+    Sensor sensor;
+    sensor.network(7, R"({"operation":"tcp_close","old_state":)" + old_state + "}");
+    return graph_of(input_of(sensor.records));
+  };
+  for (const auto* state : {R"("established")", R"("close_wait")", R"("time_wait")"}) {
+    EXPECT_EQ(edges(graph_after(state), EdgeType::used).size(), 1U) << state;
+  }
+  for (const auto* state : {R"("listen")", R"("close")", R"("syn_recv")", "null"}) {
+    const auto graph = graph_after(state);
+    EXPECT_TRUE(edges(graph, EdgeType::used).empty()) << state;
+    EXPECT_EQ(without_edge(graph, "no_connection_shown").size(), 1U) << state;
+  }
+}
+
 TEST(GraphTest, OnlyAPublicAddressIsTheSameEverywhere) {
   const auto endpoints = [](std::string_view members) {
     Sensor here("a");
@@ -391,6 +587,8 @@ TEST(MermaidTest, ADrawingSaysWhatItIsWorth) {
   input.verdict = "fail";
   const auto drawn = graph_to_mermaid(graph_of(input), input, 200);
   ASSERT_TRUE(drawn);
+  EXPECT_NE(drawn.value().find("process 2 task-2 - not verified"), std::string::npos);
+  EXPECT_NE(drawn.value().find("process 3 task-3\""), std::string::npos);
   EXPECT_NE(drawn.value().find("Verdict: fail. Records left out: 1. Not verifiable: 1. Kinds of "
                                "source: not_readable synthetic_fixture."),
             std::string::npos)

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agentforge:contracts:evidence:provenance-graph:v1",
   "title": "AgentForge provenance graph v1 (draft)",
-  "description": "What the records of one evidence export state about processes, files, network endpoints, users, workloads and collectors, as a graph in the terms of W3C PROV (FR-FOR-007). Every edge names the records behind it, the method and how far it is established. The same export, trust file, options and versions give the same bytes. The graph shows what was collected: a relation that is not there is not shown not to exist. Readers also enforce: node IDs are unique; both ends of every edge are nodes of the document; every ID in unverified_evidence_ids is also in supporting_evidence_ids; no excluded record supports an edge.",
+  "description": "What the records of one evidence export state about processes, files, network endpoints, users, workloads and collectors, as a graph in the terms of W3C PROV (FR-FOR-007). Every edge names the records behind it, the method and how far it is established. The same export, trust file, options and versions give the same bytes. The graph shows what was collected: a relation that is not there is not shown not to exist. Readers also enforce: node IDs are unique; both ends of every edge are nodes of the document; every ID in unverified_evidence_ids is also in supporting_evidence_ids; no excluded record supports an edge. Leaving out every record that is not verified changes nothing that rests on verified ones.",
   "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/. Written by native/provenance-engine (ADR-0055). An output and no signed evidence object: it can be larger than the canonical profile allows for a document.",
   "type": "object",
   "required": [
@@ -306,12 +306,13 @@
         "first_sequence",
         "last_sequence",
         "evidence_id",
+        "standing",
         "details"
       ],
       "additionalProperties": false,
       "properties": {
         "type": {
-          "description": "Open set. Now: stream_start_missing, stream_end_unknown, gap, loss_declared, loss_counted, coverage_stated, coverage_change, heartbeat_missing, heartbeat_absent, stream_excluded.",
+          "description": "Open set. Now: stream_start_missing, stream_end_unknown, gap, loss_declared, loss_counted, coverage_stated, coverage_change, heartbeat_missing, heartbeat_absent, unverified_records, stream_excluded.",
           "$ref": "#/$defs/snake_name"
         },
         "source_id": {
@@ -350,8 +351,17 @@
             }
           ]
         },
+        "standing": {
+          "description": "Of the records this was told from. The gaps and silences of a stream are told from its verified records alone when it has any.",
+          "type": "string",
+          "enum": [
+            "verified",
+            "unverifiable",
+            "excluded"
+          ]
+        },
         "details": {
-          "description": "By type. gap and stream_start_missing: missing, declared_lost, outside_export and unexplained, each a number of records.",
+          "description": "By type. gap and stream_start_missing, each a number of records: missing; declared_lost, which the collector signed; outside_export, which is the statement of the vault under its export key; unexplained, the rest of missing; unverifiable_at_hand, the part of missing for which there is a record that could not be verified. Such a record explains nothing, so unexplained counts it too.",
           "type": "object"
         }
       }
@@ -368,6 +378,7 @@
         "id",
         "kind",
         "type",
+        "is_verified",
         "attributes"
       ],
       "additionalProperties": false,
@@ -396,6 +407,9 @@
             "user",
             "collector"
           ]
+        },
+        "is_verified": {
+          "$ref": "#/$defs/is_verified"
         },
         "attributes": {
           "type": "object"
@@ -574,7 +588,7 @@
       "additionalProperties": false,
       "properties": {
         "type": {
-          "description": "generated and deployed_as are in the vocabulary, and nothing that is collected today states them.",
+          "description": "started_by is concluded from the parent at the time of the exec (method sensor_parent_at_exec). When the process that started another one ended before that, the kernel had already given it another parent, and the edge names the wrong one. generated and deployed_as are in the vocabulary, and nothing that is collected today states them.",
           "type": "string",
           "enum": [
             "used",
@@ -641,7 +655,7 @@
           }
         },
         "unverified_evidence_ids": {
-          "description": "The part of them that is not verified.",
+          "description": "The part of them that is not verified. When there are others too, these change neither status, confidence, time nor monotonic_ns.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/evidence_id"
@@ -676,6 +690,10 @@
         }
       }
     },
+    "is_verified": {
+      "description": "A verified record states it. False: only records that could not be verified do.",
+      "type": "boolean"
+    },
     "process_attributes": {
       "type": "object",
       "required": [
@@ -683,7 +701,7 @@
         "pid",
         "start_time_ns",
         "task_names",
-        "exec_evidence_ids",
+        "execs",
         "exits",
         "has_unresolved_workload"
       ],
@@ -703,14 +721,40 @@
           "description": "Names the program chose for itself. No name identifies a program.",
           "type": "array",
           "items": {
-            "type": "string",
-            "maxLength": 256
+            "type": "object",
+            "required": [
+              "name",
+              "is_verified"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "is_verified": {
+                "$ref": "#/$defs/is_verified"
+              }
+            }
           }
         },
-        "exec_evidence_ids": {
+        "execs": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/evidence_id"
+            "type": "object",
+            "required": [
+              "evidence_id",
+              "is_verified"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "evidence_id": {
+                "$ref": "#/$defs/evidence_id"
+              },
+              "is_verified": {
+                "$ref": "#/$defs/is_verified"
+              }
+            }
           }
         },
         "exits": {
@@ -719,12 +763,16 @@
             "type": "object",
             "required": [
               "evidence_id",
+              "is_verified",
               "raw_exit_code"
             ],
             "additionalProperties": false,
             "properties": {
               "evidence_id": {
                 "$ref": "#/$defs/evidence_id"
+              },
+              "is_verified": {
+                "$ref": "#/$defs/is_verified"
               },
               "raw_exit_code": {
                 "type": [
@@ -736,6 +784,7 @@
           }
         },
         "has_unresolved_workload": {
+          "description": "By the verified records about the process when there are any.",
           "type": "boolean"
         }
       }

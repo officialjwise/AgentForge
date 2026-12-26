@@ -7,10 +7,10 @@
 namespace agentforge::provenance {
 namespace {
 
-/// Two unknown collectors may be the same one, so they show no independence.
+/// An unknown collector may be any other one, so it shows no independence.
 [[nodiscard]] bool differ(const std::optional<std::string>& left,
                           const std::optional<std::string>& right) {
-  return left != right;
+  return left.has_value() && right.has_value() && *left != *right;
 }
 
 [[nodiscard]] bool has_independent_pair(std::span<const Support> supports) {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <iterator>
 #include <map>
 #include <set>
 #include <string_view>
@@ -26,18 +27,24 @@ constexpr std::array<std::string_view, 5> kLossStages{"kernel", "staging", "pipe
 /// One stream, with its records in the order of their numbers.
 class StreamCoverage {
  public:
+  /// All `records` have one standing. `weaker` holds the numbers of records with a lower one.
   StreamCoverage(const StreamId& stream, std::vector<const Record*> records,
-                 std::vector<const KnownAbsence*> absences, std::vector<Annotation>& out)
+                 std::set<std::uint64_t> weaker, std::vector<const KnownAbsence*> absences,
+                 std::vector<Annotation>& out)
       : stream_(&stream),
         records_(std::move(records)),
+        weaker_(std::move(weaker)),
         absences_(std::move(absences)),
-        out_(&out) {}
-
-  void describe() {
+        standing_(records_.front()->standing),
+        out_(&out) {
     std::ranges::sort(records_, [](const Record* left, const Record* right) {
       return std::tie(left->sequence, left->evidence_id) <
              std::tie(right->sequence, right->evidence_id);
     });
+  }
+
+  /// What is there and what is not.
+  void describe() {
     if (records_.front()->sequence != 1) {
       add("stream_start_missing", 1, records_.front()->sequence - 1, nullptr,
           explained(1, records_.front()->sequence - 1));
@@ -51,6 +58,12 @@ class StreamCoverage {
     }
     add("stream_end_unknown", records_.back()->sequence, records_.back()->sequence, nullptr,
         JsonValue(evidence::JsonObject{}));
+    statements();
+    heartbeats();
+  }
+
+  /// What the collector says about itself.
+  void statements() {
     for (const auto* record : records_) {
       if (record->event_type == kLifecycle) {
         lifecycle(*record);
@@ -59,7 +72,11 @@ class StreamCoverage {
     if (last_loss_ != nullptr) {
       count_losses(*last_loss_);
     }
-    heartbeats();
+  }
+
+  void name_unverified() {
+    add("unverified_records", records_.front()->sequence, records_.back()->sequence, nullptr,
+        JsonValue::object({{"records", evidence::to_decimal(records_.size())}}));
   }
 
  private:
@@ -71,13 +88,15 @@ class StreamCoverage {
          .first_sequence = first,
          .last_sequence = last,
          .evidence_id = record == nullptr ? std::nullopt : std::optional(record->evidence_id),
+         .standing = standing_,
          .details = std::move(details)});
   }
   void add(std::string type, const Record& record, JsonValue details) {
     add(std::move(type), record.sequence, record.sequence, &record, std::move(details));
   }
 
-  /// Which part of the numbers is accounted for, and by what. The rest is unexplained.
+  /// Which part of the numbers is accounted for, and by what. The rest is unexplained. A record
+  /// that could not be verified explains nothing, and is counted beside it.
   [[nodiscard]] JsonValue explained(std::uint64_t first, std::uint64_t last) const {
     const auto count = [&](Absence why) {
       // The ranges of one kind can overlap: every number counts once.
@@ -100,7 +119,9 @@ class StreamCoverage {
         {{"missing", evidence::to_decimal(last - first + 1)},
          {"declared_lost", evidence::to_decimal(covered(lost))},
          {"outside_export", evidence::to_decimal(covered(outside))},
-         {"unexplained", evidence::to_decimal(last - first + 1 - covered(all))}});
+         {"unexplained", evidence::to_decimal(last - first + 1 - covered(all))},
+         {"unverifiable_at_hand", evidence::to_decimal(static_cast<std::uint64_t>(std::distance(
+                                      weaker_.lower_bound(first), weaker_.upper_bound(last))))}});
   }
   [[nodiscard]] static std::uint64_t covered(
       const std::vector<std::pair<std::uint64_t, std::uint64_t>>& sorted) {
@@ -149,7 +170,7 @@ class StreamCoverage {
 
   /// No record states how often a heartbeat is due. What is usual is told from the evidence: the
   /// median of the times between them. A silence of more than twice that is reported, also the one
-  /// between the last heartbeat and the last record.
+  /// before the first heartbeat and the one after the last.
   void heartbeats() {
     std::erase_if(heartbeats_,
                   [](const Record* record) { return !record->monotonic_ns.has_value(); });
@@ -163,6 +184,7 @@ class StreamCoverage {
                        .first_sequence = std::nullopt,
                        .last_sequence = std::nullopt,
                        .evidence_id = std::nullopt,
+                       .standing = standing_,
                        .details = JsonValue::object(
                            {{"heartbeats", evidence::to_decimal(heartbeats_.size())}})});
       return;
@@ -170,15 +192,17 @@ class StreamCoverage {
     auto sorted = times;
     std::ranges::sort(sorted);
     const auto usual = sorted[(sorted.size() - 1) / 2];
+    silence(*records_.front(), *heartbeats_.front(), usual);
     for (std::size_t index = 1; index < heartbeats_.size(); ++index) {
       silence(*heartbeats_[index - 1], *heartbeats_[index], usual);
     }
     silence(*heartbeats_.back(), *records_.back(), usual);
   }
   [[nodiscard]] static std::uint64_t since(const Record& from, const Record& to) {
-    const auto start = from.monotonic_ns.value_or(0);
-    const auto end = to.monotonic_ns.value_or(0);
-    return end > start ? end - start : 0;
+    return from.monotonic_ns.has_value() && to.monotonic_ns.has_value() &&
+                   *to.monotonic_ns > *from.monotonic_ns
+               ? *to.monotonic_ns - *from.monotonic_ns
+               : 0;
   }
   void silence(const Record& from, const Record& to, std::uint64_t usual) {
     const auto lasted = since(from, to);
@@ -191,7 +215,9 @@ class StreamCoverage {
 
   const StreamId* stream_;
   std::vector<const Record*> records_;
+  std::set<std::uint64_t> weaker_;
   std::vector<const KnownAbsence*> absences_;
+  Standing standing_;
   std::vector<Annotation>* out_;
   std::vector<const Record*> heartbeats_;
   const Record* last_loss_ = nullptr;
@@ -200,39 +226,69 @@ class StreamCoverage {
 }  // namespace
 
 std::vector<Annotation> describe_coverage(const Input& input) {
-  std::map<StreamId, std::vector<const Record*>> streams;
-  std::map<StreamId, std::uint64_t> excluded;
+  /// The number of an excluded record is only what somebody wrote into it.
+  struct Stream {
+    std::vector<const Record*> verified;
+    std::vector<const Record*> unverifiable;
+    std::uint64_t excluded = 0;
+    std::vector<const KnownAbsence*> absences;
+  };
+  std::map<StreamId, Stream> streams;
   for (const auto& record : input.records) {
-    // The number of an excluded record is only what somebody wrote into it.
-    if (record.standing != Standing::excluded) {
-      streams[record.stream].push_back(&record);
-    } else {
-      ++excluded[record.stream];
+    auto& stream = streams[record.stream];
+    switch (record.standing) {
+      case Standing::verified:
+        stream.verified.push_back(&record);
+        break;
+      case Standing::unverifiable:
+        stream.unverifiable.push_back(&record);
+        break;
+      case Standing::excluded:
+        ++stream.excluded;
+        break;
     }
   }
-  std::map<StreamId, std::vector<const KnownAbsence*>> absences;
   for (const auto& absence : input.absences) {
-    absences[absence.stream].push_back(&absence);
+    if (const auto stream = streams.find(absence.stream); stream != streams.end()) {
+      stream->second.absences.push_back(&absence);
+    }
   }
   std::vector<Annotation> result;
-  // A stream of which nothing is left has no gap that could be shown.
-  for (const auto& [stream, count] : excluded) {
-    if (!streams.contains(stream)) {
-      result.push_back({.type = "stream_excluded",
-                        .stream = stream,
-                        .first_sequence = std::nullopt,
-                        .last_sequence = std::nullopt,
-                        .evidence_id = std::nullopt,
-                        .details = JsonValue::object({{"records", evidence::to_decimal(count)}})});
+  for (auto& [id, stream] : streams) {
+    if (stream.verified.empty() && stream.unverifiable.empty()) {
+      // A stream of which nothing is left has no gap that could be shown.
+      result.push_back(
+          {.type = "stream_excluded",
+           .stream = id,
+           .first_sequence = std::nullopt,
+           .last_sequence = std::nullopt,
+           .evidence_id = std::nullopt,
+           .standing = Standing::excluded,
+           .details = JsonValue::object({{"records", evidence::to_decimal(stream.excluded)}})});
+      continue;
+    }
+    std::set<std::uint64_t> weaker;
+    if (!stream.verified.empty()) {
+      for (const auto* record : stream.unverifiable) {
+        weaker.insert(record->sequence);
+      }
+      StreamCoverage(id, std::move(stream.verified), std::move(weaker), stream.absences, result)
+          .describe();
+    }
+    if (!stream.unverifiable.empty()) {
+      StreamCoverage others(id, std::move(stream.unverifiable), {}, stream.absences, result);
+      others.name_unverified();
+      if (stream.verified.empty()) {
+        others.describe();
+      } else {
+        others.statements();
+      }
     }
   }
-  for (auto& [stream, records] : streams) {
-    StreamCoverage(stream, std::move(records), absences[stream], result).describe();
-  }
   std::ranges::sort(result, [](const Annotation& left, const Annotation& right) {
-    return std::tie(left.stream, left.first_sequence, left.last_sequence, left.type,
+    return std::tie(left.stream, left.first_sequence, left.last_sequence, left.type, left.standing,
                     left.evidence_id) < std::tie(right.stream, right.first_sequence,
-                                                 right.last_sequence, right.type,
+                                                 right.last_sequence, right.type, right.standing,
                                                  right.evidence_id);
   });
   return result;
@@ -245,6 +301,7 @@ JsonValue annotation_to_json(const Annotation& annotation) {
                             {"first_sequence", or_null(annotation.first_sequence)},
                             {"last_sequence", or_null(annotation.last_sequence)},
                             {"evidence_id", or_null(annotation.evidence_id)},
+                            {"standing", to_string(annotation.standing)},
                             {"details", annotation.details}});
 }
 

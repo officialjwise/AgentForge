@@ -41,7 +41,8 @@ TEST(CoverageTest, AGapSaysWhichPartIsExplained) {
   EXPECT_EQ(gaps.front().first_sequence, 2U);
   EXPECT_EQ(gaps.front().last_sequence, 11U);
   EXPECT_EQ(testing::text(gaps.front().details),
-            R"({"declared_lost":"0","missing":"10","outside_export":"0","unexplained":"10"})");
+            R"({"declared_lost":"0","missing":"10","outside_export":"0","unexplained":"10",)"
+            R"("unverifiable_at_hand":"0"})");
 
   // Ranges can overlap, reach further than the gap and speak of another stream.
   input.absences = {
@@ -55,7 +56,8 @@ TEST(CoverageTest, AGapSaysWhichPartIsExplained) {
        .why = Absence::declared_loss},
   };
   EXPECT_EQ(testing::text(of_type(input, "gap").front().details),
-            R"({"declared_lost":"4","missing":"10","outside_export":"3","unexplained":"4"})");
+            R"({"declared_lost":"4","missing":"10","outside_export":"3","unexplained":"4",)"
+            R"("unverifiable_at_hand":"0"})");
 }
 
 TEST(CoverageTest, AMissingStartIsNoSecret) {
@@ -74,6 +76,49 @@ TEST(CoverageTest, AnExcludedRecordLeavesAGap) {
   sensor.exec(2, 1).standing = Standing::excluded;
   sensor.exec(3, 1);
   EXPECT_EQ(of_type(input_of(sensor.records), "gap").size(), 1U);
+}
+
+/// Anybody can write a number into a record that nobody signed.
+TEST(CoverageTest, AnUnverifiableRecordFillsNoGapAndEndsNoSilence) {
+  constexpr std::string_view kHeartbeat = R"({"lifecycle_type":"heartbeat","loss":null})";
+  Sensor sensor;
+  for (const std::uint64_t beat : {10U, 20U, 30U, 40U}) {
+    sensor.lifecycle(kHeartbeat, beat);
+  }
+  sensor.lifecycle(kHeartbeat, 50).standing = Standing::unverifiable;  // Number 5.
+  sensor.lifecycle(R"({"lifecycle_type":"loss_marker","loss_marker":{"count":"1"}})", 60).standing =
+      Standing::unverifiable;
+  sensor.skip(1);
+  sensor.exec(1, std::nullopt, 100);  // Number 8.
+  const auto input = input_of(sensor.records);
+  const auto gaps = of_type(input, "gap");
+  ASSERT_EQ(gaps.size(), 1U);
+  EXPECT_EQ(gaps.front().standing, Standing::verified);
+  EXPECT_EQ(testing::text(gaps.front().details),
+            R"({"declared_lost":"0","missing":"3","outside_export":"0","unexplained":"3",)"
+            R"("unverifiable_at_hand":"2"})");
+  EXPECT_EQ(of_type(input, "heartbeat_missing").size(), 1U);
+  // They are there all the same, and marked.
+  const auto others = of_type(input, "unverified_records");
+  ASSERT_EQ(others.size(), 1U);
+  EXPECT_EQ(others.front().first_sequence, 5U);
+  EXPECT_EQ(others.front().last_sequence, 6U);
+  const auto declared = of_type(input, "loss_declared");
+  ASSERT_EQ(declared.size(), 1U);
+  EXPECT_EQ(declared.front().standing, Standing::unverifiable);
+}
+
+/// A redacted export has no other records, so its gaps are told from them.
+TEST(CoverageTest, AStreamWithoutVerifiedRecordsIsDescribedAndMarked) {
+  Sensor sensor;
+  sensor.exec(1, std::nullopt).standing = Standing::unverifiable;
+  sensor.skip(1);
+  sensor.exec(2, 1).standing = Standing::unverifiable;
+  const auto input = input_of(sensor.records);
+  EXPECT_EQ(of_type(input, "gap").size(), 1U);
+  for (const auto& annotation : describe_coverage(input)) {
+    EXPECT_EQ(annotation.standing, Standing::unverifiable) << annotation.type;
+  }
 }
 
 TEST(CoverageTest, WhatTheCollectorSaysAboutItselfIsShown) {
@@ -127,6 +172,18 @@ TEST(CoverageTest, ASilenceIsMeasuredAgainstWhatIsUsual) {
   EXPECT_EQ(missing({10, 20, 30, 40}, 60), 0U);  // Exactly twice is not more than twice.
   EXPECT_EQ(missing({10, 20, 30, 40}, 61), 1U);  // After the last heartbeat.
   EXPECT_EQ(missing({10, 20, 41, 51, 61}, 62), 1U);
+}
+
+TEST(CoverageTest, ASilenceBeforeTheFirstHeartbeatIsOneToo) {
+  Sensor sensor;
+  sensor.exec(1, std::nullopt, 100);
+  for (const std::uint64_t beat : {150U, 160U, 170U, 180U}) {
+    sensor.lifecycle(R"({"lifecycle_type":"heartbeat","loss":null})", beat);
+  }
+  EXPECT_EQ(of_type(input_of(sensor.records), "heartbeat_missing").size(), 1U);
+  // Without a clock nothing says how long it was.
+  sensor.records.front().monotonic_ns.reset();
+  EXPECT_TRUE(of_type(input_of(sensor.records), "heartbeat_missing").empty());
 }
 
 TEST(CoverageTest, TooFewHeartbeatsSayNothingAboutWhatIsUsual) {

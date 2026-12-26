@@ -52,7 +52,7 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
   "evidence/released/ledger-entry.v1.0.schema.json":
     "f7219be2b1ab1e1e28547888ae74dbaf7b6db71f9d12766482982f386168f0bd",
   "evidence/released/provenance-graph.v1.0.schema.json":
-    "0637a708d6b59acd10ffa62c9c3b4eaefd3b1926c76e2cf16096d56d05ce5f49",
+    "2e268be4450b0eb534fb3340658d72424dddbb702286c83688a4ec5e7050ac4e",
   "evidence/released/registry-event.v1.0.schema.json":
     "e0b9510b9c076f60a4231f7bdd6349d4463860bb72a01ff9b26502b953b2b988",
   "evidence/released/rejection-record.v1.0.schema.json":
@@ -64,7 +64,7 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
   "evidence/released/source-record.v1.0.schema.json":
     "d2d424475db78fc53be274e77be151805dd95edf9bceb760a2212043396f4d0c",
   "evidence/released/timeline.v1.0.schema.json":
-    "3ad0b63e77d50a875645744244be03f282e2d102ba395e87c6e1ed804943e1a6",
+    "e38c3ce865e84d83fca05ef3e6bd113dba7e6601321be5e583c3962a422a7bfa",
   "evidence/released/trust.v1.0.schema.json":
     "c3c14fd40cede77e0773d650aff5983e4b0021a9706994d5b396e82f55e86ea1",
   "evidence/released/verification-report.v1.0.schema.json":

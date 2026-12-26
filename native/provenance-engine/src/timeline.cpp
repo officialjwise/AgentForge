@@ -20,8 +20,10 @@ using evidence::UtcTime;
 
 constexpr std::string_view kTimelineVersion = "1";
 
-/// Collector and boot, or a stream of its own where one of them or the clock is missing.
+/// Collector and boot, or a stream of its own where one of them or the clock is missing. Verified
+/// lanes come first, so their numbers do not depend on what else is there.
 struct LaneKey {
+  bool is_unverified = false;
   std::string collector_id;
   std::string boot_id;
   std::optional<StreamId> stream;
@@ -29,13 +31,22 @@ struct LaneKey {
 };
 
 [[nodiscard]] LaneKey lane_of(const Record& record) {
-  if (record.monotonic_ns.has_value() && record.boot_id.has_value() &&
-      record.collector_id.has_value()) {
-    return {.collector_id = *record.collector_id, .boot_id = *record.boot_id, .stream = {}};
-  }
-  return {.collector_id = record.collector_id.value_or(""),
+  const bool has_clock = record.monotonic_ns.has_value() && record.boot_id.has_value() &&
+                         record.collector_id.has_value();
+  return {.is_unverified = record.standing != Standing::verified,
+          .collector_id = record.collector_id.value_or(""),
           .boot_id = record.boot_id.value_or(""),
-          .stream = record.stream};
+          .stream = has_clock ? std::nullopt : std::optional(record.stream)};
+}
+
+/// Unset is no bound: later than everything.
+[[nodiscard]] bool ends_earlier(const std::optional<UtcTime>& left,
+                                const std::optional<UtcTime>& right) {
+  return left.has_value() && (!right.has_value() || *left < *right);
+}
+[[nodiscard]] bool ends_before(const Entry& left, const Entry& right) {
+  return left.not_after.has_value() && right.not_before.has_value() &&
+         *left.not_after < *right.not_before;
 }
 
 class TimelineBuilder {
@@ -43,7 +54,8 @@ class TimelineBuilder {
   TimelineBuilder(const Input& input, const TimelineOptions& options)
       : input_(&input), options_(&options) {}
 
-  [[nodiscard]] Timeline build() {
+  [[nodiscard]] evidence::Result<Timeline> build() {
+    using Built = evidence::Result<Timeline>;
     timeline_.assumed_skew_ms = options_->assume_max_skew_ms;
     std::map<LaneKey, std::vector<Entry>> lanes;
     for (const auto& record : input_->records) {
@@ -56,33 +68,49 @@ class TimelineBuilder {
              .stated = interval_of(record, options_->assume_max_skew_ms),
              .not_before = std::nullopt,
              .not_after = std::nullopt,
+             .rests_on_assumption = false,
              .after = {}});
       }
+    }
+    if (lanes.size() > options_->max_lanes) {
+      return Built::failure({evidence::ErrorCode::invalid_argument,
+                             "more than " + std::to_string(options_->max_lanes) + " lanes"});
     }
     std::ranges::sort(timeline_.excluded, {}, &Record::evidence_id);
     for (auto& [key, entries] : lanes) {
       add_lane(key, entries);
     }
     // An entry that is proven to be earlier than another one also begins earlier. So this order
-    // agrees with everything that is proven. Within a lane the beginnings never decrease, and a
-    // stable sort keeps the order of the lane.
+    // agrees with everything that is proven. Within a lane with a clock the beginnings never
+    // decrease, and a stable sort keeps the order of the lane.
     std::ranges::stable_sort(timeline_.entries, [](const Entry& left, const Entry& right) {
       return std::tie(left.not_before, left.lane) < std::tie(right.not_before, right.lane);
     });
-    find_undecided();
+    std::vector<std::size_t> all;
+    std::vector<std::size_t> verified;
+    for (std::size_t index = 0; index < timeline_.entries.size(); ++index) {
+      all.push_back(index);
+      if (timeline_.lanes[timeline_.entries[index].lane].is_verified) {
+        verified.push_back(index);
+      }
+    }
+    timeline_.undecided = undecided_parts(all);
+    timeline_.undecided_among_verified = undecided_parts(verified);
     find_predecessors();
     timeline_.annotations = describe_coverage(*input_);
-    return std::move(timeline_);
+    return Built::success(std::move(timeline_));
   }
 
  private:
   void add_lane(const LaneKey& key, std::vector<Entry>& entries) {
-    Lane lane{.order = key.stream.has_value() ? LaneOrder::sequence : LaneOrder::monotonic_time,
+    Lane lane{.order = key.stream.has_value() ? LaneOrder::numbering : LaneOrder::monotonic_time,
+              .is_verified = !key.is_unverified,
               .collector_id = entries.front().record->collector_id,
               .boot_id = entries.front().record->boot_id,
               .stream = key.stream,
               .entries = entries.size(),
               .numbered_otherwise = 0,
+              .same_moment = 0,
               .has_contradictory_bounds = false};
     const bool has_clock = !key.stream.has_value();
     std::ranges::sort(entries, [has_clock](const Entry& left, const Entry& right) {
@@ -93,8 +121,16 @@ class TimelineBuilder {
       return std::tie(clock_a, a.stream, a.sequence, a.evidence_id) <
              std::tie(clock_b, b.stream, b.sequence, b.evidence_id);
     });
-    count_other_numbering(entries, lane);
-    bound(entries, lane);
+    if (has_clock) {
+      count_other_numbering(entries, lane);
+      bound(entries, lane);
+    } else {
+      for (auto& entry : entries) {
+        entry.not_before = entry.stated.from;
+        entry.not_after = entry.stated.to;
+        entry.rests_on_assumption = is_assumed(entry);
+      }
+    }
     for (auto& entry : entries) {
       entry.lane = timeline_.lanes.size();
       timeline_.entries.push_back(std::move(entry));
@@ -103,6 +139,12 @@ class TimelineBuilder {
   }
 
   static void count_other_numbering(const std::vector<Entry>& entries, Lane& lane) {
+    for (std::size_t index = 1; index < entries.size(); ++index) {
+      const auto& one = *entries[index - 1].record;
+      const auto& other = *entries[index].record;
+      lane.same_moment +=
+          one.monotonic_ns == other.monotonic_ns && one.stream != other.stream ? 1U : 0U;
+    }
     std::map<StreamId, std::uint64_t> last;
     for (const auto& entry : entries) {
       const auto [seen, is_new] = last.emplace(entry.record->stream, entry.record->sequence);
@@ -113,21 +155,34 @@ class TimelineBuilder {
     }
   }
 
+  [[nodiscard]] static bool is_assumed(const Entry& entry) {
+    return entry.stated.basis == TimeBasis::assumed_skew;
+  }
+
   /// The order of the lane narrows every interval: from below by what came before, from above by
-  /// what came after.
+  /// what came after. A bound that travels takes along whether it was assumed.
   static void bound(std::vector<Entry>& entries, Lane& lane) {
     std::optional<UtcTime> latest_start;
+    bool start_is_assumed = false;
     for (auto& entry : entries) {
-      latest_start = std::max(latest_start, entry.stated.from);  // Unset is the smallest.
+      const auto& start = entry.stated.from;
+      if (start > latest_start || (start == latest_start && !is_assumed(entry))) {
+        latest_start = start;  // Unset is the smallest.
+        start_is_assumed = start.has_value() && is_assumed(entry);
+      }
       entry.not_before = latest_start;
+      entry.rests_on_assumption = start_is_assumed;
     }
     std::optional<UtcTime> earliest_end;
+    bool end_is_assumed = false;
     for (auto place = entries.rbegin(); place != entries.rend(); ++place) {
       const auto& end = place->stated.to;
-      if (end.has_value() && (!earliest_end.has_value() || *end < *earliest_end)) {
+      if (ends_earlier(end, earliest_end) || (end == earliest_end && !is_assumed(*place))) {
         earliest_end = end;
+        end_is_assumed = end.has_value() && is_assumed(*place);
       }
       place->not_after = earliest_end;
+      place->rests_on_assumption = place->rests_on_assumption || end_is_assumed;
     }
     lane.has_contradictory_bounds = std::ranges::any_of(entries, [](const Entry& entry) {
       return entry.not_before.has_value() && entry.not_after.has_value() &&
@@ -137,68 +192,85 @@ class TimelineBuilder {
       for (auto& entry : entries) {
         entry.not_before.reset();
         entry.not_after.reset();
+        entry.rests_on_assumption = false;
       }
     }
   }
 
-  /// Cuts the list wherever everything before is proven to be earlier than everything after. What
-  /// lies between two cuts and has more than one lane is undecided.
-  void find_undecided() {
-    const auto& entries = timeline_.entries;
+  /// Cuts these entries wherever everything before is proven to be earlier than everything after.
+  /// What lies between two cuts is undecided, unless one clock orders all of it.
+  [[nodiscard]] std::vector<UndecidedGroup> undecided_parts(
+      const std::vector<std::size_t>& places) const {
+    std::vector<UndecidedGroup> parts;
+    const auto entry_at = [&](std::size_t place) -> const Entry& {
+      return timeline_.entries[places[place]];
+    };
+    const auto close = [&](std::size_t first, std::size_t next) {
+      const auto lane = entry_at(first).lane;
+      bool is_ordered = next - first == 1 || timeline_.lanes[lane].order != LaneOrder::numbering;
+      bool has_open_bounds = false;
+      for (std::size_t place = first; place < next; ++place) {
+        const auto& entry = entry_at(place);
+        is_ordered = is_ordered && entry.lane == lane;
+        has_open_bounds =
+            has_open_bounds || !entry.not_before.has_value() || !entry.not_after.has_value();
+      }
+      if (!is_ordered) {
+        parts.push_back(
+            {.first = places[first], .last = places[next - 1], .has_open_bounds = has_open_bounds});
+      }
+    };
     std::size_t first = 0;
     std::optional<UtcTime> end;  // The last moment possible for the current part.
     bool is_open = false;        // Or none is known.
-    const auto close = [&](std::size_t next) {
-      const auto begin = entries.begin() + static_cast<std::ptrdiff_t>(first);
-      const auto stop = entries.begin() + static_cast<std::ptrdiff_t>(next);
-      if (std::any_of(begin, stop, [&](const Entry& e) { return e.lane != begin->lane; })) {
-        timeline_.undecided.push_back(
-            {.first = first,
-             .last = next - 1,
-             .has_open_bounds = std::any_of(begin, stop, [](const Entry& e) {
-               return !e.not_before.has_value() || !e.not_after.has_value();
-             })});
-      }
-    };
-    for (std::size_t index = 0; index < entries.size(); ++index) {
-      const auto& entry = entries[index];
-      if (index > first && !is_open && entry.not_before.has_value() && end.has_value() &&
+    for (std::size_t place = 0; place < places.size(); ++place) {
+      const auto& entry = entry_at(place);
+      if (place > first && !is_open && entry.not_before.has_value() && end.has_value() &&
           *end < *entry.not_before) {
-        close(index);
-        first = index;
+        close(first, place);
+        first = place;
         end.reset();
       }
       is_open = is_open || !entry.not_after.has_value();
       end = std::max(end, entry.not_after);
     }
-    if (!entries.empty()) {
-      close(entries.size());
+    if (!places.empty()) {
+      close(first, places.size());
     }
+    return parts;
   }
 
-  /// For every entry the last one of each other lane that is proven to be earlier. Beginnings do
-  /// not decrease along the list and ends do not decrease along a lane, so every lane is read once.
+  /// Beginnings do not decrease along the list. With the entries of a lane in the order of their
+  /// ends, every lane is read once.
   void find_predecessors() {
     auto& entries = timeline_.entries;
-    const auto lanes = timeline_.lanes.size();
-    std::vector<std::vector<std::size_t>> places(lanes);
+    const auto& lanes = timeline_.lanes;
+    std::vector<std::vector<std::size_t>> by_end(lanes.size());
     for (std::size_t index = 0; index < entries.size(); ++index) {
-      places[entries[index].lane].push_back(index);
+      by_end[entries[index].lane].push_back(index);
     }
-    std::vector<std::size_t> passed(lanes, 0);
+    for (auto& candidates : by_end) {
+      std::ranges::stable_sort(candidates, [&entries](std::size_t left, std::size_t right) {
+        return ends_earlier(entries[left].not_after, entries[right].not_after);
+      });
+    }
+    std::vector<std::size_t> passed(lanes.size(), 0);
     /// By lane of the entry and other lane: what was already said.
     std::map<std::pair<std::size_t, std::size_t>, std::size_t> said;
     for (auto& entry : entries) {
       if (!entry.not_before.has_value()) {
         continue;
       }
-      for (std::size_t other = 0; other < lanes; ++other) {
-        const auto& candidates = places[other];
+      for (std::size_t other = 0; other < lanes.size(); ++other) {
+        const auto& candidates = by_end[other];
         auto& count = passed[other];
         while (count < candidates.size() && ends_before(entries[candidates[count]], entry)) {
           ++count;
         }
-        if (other == entry.lane || count == 0) {
+        const bool is_ordered_by_clock =
+            other == entry.lane && lanes[other].order == LaneOrder::monotonic_time;
+        const bool is_weaker = lanes[entry.lane].is_verified && !lanes[other].is_verified;
+        if (count == 0 || is_ordered_by_clock || is_weaker) {
           continue;
         }
         auto& known = said[{entry.lane, other}];
@@ -208,10 +280,6 @@ class TimelineBuilder {
         }
       }
     }
-  }
-  [[nodiscard]] static bool ends_before(const Entry& left, const Entry& right) {
-    return left.not_after.has_value() && right.not_before.has_value() &&
-           *left.not_after < *right.not_before;
   }
 
   const Input* input_;
@@ -279,13 +347,15 @@ class TimelineBuilder {
                             {"stated_time", interval_to_json(entry.stated)},
                             {"not_before_utc", written(entry.not_before)},
                             {"not_after_utc", written(entry.not_after)},
+                            {"rests_on_assumption", entry.rests_on_assumption},
                             {"proven_after", std::move(after)}});
 }
 
 [[nodiscard]] JsonValue lane_to_json(const Lane& lane, std::size_t index) {
   return JsonValue::object(
       {{"lane", position(index)},
-       {"ordered_by", lane.order == LaneOrder::sequence ? "sequence" : "monotonic_time"},
+       {"ordered_by", lane.order == LaneOrder::numbering ? "nothing" : "monotonic_time"},
+       {"standing", to_string(lane.is_verified ? Standing::verified : Standing::unverifiable)},
        {"collector_id", or_null(lane.collector_id)},
        {"boot_id", or_null(lane.boot_id)},
        {"source_id", lane.stream.has_value() ? JsonValue(lane.stream->source_id) : JsonValue()},
@@ -294,36 +364,44 @@ class TimelineBuilder {
                             : JsonValue()},
        {"entries", evidence::to_decimal(lane.entries)},
        {"numbered_otherwise", evidence::to_decimal(lane.numbered_otherwise)},
+       {"same_moment", evidence::to_decimal(lane.same_moment)},
        {"has_contradictory_bounds", lane.has_contradictory_bounds}});
 }
 
+[[nodiscard]] JsonArray parts_to_json(const std::vector<UndecidedGroup>& parts) {
+  JsonArray result;
+  for (const auto& part : parts) {
+    result.push_back(
+        JsonValue::object({{"first", position(part.first)},
+                           {"last", position(part.last)},
+                           {"reason", part.has_open_bounds ? "no_bound" : "intervals_overlap"}}));
+  }
+  return result;
+}
+
 constexpr std::string_view kOrderNote =
-    "The entries stand in one order that agrees with the evidence. It is not the only one. Two "
-    "entries of one lane are ordered by the lane, except two of different streams with the same "
-    "monotonic_ns. Two entries of different lanes are ordered only when not_after_utc of the one "
-    "is earlier than not_before_utc of the other. Every other pair "
-    "is undecided.";
+    "The entries stand in one order that agrees with the evidence. It is not the only one. The "
+    "clock of a lane orders its entries, except two of different streams with the same "
+    "monotonic_ns. Any other two entries are ordered only when not_after_utc of the one is earlier "
+    "than not_before_utc of the other. Every other pair is undecided. An order with an entry that "
+    "is unverifiable holds only as far as its record is true.";
 constexpr std::string_view kCoverageNote =
-    "Gaps, missing heartbeats and missing anchors show that something may be missing. That none is "
-    "listed does not show that nothing is.";
+    "Gaps and missing heartbeats show that something may be missing. That none is listed does not "
+    "show that nothing is. Missing anchors and what else could not be checked are counted in "
+    "verification.findings; the report of the verification names them.";
 
 }  // namespace
 
 Order order_of(const Timeline& timeline, std::size_t left, std::size_t right) {
   const auto& a = timeline.entries[left];
   const auto& b = timeline.entries[right];
-  if (a.lane == b.lane) {
-    const bool is_tied = timeline.lanes[a.lane].order == LaneOrder::monotonic_time &&
-                         a.record->monotonic_ns == b.record->monotonic_ns;
-    if (left == right || (is_tied && a.record->stream != b.record->stream)) {
+  if (left != right && a.lane == b.lane &&
+      timeline.lanes[a.lane].order == LaneOrder::monotonic_time) {
+    if (a.record->monotonic_ns == b.record->monotonic_ns && a.record->stream != b.record->stream) {
       return Order::undecided;
     }
     return left < right ? Order::before : Order::after;
   }
-  const auto ends_before = [](const Entry& one, const Entry& other) {
-    return one.not_after.has_value() && other.not_before.has_value() &&
-           *one.not_after < *other.not_before;
-  };
   if (ends_before(a, b)) {
     return Order::before;
   }
@@ -336,7 +414,7 @@ evidence::Result<Timeline> build_timeline(const Input& input, const TimelineOpti
     return Built::failure({evidence::ErrorCode::invalid_argument,
                            "more than " + std::to_string(options.max_records) + " records"});
   }
-  return Built::success(TimelineBuilder(input, options).build());
+  return TimelineBuilder(input, options).build();
 }
 
 JsonValue timeline_to_json(const Timeline& timeline, const Input& input) {
@@ -349,13 +427,6 @@ JsonValue timeline_to_json(const Timeline& timeline, const Input& input) {
   for (std::size_t index = 0; index < timeline.entries.size(); ++index) {
     entries.push_back(entry_to_json(timeline.entries[index], index));
   }
-  JsonArray undecided;
-  for (const auto& group : timeline.undecided) {
-    undecided.push_back(
-        JsonValue::object({{"first", position(group.first)},
-                           {"last", position(group.last)},
-                           {"reason", group.has_open_bounds ? "no_bound" : "intervals_overlap"}}));
-  }
   std::vector<std::string> excluded;
   for (const auto* record : timeline.excluded) {
     excluded.push_back(record->evidence_id);
@@ -367,7 +438,8 @@ JsonValue timeline_to_json(const Timeline& timeline, const Input& input) {
   document.set("notes", JsonValue::object({{"order", kOrderNote}, {"coverage", kCoverageNote}}));
   document.set("lanes", std::move(lanes));
   document.set("entries", std::move(entries));
-  document.set("undecided", std::move(undecided));
+  document.set("undecided", parts_to_json(timeline.undecided));
+  document.set("undecided_among_verified", parts_to_json(timeline.undecided_among_verified));
   document.set("excluded_evidence_ids", texts_to_json(excluded));
   document.set("annotations", coverage_to_json(timeline.annotations));
   return document;

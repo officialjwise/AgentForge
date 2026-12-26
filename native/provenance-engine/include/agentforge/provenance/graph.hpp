@@ -37,7 +37,7 @@ enum class EdgeType : std::uint8_t {
   deployed_as,
   observed_by,
   derived_from,
-  started_by,
+  started_by,  // Concluded: the sensor sees the parent at the time of the exec.
 };
 [[nodiscard]] NodeKind kind_of(NodeType type) noexcept;
 [[nodiscard]] std::string_view to_string(NodeKind kind) noexcept;
@@ -49,6 +49,8 @@ struct Node {
   std::string id;
   NodeType type = NodeType::process;
   evidence::JsonValue attributes;
+  /// At least one verified record names it.
+  bool is_verified = false;
 };
 
 struct MonotonicRange {
@@ -67,7 +69,8 @@ struct Edge {
   /// Sorted. The second list is the part of the first that is not verified.
   std::vector<std::string> evidence_ids;
   std::vector<std::string> unverified_ids;
-  /// From the first to the last record behind it. Without a bound where one of them has none.
+  /// From the first to the last record behind it, by the verified ones when there are any. Without
+  /// a bound where one of them has none.
   Interval time;
   /// By the collector's own clock, when one collector on one boot made all of them.
   std::optional<MonotonicRange> monotonic;
@@ -91,7 +94,9 @@ struct GraphLimits {
   std::size_t max_nodes = 1'000'000;
 };
 
-/// The same input gives the same graph, in whatever order its records come. Fails with
+/// The same input gives the same graph, in whatever order its records come. Records that could not
+/// be verified change nothing that is said on the ground of verified ones: they add nodes, edges
+/// and attributes of their own, and each of these says that it is not verified. Fails with
 /// invalid_argument above the limit; there is no partial graph.
 [[nodiscard]] evidence::Result<Graph> build_graph(const Input& input,
                                                   const GraphLimits& limits = {});

@@ -43,7 +43,9 @@ constexpr std::size_t kLabelLength = 60;
       const auto* list = about.find("task_names");
       if (list != nullptr && list->if_array() != nullptr) {
         for (const auto& name : *list->if_array()) {
-          names += " " + (name.if_string() == nullptr ? std::string() : *name.if_string());
+          if (is_true(name, "is_verified") || !node.is_verified) {
+            names += " " + text_in(name, "name").value_or("");
+          }
         }
       }
       return "process " + number("pid") + names;
@@ -121,7 +123,8 @@ evidence::Result<std::string> graph_to_mermaid(const Graph& graph, const Input& 
     const auto* close = kind == NodeKind::activity ? "\"])"
                         : kind == NodeKind::agent  ? "\"}}"
                                                    : "\"]";
-    text += "  " + name + open + label(describe(node)) + close + "\n";
+    text += "  " + name + open + label(describe(node)) +
+            (node.is_verified ? "" : " - not verified") + close + "\n";
   }
   for (const auto& edge : graph.edges) {
     const auto from = names.find(edge.from);

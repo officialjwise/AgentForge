@@ -243,9 +243,11 @@ class ArgumentReader {
   return !error && end == above.end();
 }
 
+constexpr std::string_view kPartial = ".partial";
+
 /// The whole text or no file: it gets its name when it is complete.
 [[nodiscard]] bool write_file(const std::string& path, std::string_view text) {
-  const fs::path partial = path + ".partial";
+  const fs::path partial = path + std::string(kPartial);
   std::error_code error;
   if (fs::exists(fs::symlink_status(partial, error)) ||
       fs::exists(fs::symlink_status(path, error))) {
@@ -459,11 +461,15 @@ class Run {
       return added;
     }
     const auto& result = timeline.value();
+    const bool has_same_moment = std::ranges::any_of(
+        result.lanes, [](const provenance::Lane& lane) { return lane.same_moment > 0; });
     made.summary =
         "\nThe timeline has " + std::to_string(result.entries.size()) + " entries in " +
         std::to_string(result.lanes.size()) + " lanes. " +
         (result.undecided.empty()
-             ? std::string("The evidence orders all of them.\n")
+             ? std::string(has_same_moment ? "The evidence orders all of them, except those of "
+                                             "different streams with the same clock value.\n"
+                                           : "The evidence orders all of them.\n")
              : "In " + std::to_string(result.undecided.size()) +
                    " parts of the list the evidence cannot order every pair; they are marked.\n") +
         left_out(result.excluded.size());
@@ -506,11 +512,14 @@ class Run {
       if (is_inside(*path, request_->bundle)) {
         return complain_about("cannot go into the bundle");
       }
-      const auto full = fs::weakly_canonical(*path, error);
-      if (std::ranges::find(taken, full) != taken.end()) {
-        return complain_about("has the same name as another file");
+      // While it is written, a file has a name of its own.
+      for (const auto& name : {*path, *path + std::string(kPartial)}) {
+        const auto full = fs::weakly_canonical(name, error);
+        if (std::ranges::find(taken, full) != taken.end()) {
+          return complain_about("has the same name as another file");
+        }
+        taken.push_back(full);
       }
-      taken.push_back(full);
     }
     return true;
   }

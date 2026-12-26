@@ -25,7 +25,7 @@ constexpr Judgement kUnknown{.relation = Relation::unknown, .confidence = Confid
 TEST(RulesTest, NothingIsObservedWithoutAVerifiedRecord) {
   EXPECT_EQ(judge(Claim::stated, Confidence::none, {}), kUnknown);
   const std::vector<Support> unverified{from("a", "forge_sensor", "col-a", false),
-                                        from("b", "cloud_audit", std::nullopt, false)};
+                                        from("b", "cloud_audit", "col-b", false)};
   EXPECT_EQ(judge(Claim::stated, Confidence::none, unverified), kLow);
   EXPECT_EQ(judge(Claim::by_rule, Confidence::high, unverified), kLow);
   auto one_verified = unverified;
@@ -40,7 +40,9 @@ TEST(RulesTest, OnlyIndependentSourcesCorroborate) {
     const std::vector<Support> both{sensor, other};
     return judge(Claim::stated, Confidence::none, both);
   };
-  EXPECT_EQ(judged(from("b", "cloud_audit", std::nullopt)), kCorroborated);
+  EXPECT_EQ(judged(from("b", "cloud_audit", "col-b")), kCorroborated);
+  // Nobody says which collector it was, so it can have been the same one.
+  EXPECT_EQ(judged(from("b", "cloud_audit", std::nullopt)), kObserved);
   EXPECT_EQ(judged(sensor), kObserved);
   // Another stream of the same sensor, another sensor of the same kind, the same collector.
   EXPECT_EQ(judged(from("b", "forge_sensor", "col-a")), kObserved);
@@ -57,7 +59,7 @@ TEST(RulesTest, TwoSourcesWithoutACollectorAreNotShownToBeIndependent) {
 
 TEST(RulesTest, ARuleNeverBecomesAnObservation) {
   const std::vector<Support> independent{from("a", "forge_sensor", "col-a"),
-                                         from("b", "cloud_audit", std::nullopt)};
+                                         from("b", "cloud_audit", "col-b")};
   for (const auto confidence : {Confidence::high, Confidence::medium, Confidence::low}) {
     EXPECT_EQ(judge(Claim::by_rule, confidence, independent),
               (Judgement{.relation = Relation::inferred, .confidence = confidence}));

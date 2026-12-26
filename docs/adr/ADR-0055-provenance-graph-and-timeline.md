@@ -26,7 +26,17 @@ An investigator asks two things of verified records: what is connected with what
 
 **What excludes a record** is a failed check of the record itself, of its place in the stream, of its batch or of the manifest of the batch. Four checks are the exception, because they say nothing about the content of a record that is there: a record of the batch that is missing from the export (`record_in_export`), the batch as it was received (`batch_original`), its custody entries (`custody`) and the time of its arrival (`arrival_times`). A failure elsewhere, for example in a ledger, excludes no record either. It makes the verdict `fail`, which every output repeats.
 
-**A record is `verified`** only when a key that the reader trusts signed its batch, its place in the batch and its derived fields were checked with a good result, and no check of the record or of the key was left open. An unsigned batch gives `unverifiable`.
+**A record is `verified`** only when a key that the reader trusts signed its batch, its place in the batch and its derived fields were checked with a good result, and nothing about the content of the record or about the key was left open. An open point about its neighbours in the stream, for example a record before it that is missing, does not lower it: the signature covers its own number. An unsigned batch gives `unverifiable`.
+
+**Records that are not verified change nothing that is said on the ground of verified ones.** Anybody can write an unsigned record that names a good collector, its boot and its processes. So:
+
+- A verified exec, connect or relation is completed by verified records only.
+- When a relation has records of both kinds, the verified ones alone decide its status, confidence and time.
+- Every node, and every name, exec and exit of a process, says whether a verified record states it.
+- In the timeline they have lanes of their own. The undecided parts are listed once for all entries and once for the verified ones.
+- They fill no gap and end no silence of a stream that has verified records.
+
+They are shown all the same, and marked. In a redacted export nothing is verified, and the same rules then work with what there is. Tests compare the results with and without such records.
 
 Every output names the export, the trust file, the verdict, the number of findings of each kind and the versions of the engine, its mapping and its rules. It counts the records by `source_kind`, so that a synthetic event is never taken for one that a kernel gave.
 
@@ -48,12 +58,16 @@ A file node is a path as a program asked for it, not the file behind it. There i
 
 | Edge | From what | Status |
 |---|---|---|
-| process `started_by` process | The parent that an exec states. Never an exit: by then the kernel may have given the process another parent | `observed`; `unknown` when no exec of the parent is at hand |
+| process `started_by` process | The parent at the time of an exec | `inferred`, `medium`; `unknown` when no exec of the parent is at hand |
 | process `used` file | A successful open, rename or unlink. An open says which access was asked for, not that anything was read or written | `observed` |
 | process `used` endpoint | An established connection | `observed`; `unknown` for a connect whose end nobody saw |
 | file `derived_from` file | A successful rename. Names can be exchanged, so these edges can form a circle | `observed` |
 | process `associated` workload | The sensor's own rule | `inferred`: `high` for a configured cgroup, `medium` for a pattern of cgroup paths, otherwise `low`, and never more than the event states |
 | process `associated` user; process `observed_by` collector; record `derived_from` batch | The record itself | `observed` |
+
+**Why `started_by` is not `observed`.** The prompt asked for that. The sensor reads the parent at the moment of the exec. When the process that started another one ends before that, as a shell does that puts a program in the background, the kernel has already given it another parent. The record then names the init process or a subreaper. What is observed is only who the parent was at the exec, and that it started the process is a conclusion. The method is named `sensor_parent_at_exec`. The parent at an exit is less certain still and gives no edge.
+
+**A closed connection** counts as one that was established only after a state that needs one (`established`, `fin_wait1`, `fin_wait2`, `close_wait`, `last_ack`, `closing`, `time_wait`). After `syn_sent` the connect failed. Any other state shows nothing.
 
 `generated` and `deployed_as` are in the vocabulary. Nothing that is collected today states them, so no mapping gives them. `started_by` is an addition to the edges of the constitution.
 
@@ -63,7 +77,7 @@ A file node is a path as a program asked for it, not the file behind it. There i
 2. Without a verified record a relation is `inferred` with low confidence.
 3. What a rule concludes is `inferred` with the confidence of the rule. More records of the same kind do not raise it.
 4. What a verified record states is `observed`.
-5. It is `corroborated` when two verified records come from independent sources. These differ in source, kind of source and collector. Two streams of one sensor do not corroborate each other. With today's sources only test data reaches this status.
+5. It is `corroborated` when two verified records come from independent sources. These differ in source, kind of source and collector, and both collectors are known: an unknown one can be the same. Two streams of one sensor do not corroborate each other. With today's sources only test data reaches this status.
 
 **No rule looks at how close in time two records are.**
 
@@ -71,7 +85,7 @@ Failed calls, connections that were never established and events without a mappi
 
 ### 3. The timeline
 
-**Lanes.** Records of one collector on one boot are ordered by its monotonic clock. Records without that clock are ordered by the numbers of their stream. Two records of different streams with the same clock value have no order.
+**Lanes.** Records of one collector on one boot are ordered by its monotonic clock, the verified ones apart from the others. Two records of different streams with the same clock value have no order. Records without that clock form a lane by stream that nothing orders: a source numbers its records in some order, which is no order in time. The prompt took the numbers for an order. With the clock at hand the code finds streams that were numbered otherwise. Only the intervals of such records order them.
 
 **Intervals.** Each record has an interval in UTC in which the event happened. A missing bound is never read as no error: that side is open. An interval says what it rests on:
 
@@ -85,9 +99,9 @@ Failed calls, connections that were never established and events without a mappi
 
 A ForgeSensor event states an observation time and no event time. For kernel events both are the moment of the hook, but whether that counts as the event time is still open (ADR-0026, DC-SEN-049). Until it is decided, sensor events of two machines have a proven order only with that assumption.
 
-**Order between lanes.** The order inside a lane narrows the intervals of its entries: nothing later can have happened earlier. An entry comes before one of another lane only when the whole of its interval does. When the bounds of a lane contradict its proven order, at least one of them is wrong, and none of that lane is used.
+**Order between lanes.** The clock of a lane narrows the intervals of its entries: nothing later can have happened earlier. A bound that comes from an assumption keeps that mark on every entry it reaches. An entry comes before one of another lane only when the whole of its interval does. When the bounds of a lane contradict its proven order, at least one of them is wrong, and none of that lane is used.
 
-**What is shown.** The entries stand in one order that agrees with everything proven, and the document says that it is not the only one. Each entry names the last entries of other lanes that are proven to be earlier. Parts of the list where some pair cannot be ordered are marked as undecided, with the reason: overlapping intervals, or no bound.
+**What is shown.** The entries stand in one order that agrees with everything proven, and the document says that it is not the only one. Each entry names, of every other lane, the entry that ends last among those proven to be earlier. Parts of the list where some pair cannot be ordered are marked as undecided, with the reason: overlapping intervals, or no bound.
 
 ### 4. Coverage
 
@@ -95,11 +109,15 @@ Graph and timeline carry the same annotations about what was collected: gaps wit
 
 No record says how often a heartbeat is due. The usual time is the median of at least three intervals. A silence of more than twice that is reported. With fewer heartbeats the annotation is `heartbeat_absent`.
 
+Three things that the prompt asked for as annotations are elsewhere. Unverified items, anchors that are missing or not independent, and checkpoints concern the ledgers of the vault and no place in a stream: both documents count the first two by reason in `verification.findings`, and the verifier's report names each of them. Redacted fields are said once for the whole document (`input.is_redacted`), because an export is redacted as a whole. In place of an annotation for every record that could not be verified there is one for each stream (`unverified_records`), and every entry and node carries its standing.
+
+That records are outside the export (`outside_export`) is the statement of the vault under its export key, and no proof.
+
 **A list without an annotation does not show that nothing is missing.** Both documents say so.
 
 ### 5. The same input gives the same bytes
 
-The output is canonical JSON (ADR-0024) and does not depend on the order of the records. Above a limit there is an error and no partial graph. The optional Mermaid drawing shows the verdict and how many records were left out, because a picture is passed on without its document. It leaves records and batches out, and reduces text from evidence to a small set of signs, so that nothing in it can end a label.
+The output is canonical JSON (ADR-0024) and does not depend on the order of the records. Above a limit there is an error and no partial result. A timeline has at most 2,000 lanes, because the work and the result grow with their square. The optional Mermaid drawing shows the verdict and how many records were left out, because a picture is passed on without its document. It leaves records and batches out, and reduces text from evidence to a small set of signs, so that nothing in it can end a label.
 
 ### 6. Contracts and commands
 
@@ -112,6 +130,8 @@ The two documents have contracts, `provenance-graph.v1` and `timeline.v1`. The v
 | Hashes as node IDs | They hide what a node stands for. Short values such as a user ID can be guessed from them anyway |
 | Connect events that are close in time | Time proximity alone is not attribution (constitution, section 8) |
 | Take the time of an observation for the time of the event | What was seen late would be "proven" to have happened late |
+| Leave out every record that is not verified | A redacted export would show nothing, and a reader would not learn what else was there |
+| Use such records and mark the result as a whole | One unsigned record would then take the certainty from everything a good one says |
 | One list sorted by time | It states an order that the clocks do not support |
 | Use the good bounds of a lane that contradicts itself | Nothing shows which of them are good |
 | Read `heartbeat_missing` from the ledger only | It speaks of what arrived at the vault. The records show when the collector itself was silent. The verifier reports the ledger's entry (ADR-0053) |

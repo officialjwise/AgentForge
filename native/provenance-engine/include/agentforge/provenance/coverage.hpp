@@ -19,6 +19,8 @@ struct Annotation {
   std::optional<std::uint64_t> first_sequence;
   std::optional<std::uint64_t> last_sequence;
   std::optional<std::string> evidence_id;
+  /// Of the records that this was told from.
+  Standing standing = Standing::unverifiable;
   evidence::JsonValue details;
 };
 
@@ -32,6 +34,11 @@ struct Annotation {
 ///   coverage_change       a hook that changed its status
 ///   heartbeat_missing     a silence of more than twice the usual time between heartbeats
 ///   heartbeat_absent      no usual time can be told: fewer than four heartbeats
+///   unverified_records    records of the stream that could not be verified
+///   stream_excluded       every record of the stream failed a check
+/// Gaps and silences of a stream are told from its verified records alone when it has any. Others
+/// never fill a gap: it says for how many of its numbers there is such a record. What they state
+/// themselves, for example a loss, is listed with their standing.
 [[nodiscard]] std::vector<Annotation> describe_coverage(const Input& input);
 
 [[nodiscard]] evidence::JsonValue annotation_to_json(const Annotation& annotation);

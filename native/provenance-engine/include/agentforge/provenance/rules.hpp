@@ -41,8 +41,9 @@ struct Judgement {
 ///  - Without a verified record: inferred at most, with low confidence.
 ///  - by_rule: inferred, with the confidence of the rule. More records do not raise it.
 ///  - stated: observed, or corroborated when two verified records come from independent sources.
-/// Independent sources differ in source, kind of source and collector. Two streams of one sensor do
-/// not corroborate each other. No rule looks at how close in time two records are.
+/// Independent sources differ in source, kind of source and collector, and both collectors are
+/// known. Two streams of one sensor do not corroborate each other. No rule looks at how close in
+/// time two records are.
 [[nodiscard]] Judgement judge(Claim claim, Confidence rule_confidence,
                               std::span<const Support> supports);
 

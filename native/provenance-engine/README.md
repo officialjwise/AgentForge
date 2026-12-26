@@ -12,11 +12,14 @@ It is a library of pure functions: no storage, clock, network, randomness or mod
 | `build_timeline`, `timeline_to_json` | Lanes, entries with intervals, what is proven to come first, and the parts that stay undecided |
 | `describe_coverage` | Gaps, declared losses, silences and what else is known to be missing. Both documents carry it |
 
+Records that are not verified change nothing that is said on the ground of verified ones. They have nodes, relations and lanes of their own, each of them marked.
+
 ## What the results do not say
 
 - No annotation does not mean that nothing is missing.
 - The order of the entries in a timeline is one of several that agree with the evidence. Only `proven_after` and the lanes state what is proven.
 - A file is a path as a program asked for it, and a process has a boot, a number and a start time, not a program.
+- `started_by` is a conclusion from the parent at the time of the exec. It names the wrong process when the one that started it had already ended.
 - The engine draws no conclusion from two events being close in time. A reader who does goes beyond the evidence.
 
 ## Tests

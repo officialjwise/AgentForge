@@ -73,8 +73,10 @@ class RecordMapper {
   }
 
   void node(NodeType type, std::string id, JsonValue attributes) {
-    result_.nodes.push_back(
-        {.id = std::move(id), .type = type, .attributes = std::move(attributes)});
+    result_.nodes.push_back({.id = std::move(id),
+                             .type = type,
+                             .attributes = std::move(attributes),
+                             .is_verified = false});
   }
   void assertion(EdgeType type, std::string from, std::string to, std::string method,
                  JsonValue attributes = no_attributes()) {
@@ -164,8 +166,10 @@ class RecordMapper {
 
   // ---- Process events --------------------------------------------------------------------------
 
-  /// Only what an exec states. At the exit the kernel may already have given the process another
-  /// parent. Whether the parent is known is decided when all records are there.
+  /// The parent that an exec states. It is the parent at that moment, and the kernel gives a
+  /// process another one when the one that started it ends. So it is only concluded that this one
+  /// did. At the exit that is still less certain, and nothing is concluded. Whether the parent is
+  /// known is decided when all records are there.
   void parent() {
     if (result_.processes.back().kind != ProcessFact::Kind::exec) {
       return;
@@ -188,7 +192,9 @@ class RecordMapper {
                                  .task_name = std::nullopt,
                                  .raw_exit_code = std::nullopt,
                                  .has_unresolved_workload = false});
-    assertion(EdgeType::started_by, process_, parent_id, "sensor_exec_parent");
+    assertion(EdgeType::started_by, process_, parent_id, "sensor_parent_at_exec");
+    result_.assertions.back().claim = Claim::by_rule;
+    result_.assertions.back().rule_confidence = Confidence::medium;
   }
 
   // ---- File events -----------------------------------------------------------------------------
@@ -351,6 +357,14 @@ class RecordMapper {
     }
     if (operation == "tcp_close" && old_state == "syn_sent") {
       result_.unmapped = "connection_not_established";
+      return;
+    }
+    // The states a connection only reaches after it was established.
+    constexpr std::array<std::string_view, 7> kAfterEstablished{
+        "established", "fin_wait1", "fin_wait2", "close_wait", "last_ack", "closing", "time_wait"};
+    if (operation == "tcp_close" &&
+        std::ranges::find(kAfterEstablished, old_state) == kAfterEstablished.end()) {
+      result_.unmapped = "no_connection_shown";
       return;
     }
     const bool is_attempt = operation == "tcp_connect";

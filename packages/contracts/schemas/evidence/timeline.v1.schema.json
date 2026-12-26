@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agentforge:contracts:evidence:timeline:v1",
   "title": "AgentForge evidence timeline v1 (draft)",
-  "description": "The records of one evidence export in an order that agrees with everything the evidence proves about their order (FR-FOR-008), and what it does not prove. The order of the list is one of several possible ones. Two entries of one lane are ordered by the lane, except two of different streams with the same monotonic_ns. Two entries of different lanes are ordered only when not_after_utc of the one is earlier than not_before_utc of the other. Every other pair is undecided. The same export, trust file, options and versions give the same bytes. Readers also enforce: positions count from 1 without gaps; every lane an entry names is in lanes; proven_after names earlier positions only.",
+  "description": "The records of one evidence export in an order that agrees with everything the evidence proves about their order (FR-FOR-008), and what it does not prove. The order of the list is one of several possible ones. The clock of a lane orders its entries, except two of different streams with the same monotonic_ns. Any other two entries are ordered only when not_after_utc of the one is earlier than not_before_utc of the other. Every other pair is undecided. The same export, trust file, options and versions give the same bytes. Readers also enforce: positions count from 1 without gaps; every lane an entry names is in lanes; proven_after names earlier positions only.",
   "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/. Written by native/provenance-engine (ADR-0055). An output and no signed evidence object: it can be larger than the canonical profile allows for a document.",
   "type": "object",
   "required": [
@@ -17,6 +17,7 @@
     "lanes",
     "entries",
     "undecided",
+    "undecided_among_verified",
     "excluded_evidence_ids",
     "annotations"
   ],
@@ -95,28 +96,14 @@
       "description": "Parts of the list in which the evidence cannot order every pair.",
       "type": "array",
       "items": {
-        "type": "object",
-        "required": [
-          "first",
-          "last",
-          "reason"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "first": {
-            "$ref": "#/$defs/position"
-          },
-          "last": {
-            "$ref": "#/$defs/position"
-          },
-          "reason": {
-            "type": "string",
-            "enum": [
-              "intervals_overlap",
-              "no_bound"
-            ]
-          }
-        }
+        "$ref": "#/$defs/part"
+      }
+    },
+    "undecided_among_verified": {
+      "description": "The same for the verified entries alone. Others can stand between the first and the last.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/part"
       }
     },
     "excluded_evidence_ids": {
@@ -350,12 +337,13 @@
         "first_sequence",
         "last_sequence",
         "evidence_id",
+        "standing",
         "details"
       ],
       "additionalProperties": false,
       "properties": {
         "type": {
-          "description": "Open set. Now: stream_start_missing, stream_end_unknown, gap, loss_declared, loss_counted, coverage_stated, coverage_change, heartbeat_missing, heartbeat_absent, stream_excluded.",
+          "description": "Open set. Now: stream_start_missing, stream_end_unknown, gap, loss_declared, loss_counted, coverage_stated, coverage_change, heartbeat_missing, heartbeat_absent, unverified_records, stream_excluded.",
           "$ref": "#/$defs/snake_name"
         },
         "source_id": {
@@ -394,8 +382,17 @@
             }
           ]
         },
+        "standing": {
+          "description": "Of the records this was told from. The gaps and silences of a stream are told from its verified records alone when it has any.",
+          "type": "string",
+          "enum": [
+            "verified",
+            "unverifiable",
+            "excluded"
+          ]
+        },
         "details": {
-          "description": "By type. gap and stream_start_missing: missing, declared_lost, outside_export and unexplained, each a number of records.",
+          "description": "By type. gap and stream_start_missing, each a number of records: missing; declared_lost, which the collector signed; outside_export, which is the statement of the vault under its export key; unexplained, the rest of missing; unverifiable_at_hand, the part of missing for which there is a record that could not be verified. Such a record explains nothing, so unexplained counts it too.",
           "type": "object"
         }
       }
@@ -409,12 +406,14 @@
       "required": [
         "lane",
         "ordered_by",
+        "standing",
         "collector_id",
         "boot_id",
         "source_id",
         "stream_epoch",
         "entries",
         "numbered_otherwise",
+        "same_moment",
         "has_contradictory_bounds"
       ],
       "additionalProperties": false,
@@ -423,11 +422,19 @@
           "$ref": "#/$defs/position"
         },
         "ordered_by": {
-          "description": "monotonic_time: the clock of one collector on one boot. sequence: the numbers of one stream.",
+          "description": "monotonic_time: the clock of one collector on one boot. nothing: records of one stream without that clock. Their numbers say in which order the source numbered them, which is no order in time.",
           "type": "string",
           "enum": [
             "monotonic_time",
-            "sequence"
+            "nothing"
+          ]
+        },
+        "standing": {
+          "description": "Of all entries of the lane. Verified records share no lane with others, so these move no bound of a verified one.",
+          "type": "string",
+          "enum": [
+            "verified",
+            "unverifiable"
           ]
         },
         "collector_id": {
@@ -477,6 +484,10 @@
           "description": "How often a stream numbered two neighbours of the lane the other way round. The clock counts.",
           "$ref": "#/$defs/decimal_u64"
         },
+        "same_moment": {
+          "description": "Neighbours of different streams with the same clock value. They have no order.",
+          "$ref": "#/$defs/decimal_u64"
+        },
         "has_contradictory_bounds": {
           "description": "Two times of the lane contradict its proven order, so at least one bound is wrong and none of the lane is used to order it against other lanes.",
           "type": "boolean"
@@ -500,6 +511,7 @@
         "stated_time",
         "not_before_utc",
         "not_after_utc",
+        "rests_on_assumption",
         "proven_after"
       ],
       "additionalProperties": false,
@@ -618,7 +630,7 @@
           ]
         },
         "not_after_utc": {
-          "description": "stated_time, narrowed by the order of the lane. Null: no bound.",
+          "description": "stated_time, narrowed by the clock of the lane. Null: no bound.",
           "oneOf": [
             {
               "$ref": "#/$defs/utc_time"
@@ -628,12 +640,40 @@
             }
           ]
         },
+        "rests_on_assumption": {
+          "description": "not_before_utc or not_after_utc comes from a distance that the reader assumed, for this entry or for another one of its lane.",
+          "type": "boolean"
+        },
         "proven_after": {
-          "description": "Positions of the last entries of other lanes that are proven to be earlier, where this says more than the entry before in the same lane.",
+          "description": "Of every other lane the position of the entry that ends last among those proven to be earlier. Whatever of that lane ends no later is earlier, too. Left out when an entry before this one in the same lane says it already. In a lane ordered by nothing it can name entries of the same lane. A verified entry names verified ones only; what another entry names holds only as far as its record is true.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/position"
           }
+        }
+      }
+    },
+    "part": {
+      "type": "object",
+      "required": [
+        "first",
+        "last",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "first": {
+          "$ref": "#/$defs/position"
+        },
+        "last": {
+          "$ref": "#/$defs/position"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "intervals_overlap",
+            "no_bound"
+          ]
         }
       }
     }
