@@ -57,9 +57,11 @@ export const api = connection("api"),
   relay = connection("relay");
 const execute = promisify(execFile);
 // Stops and starts the vault's process: crash is SIGKILL, freeze and thaw are SIGSTOP and SIGCONT.
-// `start` comes back when it listens, which is before it has verified what it holds.
-export const control = (what: "crash" | "stop" | "freeze" | "thaw" | "start") =>
-  execute(controller, [what]);
+// `start` comes back when it listens, which is before it has verified what it holds. damage changes one
+// digit in a stored line of an organization, behind the back of the process, and mend puts it back.
+type Control =
+  readonly ["crash" | "stop" | "freeze" | "thaw" | "start"] | readonly ["damage" | "mend", string];
+export const control = (...what: Control) => execute(controller, what);
 // What it says about itself. 0: ready. 4: it still verifies, or refuses an organization.
 export const status = () =>
   run(api.program, ["status", "--socket", api.socket], undefined, 5000).then((r) => r.exit);

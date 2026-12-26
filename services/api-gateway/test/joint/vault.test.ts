@@ -47,6 +47,11 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
   // Whatever a test did to it, the next one finds it running.
   t.afterEach(async () => {
     await control("thaw").catch(() => undefined);
+    // Only where a test did not get to it. What was changed stays closed until the next start.
+    await control("mend", other.tenant_id).then(
+      () => control("stop"),
+      () => undefined,
+    );
     await control("start").catch(() => undefined);
     await ready();
   });
@@ -396,6 +401,38 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     assert.ok(mine.due);
     await ready();
     assert.equal((await get(p, "/evidence")).status, 200);
+  });
+
+  await t.test("a log that changes after the vault has verified it", async () => {
+    const one = "/evidence/" + other.held.an_evidence_id;
+    await ready();
+    assert.equal((await get(other, one)).status, 200);
+    await control("damage", other.tenant_id);
+    // This service still relies on what the vault said last, so it asks. The vault writes nothing into a
+    // log that may be damaged, and ours is the only record that somebody asked.
+    for (const path of ["/evidence", one, one + "/raw", "/custody"]) {
+      saysNothing(await get(other, path));
+      const mine = await last(other);
+      assert.equal(ending(mine), "failed vault_unverified exited 4", path);
+      assert.deepEqual([mine.refusal_custody_id, mine.open, mine.due], [null, false, false]);
+      assert.deepEqual(about(ledger(other.tenant_id), mine.access_id), []);
+      assert.equal((await get(p, "/evidence")).status, 200);
+    }
+    // Now it hears of it, and does not ask any more.
+    const closed = async () => {
+      await vault.look();
+      assert.equal(vault.report().unverified, 1);
+      saysNothing(await get(other, "/evidence"));
+      assert.equal(ending(await last(other)), "failed vault_verification_missing not_started null");
+    };
+    await closed();
+    // The old content is back. That is for a person to look at, and nothing opens by itself.
+    await control("mend", other.tenant_id);
+    await closed();
+    await control("stop");
+    await control("start");
+    await ready();
+    assert.equal((await get(other, one)).status, 200);
   });
 
   await t.test(`killed ${rounds} times while people read`, async (t) => {
