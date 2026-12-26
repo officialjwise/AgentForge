@@ -444,6 +444,38 @@ test("reading evidence through a vault", async (t) => {
     assert.ok(trail.every((e) => e.details.record_count === 0));
     assert.ok(!JSON.stringify(trail).includes("answer_unusable"));
   });
+  await t.test("a refusal that the vault has no record of is on record here", async () => {
+    // It never got the lock, or its own log is not the one it had verified.
+    for (const code of ["lock_timeout", "vault_unverified"]) {
+      const q = await place(f, v),
+        one = "/evidence/" + q.evidence_id;
+      await look();
+      v.behave({ refuses: code, unrecorded: true });
+      const asked = [
+        ["evidence.list", "/evidence"],
+        ["evidence.get", one],
+        ["evidence.get_raw", one + "/raw"],
+        ["custody.history", "/custody"],
+      ] as const;
+      for (const [operation, path] of asked) {
+        saysNothing(q, await q.owner.as("GET", q.url + path));
+        const a = await last(f, q);
+        assert.deepEqual([a.operation, ending(a)], [operation, `failed ${code} exited 4`]);
+        assert.deepEqual([a.custody_id, a.refusal_custody_id, a.evidence_ids], [null, null, []]);
+        // It is finished, and the vault does not have to be told anything.
+        assert.deepEqual([a.open, a.due], [false, null]);
+      }
+      assert.deepEqual(
+        v.ledger().filter((e) => e.tenant_id === q.tenant_id),
+        [],
+      );
+      const trail = (await f.trail(q)).filter((e) => e.action === "evidence.accessed");
+      assert.deepEqual(
+        trail.map((e) => [e.details.operation, e.details.outcome]),
+        asked.map(([operation]) => [operation, "failed"]),
+      );
+    }
+  });
   await t.test("a vault that hangs, is busy or away", async () => {
     const [slow, quick] = [await place(f, v), await place(f, v)];
     await look();
