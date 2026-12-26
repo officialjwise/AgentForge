@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A bounded piece of output. truncated means that the limit was reached and later output is dropped.",
+  "type": "object",
+  "required": [
+    "run_id",
+    "attempt_id",
+    "process_id",
+    "stream",
+    "byte_offset",
+    "byte_length",
+    "artifact",
+    "truncated"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "pattern": "^run_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "attempt_id": {
+      "type": "string",
+      "pattern": "^att_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "process_id": {
+      "type": "string",
+      "pattern": "^prc_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "stream": {
+      "enum": ["stdout", "stderr"]
+    },
+    "byte_offset": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "byte_length": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "artifact": {
+      "oneOf": [
+        {
+          "description": "Points to stored content. The content is never in an event.",
+          "type": "object",
+          "required": ["artifact_id", "sha256", "size_bytes", "media_type"],
+          "additionalProperties": false,
+          "properties": {
+            "artifact_id": {
+              "type": "string",
+              "pattern": "^art_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "size_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "media_type": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "truncated": {
+      "type": "boolean"
+    }
+  }
+}

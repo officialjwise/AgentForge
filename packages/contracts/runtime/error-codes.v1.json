@@ -1,0 +1,54 @@
+{
+  "policy.decision_required": {
+    "status": 403,
+    "retryable": false
+  },
+  "backend.capability_unsatisfied": {
+    "status": 422,
+    "retryable": false
+  },
+  "run.isolation_required": {
+    "status": 422,
+    "retryable": false
+  },
+  "run.invalid_state_transition": {
+    "status": 409,
+    "retryable": false
+  },
+  "run.outcome_unknown": {
+    "status": 409,
+    "retryable": false
+  },
+  "run.attempt_superseded": {
+    "status": 409,
+    "retryable": false
+  },
+  "workspace.not_ready": {
+    "status": 409,
+    "retryable": true
+  },
+  "workspace.local_root_not_authorized": {
+    "status": 403,
+    "retryable": false
+  },
+  "workspace.path_outside": {
+    "status": 422,
+    "retryable": false
+  },
+  "workspace.path_conflict": {
+    "status": 409,
+    "retryable": false
+  },
+  "workspace.symlink_write_denied": {
+    "status": 422,
+    "retryable": false
+  },
+  "workspace.file_too_large": {
+    "status": 413,
+    "retryable": false
+  },
+  "workspace.expected_hash_mismatch": {
+    "status": 412,
+    "retryable": false
+  }
+}
