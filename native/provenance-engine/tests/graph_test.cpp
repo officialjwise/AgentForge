@@ -307,6 +307,30 @@ TEST(GraphTest, TheTimeOfAnEdgeIsOnlyAsKnownAsItsRecords) {
   EXPECT_FALSE(edge.time.from.has_value());
   EXPECT_FALSE(edge.time.to.has_value());
   EXPECT_EQ(edge.time.basis, TimeBasis::none);
+
+  // An observation says until when, and not since when.
+  sensor.records.back().event_time.reset();
+  sensor.records.back().observed_time = testing::utc("2026-03-01T12:00:20Z");
+  sensor.records.back().observed_uncertainty_ms = 1'000;
+  edge = edges(graph_of(input_of(sensor.records)), EdgeType::used).front();
+  EXPECT_FALSE(edge.time.from.has_value());
+  EXPECT_EQ(edge.time.to, testing::utc("2026-03-01T12:00:21Z"));
+  EXPECT_EQ(edge.time.basis, TimeBasis::observed_time);
+}
+
+/// What is left of a path or an address in a redacted export names nothing.
+TEST(GraphTest, RedactedRecordsShareNoFileAndNoEndpoint) {
+  Sensor sensor;
+  for (int count = 0; count < 2; ++count) {
+    sensor.file(7, "{}");
+    sensor.network(7, "{}");
+  }
+  EXPECT_EQ(edges(graph_of(input_of(sensor.records)), EdgeType::used).size(), 2U);
+  for (auto& record : sensor.records) {
+    record.is_redacted = true;
+    record.standing = Standing::unverifiable;
+  }
+  EXPECT_EQ(edges(graph_of(input_of(sensor.records)), EdgeType::used).size(), 4U);
 }
 
 TEST(GraphTest, TheOrderOfTheInputDoesNotMatter) {

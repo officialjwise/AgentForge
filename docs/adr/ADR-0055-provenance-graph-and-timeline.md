@@ -39,7 +39,7 @@ Nodes have the three kinds of W3C PROV. Activities are processes. Entities are f
 | Node | ID | When two records mean the same thing |
 |---|---|---|
 | Process | boot, process ID, start time | Always. A process ID that is used again has another start time |
-| File | boot, cgroup, path | Only for an absolute, complete, verbatim path with a known cgroup. Every other path is a node of its own record |
+| File | boot, cgroup, path | Only for an absolute, complete, verbatim path with a known cgroup, and never in a redacted export. Every other path is a node of its own record |
 | Endpoint | protocol, address, port; for an address that is not public also boot and cgroup | Two containers can use one private address for two machines. A redacted address is a node of its own record |
 | Workload | collector, workload ID | The ID comes from that collector's configuration |
 | User | boot, numeric user ID | No name is looked up |

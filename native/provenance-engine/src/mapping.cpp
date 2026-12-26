@@ -203,8 +203,8 @@ class RecordMapper {
     const bool is_truncated = is_true(record_->event, name + "_truncated");
     const auto cgroup = text_in(record_->event, "cgroup_id");
     const bool is_absolute = path.has_value() && path->starts_with('/');
-    const bool is_shared =
-        is_absolute && redaction == "verbatim" && !is_truncated && cgroup.has_value();
+    const bool is_shared = is_absolute && redaction == "verbatim" && !is_truncated &&
+                           !record_->is_redacted && cgroup.has_value();
     auto id = is_shared ? "file:" + boot_ + "/" + *cgroup + "/" + *path
                         : "file:record/" + record_->evidence_id + "/" + name;
     const auto* base = object_in(record_->event, std::string(prefix) + "dirfd");

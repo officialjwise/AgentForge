@@ -23,8 +23,6 @@ struct Interval {
   std::optional<evidence::UtcTime> from;
   std::optional<evidence::UtcTime> to;
   TimeBasis basis = TimeBasis::none;
-
-  [[nodiscard]] bool is_bounded() const noexcept { return from.has_value() && to.has_value(); }
 };
 
 /// The interval that the record's own times state for the moment when it happened. The time of an

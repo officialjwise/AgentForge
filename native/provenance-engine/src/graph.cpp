@@ -169,7 +169,8 @@ class GraphBuilder {
                  {"has_unresolved_workload", view.has_unresolved_workload}})};
   }
 
-  /// The time from the first record to the last. One open side of one record opens it for all.
+  /// The time from the first record to the last. A side that is open for one record is open for
+  /// all.
   static void cover_time(Edge& edge, const std::vector<Backing>& backings) {
     bool is_first = true;
     bool has_clock = true;
@@ -180,15 +181,13 @@ class GraphBuilder {
       if (is_first) {
         edge.time = interval;
       } else {
-        const bool is_open = !edge.time.is_bounded() || !interval.is_bounded();
-        if (is_open) {
-          edge.time = {};
-        } else {
-          edge.time.from = std::min(*edge.time.from, *interval.from);
-          edge.time.to = std::max(*edge.time.to, *interval.to);
-          if (interval.basis != TimeBasis::event_time) {
-            edge.time.basis = interval.basis;  // The weaker statement of the two.
-          }
+        // An unset side is the smallest value, and unknown for all as soon as it is for one.
+        edge.time.from = std::min(edge.time.from, interval.from);
+        edge.time.to = edge.time.to.has_value() && interval.to.has_value()
+                           ? std::max(edge.time.to, interval.to)
+                           : std::nullopt;
+        if (interval.basis != TimeBasis::event_time && edge.time.basis != TimeBasis::none) {
+          edge.time.basis = interval.basis;  // The weaker statement of the two.
         }
       }
       has_clock = has_clock && record.monotonic_ns.has_value() && record.boot_id.has_value() &&
