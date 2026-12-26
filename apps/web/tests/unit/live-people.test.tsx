@@ -60,7 +60,8 @@ import {
   type Member,
 } from "@/api/members";
 import type { Organization } from "@/api/organizations";
-import { LiveOrganizationHome } from "@/components/live/organizations";
+import { LiveOrganizationStart } from "@/components/live/organizations";
+import { LiveWorkspaceLayout } from "@/components/live/workspace/shell";
 import { liveSearchIndex } from "@/components/live/settings/LiveSettingsDialog";
 import { LiveOrganizationProvider } from "@/components/live/settings/organization";
 import { appendMembers, LivePeoplePanel, roleBlocked } from "@/components/live/settings/people";
@@ -620,11 +621,16 @@ describe("the organization page's way into People", () => {
       if (key === "GET /api/v1/me/organizations") return page([m]);
       if (key === `GET /api/v1/orgs/${m.id}`) return json(200, organization(m));
       if (key === "GET /api/v1/notices") return json(200, { changes_paused: false, notices: [] });
+      if (key === `GET /api/v1/orgs/${m.id}/projects`) return page([]);
       throw new Error(`unexpected ${key}`);
     };
     await act(async () => {
       root = createRoot(host);
-      root.render(<LiveOrganizationHome slug="team-1" />);
+      root.render(
+        <LiveWorkspaceLayout slug="team-1">
+          <LiveOrganizationStart />
+        </LiveWorkspaceLayout>,
+      );
     });
     await settle();
     await settle();
