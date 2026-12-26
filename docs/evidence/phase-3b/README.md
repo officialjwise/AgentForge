@@ -2,7 +2,7 @@
 
 What was checked for identity, organizations, personal workspaces, authorization, cases, evidence access and email, with which result, and what was not checked. How to run the backend and its tests is in [Local development](../../setup/local-development.md).
 
-**State on 2026-12-23.** Phase 3B is implemented and passes all its tests on one machine, also in a fresh clone. It is not formally accepted. No evidence vault is connected yet, and no message went to a real mailbox. The owner tried GitHub and Google afterwards, on 2026-12-23 and 2026-12-24: [what passed and what is open](#trying-google-and-github-for-real).
+**State on 2026-12-23.** Phase 3B is implemented and passes all its tests on one machine, also in a fresh clone. It is not formally accepted. No evidence vault is connected yet, and no message went to a real mailbox. What has changed since, and the results of 2026-12-26, are [below](#on-main-2026-12-26). The owner tried GitHub and Google afterwards, on 2026-12-23 and 2026-12-24: [what passed and what is open](#trying-google-and-github-for-real).
 
 ## Results
 
@@ -28,6 +28,19 @@ In the first hosted run, every test passed and one job still ran out of time. `t
 - **A:** the real API with PostgreSQL 17.12 and NATS 2.12.15 in containers. The identity provider is a small one inside the tests. It signs real tokens, and a test can stop it or let it answer wrongly.
 - **K:** the same with Keycloak 26.8.4 and a local mail catcher. The journeys fill in Keycloak's pages over HTTP, without a browser.
 - Evidence always comes from a store written for the tests. It is part of no build.
+
+### On main, 2026-12-26
+
+The counts above belong to `f37b015`. Phase 3C and the API's side of the connection to the vault ([ADR-0052](../../adr/ADR-0052-reading-evidence-through-the-vault.md)) came afterwards. The hosted run [51899050826](https://github.com/officialjwise/AgentForge/actions/runs/51899050826) on `af60870b002e210566a98475fa732c284aa63727` passed at the first attempt, and nothing was skipped:
+
+| Suite | Result |
+|---|---|
+| `environment`, `unit`, `integration` | 22, 150 and 352 tests passed |
+| `isolation` | 110 operations, 567 cases, no operation without one |
+| `crash`, `outages`, `restore` | 1,000 of 1,000 events arrived and took effect once; the API recovered from both outages; 63 tables were the same after the restore |
+| `identity`, `journeys`, `live`, `seed` | 24, 53, 51 and 12 tests passed |
+
+Each test that the next table names is among them and passed.
 
 ## Requirements
 
@@ -58,12 +71,23 @@ The numbers are those of the [Phase 3B prompt](../../../prompts/03b-identity-aut
 | FR-IDN-010, added by the owner | Personal workspaces, and what becomes of their cases when other people join | `test/integration/personal.test.ts`: "nobody can be let in", "their own evidence, on record and without the raw part", "nobody who joins finds any of it, whatever their role", "nobody decides about something of their own", "what was recorded then and arrives now stays closed as well" |
 | 3B-N01, N02, N06 | Speed | [Measurements](#measurements) |
 | 3B-N03 | A session that ended is refused within a minute | `test/unit/identity.ts`: "yes is remembered for 30 seconds", with a clock that the test sets |
-| 3B-N04 | The whole matrix, and every condition switched | `test/unit/matrix.ts`: 85,061 decisions |
-| 3B-N05 | Every operation is tried from another organization | `scripts/isolation.mjs` fails when an operation has no such test |
+| 3B-N04 | The whole matrix, and every condition switched | `test/unit/matrix.ts`: 85,061 decisions, and 86,161 on `main` |
+| 3B-N05 | Every operation is tried from another organization | `scripts/isolation.mjs` fails when an operation has no such test. Its command is `test:isolation`; the [Phase 3 overview](../../../prompts/03-identity-control-plane.md) still calls it `test:cross-tenant` |
 | 3B-N07 | The identity provider is away | `test/unit/identity.ts`: "during an outage the last ones work for an hour, and then nothing does". `test/integration/signin.test.ts`: "without the provider's keys nobody gets in, and the process says so", "an outage does not sign anybody out" |
 | 3B-N08 | Nothing secret in the logs | `test/integration/signin.test.ts`: "nothing secret is logged". `test/unit/http.ts`: "HTTP boundary, readiness, correlation, redaction and body cap" |
 
-F16 to F19 are tested on the side of the API only. With a real vault they are BLOCKED, see [Not checked](#not-checked).
+F16 to F19 are tested on the side of the API only, with a synthetic store, and F16 and F17 with a made-up vault as well (`test/integration/vault.test.ts`). Reading from a real vault (F16, F17) is BLOCKED until one is connected. The timeline of F16 and the verification of F18 belong to the gate of Phase 2C, as [section 17 of the Phase 3 overview](../../../prompts/03-identity-control-plane.md#17-phase-3-exit-gate-from-claudemd-section-11-verbatim-in-substance) says. The file of an export (F19) is BLOCKED: it needs Phase 2C too, and whether it may leave the Phase 3 gate is open (DC-EVD-035 in the [register](../../planning/deferred-capabilities.md)). See [Not checked](#not-checked).
+
+### Outside the database
+
+The gate of Phase 3 also asks how organizations are kept apart in queues and caches.
+
+- **Queue.** An event names its organization in its subject, and both sides compare it. `test/integration/control.test.ts`: "an event that does not belong to its row is never sent", "JetStream acknowledgement, scope checks and transactional inbox".
+- **Cache.** There is no shared cache, so there is no test of one. Roles and data are read from the database for each request. Apart from its settings, a process of the API keeps this in its own memory between two requests, and none of it is a customer's data:
+  - whether the provider still honours a token, under the hash of that token: a yes for up to 30 seconds, no answer from the provider for 5 seconds, and a no until newer answers push it out of a list of 10,000, because a refused token never becomes valid again;
+  - what the provider publishes about itself, with its public signing keys;
+  - how many requests a person, a program or an address made in the current minute;
+  - with a vault: when the vault last verified each organization, and how many calls each has running. `test/unit/vault.ts`: "no organization takes the place of another", "a store that hangs is left, and does not hold up another organization".
 
 ## Measurements
 
@@ -135,9 +159,12 @@ The complete run for Phase 3C found a mistake in the code of this phase on 2026-
 |---|---|---|
 | Google and GitHub themselves | Partly | The steps marked NOT RUN [below](#trying-google-and-github-for-real) |
 | Email to a real mailbox | NOT RUN | A mail provider and a staging server, see [Email](../../setup/email-configuration.md) |
-| Reading evidence from the real vault | BLOCKED | Phase 2B is not merged. The gateway side is tested with a synthetic store |
-| Whether a source belongs to the organization whose case names it | BLOCKED | The same. Until the vault confirms it, a personal workspace shows no evidence |
-| Timelines, verification reports, raw evidence and export bundles | BLOCKED | Phase 2C |
+| Reading evidence from the real vault (F16, F17), and how long that takes (N06) | BLOCKED | The vault is on `main` since 2026-12-25 and the API's side of the connection since 2026-12-26, but no vault is connected. The process that stays open between two requests, which the contract asks for, is not on `main` yet, and no case is registered with a vault. The API is tested with a synthetic store and a made-up vault |
+| Whether a source belongs to the organization whose case names it | BLOCKED | The same, and the contract with the vault has no question for it yet. Until the vault confirms it, a personal workspace shows no evidence |
+| Timelines (F16) and verification reports (F18) | For the gate of Phase 2C | Phase 2C. The API answers that the store is unavailable |
+| The file of an approved export (F19) | BLOCKED | Phase 2C. An approved export stays without a file |
+| Raw evidence | BLOCKED | A connected vault |
+| The first two measurements [above](#measurements), on `main` | NOT RUN | Last measured at `f37b015` |
 
 ## Trying Google and GitHub for real
 
