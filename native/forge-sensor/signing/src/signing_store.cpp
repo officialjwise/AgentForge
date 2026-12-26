@@ -121,6 +121,17 @@ Result<void> SigningStore::check_private(const std::string& path, bool directory
 Result<void> SigningStore::replace_file(std::string_view name, std::string_view text) {
   const auto path = path_of(name);
   const auto temporary = path + ".tmp";
+  auto written = write_and_rename(temporary, path, text);
+  if (!written) {
+    // It can hold a part of a key. When this fails too, the next try overwrites it.
+    static_cast<void>(files_->remove(temporary));
+    return written;
+  }
+  return files_->sync_directory(directory_);
+}
+
+Result<void> SigningStore::write_and_rename(const std::string& temporary, const std::string& path,
+                                            std::string_view text) {
   auto file = files_->create_file(temporary, spool::CreateMode::truncate);
   if (!file) {
     return Result<void>::failure(file.error());
@@ -135,10 +146,20 @@ Result<void> SigningStore::replace_file(std::string_view name, std::string_view 
   if (auto closed = file.value()->close(); !closed) {
     return closed;
   }
-  if (auto renamed = files_->rename(temporary, path); !renamed) {
-    return renamed;
+  return files_->rename(temporary, path);
+}
+
+Result<std::unique_ptr<spool::FileLock>> SigningStore::lock() {
+  using Locked = Result<std::unique_ptr<spool::FileLock>>;
+  if (auto checked = check_private(directory_, true); !checked) {
+    return Locked::failure(checked.error());
   }
-  return files_->sync_directory(directory_);
+  auto taken = files_->try_lock(path_of(kLockFileName));
+  if (!taken && taken.error().code == ErrorCode::invalid_state) {
+    return refused<std::unique_ptr<spool::FileLock>>("a collector or another tool uses '" +
+                                                     directory_ + "'; stop it first");
+  }
+  return taken;
 }
 
 Result<PublicSigningKey> SigningStore::write_new_key(evidence::RandomSource& random,
@@ -176,30 +197,46 @@ Result<PublicSigningKey> SigningStore::write_new_key(evidence::RandomSource& ran
 }
 
 Result<PublicSigningKey> SigningStore::create_key(evidence::RandomSource& random,
-                                                  const evidence::UtcTime& now) {
+                                                  const evidence::UtcTime& now,
+                                                  SourceHistory history) {
   using Created = Result<PublicSigningKey>;
   if (auto made = files_->create_private_directory(directory_); !made) {
     return Created::failure(made.error());
   }
-  if (auto checked = check_private(directory_, true); !checked) {
-    return Created::failure(checked.error());
+  const auto held = lock();
+  if (!held) {
+    return Created::failure(held.error());
   }
-  const auto status = files_->status(path_of(kKeyFileName));
-  if (!status) {
-    return Created::failure(status.error());
+  const auto key = files_->status(path_of(kKeyFileName));
+  if (!key) {
+    return Created::failure(key.error());
   }
-  if (status.value().exists) {
+  if (key.value().exists) {
     return refused<PublicSigningKey>("there is a key already; rotate it instead");
   }
-  // The chain first. A key without one would look like a collector that lost its state.
-  if (auto saved = save_chain({}); !saved) {
-    return Created::failure(saved.error());
+  const auto chain = files_->status(path_of(kChainFileName));
+  if (!chain) {
+    return Created::failure(chain.error());
+  }
+  if (history == SourceHistory::lost) {
+    if (chain.value().exists) {
+      return refused<PublicSigningKey>("there is a record of the last chain, so it is not lost");
+    }
+  } else if (!chain.value().exists) {
+    // Before the key. A key without a chain says that the history was lost.
+    if (auto saved = save_chain({}); !saved) {
+      return Created::failure(saved.error());
+    }
   }
   return write_new_key(random, now);
 }
 
 Result<SigningStore::Rotation> SigningStore::rotate_key(evidence::RandomSource& random,
                                                         const evidence::UtcTime& now) {
+  const auto held = lock();
+  if (!held) {
+    return Result<Rotation>::failure(held.error());
+  }
   auto old = load_key();
   if (!old) {
     return Result<Rotation>::failure(old.error());

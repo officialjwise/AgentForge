@@ -59,6 +59,7 @@ class BatchSignerTest : public ::testing::Test {
   }
   /// As a new process would.
   void open() {
+    signer_.reset();  // The old process is gone, and its lock with it.
     auto signer = BatchSigner::open(store_,
                                     {.collector_id = "col-1",
                                      .source_id = "col-1",
@@ -168,6 +169,7 @@ TEST_F(BatchSignerTest, ANewRunNamesTheEndOfTheLastOne) {
 TEST_F(BatchSignerTest, ARotatedKeySignsTheSameChain) {
   ASSERT_TRUE(begin(1));
   expect_signed(1, 3);
+  signer_.reset();
   ASSERT_TRUE(store_.rotate_key(random_, utc("2026-04-01T00:00:00Z")));
   open();
   ASSERT_TRUE(begin(2));
@@ -244,13 +246,85 @@ TEST_F(BatchSignerTest, ABatchThatDiedWithItsProcessIsMissingAndNotDenied) {
 }
 
 TEST_F(BatchSignerTest, WithoutAKeyNothingOpens) {
+  signer_.reset();
   ASSERT_TRUE(files_.remove("/state/batch-signing.key"));
   EXPECT_FALSE(BatchSigner::open(store_, {}, random_, ids_));
+}
+
+/// The key file is lost or damaged and the operator makes a new one. The source still has a past,
+/// and a first epoch that is not the first would look like tampering with honest evidence.
+TEST_F(BatchSignerTest, ANewKeyAfterALostOneGoesOnWithTheChain) {
+  ASSERT_TRUE(begin(1));
+  expect_signed(1, 3);
+  signer_.reset();
+  ASSERT_TRUE(files_.remove("/state/batch-signing.key"));
+  ASSERT_TRUE(store_.create_key(random_, utc("2026-04-01T00:00:00Z")));
+  open();
+  ASSERT_TRUE(begin(2));
+  expect_signed(1, 2);
+  EXPECT_NE(batches_[0].manifest.manifest.key_id, batches_[1].manifest.manifest.key_id);
+  const auto result = verified();
+  expect_no_failure(result);
+  EXPECT_EQ(count(result, ReasonCode::epoch_link_verified), 1U);
+}
+
+/// The chain is damaged too, or the whole directory is gone and the operator says so.
+TEST_F(BatchSignerTest, ANewKeyNeverMakesALostPastAFirstEpoch) {
+  ASSERT_TRUE(begin(1));
+  expect_signed(1, 3);
+  signer_.reset();
+  ASSERT_TRUE(files_.remove("/state/batch-signing.key"));
+  files_.overwrite("/state/batch-signing.chain", {'{'});
+  ASSERT_TRUE(store_.create_key(random_, utc("2026-04-01T00:00:00Z")));
+  open();
+  ASSERT_TRUE(begin(2));
+  expect_signed(1, 1);
+  EXPECT_EQ(batches_.back().manifest.manifest.previous_epoch_reason, "source_state_lost");
+
+  signer_.reset();
+  for (const auto* name : {"key", "chain", "lock"}) {
+    ASSERT_TRUE(files_.remove("/state/batch-signing." + std::string(name)));
+  }
+  ASSERT_TRUE(store_.create_key(random_, utc("2026-05-01T00:00:00Z"), SourceHistory::lost));
+  open();
+  ASSERT_TRUE(begin(3));
+  expect_signed(1, 1);
+  EXPECT_EQ(batches_.back().manifest.manifest.previous_epoch_reason, "source_state_lost");
+  expect_no_failure(verified());
+}
+
+/// A signer has its key in memory. A rotation under it would change nothing for it.
+TEST_F(BatchSignerTest, NothingChangesTheKeyUnderARunningSigner) {
+  const auto expect_locked = [](const auto& result) {
+    ASSERT_FALSE(result);
+    EXPECT_EQ(result.error().code, ErrorCode::invalid_state);
+    EXPECT_NE(result.error().message.find("stop it first"), std::string::npos)
+        << result.error().message;
+  };
+  const auto key_id = signer_->key().key_id;
+  SigningStore other("/state", files_);
+  expect_locked(other.rotate_key(random_, utc("2026-04-01T00:00:00Z")));
+  expect_locked(BatchSigner::open(other, {}, random_, ids_));
+  // Also when somebody took the key away.
+  ASSERT_TRUE(files_.remove("/state/batch-signing.key"));
+  expect_locked(other.create_key(random_, utc("2026-04-01T00:00:00Z")));
+  ASSERT_TRUE(begin(1));
+  expect_signed(1, 1);
+  EXPECT_EQ(batches_.back().manifest.manifest.key_id, key_id);
+  signer_.reset();
+  EXPECT_TRUE(other.create_key(random_, utc("2026-04-01T00:00:00Z")));
+}
+
+/// Whatever ends the process gives the lock back.
+TEST_F(BatchSignerTest, ACrashLeavesNoLock) {
+  files_.crash();
+  EXPECT_TRUE(store_.rotate_key(random_, utc("2026-04-01T00:00:00Z")));
 }
 
 TEST_F(BatchSignerTest, TheStateOfAnotherSourceIsRefused) {
   ASSERT_TRUE(begin(1));
   expect_signed(1, 1);
+  signer_.reset();
   EXPECT_FALSE(BatchSigner::open(
       store_, {.collector_id = "col-2", .source_id = "col-2", .source_type = "forge_sensor"},
       random_, ids_));

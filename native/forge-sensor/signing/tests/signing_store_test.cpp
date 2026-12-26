@@ -156,6 +156,41 @@ TEST_F(SigningStoreTest, ACrashLeavesTheOldChainOrTheNewOne) {
   }
 }
 
+TEST_F(SigningStoreTest, ANewKeyKeepsWhatIsKnownOfTheChain) {
+  static_cast<void>(create());
+  ASSERT_TRUE(store_.save_chain(kSomeEnd));
+  ASSERT_TRUE(files_.remove(kDirectory + "/batch-signing.key"));
+  // It is there, so it is not lost.
+  EXPECT_FALSE(store_.create_key(random_, utc("2026-04-01T00:00:00Z"), SourceHistory::lost));
+  EXPECT_FALSE(store_.load_key());
+  static_cast<void>(create());
+  EXPECT_EQ(store_.load_chain().value(), kSomeEnd);
+}
+
+TEST_F(SigningStoreTest, ALostHistoryLeavesNoChain) {
+  ASSERT_TRUE(store_.create_key(random_, utc("2026-04-01T00:00:00Z"), SourceHistory::lost));
+  EXPECT_TRUE(store_.load_key());
+  EXPECT_FALSE(store_.load_chain().value().has_value());
+}
+
+/// A write that fails takes its temporary file away: it can hold a part of the key.
+TEST_F(SigningStoreTest, AFailedWriteLeavesNoPartOfAKey) {
+  static_cast<void>(create());
+  const auto before = store_.load_key().value().published.key_id;
+  const auto start = files_.mutating_operations();
+  ASSERT_TRUE(store_.rotate_key(random_, utc("2026-04-01T00:00:00Z")));
+  const auto count = files_.mutating_operations() - start;
+  EXPECT_NE(store_.load_key().value().published.key_id, before);
+  for (std::size_t step = 0; step < count; ++step) {
+    SCOPED_TRACE(step);
+    files_.fail_once(files_.mutating_operations() + step, true);
+    EXPECT_FALSE(store_.rotate_key(random_, utc("2026-05-01T00:00:00Z")));
+    files_.stop_failing();
+    EXPECT_FALSE(files_.status(kDirectory + "/batch-signing.key.tmp").value().exists);
+    EXPECT_TRUE(store_.load_key());
+  }
+}
+
 TEST_F(SigningStoreTest, WithoutRandomnessThereIsNoKey) {
   FailingRandom none;
   EXPECT_FALSE(store_.create_key(none, utc("2026-03-01T12:00:00Z")));

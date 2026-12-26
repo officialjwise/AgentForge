@@ -15,10 +15,18 @@ using evidence::JsonValue;
 constexpr std::string_view kUsage =
     "forge-sensor-signing - the key a collector signs its evidence with.\n"
     "\n"
-    "Usage: forge-sensor-signing keygen --state DIR   makes the key; there must be none yet\n"
-    "       forge-sensor-signing rotate --state DIR   replaces it; retire the old one in the "
-    "vault\n"
-    "       forge-sensor-signing show --state DIR     prints the public part\n"
+    "Usage: forge-sensor-signing keygen --state DIR [--state-lost]\n"
+    "       forge-sensor-signing rotate --state DIR\n"
+    "       forge-sensor-signing show --state DIR\n"
+    "\n"
+    "keygen  makes the key; there must be none yet. The end of the last chain stays when DIR has "
+    "it.\n"
+    "        --state-lost: this source has signed before and DIR has no record of it. The next\n"
+    "        epoch then says so and does not claim to be the first one.\n"
+    "rotate  replaces the key. Stop the collector first, start it again, and retire the old key "
+    "in the vault\n"
+    "        when its last batch has arrived there.\n"
+    "show    prints the public part.\n"
     "\n"
     "DIR is absolute and belongs to this user alone. The private key never leaves it.\n"
     "Exit status: 0 done, 1 refused, 64 usage.\n";
@@ -31,11 +39,11 @@ constexpr std::string_view kUsage =
                             {"created_utc", key.created_utc}});
 }
 
-[[nodiscard]] Result<JsonValue> run(std::string_view command, SigningStore& store,
-                                    const ToolParts& parts) {
+[[nodiscard]] Result<JsonValue> run(std::string_view command, SourceHistory history,
+                                    SigningStore& store, const ToolParts& parts) {
   using Ran = Result<JsonValue>;
   if (command == "keygen") {
-    const auto key = store.create_key(*parts.random, parts.clock->now_utc());
+    const auto key = store.create_key(*parts.random, parts.clock->now_utc(), history);
     return key ? Ran::success(JsonValue::object({{"active", to_json(key.value())}}))
                : Ran::failure(key.error());
   }
@@ -59,7 +67,8 @@ ToolStatus signing_tool_main(std::span<const std::string_view> given, const Tool
     out << kUsage;
     return ToolStatus::ok;
   }
-  const bool known = given.size() == 3 &&
+  const bool is_lost = given.size() == 4 && given[0] == "keygen" && given[3] == "--state-lost";
+  const bool known = (given.size() == 3 || is_lost) &&
                      (given[0] == "keygen" || given[0] == "rotate" || given[0] == "show") &&
                      given[1] == "--state" && given[2].starts_with('/');
   if (!known) {
@@ -67,7 +76,8 @@ ToolStatus signing_tool_main(std::span<const std::string_view> given, const Tool
     return ToolStatus::usage;
   }
   SigningStore store{std::string(given[2]), *parts.files};
-  const auto result = run(given[0], store, parts);
+  const auto result =
+      run(given[0], is_lost ? SourceHistory::lost : SourceHistory::none_or_recorded, store, parts);
   if (!result) {
     err << "forge-sensor-signing: " << to_string(result.error().code) << ": "
         << result.error().message << '\n';

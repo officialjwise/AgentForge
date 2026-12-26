@@ -56,6 +56,10 @@ Result<std::unique_ptr<BatchSigner>> BatchSigner::open(SigningStore& store, Sign
                                                        evidence::RandomSource& random,
                                                        evidence::IdGenerator& ids) {
   using Opened = Result<std::unique_ptr<BatchSigner>>;
+  auto lock = store.lock();
+  if (!lock) {
+    return Opened::failure(std::move(lock).error());
+  }
   auto key = store.load_key();
   if (!key) {
     return Opened::failure(std::move(key).error());
@@ -69,8 +73,9 @@ Result<std::unique_ptr<BatchSigner>> BatchSigner::open(SigningStore& store, Sign
     return fail<std::unique_ptr<BatchSigner>>(ErrorCode::invalid_state,
                                               "batch signing: the state belongs to another source");
   }
-  return Opened::success(std::unique_ptr<BatchSigner>(new BatchSigner(
-      store, std::move(identity), std::move(key).value(), std::move(end).value(), random, ids)));
+  return Opened::success(std::unique_ptr<BatchSigner>(
+      new BatchSigner(store, std::move(lock).value(), std::move(identity), std::move(key).value(),
+                      std::move(end).value(), random, ids)));
 }
 
 Result<void> BatchSigner::begin(SignedStream stream) {

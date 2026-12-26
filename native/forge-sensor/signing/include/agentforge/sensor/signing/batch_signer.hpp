@@ -65,8 +65,9 @@ struct SignedBatch {
 /// Not thread-safe.
 class BatchSigner {
  public:
-  /// Loads the key and the end of the last chain. The store, the random source and the identifiers
-  /// must outlive the signer.
+  /// Takes the lock of the store and keeps it, then loads the key and the end of the last chain. So
+  /// two signers never continue one chain, and no key is replaced under a signer. The store, the
+  /// random source and the identifiers must outlive the signer.
   [[nodiscard]] static Result<std::unique_ptr<BatchSigner>> open(SigningStore& store,
                                                                  SignerIdentity identity,
                                                                  evidence::RandomSource& random,
@@ -83,10 +84,11 @@ class BatchSigner {
   [[nodiscard]] const PublicSigningKey& key() const noexcept { return key_.published; }
 
  private:
-  BatchSigner(SigningStore& store, SignerIdentity identity, SigningKey key,
-              std::optional<ChainEnd> end, evidence::RandomSource& random,
+  BatchSigner(SigningStore& store, std::unique_ptr<spool::FileLock> lock, SignerIdentity identity,
+              SigningKey key, std::optional<ChainEnd> end, evidence::RandomSource& random,
               evidence::IdGenerator& ids)
       : store_(&store),
+        lock_(std::move(lock)),
         identity_(std::move(identity)),
         key_(std::move(key)),
         end_(std::move(end)),
@@ -94,6 +96,7 @@ class BatchSigner {
         ids_(&ids) {}
 
   SigningStore* store_;
+  std::unique_ptr<spool::FileLock> lock_;
   SignerIdentity identity_;
   SigningKey key_;
   /// Of the last chain. nullopt: its record was lost.

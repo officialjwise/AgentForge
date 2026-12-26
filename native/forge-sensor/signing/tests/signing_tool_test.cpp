@@ -9,6 +9,7 @@
 
 #include "agentforge/evidence/json.hpp"
 #include "agentforge/evidence/testing.hpp"
+#include "agentforge/sensor/signing/signing_store.hpp"
 #include "memory_file_system.hpp"
 
 namespace agentforge::sensor::signing {
@@ -67,6 +68,26 @@ TEST_F(SigningToolTest, RefusesASecondKeyAndAMissingOne) {
   EXPECT_EQ(run({"keygen", "--state", "/state"}).status, 1);
 }
 
+TEST_F(SigningToolTest, ALostStateIsStatedAndNotGuessed) {
+  EXPECT_EQ(run({"keygen", "--state", "/state", "--state-lost"}).status, 0);
+  EXPECT_FALSE(files_.status("/state/batch-signing.chain").value().exists);
+  EXPECT_EQ(run({"keygen", "--state", "/other"}).status, 0);
+  EXPECT_TRUE(files_.status("/other/batch-signing.chain").value().exists);
+}
+
+TEST_F(SigningToolTest, RotationSaysThatTheCollectorHasToStop) {
+  ASSERT_EQ(run({"keygen", "--state", "/state"}).status, 0);
+  SigningStore store("/state", files_);
+  auto held = store.lock();
+  ASSERT_TRUE(held);
+  const auto refused = run({"rotate", "--state", "/state"});
+  EXPECT_EQ(refused.status, 1);
+  EXPECT_NE(refused.err.find("stop it first"), std::string::npos) << refused.err;
+  EXPECT_EQ(run({"show", "--state", "/state"}).status, 0) << "reading needs no lock";
+  held.value().reset();
+  EXPECT_EQ(run({"rotate", "--state", "/state"}).status, 0);
+}
+
 TEST_F(SigningToolTest, WrongArgumentsChangeNothing) {
   const std::vector<std::vector<std::string_view>> wrong{
       {},
@@ -75,7 +96,8 @@ TEST_F(SigningToolTest, WrongArgumentsChangeNothing) {
       {"keygen", "--state", "state"},
       {"make", "--state", "/state"},
       {"keygen", "--dir", "/state"},
-      {"keygen", "--state", "/state", "--force"}};
+      {"keygen", "--state", "/state", "--force"},
+      {"rotate", "--state", "/state", "--state-lost"}};
   for (const auto& given : wrong) {
     EXPECT_EQ(run(given).status, 64);
   }

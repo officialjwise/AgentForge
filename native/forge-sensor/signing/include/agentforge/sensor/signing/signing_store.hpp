@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -19,6 +20,7 @@ namespace agentforge::sensor::signing {
 
 inline constexpr std::string_view kKeyFileName = "batch-signing.key";
 inline constexpr std::string_view kChainFileName = "batch-signing.chain";
+inline constexpr std::string_view kLockFileName = "batch-signing.lock";
 inline constexpr std::uint64_t kMaxStateFileBytes = 4'096;
 
 /// The key as an enrollment needs it. Nothing here is secret.
@@ -45,24 +47,41 @@ struct ChainEnd {
   friend bool operator==(const ChainEnd&, const ChainEnd&) = default;
 };
 
+/// What is known about the source when its first key in a directory is made.
+enum class SourceHistory : std::uint8_t {
+  /// It never signed anything, or the directory still has the end of its last chain.
+  none_or_recorded,
+  /// It has signed before, and the record of that is gone.
+  lost,
+};
+
 /// The directory of one collector's signing state. The file system must outlive the store.
 class SigningStore {
  public:
   SigningStore(std::string directory, spool::SpoolFileSystem& files)
       : directory_(std::move(directory)), files_(&files) {}
 
-  /// Makes the directory, a new key and an empty chain. invalid_state when there is a key already:
-  /// a key is replaced only by rotate_key().
-  [[nodiscard]] Result<PublicSigningKey> create_key(evidence::RandomSource& random,
-                                                    const evidence::UtcTime& now);
-  /// Replaces the key. From here on the old one signs nothing; the vault still has to be told to
-  /// retire it. The chain goes on: the next manifest names the last one, whoever signed it.
+  /// Makes the directory and a new key. A directory without any record of a chain gets an empty
+  /// one, unless the history is lost: then the next epoch says so. A record that is there stays as
+  /// it is, also a damaged one, because the source did not forget its past when its key was lost.
+  /// invalid_state when there is a key already, when a signer runs, or when a history that is there
+  /// is said to be lost.
+  [[nodiscard]] Result<PublicSigningKey> create_key(
+      evidence::RandomSource& random, const evidence::UtcTime& now,
+      SourceHistory history = SourceHistory::none_or_recorded);
+  /// Replaces the key. invalid_state while a signer runs: it has the old key in its memory and
+  /// would go on with it. From here on the old key signs nothing; the vault still has to be told to
+  /// retire it. The chain goes on: the next epoch names the end of the last one, whoever signed it.
   struct Rotation {
     PublicSigningKey retired;
     PublicSigningKey active;
   };
   [[nodiscard]] Result<Rotation> rotate_key(evidence::RandomSource& random,
                                             const evidence::UtcTime& now);
+
+  /// Taken by a signer for as long as it lives, and by the two functions above. invalid_state when
+  /// somebody has it or when there is no private directory.
+  [[nodiscard]] Result<std::unique_ptr<spool::FileLock>> lock();
 
   /// invalid_state when the key is missing, damaged, open to other users or not a file of this
   /// user. A collector that is to sign does not start without it.
@@ -80,6 +99,8 @@ class SigningStore {
   [[nodiscard]] Result<PublicSigningKey> write_new_key(evidence::RandomSource& random,
                                                        const evidence::UtcTime& now);
   [[nodiscard]] Result<void> replace_file(std::string_view name, std::string_view text);
+  [[nodiscard]] Result<void> write_and_rename(const std::string& temporary, const std::string& path,
+                                              std::string_view text);
 
   std::string directory_;
   spool::SpoolFileSystem* files_;

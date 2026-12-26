@@ -18,7 +18,8 @@ Turns the sensor's events into signed, chained evidence batches (Phase 2C, FR-FO
 - **A collector that is to sign does not start without a private key file that only its user can read.**
 - **An epoch is signed once.** A second chain under the same number would contradict the first.
 - **The end of the chain is durable before a batch leaves.** If the process dies between the two, the next epoch names records that nobody has. A reader then sees missing records. The other order would make the next epoch deny records that arrived, which looks like tampering.
-- **A lost state is said to be lost.** When the record of the last chain is missing or damaged, the next epoch says `source_state_lost` and never `first_epoch_of_source`.
+- **A lost state is said to be lost.** When the record of the last chain is missing or damaged, the next epoch says `source_state_lost` and never `first_epoch_of_source`. A new key keeps the record that is there.
+- **One user at a time.** A running collector locks the directory. A second collector, `keygen` and `rotate` are refused until it stops.
 - **What cannot be signed is counted, not sent.** What is signed and cannot be written is kept and tried again with the same bytes. Until then no new event is taken, and the pipeline counts what it could not hand over.
 
 ## The key
@@ -27,6 +28,13 @@ Turns the sensor's events into signed, chained evidence batches (Phase 2C, FR-FO
 forge-sensor-signing keygen --state /var/lib/forge-sensor/signing   # prints key_id and public_key
 forge-sensor-signing rotate --state /var/lib/forge-sensor/signing   # prints both; retire the old one in the vault
 ```
+
+**Stop the collector first.** Both commands refuse to run while it uses the directory.
+
+| What happened | What to do |
+|---|---|
+| The key file is lost or damaged | Remove what is left of `batch-signing.key` and run `keygen`. The chain goes on, and the next epoch names the end of the last one. Register the new key and revoke or retire the old one in the vault |
+| The whole directory is lost, and this source has signed before | `keygen --state DIR --state-lost`. Without that option the next epoch would claim to be the first of the source, which is false, and a verifier would answer `fail` |
 
 The key is a file on the collector's disk. Whoever can read it can sign as the collector until the key is revoked. Production key custody is open (OD-07).
 
