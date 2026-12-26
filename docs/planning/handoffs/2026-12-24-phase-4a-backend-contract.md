@@ -193,6 +193,24 @@ An independent check of the acceptance then asked for a test of the two marks th
 | 4A-N01, 4A-N03, 4A-N04, with `fsync` on | 0 | One run from 100 calls; 10,010 events read again from 100 places in 2.0 s; 4 runs reconciled 0.7 s after the worker came back |
 | `aarch64` Linux | | NOT RUN |
 
+What was run for T27 and T28, on 2026-12-26 on the same machine, on AC (charged). The independent check asked for T27 to be fixed before the acceptance, and named the mistakes that the tests have to notice. The first part is `72137732`, the commit with both corrections.
+
+| Check | Exit code | Result |
+| --- | --- | --- |
+| `go vet ./...`, `make fmt-check staticcheck` | 0 | PASS |
+| `go test -race -count=1 -v ./...` | 0 | PASS, 20 packages with tests, 453 tests and subtests, none skipped |
+| The three new tests ten times with the race detector | 1 | **FAIL.** Two passed in all ten rounds, `TestPatienceCountsFromTheBreak` failed in 6 of 10 |
+| Ten mistakes, one at a time: four for T27, four for T28, two in the same function | 1 each | PASS, a test fails every time |
+
+The failure was a mistake in the test. It sets back the time of a run by an hour, and did so for every run in its database. If the second run of the test was lost at that moment, the broker gave up waiting for its worker, as it should. Now only the waiting run is set back. The broker is unchanged. The second part is `d894c917`, the commit with this correction.
+
+| Check | Exit code | Result |
+| --- | --- | --- |
+| `go vet` and `go test -race -count=1 -v`, for `internal/broker` | 0 | PASS, 72 tests and subtests, none skipped |
+| The three new tests 30 times with the race detector | 0 | PASS, 30 of 30 each |
+| The four mistakes for T28 again | 1 each | PASS, `TestPatienceCountsFromTheBreak` fails every time |
+| `aarch64` Linux | | NOT RUN |
+
 ## 6A. Deferred capabilities review
 
 Not reconciled here: the register belongs to the coordinating session. Proposed for it: `DC-SEN-052` names "the sandbox rule at Phase 4A", but 4A has no sandbox, so the rule about `io_uring` belongs to 4C. The limits of section 6 need entries.
