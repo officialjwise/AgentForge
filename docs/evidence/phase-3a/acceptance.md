@@ -4,11 +4,11 @@
 
 **Local implementation verified with the qualifications below. Final owner acceptance and integration are pending.** Reviewed [Section 17](../../../prompts/03a-api-foundation-persistence.md#17-acceptance-criteria-and-definition-of-done) against [the conventions](../../api/conventions.md), [the first measurements](README.md) and fresh checks. Only tests and documentation changed during reconciliation.
 
-## On main, 2026-12-25
+## On main, 2026-12-26
 
-Added after an independent check of `main` on 2026-12-25. **Where this section and a later one differ, this one counts.** The later ones stay as they were written on 2026-12-21 and 2026-12-22. The service has grown from 3 migrations to 24 since then, and Phases 3B and 3C changed most of its code.
+Added after an independent check of `main` on 2026-12-25, and brought up to date after a second one on 2026-12-26. **Where this section and a later one differ, this one counts.** The later ones stay as they were written on 2026-12-21 and 2026-12-22. The service has grown from 3 migrations to 25 since then, and Phases 3B and 3C changed most of its code.
 
-Each test below passed in the hosted run [51857983587](https://github.com/officialjwise/AgentForge/actions/runs/51857983587) on `a8fb975059fd65baa1e9ac4444b9a01f5251f307`, first attempt, with nothing skipped: 89 unit, 325 integration and 189 administration tests. Files are in `services/api-gateway/test`; the names of tests stand in quotes.
+Each test below passed in the hosted run [51899050826](https://github.com/officialjwise/AgentForge/actions/runs/51899050826) on `af60870b002e210566a98475fa732c284aa63727`, first attempt, with nothing skipped: 150 unit, 352 integration and 189 administration tests. Files are in `services/api-gateway/test`; the names of tests stand in quotes.
 
 | ID | State on main | Tests |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ Each test below passed in the hosted run [51857983587](https://github.com/offici
 | 3A-N02 | Pass | `unit/http.ts`: "HTTP boundary, …" |
 | 3A-N03 | **NOT RUN on main** | As N01. One of six runs then came to 1.9 s of the 2 s allowed |
 | 3A-N04 | Pass | The suite `crash`: 1,000 events, 0 missing, 0 duplicate IDs, 1,000 effects |
-| 3A-N05 | **NOT RUN on main as a timed run.** The history of 24 migrations is applied to an empty database and clean in every hosted run | `integration/migrations.test.ts` |
+| 3A-N05 | **NOT RUN on main as a timed run.** The history of 25 migrations is applied to an empty database and clean in every hosted run | `integration/migrations.test.ts` |
 | 3A-N06 | **NOT RUN on main** | As N01 |
 | 3A-N07 | Pass | `unit/http.ts`: "HTTP boundary, …"; `integration/signin.test.ts`: "nothing secret is logged" |
 | 3A-N08 | **NOT RUN on main** | As N01 |
@@ -53,14 +53,14 @@ The Phase 3 overview gives the conventions precedence where the prompt conflicts
 
 | ID | Command and revision | Local disposition | Evidence and limits |
 | --- | --- | --- | --- |
-| 3A-F01 | [U](#unit) [I](#integration) | Pass with aliases; [only `/api/v1` since](#on-main-2026-12-25) | /v1/tenants and /api/v1/tenants share handlers. Health paths are unversioned. Unknown paths return 404 resource.not_found with correlation. |
+| 3A-F01 | [U](#unit) [I](#integration) | Pass with aliases; [only `/api/v1` since](#on-main-2026-12-26) | /v1/tenants and /api/v1/tenants share handlers. Health paths are unversioned. Unknown paths return 404 resource.not_found with correlation. |
 | 3A-F02 | [U](#unit) | Pass | Strict flat schema, bounded strings and unknown-field rejection. HTTP test asserts all six JSON pointers, wrong type, injected SQL text and nested input. |
 | 3A-F03 | [U](#unit) [I](#integration) | Pass per conventions | X-Request-Id is always server-generated. Only UUID or ULID client hints survive. Valid v00 traceparent links to a fresh trace, which matches the event. Untrusted tracestate is dropped. |
 | 3A-F04 | [U](#unit) | Pass per conventions | application/problem+json, about:blank, title, status, code, retryable, matching correlation_id and field errors verified. No exception strings in client errors. |
 | 3A-F05 | [U](#unit) [I](#integration) | Pass | Default 25, maximum 100, limit and scope bound to signed expiring cursors. Property tests cover tamper, limit, expiry and scope. Two synthetic memberships produced distinct pages. |
 | 3A-F06 | [U](#unit) [I](#integration) | Pass per conventions | 16–128 visible characters, missing key 428, replay returns original 201 body, changed hash 422, real HTTP conflict 409 idempotency.in_progress while the same key was locked. Verified 86,400 s default and expiry with zero-duration test rows. Advisory lock plus atomic result replaces stale in-progress leases. Expired rows are reclaimed on reuse. Bulk retention cleanup remains open. |
 | 3A-F07 | [U](#unit) [I](#integration) [O](#outages) | Pass per conventions | /healthz and /livez return 200. /readyz checks database, exact migration history and stream availability. Failure returns 503 service.unavailable with failed names. The original outage run covered both restarts. Current checks used simulated unreachable ports and real healthy dependencies to preserve access. |
-| 3A-F08 | [I](#integration) | Pass in explicit test mode; [with real sign-in since](#on-main-2026-12-25) | Generated SDK created, fetched and listed synthetic tenants. Foreign lookup returned 404. Exactly one tenant.created event (schema_version 1.0) was recorded for the replayed POST. A rollback left neither tenant nor event. The standalone process denies tenant actions pending 3B. |
+| 3A-F08 | [I](#integration) | Pass in explicit test mode; [with real sign-in since](#on-main-2026-12-26) | Generated SDK created, fetched and listed synthetic tenants. Foreign lookup returned 404. Exactly one tenant.created event (schema_version 1.0) was recorded for the replayed POST. A rollback left neither tenant nor event. The standalone process denies tenant actions pending 3B. |
 | 3A-F09 | [U](#unit) [C](#crash) [O](#outages) | Pass | The relay orders eligible rows by available_at and ID under SKIP LOCKED. Ack-before-commit crash, message ID, restart, positive ack and retry tested against real dependencies. Bounded jitter and dead-letter transition tested with a lower unit threshold and asserted default 10. No live ten-failure soak. |
 | 3A-F10 | [I](#integration) [C](#crash) | Pass | The inbox rejected foreign scope and rolled back alongside a failed effect. Two deliveries of the recovered message yielded processed then duplicate with one committed effect. |
 | 3A-F11 | [U](#unit) [I](#integration) | Pass | Application role denied UPDATE and DELETE with SQLSTATE 42501 and lacks TRUNCATE. Verified per-tenant sequence, hash and previous hash across real rows. Changed copies failed verification. No protection claimed against a superuser or unanchored suffix removal. |
@@ -102,7 +102,7 @@ Apple M2, 8 GiB, macOS ARM64, Node 22.23.5, pnpm 10.28.0, PostgreSQL 17.12 and N
 | 3A-N06 | [B](#benchmarks) | Idle API below 250 MiB and container limits respected | **Pass with viewer pressure.** ps showed 107,440 KiB (104.92 MiB) one second after readiness. Cgroup memory.peak after reruns was 91.51/512 MiB PostgreSQL, 35.41/256 MiB NATS and 240/240 MiB pgAdmin. The optional viewer reached the cap. All three reported zero OOM events and zero OOM kills. Peaks cover the current cgroup lifetime. |
 | 3A-N07 | [U](#unit) | No seeded secrets in logs | **Pass.** Captured JSON logs excluded Authorization, Cookie, Set-Cookie, query and password, secret, token and client_secret values. Request IDs and trace IDs present. This is targeted coverage. |
 | 3A-N08 | [B](#benchmarks) | Ready in under 10 s with dependencies running | **Pass.** 585.47 ms from child spawn through first successful loopback readiness poll. Includes probe interval. |
-| 3A-N09 | [U](#unit) | At least 85% unit line coverage in each named area | **Pass** at that revision; [the numbers on main](#on-main-2026-12-25). Errors 98.86%, correlation 100%, idempotency 100%. Outbox inbox, relay and writer each 100%, relay entry point 94.74%. Node unit coverage of compiled JavaScript, including the relay subprocess. |
+| 3A-N09 | [U](#unit) | At least 85% unit line coverage in each named area | **Pass** at that revision; [the numbers on main](#on-main-2026-12-26). Errors 98.86%, correlation 100%, idempotency 100%. Outbox inbox, relay and writer each 100%, relay entry point 94.74%. Node unit coverage of compiled JavaScript, including the relay subprocess. |
 
 Unit branch coverage was 79.17% for errors, 100% for correlation, 95.45% for idempotency and 100% / 95.45% / 100% / 62.50% for inbox / relay / writer / relay entry point. Remaining paths include TypeScript decorator and module interop fallbacks, the equal-key comparator fallback, outbox row and envelope ID mismatch handling, successful batch counting and metrics in the relay process, and its top-level startup failure. The uncovered lines were compiled problem.js line 5 and relay.main.js lines 36–37. Real publish tests exercise the successful relay loop separately. The target applies to lines.
 
