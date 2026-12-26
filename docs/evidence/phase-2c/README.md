@@ -22,9 +22,10 @@ AddressSanitizer and ThreadSanitizer do not work on this Mac (REC-0B-08). They r
 | Contract tests (`packages/contracts`, vitest) | 783 passed, 0 failed |
 | `clang-tidy` 18 on the new source files | 32 findings, corrected afterwards |
 
-What changed after that run: the corrections of these findings, a shorter network check with the same patterns, one more test (a batch whose manifest names no collector), and a correction in the schema reader of the vault: a pattern counts as a 64-bit number only when the whole text is one, so that the names of scopes in a report can be checked against the contract. 
+What changed after that run: the corrections of these findings, a shorter network check with the same patterns, one more test (a batch whose manifest names no collector), and a correction in the schema reader of the vault: a pattern counts as a 64-bit number only when the whole text is one, so that the names of scopes in a report can be checked against the contract.
 
-An independent review by reading then found gaps in the verifier and in the signer. They were closed, each with a test: a ledger that ends before a kept checkpoint, a narrower scope signed with the export key, times that do not follow from the signed event, the vault's own findings, arrival times that contradict each other, a new key after a lost one, and a rotation while the collector runs. A second review added the expected export to the trust file, and found that the record of the vault's own failed check never reaches a bundle, which is now stated as a limit (ADR-0053, section 4). 
+An independent review by reading then found gaps in the verifier and in the signer. They were closed, each with a test: a ledger that ends before a kept checkpoint, a narrower scope signed with the export key, times that do not follow from the signed event, the vault's own findings, arrival times that contradict each other, a new key after a lost one, and a rotation while the collector runs. A second review added the expected export to the trust file, and found that the record of the vault's own failed check never reaches a bundle, which is now stated as a limit (ADR-0053, section 4).
+
 **Second run: FAIL.** 2026-12-26 from 07:52Z to 08:13Z, on the committed code, `8d5b9d78`. The Mac was on battery and did not sleep.
 
 | Check | Result |
