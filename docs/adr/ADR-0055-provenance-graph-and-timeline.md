@@ -24,9 +24,16 @@ An investigator asks two things of verified records: what is connected with what
 | `unverifiable` | Nothing contradicts it, and something could not be checked. A redacted record is never better than this | A relation that rests on such records alone is `inferred` with low confidence |
 | `excluded` | A check failed | It supports nothing and is listed |
 
-**What excludes a record** is a failed check of the record itself, of its place in the stream, of its batch or of the manifest of the batch. Four checks are the exception, because they say nothing about the content of a record that is there: a record of the batch that is missing from the export (`record_in_export`), the batch as it was received (`batch_original`), its custody entries (`custody`) and the time of its arrival (`arrival_times`). A failure elsewhere, for example in a ledger, excludes no record either. It makes the verdict `fail`, which every output repeats.
+**What excludes a record** is a failed check of its own proof (the record, its place in the batch, the batch, the manifest and what the ledger says about them), or a contradiction with another record or batch that a trusted collector signed. When two signed batches cover the same numbers, the records of both are excluded, because nothing says which is right. Four checks are the exception, because they say nothing about the content of a record that is there: a record of the batch that is missing from the export (`record_in_export`), the batch as it was received (`batch_original`), its custody entries (`custody`) and the time of its arrival (`arrival_times`). A failure elsewhere excludes no record either. It makes the verdict `fail`, which every output repeats. A record that no trusted collector signed is excluded when any check of it or of its batch failed.
 
-**A record is `verified`** only when a key that the reader trusts signed its batch, its place in the batch and its derived fields were checked with a good result, and nothing about the content of the record or about the key was left open. An open point about its neighbours in the stream, for example a record before it that is missing, does not lower it: the signature covers its own number. An unsigned batch gives `unverifiable`.
+**The report does not decide the standing of a signed record.** It is made of everything in the bundle, and one added line can make a good record fail in it, for example a manifest that overlaps the good ones. So the verifier checks the signed part again and alone: the manifests that trusted collectors signed, and of each record the envelope that the ledger names. Nobody can take the standing of a record away by adding a manifest, a record, an envelope or a proof without the key of a trusted collector. The verdict stays `fail`.
+
+Other changes can still take it away:
+
+- A change of what the record is checked with: its own lines, the ledger (an added entry too), the scope of the case or the manifest of the export. The ledger says which envelope and which batch are meant, and without it nothing does.
+- A record of a key that names an earlier end of it than the trust file, whoever added it. The reader has to ask then, and the records are `unverifiable`.
+
+**A record is `verified`** only when a key that the reader trusts signed its batch, its place in the batch and its derived fields were checked with a good result, the ledger names it, and nothing about the content of the record or about the key was left open. An open point about its neighbours in the stream, for example a record before it that is missing, does not lower it: the signature covers its own number. An unsigned batch gives `unverifiable`.
 
 **Records that are not verified change nothing that is said on the ground of verified ones.** Anybody can write an unsigned record that names a good collector, its boot and its processes. So:
 
@@ -111,13 +118,13 @@ No record says how often a heartbeat is due. The usual time is the median of at 
 
 Three things that the prompt asked for as annotations are elsewhere. Unverified items, anchors that are missing or not independent, and checkpoints concern the ledgers of the vault and no place in a stream: both documents count the first two by reason in `verification.findings`, and the verifier's report names each of them. Redacted fields are said once for the whole document (`input.is_redacted`), because an export is redacted as a whole. In place of an annotation for every record that could not be verified there is one for each stream (`unverified_records`), and every entry and node carries its standing.
 
-That records are outside the export (`outside_export`) is the statement of the vault under its export key, and no proof.
+That records are outside the export (`outside_export`) is the statement of the vault under its export key, and no proof. In a full export it covers only the numbers that the ledger does not name. A record that the ledger names and that is not there is unexplained.
 
 **A list without an annotation does not show that nothing is missing.** Both documents say so.
 
 ### 5. The same input gives the same bytes
 
-The output is canonical JSON (ADR-0024) and does not depend on the order of the records. Above a limit there is an error and no partial result. A timeline has at most 2,000 lanes, because the work and the result grow with their square. The optional Mermaid drawing shows the verdict and how many records were left out, because a picture is passed on without its document. It leaves records and batches out, and reduces text from evidence to a small set of signs, so that nothing in it can end a label.
+The output is canonical JSON (ADR-0024) and does not depend on the order of the records. Above a limit there is an error and no partial result. A timeline has at most 2,000 lanes, because the work and the result grow with their square. Records that are not verified count towards the limits too. So whoever adds enough of them causes an error and no document; a wrong document they cannot cause. The optional Mermaid drawing shows the verdict and how many records were left out, because a picture is passed on without its document. It leaves records and batches out, and reduces text from evidence to a small set of signs, so that nothing in it can end a label.
 
 ### 6. Contracts and commands
 
@@ -131,6 +138,7 @@ The two documents have contracts, `provenance-graph.v1` and `timeline.v1`. The v
 | Connect events that are close in time | Time proximity alone is not attribution (constitution, section 8) |
 | Take the time of an observation for the time of the event | What was seen late would be "proven" to have happened late |
 | Leave out every record that is not verified | A redacted export would show nothing, and a reader would not learn what else was there |
+| Take the standing from the report | One added line would exclude every record of a stream |
 | Use such records and mark the result as a whole | One unsigned record would then take the certainty from everything a good one says |
 | One list sorted by time | It states an order that the clocks do not support |
 | Use the good bounds of a lane that contradicts itself | Nothing shows which of them are good |

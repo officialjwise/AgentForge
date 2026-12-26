@@ -47,6 +47,22 @@ constexpr std::int64_t kPromptly = 60;
   return accepted.authenticity == "batch_signature_verified" ? "" : "source_authenticity";
 }
 
+/// Is the signature good, and does the key belong to the collector that the manifest names?
+[[nodiscard]] bool is_signed_by_its_collector(const evidence::BatchManifest& manifest,
+                                              const std::vector<evidence::VerificationItem>& items,
+                                              const TrustFile& trust) {
+  const auto signature = std::ranges::find(items, "signature", &evidence::VerificationItem::check);
+  const auto* key = trust.keys.find(manifest.key_id);
+  return signature != items.end() && is_good(*signature) && key != nullptr &&
+         key->owner_type == evidence::KeyOwnerType::collector &&
+         key->owner_id == manifest.collector_id.value_or("");
+}
+
+[[nodiscard]] std::optional<evidence::ExistenceProof> existence_of(const CommittedBatch* committed,
+                                                                   const Checkpoints& checkpoints) {
+  return committed == nullptr ? std::nullopt : checkpoints.existence(committed->position);
+}
+
 class BatchCheck {
  public:
   BatchCheck(const Examination& examination, const EvidenceLog& log, const CustodyLog& custody,
@@ -174,9 +190,7 @@ class BatchCheck {
 
   void check_signed(const std::string& batch_id, BatchView& view) {
     const auto& manifest = view.manifest->manifest;
-    const auto existence = view.committed == nullptr
-                               ? std::nullopt
-                               : checkpoints_->existence(view.committed->position);
+    const auto existence = existence_of(view.committed, *checkpoints_);
     read_original(batch_id, view);
     auto items =
         evidence::verify_batch(*view.manifest, view.records, examination_->options->policy,
@@ -190,18 +204,12 @@ class BatchCheck {
     std::erase_if(items.value(), [&view](const auto& item) {
       return view.records.empty() && item.check == "batch_records";
     });
-    const auto signature =
-        std::ranges::find(items.value(), "signature", &evidence::VerificationItem::check);
-    const auto* key = examination_->trust->keys.find(manifest.key_id);
-    const auto collector = manifest.collector_id.value_or("");
-    view.is_authentic = signature != items.value().end() && is_good(*signature) && key != nullptr &&
-                        key->owner_type == evidence::KeyOwnerType::collector &&
-                        key->owner_id == collector;
+    view.is_authentic = is_signed_by_its_collector(manifest, items.value(), *examination_->trust);
     const auto subject =
         items.value().empty() ? batch_subject(batch_id) : items.value().front().subject;
     findings_->add(std::move(items).value());
     examination_->check_owner(subject, manifest.key_id, evidence::KeyOwnerType::collector,
-                              collector);
+                              manifest.collector_id.value_or(""));
   }
 
   [[nodiscard]] bool take_original(const Sha256Digest& hash) {
@@ -356,6 +364,28 @@ std::string batch_subject(std::string_view batch_id) { return "batch:" + std::st
 BatchViews check_batches(const Examination& examination, const EvidenceLog& log,
                          const CustodyLog& custody, const Checkpoints& checkpoints) {
   return BatchCheck(examination, log, custody, checkpoints).run();
+}
+
+std::vector<evidence::SignedManifest> authentic_manifests(const Examination& examination,
+                                                          const EvidenceLog& log,
+                                                          const Checkpoints& checkpoints) {
+  std::vector<evidence::SignedManifest> found;
+  std::set<Sha256Digest> hashes;
+  for (const auto& signed_manifest : examination.contents->batch_manifests) {
+    const auto& manifest = signed_manifest.manifest;
+    const auto committed = log.committed.find(manifest.batch_id);
+    const auto existence =
+        existence_of(committed == log.committed.end() ? nullptr : &committed->second, checkpoints);
+    const auto items =
+        evidence::verify_batch(signed_manifest, {}, examination.options->policy,
+                               examination.trust->keys, examination.context(existence));
+    const auto hash = evidence::manifest_hash(manifest);
+    if (items && hash && is_signed_by_its_collector(manifest, items.value(), *examination.trust) &&
+        hashes.insert(hash.value()).second) {
+      found.push_back(signed_manifest);
+    }
+  }
+  return found;
 }
 
 }  // namespace agentforge::forensics::verifier

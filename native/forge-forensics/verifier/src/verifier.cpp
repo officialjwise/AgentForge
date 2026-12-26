@@ -302,12 +302,17 @@ evidence::Result<Examined> examine_bundle(const bundle::Bundle& bundle, const Tr
   const auto checkpoints = Checkpoints::check(examination, log, custody);
   check_custody_signatures(examination, custody, checkpoints);
   const auto batches = check_batches(examination, log, custody, checkpoints);
-  auto records = check_records(examination, log, batches);
+  auto scopes = check_records(examination, log, batches);
   Examined examined{.report = evidence::make_report(std::move(context), std::move(findings).take(),
-                                                    std::move(records.scopes)),
+                                                    std::move(scopes)),
                     .input = std::nullopt};
   if (purpose == Purpose::reconstruction) {
-    examined.input = provenance_input(examination, batches, records.losses, examined.report);
+    examined.input = provenance_input({.examination = &examination,
+                                       .log = &log,
+                                       .custody = &custody,
+                                       .checkpoints = &checkpoints,
+                                       .batches = &batches},
+                                      examined.report);
   }
   return Done::success(std::move(examined));
 }

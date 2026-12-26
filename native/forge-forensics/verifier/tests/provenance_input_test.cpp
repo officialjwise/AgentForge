@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -10,6 +12,11 @@
 #include <gtest/gtest.h>
 
 #include "agentforge/evidence/canonical.hpp"
+#include "agentforge/evidence/hash.hpp"
+#include "agentforge/evidence/ids.hpp"
+#include "agentforge/evidence/manifest.hpp"
+#include "agentforge/evidence/source_record.hpp"
+#include "agentforge/evidence/testing.hpp"
 #include "agentforge/provenance/graph.hpp"
 #include "agentforge/provenance/timeline.hpp"
 #include "alteration/bundle_editor.hpp"
@@ -29,6 +36,7 @@ using testing::ExportMode;
 using testing::JsonValue;
 using testing::SimulatedSource;
 using testing::Verdict;
+using testing::VerificationStatus;
 using Lines = BundleEditor::Lines;
 
 class ProvenanceInputTest : public testing::VerifierFixture {
@@ -67,6 +75,46 @@ class ProvenanceInputTest : public testing::VerifierFixture {
     EXPECT_EQ(std::ranges::count(all, type, &provenance::Annotation::type), 1) << type;
     const auto found = std::ranges::find(all, type, &provenance::Annotation::type);
     return found == all.end() ? "" : evidence::canonicalize(found->details).value();
+  }
+
+  [[nodiscard]] static Standing standing_of(const provenance::Input& input,
+                                            const std::string& evidence_id) {
+    const auto found =
+        std::ranges::find(input.records, evidence_id, &provenance::Record::evidence_id);
+    EXPECT_NE(found, input.records.end()) << evidence_id;
+    return found == input.records.end() ? Standing::excluded : found->standing;
+  }
+  /// The bundle of fill(), with something added that no key was needed for. The report blames
+  /// something good for it, and all ten records are what they were.
+  void expect_all_verified(const BundleEditor& editor, const std::string& blamed,
+                           ReasonCode reason) {
+    const auto report = verify(editor.bundle(), trust(), lenient());
+    EXPECT_EQ(report.verdict, Verdict::fail);
+    EXPECT_TRUE(std::ranges::any_of(with(report, reason),
+                                    [&blamed](const auto& item) {
+                                      return item.subject == blamed &&
+                                             item.status == VerificationStatus::failed;
+                                    }))
+        << blamed << " is not blamed\n"
+        << problems(report);
+    const auto input = input_of(editor.bundle(), trust(), lenient());
+    EXPECT_EQ(input.verdict, "fail");
+    EXPECT_EQ(count(input, Standing::verified), 10U);
+    for (const std::uint32_t batch : {1U, 2U, 3U}) {
+      for (const auto& evidence_id : ids_of(batch)) {
+        EXPECT_EQ(standing_of(input, evidence_id), Standing::verified) << evidence_id;
+      }
+    }
+  }
+  [[nodiscard]] static evidence::SignedManifest manifest_at(const Lines& lines, std::size_t index) {
+    return evidence::decode_signed_manifest(lines.at(index)).value();
+  }
+  [[nodiscard]] static std::string subject_of(const evidence::SignedManifest& manifest) {
+    return "manifest:" + evidence::manifest_hash(manifest.manifest).value().to_string();
+  }
+  /// Before everything that is there, because many checks believe the first of two.
+  static void put_first(Lines& lines, JsonValue line) {
+    lines.insert(lines.begin(), std::move(line));
   }
 };
 
@@ -126,6 +174,134 @@ TEST_F(ProvenanceInputTest, AChangedRecordIsExcludedAlone) {
   EXPECT_NE(only(input, "gap").find(R"("unexplained":"1")"), std::string::npos);
 }
 
+/// One line for all numbers of the stream, which sorts before the good ones.
+TEST_F(ProvenanceInputTest, AnAddedManifestTakesNothingAway) {
+  fill();
+  BundleEditor editor(exported(), vault_->keys());
+  std::string blamed;
+  editor.edit("batch-manifests.jsonl", [&blamed](Lines& lines) {
+    std::ranges::sort(lines, {}, [](const JsonValue& line) {
+      return evidence::decode_signed_manifest(line).value().manifest.first_sequence;
+    });
+    const auto good = manifest_at(lines, 0);
+    blamed = subject_of(good);
+    auto added = good;
+    added.manifest.batch_id = SimulatedSource::batch_id(99);
+    added.manifest.last_sequence = 1'000'000;
+    while (evidence::manifest_hash(added.manifest).value() >=
+           evidence::manifest_hash(good.manifest).value()) {
+      ++added.manifest.last_sequence;
+    }
+    lines.push_back(evidence::signed_manifest_to_json(added));
+  });
+  expect_all_verified(editor, blamed, ReasonCode::equivocation);
+}
+
+TEST_F(ProvenanceInputTest, AnAddedManifestUnderAGoodNameTakesNothingAway) {
+  fill();
+  BundleEditor editor(exported(), vault_->keys());
+  editor.edit("batch-manifests.jsonl", [](Lines& lines) {
+    auto added = manifest_at(lines, 0);
+    ++added.manifest.last_sequence;
+    added.manifest.batch_id = SimulatedSource::batch_id(1);
+    put_first(lines, evidence::signed_manifest_to_json(added));
+  });
+  expect_all_verified(editor, "batch:" + SimulatedSource::batch_id(1), ReasonCode::equivocation);
+}
+
+/// Another record with a number that a good one has. It goes under the name of a third.
+TEST_F(ProvenanceInputTest, AnAddedRecordWithTheSameNumberTakesNothingAway) {
+  fill();
+  const auto ids = ids_of(1);
+  SimulatedSource other({.nonce_digit = 'b'});
+  other.produce(2);
+  const auto& added = other.records().back();
+  BundleEditor editor(exported(), vault_->keys());
+  editor.edit("envelopes.jsonl", [&](Lines& lines) {
+    auto line = *std::ranges::find(lines, ids[1], [](const JsonValue& envelope) {
+      return testing::text_in(envelope, "evidence_id");
+    });
+    line.set("evidence_id", ids[2]);
+    line.set("content_hash", evidence::source_record_hash(added).value().to_string());
+    put_first(lines, std::move(line));
+  });
+  editor.set_lines("source-records.jsonl", {evidence::source_record_to_json(added)});
+  editor.sign();
+  expect_all_verified(editor, "record:src-a/1/2", ReasonCode::equivocation);
+}
+
+TEST_F(ProvenanceInputTest, AnAddedEnvelopeTakesNothingAway) {
+  fill();
+  const auto bundle = exported();
+  const auto good = ids_of(2).front();
+  const auto add = [&](const std::function<void(JsonValue&)>& change) {
+    BundleEditor editor(bundle, vault_->keys());
+    editor.edit("envelopes.jsonl", [&](Lines& lines) {
+      auto line = *std::ranges::find(lines, good, [](const JsonValue& envelope) {
+        return testing::text_in(envelope, "evidence_id");
+      });
+      change(line);
+      put_first(lines, std::move(line));
+    });
+    expect_all_verified(editor, "envelope:" + good, ReasonCode::replay_detected);
+  };
+  add([](JsonValue& line) {  // The content of a good record under another name.
+    line.set("evidence_id", evidence::format_id(evidence::kEvidenceIdPrefix,
+                                                evidence::Uuid{0x01, 0x90, 0, 0, 0, 0, 0x70, 0,
+                                                               0x80, 0, 0, 0, 0, 0, 0, 0x99}));
+  });
+  add([](JsonValue& line) {  // The name of a good record over other content.
+    auto event = *line.find("metadata");
+    auto process = *event.find("process");
+    process.set("pid", 4999);
+    event.set("process", process);
+    line.set("metadata", event);
+  });
+  add([](JsonValue& /*line*/) {});  // The same line twice.
+}
+
+TEST_F(ProvenanceInputTest, AnAddedProofTakesNothingAway) {
+  fill();
+  BundleEditor editor(exported(), vault_->keys());
+  std::string good;
+  editor.edit("inclusion-proofs.jsonl", [&good](Lines& lines) {
+    good = testing::text_in(lines.at(0), "evidence_id");
+    auto added = lines.at(1);
+    added.set("evidence_id", good);
+    put_first(lines, std::move(added));
+  });
+  expect_all_verified(editor, "envelope:" + good, ReasonCode::field_mismatch);
+}
+
+/// The holder of a collector's key signed two batches for the same numbers. Nobody can tell which
+/// one is right, whatever their order is.
+TEST_F(ProvenanceInputTest, TwoSignedBatchesForTheSameNumbersExcludeTheRecords) {
+  fill();
+  const auto bundle = exported();
+  for (const std::int64_t losses : {1, 2, 3, 4}) {
+    BundleEditor editor(bundle, vault_->keys());
+    editor.edit("batch-manifests.jsonl", [losses](Lines& lines) {
+      const auto good = std::ranges::find(lines, std::uint64_t{5}, [](const JsonValue& line) {
+        return evidence::decode_signed_manifest(line).value().manifest.first_sequence;
+      });
+      auto other = evidence::decode_signed_manifest(*good).value().manifest;
+      other.batch_id = SimulatedSource::batch_id(99);
+      other.loss_marker_count = losses;
+      const auto key = evidence::testing::test_key("key-1");
+      lines.push_back(evidence::signed_manifest_to_json(
+          evidence::sign_manifest(std::move(other), key).value()));
+    });
+    editor.sign();
+    const auto input = input_of(editor.bundle(), trust(), lenient());
+    for (const auto& evidence_id : ids_of(1)) {
+      EXPECT_EQ(standing_of(input, evidence_id), Standing::verified);
+    }
+    for (const auto& evidence_id : ids_of(2)) {
+      EXPECT_EQ(standing_of(input, evidence_id), Standing::excluded) << losses;
+    }
+  }
+}
+
 /// That the bytes as received are missing makes the bundle fail. The records of that batch are
 /// signed and proven all the same.
 TEST_F(ProvenanceInputTest, AMissingOriginalDoesNotSpeakAgainstItsRecords) {
@@ -166,6 +342,22 @@ TEST_F(ProvenanceInputTest, WhatWasNotChosenIsNoUnexplainedGap) {
   const auto gap = only(input, "gap");
   EXPECT_NE(gap.find(R"("outside_export":"1")"), std::string::npos) << gap;
   EXPECT_NE(gap.find(R"("unexplained":"0")"), std::string::npos) << gap;
+}
+
+/// The ledger names a record that was chosen. That it is gone is no choice of the vault.
+TEST_F(ProvenanceInputTest, ARemovedRecordIsNotOutsideTheExport) {
+  fill();
+  const auto ids = ids_of(1);
+  BundleEditor editor(exported(ExportMode::full, {ids[0], ids[2], ids[3]}), vault_->keys());
+  editor.edit("envelopes.jsonl", [&ids](Lines& lines) {
+    std::erase_if(lines, [&ids](const JsonValue& line) {
+      return testing::text_in(line, "evidence_id") == ids[2];
+    });
+  });
+  editor.sign();
+  const auto gap = only(input_of(editor.bundle(), trust(), lenient()), "gap");
+  EXPECT_NE(gap.find(R"("outside_export":"1")"), std::string::npos) << gap;
+  EXPECT_NE(gap.find(R"("unexplained":"1")"), std::string::npos) << gap;
 }
 
 TEST_F(ProvenanceInputTest, ALossThatTheSourceStatedExplainsAGap) {

@@ -49,7 +49,7 @@ $V timeline --bundle <directory> --trust <trust.json> --out <new file> [--assume
 
 Both check the bundle first. The exit status and the summary are those of `verify`, and `--report` works too. The rules are in [ADR-0055](../../../docs/adr/ADR-0055-provenance-graph-and-timeline.md), the code in [`native/provenance-engine`](../../provenance-engine/README.md), the contracts in [`provenance-graph.v1`](../../../packages/contracts/schemas/evidence/provenance-graph.v1.schema.json) and [`timeline.v1`](../../../packages/contracts/schemas/evidence/timeline.v1.schema.json).
 
-- They write their file for every verdict. **Read the verdict in it before anything else.** Records that failed a check support nothing and are listed.
+- They write their file for every verdict. **Read the verdict in it before anything else.** Records that failed a check support nothing and are listed. A record that a trusted collector signed stays verified when somebody only added something beside it.
 - `--mermaid` draws the graph without the records. With more nodes than `--max-nodes` nothing is written at all.
 - `--assume-max-skew-ms` is your own assumption: how far a stated time is from the event at most, where the source does not bound the time of the event itself. The timeline marks every time that rests on it. Without it, events that ForgeSensor saw on two machines have no proven order.
 - Existing files are never replaced, and nothing can be written into the bundle.

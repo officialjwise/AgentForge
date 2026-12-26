@@ -12,7 +12,9 @@
 
 #include "agentforge/evidence/encoding.hpp"
 #include "agentforge/evidence/exports/export_manifest.hpp"
+#include "findings.hpp"
 #include "json_reading.hpp"
+#include "records.hpp"
 
 namespace agentforge::forensics::verifier {
 namespace {
@@ -25,59 +27,13 @@ using provenance::Standing;
 /// fails excludes them, also one that this list does not know.
 constexpr std::array<std::string_view, 4> kNotAboutTheRecords{"record_in_export", "batch_original",
                                                               "custody", "arrival_times"};
+constexpr std::string_view kKeySubject = "key:";
 
-class InputBuilder {
+/// What a list of findings says about each record.
+class Judgement {
  public:
-  InputBuilder(const Examination& examination, const BatchViews& batches,
-               const evidence::VerificationReport& report)
-      : contents_(examination.contents), trust_(examination.trust), batches_(&batches) {
-    for (const auto& item : report.items) {
-      learn(item);
-    }
-  }
+  explicit Judgement(const BatchViews& batches) : batches_(&batches) {}
 
-  [[nodiscard]] provenance::Input build(const evidence::DeclaredLosses& losses,
-                                        const evidence::VerificationReport& report) {
-    provenance::Input input;
-    input.export_id = contents_->stated().export_id;
-    if (const auto hash = evidence::exports::export_manifest_hash(contents_->stated()); hash) {
-      input.export_manifest_hash = hash.value().to_string();
-    }
-    input.trust_file_hash = trust_->file_hash.to_string();
-    input.verdict = to_string(report.verdict);
-    input.is_redacted = contents_->is_redacted();
-    std::set<std::string, std::less<>> seen;
-    for (const auto& envelope : contents_->envelopes) {
-      // One that is there twice failed under its own name, so both are excluded and one is enough.
-      if (seen.insert(text_of(envelope, "evidence_id")).second) {
-        input.records.push_back(record_of(envelope));
-      }
-    }
-    for (const auto& [stream, ranges] : losses) {
-      for (const auto& range : ranges) {
-        input.absences.push_back(
-            {.stream = {.source_id = stream.source_id, .epoch = stream.stream_epoch},
-             .first = range.from,
-             .last = range.to,
-             .why = provenance::Absence::declared_loss});
-      }
-    }
-    add_outside(input);
-    std::map<std::pair<VerificationStatus, ReasonCode>, std::uint64_t> counts;
-    for (const auto& item : report.items) {
-      if (item.status != VerificationStatus::verified) {
-        ++counts[{item.status, item.reason}];
-      }
-    }
-    for (const auto& [kind, count] : counts) {
-      input.findings.push_back({.status = std::string(to_string(kind.first)),
-                                .reason = std::string(to_string(kind.second)),
-                                .count = count});
-    }
-    return input;
-  }
-
- private:
   void learn(const VerificationItem& item) {
     if (item.status == VerificationStatus::failed &&
         std::ranges::find(kNotAboutTheRecords, item.check) == kNotAboutTheRecords.end()) {
@@ -91,14 +47,6 @@ class InputBuilder {
         derived_.insert(item.subject);
       }
     }
-    if (item.reason == ReasonCode::records_outside_export) {
-      partly_outside_.insert(item.subject);
-    }
-  }
-
-  [[nodiscard]] static std::string manifest_subject(const evidence::BatchManifest& manifest) {
-    const auto hash = evidence::manifest_hash(manifest);
-    return "manifest:" + (hash ? hash.value().to_string() : std::string());
   }
 
   [[nodiscard]] Standing standing_of(const JsonValue& envelope,
@@ -119,14 +67,122 @@ class InputBuilder {
     if (failed_.contains(batch_subject(batch_id)) || failed_.contains(manifest_subject(manifest))) {
       return Standing::excluded;
     }
-    const auto key = "key:" + manifest.key_id;
-    const bool is_verified = !contents_->is_redacted() && batch->second.is_authentic &&
-                             included_.contains(own) && derived_.contains(own) &&
-                             !unverifiable_.contains(own) && !unverifiable_.contains(key) &&
-                             !failed_.contains(key);
+    const auto key = std::string(kKeySubject) + manifest.key_id;
+    const bool is_verified = batch->second.is_authentic && included_.contains(own) &&
+                             derived_.contains(own) && !unverifiable_.contains(own) &&
+                             !unverifiable_.contains(key) && !failed_.contains(key);
     return is_verified ? Standing::verified : Standing::unverifiable;
   }
 
+ private:
+  [[nodiscard]] static std::string manifest_subject(const evidence::BatchManifest& manifest) {
+    const auto hash = evidence::manifest_hash(manifest);
+    return "manifest:" + (hash ? hash.value().to_string() : std::string());
+  }
+
+  using Subjects = std::set<std::string, std::less<>>;
+
+  const BatchViews* batches_;
+  Subjects failed_;
+  Subjects unverifiable_;
+  Subjects included_;
+  Subjects derived_;
+};
+
+class InputBuilder {
+ public:
+  InputBuilder(const Checked& checked, const evidence::VerificationReport& report)
+      : checked_(&checked),
+        contents_(checked.examination->contents),
+        report_(&report),
+        reported_(*checked.batches) {
+    std::ranges::for_each(report.items, [this](const auto& item) { reported_.learn(item); });
+  }
+
+  [[nodiscard]] provenance::Input build() {
+    provenance::Input input;
+    input.export_id = contents_->stated().export_id;
+    if (const auto hash = evidence::exports::export_manifest_hash(contents_->stated()); hash) {
+      input.export_manifest_hash = hash.value().to_string();
+    }
+    input.trust_file_hash = checked_->examination->trust->file_hash.to_string();
+    input.verdict = to_string(report_->verdict);
+    input.is_redacted = contents_->is_redacted();
+    if (contents_->is_redacted()) {
+      add_partly_outside(input);  // The ledger names no record of a redacted export.
+    } else {
+      prove();
+      add(own_.losses, provenance::Absence::declared_loss, input);
+      add(own_.outside, provenance::Absence::outside_export, input);
+    }
+    add_records(input);
+    add_findings(input);
+    return input;
+  }
+
+ private:
+  /// Checks the signed part of a full export again and alone. The report is made of everything in
+  /// the bundle, so in it a record can fail because of something that anybody added.
+  void prove() {
+    const auto& examination = *checked_->examination;
+    Findings apart;
+    Contents signed_part{
+        .manifest = contents_->manifest,
+        .scope = contents_->scope,
+        .evidence_log = {},
+        .custody_log = {},
+        .checkpoints = {},
+        .receipts = {},
+        .key_records = {},
+        .batch_manifests = authentic_manifests(examination, *checked_->log, *checked_->checkpoints),
+        .proofs = {},
+        .envelopes = {},
+        .source_records = {},
+        .originals = contents_->originals};
+    auto alone = examination;
+    alone.contents = &signed_part;
+    alone.findings = &apart;
+    const auto batches =
+        check_batches(alone, *checked_->log, *checked_->custody, *checked_->checkpoints);
+    alone.contents = contents_;
+    own_ = prove_records(alone, *checked_->log, batches);
+    Judgement judgement(batches);
+    for (const auto& item : std::move(apart).take()) {
+      judgement.learn(item);
+    }
+    for (const auto& item : report_->items) {
+      if (item.subject.starts_with(kKeySubject)) {
+        judgement.learn(item);  // What is in doubt about a key is in doubt about its batches.
+      }
+    }
+    for (const auto& [evidence_id, envelope] : own_.envelopes) {
+      standings_.emplace(evidence_id, judgement.standing_of(*envelope, record_of(*envelope)));
+    }
+  }
+
+  void add_records(provenance::Input& input) const {
+    std::set<std::string, std::less<>> seen;
+    for (const auto& line : contents_->envelopes) {
+      const auto evidence_id = text_of(line, "evidence_id");
+      if (!seen.insert(evidence_id).second) {
+        continue;
+      }
+      // Of several lines with one name, the one that the ledger names.
+      const auto own = own_.envelopes.find(evidence_id);
+      const auto& envelope = own == own_.envelopes.end() ? line : *own->second;
+      auto record = record_of(envelope);
+      if (const auto standing = standings_.find(evidence_id); standing != standings_.end()) {
+        record.standing = standing->second;
+      } else {
+        record.standing = reported_.standing_of(envelope, record) == Standing::excluded
+                              ? Standing::excluded
+                              : Standing::unverifiable;
+      }
+      input.records.push_back(std::move(record));
+    }
+  }
+
+  /// Without the standing.
   [[nodiscard]] provenance::Record record_of(const JsonValue& envelope) const {
     provenance::Record record;
     record.evidence_id = text_of(envelope, "evidence_id");
@@ -146,18 +202,34 @@ class InputBuilder {
     if (const auto* event = envelope.find("metadata"); event != nullptr) {
       record.event = *event;
     }
-    record.standing = standing_of(envelope, record);
     record.is_redacted = contents_->is_redacted();
     return record;
   }
 
-  /// The numbers of a batch of which the vault left a part out of the export. Only where the batch
-  /// has a record for each of its numbers: otherwise some of them were lost before it was signed,
-  /// and nothing says which.
-  void add_outside(provenance::Input& input) const {
-    for (const auto& [batch_id, view] : *batches_) {
+  static void add(const NumberRanges& numbers, provenance::Absence why, provenance::Input& input) {
+    for (const auto& [stream, ranges] : numbers) {
+      for (const auto& range : ranges) {
+        input.absences.push_back(
+            {.stream = {.source_id = stream.source_id, .epoch = stream.stream_epoch},
+             .first = range.from,
+             .last = range.to,
+             .why = why});
+      }
+    }
+  }
+
+  /// The batches of a redacted export of which it has only a part. Which numbers are outside is not
+  /// known, so the range is that of the whole batch. It has to have a record for each number.
+  void add_partly_outside(provenance::Input& input) const {
+    std::set<std::string, std::less<>> partly_outside;
+    for (const auto& item : report_->items) {
+      if (item.reason == ReasonCode::records_outside_export) {
+        partly_outside.insert(item.subject);
+      }
+    }
+    for (const auto& [batch_id, view] : *checked_->batches) {
       if (view.manifest == nullptr || !view.is_authentic ||
-          !partly_outside_.contains(batch_subject(batch_id))) {
+          !partly_outside.contains(batch_subject(batch_id))) {
         continue;
       }
       const auto& manifest = view.manifest->manifest;
@@ -173,24 +245,34 @@ class InputBuilder {
     }
   }
 
-  using Subjects = std::set<std::string, std::less<>>;
+  void add_findings(provenance::Input& input) const {
+    std::map<std::pair<VerificationStatus, ReasonCode>, std::uint64_t> counts;
+    for (const auto& item : report_->items) {
+      if (item.status != VerificationStatus::verified) {
+        ++counts[{item.status, item.reason}];
+      }
+    }
+    for (const auto& [kind, count] : counts) {
+      input.findings.push_back({.status = std::string(to_string(kind.first)),
+                                .reason = std::string(to_string(kind.second)),
+                                .count = count});
+    }
+  }
 
+  const Checked* checked_;
   const Contents* contents_;
-  const TrustFile* trust_;
-  const BatchViews* batches_;
-  Subjects failed_;
-  Subjects unverifiable_;
-  Subjects included_;
-  Subjects derived_;
-  Subjects partly_outside_;
+  const evidence::VerificationReport* report_;
+  Judgement reported_;
+  OwnProof own_;
+  /// Of the records in own_.
+  std::map<std::string, Standing, std::less<>> standings_;
 };
 
 }  // namespace
 
-provenance::Input provenance_input(const Examination& examination, const BatchViews& batches,
-                                   const evidence::DeclaredLosses& losses,
+provenance::Input provenance_input(const Checked& checked,
                                    const evidence::VerificationReport& report) {
-  return InputBuilder(examination, batches, report).build(losses, report);
+  return InputBuilder(checked, report).build();
 }
 
 }  // namespace agentforge::forensics::verifier
