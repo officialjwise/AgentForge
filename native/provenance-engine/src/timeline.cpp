@@ -219,8 +219,7 @@ class TimelineBuilder {
   Timeline timeline_;
 };
 
-// ---- Output
-// --------------------------------------------------------------------------------------
+// ---- Output ------------------------------------------------------------------------------------
 
 /// What an entry is about, in the words of its event. The path and the address are what the source
 /// wrote, and no statement of this program.
