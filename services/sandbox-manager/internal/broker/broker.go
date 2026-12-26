@@ -28,7 +28,8 @@ type Config struct {
 	ChooseFake bool
 	// PerTenant limits the active runs of one tenant.
 	PerTenant int
-	// Patience is how long an accepted run waits for a backend that is not there.
+	// Patience is how long an accepted run waits for a backend that is not there, from the moment it
+	// finds it missing. What it waited for before does not count.
 	Patience time.Duration
 	// Reconcile is how long a lost run waits for its worker before its outcome counts as unknown.
 	Reconcile time.Duration

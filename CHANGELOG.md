@@ -46,6 +46,27 @@ releasable artifacts exist; until then entries are grouped by phase.
 - The workspace type and the Always on list are not drawn in the live app, and Settings search
   leaves them out.
 
+### Phase 4A: the runtime broker, its worker and two backends (2026-12-25)
+
+- `services/sandbox-manager`, the first Go code of the platform: a broker that starts, stops, resumes and
+  cleans up runs in workspaces, a worker that carries them out, and `runtimectl` for trying it by hand. The
+  broker stores every step before it acts. After a crash or a lost connection it asks the worker what
+  happened, and it never starts a program a second time to find out.
+- **Nothing is isolated yet.** The local backend starts ordinary programs with the rights of the user. It
+  takes trusted, synthetic work only, somebody has to name it, and the broker refuses every environment but
+  `dev` and `test`. Containers come with Phase 4C.
+- `packages/protobuf` and `packages/contracts/runtime`: the contracts between broker, worker and callers, and
+  the formats of the runtime events. One suite of tests is put to every backend.
+- A run whose program nobody can reach after a crash is shown as unknown and needing attention, never as
+  stopped or finished, and its workspace is blocked. A time limit that also works then, and a way for a
+  person to settle such a run, are required for Phase 4B.
+- Two corrections after the merge: a run no longer starts when its decision ends while the broker waits for
+  the database, and a run that has waited for a long time no longer fails at the first short break of the
+  connection to its backend.
+- It is merged and not accepted. It does not run against the shared development database and NATS yet, and
+  it was not run on ARM64 Linux. [Results and limits](docs/planning/handoffs/2026-12-24-phase-4a-backend-contract.md),
+  [ADR-0051](docs/adr/ADR-0051-runtime-rpc-and-module-layout.md) (Proposed).
+
 ### Traceability of Phase 2A: vetted cryptography and named tests (2026-12-26)
 
 - Records only. The row of NFR-SEC-002 names the Phase 2A code, the tests of the key and signature rules and
@@ -512,7 +533,6 @@ database role and contract, with no graphical interface.
   The support operations are covered since PR #48; see the entry above.
 
 ### Phase 2B foundation: contracts and pure rules of the evidence vault (not a completed phase)
-
 
 - **ADR-0040** is accepted for the development implementation of the evidence vault, under the
   conditions it lists. Acceptance for production is separate.
