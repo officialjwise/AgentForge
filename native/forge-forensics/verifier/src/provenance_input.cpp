@@ -112,7 +112,12 @@ class InputBuilder {
       add_partly_outside(input);  // The ledger names no record of a redacted export.
     } else {
       prove();
-      add(own_.losses, provenance::Absence::declared_loss, input);
+      for (const auto& [evidence_id, losses] : own_.losses) {
+        // Also a statement of a loss supports nothing when its record is excluded.
+        if (standings_.at(evidence_id) == Standing::verified) {
+          add(losses, provenance::Absence::declared_loss, input);
+        }
+      }
       add(own_.outside, provenance::Absence::outside_export, input);
     }
     add_records(input);

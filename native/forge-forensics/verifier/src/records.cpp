@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -72,9 +73,11 @@ class RecordCheck {
         continue;
       }
       choose_proof(evidence_id, *ref, lines);
+      const auto before = authentic_records_.size();
       check_content(envelope, evidence_id, "envelope:" + evidence_id);
+      own.losses.emplace(
+          evidence_id, evidence::sensor_loss_ranges(std::span(authentic_records_).subspan(before)));
     }
-    own.losses = evidence::sensor_loss_ranges(authentic_records_);
     own.outside = numbers_outside();
     static_cast<void>(check_streams(authentic_records_, check_overlaps()));
     return own;

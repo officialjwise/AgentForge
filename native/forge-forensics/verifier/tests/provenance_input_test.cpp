@@ -113,6 +113,19 @@ class ProvenanceInputTest : public testing::VerifierFixture {
   [[nodiscard]] static std::string subject_of(const evidence::SignedManifest& manifest) {
     return "manifest:" + evidence::manifest_hash(manifest.manifest).value().to_string();
   }
+  /// Another batch of the same collector for the numbers of the one that begins at `first`.
+  static void sign_another(Lines& lines, std::uint64_t first, std::int64_t loss_markers) {
+    const auto good = std::ranges::find(lines, first, [](const JsonValue& line) {
+      return evidence::decode_signed_manifest(line).value().manifest.first_sequence;
+    });
+    ASSERT_NE(good, lines.end());
+    auto other = evidence::decode_signed_manifest(*good).value().manifest;
+    other.batch_id = SimulatedSource::batch_id(99);
+    other.loss_marker_count = loss_markers;
+    const auto key = evidence::testing::test_key("key-1");
+    lines.push_back(
+        evidence::signed_manifest_to_json(evidence::sign_manifest(std::move(other), key).value()));
+  }
   static constexpr const char* kReceipts = "anchor-receipts.jsonl";
   static void date_all(Lines& receipts, std::string_view time) {
     for (auto& receipt : receipts) {
@@ -125,9 +138,28 @@ class ProvenanceInputTest : public testing::VerifierFixture {
     options.policy.allow_non_independent_anchors = true;
     return options;
   }
-  [[nodiscard]] TrustFile revoked_from(std::string_view from) const {
+  /// A vault is usually older than its collectors. Here both begin at the same time, and then a
+  /// receipt from before it makes the checkpoint itself worthless.
+  [[nodiscard]] std::vector<evidence::KeyRecord> with_older_vault() const {
     auto known = keys();
+    for (auto& key : known) {
+      if (key.owner_type == evidence::KeyOwnerType::vault) {
+        key.valid_from_utc = evidence::testing::utc("2026-01-01T00:00:00Z");
+      }
+    }
+    return known;
+  }
+  /// Does the report give this reason for the signature of a batch?
+  [[nodiscard]] static bool reaches_a_batch(const evidence::VerificationReport& report,
+                                            ReasonCode reason) {
+    return std::ranges::any_of(with(report, reason), [](const auto& item) {
+      return item.subject.starts_with("manifest:");
+    });
+  }
+  [[nodiscard]] TrustFile revoked_from(std::string_view from) const {
+    auto known = with_older_vault();
     auto& key = key_for(known, evidence::KeyPurpose::batch_signing, "col-1");
+    key.valid_from_utc = evidence::testing::utc("2026-01-01T00:00:00Z");
     key = evidence::revoke_key(key, evidence::testing::utc("2026-06-01T00:00:00Z"),
                                evidence::testing::utc(from), "stolen")
               .value();
@@ -301,17 +333,8 @@ TEST_F(ProvenanceInputTest, TwoSignedBatchesForTheSameNumbersExcludeTheRecords) 
   const auto bundle = exported();
   for (const std::int64_t losses : {1, 2, 3, 4}) {
     BundleEditor editor(bundle, vault_->keys());
-    editor.edit("batch-manifests.jsonl", [losses](Lines& lines) {
-      const auto good = std::ranges::find(lines, std::uint64_t{5}, [](const JsonValue& line) {
-        return evidence::decode_signed_manifest(line).value().manifest.first_sequence;
-      });
-      auto other = evidence::decode_signed_manifest(*good).value().manifest;
-      other.batch_id = SimulatedSource::batch_id(99);
-      other.loss_marker_count = losses;
-      const auto key = evidence::testing::test_key("key-1");
-      lines.push_back(evidence::signed_manifest_to_json(
-          evidence::sign_manifest(std::move(other), key).value()));
-    });
+    editor.edit("batch-manifests.jsonl",
+                [losses](Lines& lines) { sign_another(lines, 5, losses); });
     editor.sign();
     const auto input = input_of(editor.bundle(), trust(), lenient());
     for (const auto& evidence_id : ids_of(1)) {
@@ -332,13 +355,14 @@ TEST_F(ProvenanceInputTest, AnAddedReceiptTakesNothingAway) {
   BundleEditor editor(exported(), vault_->keys());
   editor.edit(kReceipts, [](Lines& lines) {
     auto added = lines;
-    date_all(added, "2025-01-01T00:00:00Z");
+    date_all(added, "2026-01-15T00:00:00Z");
     lines.insert(lines.end(), added.begin(), added.end());
   });
-  const auto report = verify(editor.bundle(), trust(), with_anchors());
+  const auto known = trust_in(with_older_vault());
+  const auto report = verify(editor.bundle(), known, with_anchors());
   EXPECT_EQ(report.verdict, Verdict::fail);
-  EXPECT_FALSE(with(report, ReasonCode::key_not_yet_valid).empty()) << problems(report);
-  EXPECT_EQ(count(input_of(editor.bundle(), trust(), with_anchors()), Standing::verified), 10U);
+  EXPECT_TRUE(reaches_a_batch(report, ReasonCode::key_not_yet_valid)) << problems(report);
+  EXPECT_EQ(count(input_of(editor.bundle(), known, with_anchors()), Standing::verified), 10U);
 }
 
 /// A key that was revoked before the evidence was anchored. An older time in the receipts makes the
@@ -351,7 +375,7 @@ TEST_F(ProvenanceInputTest, AChangedReceiptGivesNothingBack) {
   editor.edit(kReceipts, [](Lines& lines) { date_all(lines, "2026-01-15T00:00:00Z"); });
   const auto report = verify(editor.bundle(), known, with_anchors());
   EXPECT_EQ(report.verdict, Verdict::fail);
-  EXPECT_FALSE(with(report, ReasonCode::key_revoked_later).empty()) << problems(report);
+  EXPECT_TRUE(reaches_a_batch(report, ReasonCode::key_revoked_later)) << problems(report);
   EXPECT_EQ(count(input_of(editor.bundle(), known, with_anchors()), Standing::verified), 0U);
 }
 
@@ -371,7 +395,7 @@ TEST_F(ProvenanceInputTest, ABrokenLedgerProvesNoTime) {
     shown->set("body", body);
   });
   const auto report = verify(editor.bundle(), ended, with_anchors());
-  EXPECT_FALSE(with(report, ReasonCode::key_revoked_later).empty()) << problems(report);
+  EXPECT_TRUE(reaches_a_batch(report, ReasonCode::key_revoked_later)) << problems(report);
   EXPECT_TRUE(std::ranges::any_of(report.items, [](const auto& item) {
     return item.check == "ledger_chain" && item.status == VerificationStatus::failed;
   })) << problems(report);
@@ -448,6 +472,26 @@ TEST_F(ProvenanceInputTest, ALossThatTheSourceStatedExplainsAGap) {
   EXPECT_NE(gap.find(R"("declared_lost":"2")"), std::string::npos) << gap;
   EXPECT_NE(gap.find(R"("unexplained":"0")"), std::string::npos) << gap;
   EXPECT_FALSE(only(input, "loss_declared").empty());
+}
+
+/// The statement stands in a batch that is excluded, because its collector signed another one for
+/// the same numbers.
+TEST_F(ProvenanceInputTest, AnExcludedStatementOfALossExplainsNothing) {
+  first_.source().produce(3);
+  first_.source().lose(2);
+  first_.source().produce(1);
+  first_.source().state_loss(SequenceRange{.first = 4, .last = 5}, 2);
+  take(first_, first_.batch(1, 6, 1));
+  take(first_, first_.batch(7, 7, 2));
+  register_scope(scope_of());
+  BundleEditor editor(exported(), vault_->keys());
+  const auto before = only(input_of(editor.bundle(), trust(), lenient()), "gap");
+  EXPECT_NE(before.find(R"("declared_lost":"2")"), std::string::npos) << before;
+  editor.edit("batch-manifests.jsonl", [](Lines& lines) { sign_another(lines, 7, 0); });
+  editor.sign();
+  const auto after = only(input_of(editor.bundle(), trust(), lenient()), "gap");
+  EXPECT_NE(after.find(R"("declared_lost":"0")"), std::string::npos) << after;
+  EXPECT_NE(after.find(R"("unexplained":"2")"), std::string::npos) << after;
 }
 
 TEST_F(ProvenanceInputTest, WithoutAManifestThereIsNothingToShow) {

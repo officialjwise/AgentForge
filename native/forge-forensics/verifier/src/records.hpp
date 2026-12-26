@@ -27,8 +27,8 @@ using NumberRanges = evidence::DeclaredLosses;
 struct OwnProof {
   /// For each evidence_id the envelope that the ledger names. A bundle can hold others beside it.
   std::map<std::string, const evidence::JsonValue*, std::less<>> envelopes;
-  /// The losses that these records state.
-  NumberRanges losses;
+  /// The losses that they state, by the evidence_id of the statement.
+  std::map<std::string, NumberRanges, std::less<>> losses;
   /// The numbers of their batches that do not belong to the export, by the ledger.
   NumberRanges outside;
 };
