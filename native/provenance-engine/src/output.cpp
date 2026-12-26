@@ -1,0 +1,84 @@
+#include "output.hpp"
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <utility>
+
+#include "agentforge/evidence/encoding.hpp"
+#include "reading.hpp"
+
+namespace agentforge::provenance {
+
+using evidence::JsonArray;
+using evidence::JsonObject;
+using evidence::JsonValue;
+
+JsonValue texts_to_json(const std::vector<std::string>& texts) {
+  JsonArray result;
+  result.reserve(texts.size());
+  for (const auto& text : texts) {
+    result.emplace_back(text);
+  }
+  return result;
+}
+
+JsonValue header_to_json(const Input& input) {
+  std::map<Standing, std::uint64_t> standings{
+      {Standing::verified, 0}, {Standing::unverifiable, 0}, {Standing::excluded, 0}};
+  // A synthetic event is never to be taken for one that a kernel gave.
+  std::map<std::string, std::uint64_t> kinds;
+  for (const auto& record : input.records) {
+    ++standings[record.standing];
+    if (record.standing != Standing::excluded) {
+      ++kinds[text_in(record.event, "source_kind").value_or("not_stated")];
+    }
+  }
+  JsonObject records;
+  for (const auto& [standing, count] : standings) {
+    records.push_back({std::string(to_string(standing)), evidence::to_decimal(count)});
+  }
+  JsonObject by_kind;
+  for (const auto& [kind, count] : kinds) {
+    by_kind.push_back({kind, evidence::to_decimal(count)});
+  }
+  JsonArray findings;
+  for (const auto& finding : input.findings) {
+    findings.push_back(JsonValue::object({{"status", finding.status},
+                                          {"reason", finding.reason},
+                                          {"count", evidence::to_decimal(finding.count)}}));
+  }
+  return JsonValue::object(
+      {{"engine", JsonValue::object({{"name", kEngineName},
+                                     {"version", AGENTFORGE_VERSION},
+                                     {"mapping_version", kMappingVersion},
+                                     {"rules_version", kRulesVersion}})},
+       {"input", JsonValue::object({{"export_id", input.export_id},
+                                    {"export_manifest_hash", input.export_manifest_hash},
+                                    {"trust_file_hash", input.trust_file_hash},
+                                    {"is_redacted", input.is_redacted}})},
+       {"verification",
+        JsonValue::object({{"verdict", input.verdict}, {"findings", std::move(findings)}})},
+       {"records", std::move(records)},
+       {"source_kinds", std::move(by_kind)}});
+}
+
+JsonValue interval_to_json(const Interval& interval) {
+  const auto written = [](const std::optional<evidence::UtcTime>& time) {
+    return time.has_value() ? JsonValue(evidence::format_utc(*time)) : JsonValue();
+  };
+  return JsonValue::object({{"from_utc", written(interval.from)},
+                            {"to_utc", written(interval.to)},
+                            {"basis", to_string(interval.basis)}});
+}
+
+JsonValue coverage_to_json(const std::vector<Annotation>& annotations) {
+  JsonArray result;
+  result.reserve(annotations.size());
+  for (const auto& annotation : annotations) {
+    result.push_back(annotation_to_json(annotation));
+  }
+  return result;
+}
+
+}  // namespace agentforge::provenance

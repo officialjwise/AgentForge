@@ -1,0 +1,116 @@
+#include <algorithm>
+#include <cstddef>
+#include <map>
+#include <string>
+#include <string_view>
+
+#include "agentforge/evidence/encoding.hpp"
+#include "agentforge/provenance/graph.hpp"
+#include "reading.hpp"
+
+namespace agentforge::provenance {
+namespace {
+
+constexpr std::size_t kLabelLength = 60;
+
+/// Only what cannot mean anything to Mermaid or to HTML. The rest becomes a question mark.
+[[nodiscard]] std::string label(std::string_view text) {
+  constexpr std::string_view kSigns = " ._/:-";
+  std::string shown;
+  for (const char c : text) {
+    if (shown.size() == kLabelLength) {
+      shown += "...";
+      break;
+    }
+    const bool is_plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                          (c >= '0' && c <= '9') || kSigns.find(c) != std::string_view::npos;
+    shown += is_plain ? c : '?';
+  }
+  return shown;
+}
+
+[[nodiscard]] std::string describe(const Node& node) {
+  const auto& about = node.attributes;
+  const auto number = [&about](std::string_view name) {
+    const auto value = integer_in(about, name);
+    return value.has_value() ? std::to_string(*value) : std::string("unknown");
+  };
+  switch (node.type) {
+    case NodeType::process: {
+      std::string names;
+      const auto* list = about.find("task_names");
+      if (list != nullptr && list->if_array() != nullptr) {
+        for (const auto& name : *list->if_array()) {
+          names += " " + (name.if_string() == nullptr ? std::string() : *name.if_string());
+        }
+      }
+      return "process " + number("pid") + names;
+    }
+    case NodeType::file:
+      return "path " + text_in(about, "requested_path").value_or("unknown");
+    case NodeType::network_endpoint:
+      return text_in(about, "protocol").value_or("") + " " +
+             text_in(about, "address").value_or("unknown") + " port " + number("port");
+    case NodeType::workload:
+      return "workload " + text_in(about, "workload_id").value_or("unknown");
+    case NodeType::user:
+      return "user " + number("uid");
+    case NodeType::collector:
+      return "collector " + text_in(about, "collector_id").value_or("unknown");
+    case NodeType::evidence_record:
+    case NodeType::acquired_batch:
+      break;
+  }
+  return node.id;
+}
+
+[[nodiscard]] bool is_drawn(const Node& node) {
+  return node.type != NodeType::evidence_record && node.type != NodeType::acquired_batch;
+}
+
+}  // namespace
+
+evidence::Result<std::string> graph_to_mermaid(const Graph& graph, std::size_t max_nodes) {
+  using Drawn = evidence::Result<std::string>;
+  const auto count = static_cast<std::size_t>(std::ranges::count_if(graph.nodes, is_drawn));
+  if (count > max_nodes) {
+    return Drawn::failure({evidence::ErrorCode::invalid_argument,
+                           "the graph has " + std::to_string(count) +
+                               " nodes to draw, and the limit is " + std::to_string(max_nodes) +
+                               "; the JSON document has all of them"});
+  }
+  std::string text =
+      "%% Evidence records and batches are not drawn. A dashed line is not observed.\n"
+      "flowchart LR\n";
+  std::map<std::string_view, std::string> names;
+  for (const auto& node : graph.nodes) {
+    if (!is_drawn(node)) {
+      continue;
+    }
+    const auto name = "n" + std::to_string(names.size() + 1);
+    names.emplace(node.id, name);
+    const auto kind = kind_of(node.type);
+    const auto* open = kind == NodeKind::activity ? "([\""
+                       : kind == NodeKind::agent  ? "{{\""
+                                                  : "[\"";
+    const auto* close = kind == NodeKind::activity ? "\"])"
+                        : kind == NodeKind::agent  ? "\"}}"
+                                                   : "\"]";
+    text += "  " + name + open + label(describe(node)) + close + "\n";
+  }
+  for (const auto& edge : graph.edges) {
+    const auto from = names.find(edge.from);
+    const auto to = names.find(edge.to);
+    if (from == names.end() || to == names.end()) {
+      continue;
+    }
+    const bool is_solid = edge.judgement.relation == Relation::observed ||
+                          edge.judgement.relation == Relation::corroborated;
+    text += "  " + from->second + (is_solid ? " -->|\"" : " -.->|\"") +
+            std::string(to_string(edge.type)) + ", " +
+            std::string(to_string(edge.judgement.relation)) + "\"| " + to->second + "\n";
+  }
+  return Drawn::success(std::move(text));
+}
+
+}  // namespace agentforge::provenance
