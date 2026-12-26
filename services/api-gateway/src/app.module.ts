@@ -77,6 +77,7 @@ import { Tenants } from "./modules/tenancy/tenants.service";
 import { provide, serve } from "./serve";
 import { paused } from "./settings/features";
 import { EvidenceVault, type Connection } from "./vault/client";
+import { Watch } from "./vault/watch";
 import type { Limits } from "./vault/limits";
 // Everything the customer API can do. The contract, the client library, the Postman collection and
 // the isolation tests are all derived from this list.
@@ -145,7 +146,8 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
   const entitlements = new ManualDevProvider();
   const reading = evidence && new EvidenceVault(evidence, log, options.evidenceLimits),
     store = options.store ?? (reading ? connected(reading) : unavailable),
-    statements = reading && new Statements(db, cfg, reading, evidence.signer.service, log);
+    statements = reading && new Statements(db, cfg, reading, evidence.signer.service, log),
+    watch = new Watch(db, reading, log);
   const accesses = new Accesses(access, store, log),
     copies = new Exports(access);
   const upkeep = async () => {
@@ -208,6 +210,7 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
       provide(Accesses, accesses),
       ...(statements ? [provide(Statements, statements)] : []),
       ...(reading ? [provide(EvidenceVault, reading)] : []),
+      provide(Watch, watch),
       provide(Cases, new Cases(access, entitlements)),
       provide(Evidence, new Evidence(access, accesses)),
       provide(Exports, copies),
@@ -225,7 +228,7 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
     inspect: options.inspect,
     close: async () => {
       clearInterval(minutely);
-      await Promise.all([signs.stop(), reading?.stop(), statements?.stop()]);
+      await Promise.all([signs.stop(), watch.stop(), statements?.stop()]);
       await Promise.all([db.end(), broker.close()]);
     },
   });
