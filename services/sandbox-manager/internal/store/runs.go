@@ -252,6 +252,17 @@ func (tx *Tx) addAttempt(ctx context.Context, r *Run) error {
 	return err
 }
 
+// Over says whether the decision of an attempt has ended, by the clock of the database at this moment.
+// now() would not do: it is the start of the transaction, and that may have waited for a lock since.
+func (tx *Tx) Over(ctx context.Context, attempt string) (over bool, err error) {
+	id, err := raw(domain.Attempt, attempt)
+	if err != nil {
+		return false, err
+	}
+	err = tx.QueryRow(ctx, "SELECT coalesce(valid_until<=clock_timestamp(),false) FROM runtime.run_attempts WHERE id=$1", id).Scan(&over)
+	return over, err
+}
+
 // Resume adds an attempt to a closed run (R17).
 func (tx *Tx) Resume(ctx context.Context, r *Run, next Attempt) error {
 	next.No, next.Token, next.Parent, next.Backend = r.Last.No+1, r.Last.Token+1, r.Last.ID, r.Backend
