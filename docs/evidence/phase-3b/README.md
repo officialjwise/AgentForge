@@ -84,7 +84,7 @@ The gate of Phase 3 also asks how organizations are kept apart in queues and cac
 
 - **Queue.** An event names its organization in its subject, and both sides compare it. `test/integration/control.test.ts`: "an event that does not belong to its row is never sent", "JetStream acknowledgement, scope checks and transactional inbox".
 - **Cache.** There is no shared cache, so there is no test of one. Roles and data are read from the database for each request. Apart from its settings, a process of the API keeps this in its own memory between two requests, and none of it is a customer's data:
-  - for up to 30 seconds, whether the provider still honours a token, under the hash of that token;
+  - whether the provider still honours a token, under the hash of that token: a yes for up to 30 seconds, no answer from the provider for 5 seconds, and a no until newer answers push it out of a list of 10,000, because a refused token never becomes valid again;
   - what the provider publishes about itself, with its public signing keys;
   - how many requests a person, a program or an address made in the current minute;
   - with a vault: when the vault last verified each organization, and how many calls each has running. `test/unit/vault.ts`: "no organization takes the place of another", "a store that hangs is left, and does not hold up another organization".
