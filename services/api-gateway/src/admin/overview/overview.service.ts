@@ -34,16 +34,21 @@ function standing(
   alone: boolean,
 ): Health & { readonly state: Exclude<State, "planned"> } {
   if (!store) return { state: "not_connected" };
+  if (store.missing)
+    return { state: "down", note: "Nobody can tell. The tables do not fit this release." };
   if (alone)
     return { state: "down", note: "The customer API asks it, and the customer API is down." };
   if (store.unheard)
     return { state: "down", note: "Nobody has looked at it in the last two and a half minutes." };
   if (!store.usable)
-    return { state: "down", note: "It does not answer, or it is not the one that was set up." };
+    return {
+      state: "down",
+      note: "It does not answer, it is not the one that was set up, or it gives itself more time than the customer API waits.",
+    };
   if (store.unverified)
     return {
       state: "degraded",
-      note: "It has not verified every organization lately. Nothing is read for the others.",
+      note: "It has not verified every organization lately. Nothing is read for those that are not verified.",
     };
   if (!store.listens)
     return { state: "degraded", note: "It does not take what the customer API has to tell it." };

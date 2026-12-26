@@ -138,8 +138,8 @@ export const getEvidenceHealth = {
           coverage: nullable(integer(0, 100)),
           // Organizations that it has not verified lately. No evidence is read for them until it has.
           unverified: nullable(count),
-          // Questions about evidence in the last 24 hours that failed at the store, or of which nobody
-          // knows how they ended.
+          // Questions about evidence in the last 24 hours that failed at the store, that it was too busy
+          // for, or of which nobody knows how they ended.
           unanswered_last_day: nullable(count),
         },
         // They came later, and an answer that was published once gets no further member that has to be

@@ -28,18 +28,18 @@ GRANT SELECT (one),INSERT,UPDATE (vault_id,looked_at,usable,listens,unverified,v
 -- Not its name: nobody needs that to see how it is.
 GRANT SELECT (one,looked_at,usable,listens,unverified,verified_at) ON control.evidence_store_state TO af_admin;
 -- A number and nothing else: the administration has no right to look at who asked for which evidence. What
--- was refused has an answer. What failed without a call had no store to ask. An attempt that was interrupted
--- counts, although nobody can say how its call ended.
+-- was refused by the store has an answer. What failed without a call had no store to ask. An attempt that was
+-- interrupted counts, although nobody can say how its call ended, and so does one that found the store busy.
 CREATE INDEX outcomes_unanswered ON control.evidence_access_outcomes (finished_at)
- WHERE outcome='unknown' OR (outcome='failed' AND process_end IS NOT NULL);
+ WHERE outcome='unknown' OR code='vault_busy' OR (outcome='failed' AND process_end IS NOT NULL);
 CREATE FUNCTION control.unanswered_evidence_questions() RETURNS integer
  LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog AS $$
  SELECT count(*)::int FROM control.evidence_access_outcomes
- WHERE (outcome='unknown' OR (outcome='failed' AND process_end IS NOT NULL))
+ WHERE (outcome='unknown' OR code='vault_busy' OR (outcome='failed' AND process_end IS NOT NULL))
   AND finished_at>now()-interval '1 day' $$;
 REVOKE ALL ON FUNCTION control.unanswered_evidence_questions() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION control.unanswered_evidence_questions() TO af_admin;
 -- The function runs as the owner of the tables, whom their policies hold as well.
 CREATE POLICY counting ON control.evidence_access_outcomes FOR SELECT TO af_owner
- USING (outcome IN ('failed','unknown'));
+ USING (outcome IN ('failed','unknown') OR code='vault_busy');
 COMMENT ON TABLE control.evidence_store_state IS 'C1. How the evidence store said it was, without the name of a customer.';

@@ -348,7 +348,7 @@ test("the evidence store is as well as the customer API last found it", async (t
   };
   const [counted] = await f.beyond(
     `SELECT count(*)::int AS n FROM control.evidence_access_outcomes WHERE finished_at>now()-interval '1 day'
- AND (outcome='unknown' OR (outcome='failed' AND process_end IS NOT NULL))`,
+ AND (outcome='unknown' OR code='vault_busy' OR (outcome='failed' AND process_end IS NOT NULL))`,
   );
   // The same word in both places, with a reason unless all is well, and nothing beyond these members.
   async function says(state: string, note: RegExp | null, numbers: [Date | null, number | null]) {
@@ -382,7 +382,7 @@ test("the evidence store is as well as the customer API last found it", async (t
   await found({ listens: false });
   await says("degraded", /does not take/, [verified, 0]);
   await found({ usable: false, listens: false, unverified: null, at: null });
-  await says("down", /does not answer/, [null, null]);
+  await says("down", /does not answer, it is not the one .+ more time than/, [null, null]);
   // Who asks it is not there, so nobody knows how it is.
   await found({});
   await api.stop();
@@ -404,6 +404,40 @@ test("the evidence store is as well as the customer API last found it", async (t
   await assert.rejects(db.query("SELECT control.unanswered_evidence_questions()"), {
     code: "42501",
   });
+});
+
+test("a release that runs before its migration says so, and shows the rest", async (t) => {
+  const f = await office(t);
+  const pavel = await f.colleague(["platform_auditor"], "Pavel Auditor");
+  const table = "control.evidence_store_state",
+    [last] = await f.beyond("SELECT * FROM control.migrations ORDER BY name DESC LIMIT 1");
+  await f.beyond("DELETE FROM control.migrations WHERE name=$1 RETURNING 1", [last!.name]);
+  try {
+    await f.root.query(`ALTER TABLE ${table} RENAME TO evidence_store_later`);
+    try {
+      const { status, json } = await pavel.as("GET", "/admin/v1/services");
+      assert.equal(status, 200, JSON.stringify(json));
+      const note = (key: string) => {
+        const { state, note } = json.services.find((s: any) => s.key === key);
+        return [state, note];
+      };
+      assert.deepEqual(note("database"), ["degraded", "Its tables do not fit this release."]);
+      const unsure = "Nobody can tell. The tables do not fit this release.";
+      assert.deepEqual(note("evidence_store"), ["down", unsure]);
+      const health = await pavel.as("GET", "/admin/v1/evidence-health");
+      assert.equal(health.status, 200, JSON.stringify(health.json));
+      const { state, ...rest } = health.json.store;
+      assert.equal(state, "down");
+      assert.deepEqual([...new Set(Object.values(rest))], [null]);
+    } finally {
+      await f.root.query("ALTER TABLE control.evidence_store_later RENAME TO evidence_store_state");
+    }
+  } finally {
+    await f.beyond(
+      "INSERT INTO control.migrations (name,digest,applied_at) VALUES ($1,$2,$3) RETURNING 1",
+      [last!.name, last!.digest, last!.applied_at],
+    );
+  }
 });
 
 test("no answer of the administration can carry evidence or tell where it is", () => {
