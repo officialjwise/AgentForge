@@ -1,0 +1,15 @@
+# Lint and compatibility rules for AgentForge's Protobuf contracts (ADR-0051).
+# Run through services/sandbox-manager/Makefile, which uses the pinned buf.
+version: v2
+lint:
+  use:
+    - STANDARD
+  except:
+    # Resources such as Run and Workspace are returned directly, as the REST API does.
+    - RPC_RESPONSE_STANDARD_NAME
+    - RPC_REQUEST_RESPONSE_UNIQUE
+    # The worker stream carries WorkerMessage and BrokerCommand, not a request and its response.
+    - RPC_REQUEST_STANDARD_NAME
+breaking:
+  use:
+    - FILE

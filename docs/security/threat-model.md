@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.11 (Phase 5A.1: section 10J, threats P-01 to P-10, a library that enforces nothing yet; 1.10: a customer who is reset gets a new account at the identity provider: I-38 added, one residual risk of 10H.3 replaced; 1.9: Phase 2B: section 10I, the development evidence vault, threats V-01 to V-15; 1.8: a reset gives a member of staff a new account at the provider: threat I-37, I-33 and 10H.3 updated; 1.7: after the corrections to Phase 3C were read again: two points in 10H.3; 1.6: after the security review of Phase 3C: section 10H updated, threat I-36; 1.5: Phase 3C: section 10H, threats I-20 to I-35, residual risk R-21; 1.4: Phases 3A and 3B: section 10G, boundary TB-16, residual risk R-20; 1.3: documentation correction, DEC-1D-66: D-04 no longer calls the loss ledger authenticated; 10F.3 adds its integrity limits, DC-SEN-044; 1.2: Phase 1D boundary: D-04, D-07, D-11 and 10F.3 updated; 1.1: Phase 1D section 10F: transport, spool and delivery, threats D-01 to D-12; 1.0: platform administration and managed execution planning amendment: actors T-A13 to T-A15, boundaries TB-13 to TB-15, threats TH-14 to TH-30, residual risks R-14 to R-19, section 10E; 0.9: Phase 1C accepted, section 10C statuses; 0.8 added the Phase 1C live results; 0.7 added the temporary public repository visibility, section 10D; 0.6 added the Phase 1C ForgeSensor file and network metadata; 0.5 the Phase 1B eBPF process events) |
+| Version | 1.12 (Phase 2A: section 10K, threats G-01 to G-09 of the evidence integrity library; 1.11: Phase 5A.1: section 10J, threats P-01 to P-10, a library that enforces nothing yet; 1.10: a customer who is reset gets a new account at the identity provider: I-38 added, one residual risk of 10H.3 replaced; 1.9: Phase 2B: section 10I, the development evidence vault, threats V-01 to V-15; 1.8: a reset gives a member of staff a new account at the provider: threat I-37, I-33 and 10H.3 updated; 1.7: after the corrections to Phase 3C were read again: two points in 10H.3; 1.6: after the security review of Phase 3C: section 10H updated, threat I-36; 1.5: Phase 3C: section 10H, threats I-20 to I-35, residual risk R-21; 1.4: Phases 3A and 3B: section 10G, boundary TB-16, residual risk R-20; 1.3: documentation correction, DEC-1D-66: D-04 no longer calls the loss ledger authenticated; 10F.3 adds its integrity limits, DC-SEN-044; 1.2: Phase 1D boundary: D-04, D-07, D-11 and 10F.3 updated; 1.1: Phase 1D section 10F: transport, spool and delivery, threats D-01 to D-12; 1.0: platform administration and managed execution planning amendment: actors T-A13 to T-A15, boundaries TB-13 to TB-15, threats TH-14 to TH-30, residual risks R-14 to R-19, section 10E; 0.9: Phase 1C accepted, section 10C statuses; 0.8 added the Phase 1C live results; 0.7 added the temporary public repository visibility, section 10D; 0.6 added the Phase 1C ForgeSensor file and network metadata; 0.5 the Phase 1B eBPF process events) |
 | Status | Draft; owner review pending; reviewed at every phase gate and fully in Phase 13 |
 | Date | 2026-12-25 (version 0.1: 2026-12-06) |
 | Owner | Daniel Amoako Kodua, J-Wise Tech Solutions |
@@ -277,6 +277,17 @@ Each table lists the most significant threat per STRIDE category, its mitigation
 | I | Host cookies, files or cloud credentials exposed to agents | Ephemeral browser contexts; no host mounts beyond workspace; no ambient credentials | 4C, 6E |
 | D | Fork bombs, output floods, orphaned processes | Quotas, bounded output, process groups, cleanup tests | 4B, 4C |
 | E | Container escape; Docker socket abuse | No Docker socket; non-root; read-only root; containers not trusted alone for hostile code | 4C |
+| S | A worker claims another tenant or backend, or a caller acts as a worker | Tenant, name and kind come from the credential, never from the message; separate services with separate authentication; loopback only until 4D | 4A |
+| S | A decision is used twice, for another run or after its end | One decision starts one attempt; it binds action, `spec_hash`, tenant, project, principal and mode, and is checked again before the start | 4A, 5A |
+| T | A path leaves the workspace through `..`, an absolute path, a symlink or a hard link | One normalization, access through `os.Root`, no write through a symlink or to a file with several links, race tests. A file with several links can be read | 4A |
+| T | A late report of a replaced attempt overwrites the state | Fencing token on every command; reports belong to a subscription for one attempt on one connection, and count only while that attempt is the current one; optimistic versions; one broker per database | 4A |
+| R | A lost connection leads to a second execution of the same step | Intent stored before the start; events numbered without gaps; an outcome nobody can observe is `unknown_outcome` and is never repeated on its own | 4A |
+| I | One tenant reads the runs, files or output of another | Tenant from the token; forced row-level security; another tenant's ID answers as an unknown one | 4A |
+| I | The worker's own environment or credential reaches a process | Environment built from nothing. On the local backend a run has the same user as the worker, so this keeps the credential out of the environment of the run and not out of its reach: such a run can act as the worker. A separate user comes with the first isolated backend | 4A; 4C, at the latest 4D, for the separate user |
+| E | An untrusted run lands on a backend without isolation | Refused at creation, before the start and in the adapter; no downgrade path. The broker chooses a fake backend by itself in `test` only | 4A |
+| T | A process that nobody can reach goes on beside a new run on the same files | The run stays `unknown_outcome` and needs attention; its workspace takes no run, no file access and no removal until the worker finds nobody in the process group | 4A; a time limit that outlasts the worker in 4B |
+
+**Open in 4A.** A process of the local backend is not confined: it has the rights of the user who started the worker, network included. A child that leaves its process group can outlive its run, which the cleanup report cannot see. Policy decisions, the directory of services and worker credentials are files that whoever controls the machine can write; the broker therefore refuses every environment but `dev` and `test`. No sensor observes this backend; its report gives sensor coverage as `not_verified`.
 
 ### 6.7 ForgeArtifacts and previews
 
@@ -540,7 +551,7 @@ Deferred to Phase 1B (Linux integration of ForgeSensor):
 - An x86-64 live environment: none is approved, so x86-64 live support stays unverified (R-08).
 - Sequence, drop-counter and heartbeat behavior on the live path (section 6.1, rows R and D).
 
-Deferred to Phase 2A (evidence envelope and integrity):
+Deferred to Phase 2A (evidence envelope and integrity). Phase 2A implemented the canonical form, hashing, the envelope schema and key management; section 10K has the threats and their checks. Phase 2B (section 10I) maps `source_kind` to `source_type` and derives the tenant at ingestion:
 
 - Canonical serialization (RFC 8785 or a versioned deterministic encoding) and domain-separated hashing.
 - The evidence envelope schema `schemas/evidence/envelope.v1.schema.json` (FR-EVD-001, moved from 0B; owner confirmation pending, REC-0B-01).
@@ -924,6 +935,38 @@ This section covers the first part of Phase 5A: the rules, the decision about on
 - **One decision can still take about 0.1 s** with rules of an organization and names of files that were made for that. No organization can store rules before 5A.2, which has to make sure that one organization cannot slow down another.
 - **The default rules were reviewed once by a session that did not write them.** It found the two points about agreeing alone (P-10) and about files that can hold a password. Its last look at the corrected rules has to happen before the library is merged.
 
+## 10K. Phase 2A evidence envelope and integrity library
+
+This section covers `native/evidence-integrity`: canonical form, tagged hashing, Merkle trees, Ed25519 signatures, key records, verification policy v1, record chains, batch manifests, checkpoints and the evidence envelope ([ADR-0024](../adr/ADR-0024-evidence-canonicalization-hashing-and-merkle.md), [ADR-0025](../adr/ADR-0025-evidence-signatures-keys-and-verification-policy.md), [ADR-0026](../adr/ADR-0026-evidence-envelope-chains-and-checkpoints.md), [ADR-0007](../adr/ADR-0007-evidence-semantics-and-integrity.md) section 3). It is merged on `main` (PR #21, `cdbef49`). The three ADRs are Proposed. Phase 2A is a development baseline and has no final acceptance. "Implemented" means built and covered by the named tests, with synthetic test keys only.
+
+### 10K.1 Trust boundary
+
+The library verifies what it is given against trust inputs the caller supplies: the key registry, the policy and the trusted current time. It never decides trust from data inside the evidence it verifies, so a bundle cannot vouch for its own keys. Valid signatures prove possession of a key, not the truth of what was signed (R-02).
+
+### 10K.2 Threats and mitigations
+
+The nine threats of [prompt 02a](../../prompts/02a-evidence-envelope-integrity.md), section 11. The negative vectors are in `packages/contracts/fixtures/evidence/negative/` and are checked by both the C++ library and the TypeScript cross-check (`packages/contracts/test/evidence-vectors.test.ts`). The fuzz targets `fuzz_json_parser` and `fuzz_merkle_proof` run in the CI job "Evidence fuzz smoke (libFuzzer, 60 s per harness)".
+
+| ID | STRIDE | Threat | Mitigation | Verifiable check | Requirement | Status |
+|---|---|---|---|---|---|---|
+| G-01 | T | Parser ambiguity: duplicate keys, alternative escapes, number forms | A strict parser for the profile `agentforge-jcs-1` that rejects ambiguous input rather than normalizing it | `Parser.RejectsInvalidText`, `Parser.RejectsNumbersOutsideTheProfile`, `Canonical.ValuesBuiltInCodeAreValidated`; the negative vectors; `fuzz_json_parser` | FR-FOR-001, NFR-FOR-001 | Implemented |
+| G-02 | T | Hash type confusion: a manifest hash accepted as a record hash | A distinct tag per object type, with length framing; signatures over a framed, tagged message | `Security.TagsSeparateHashDomains`, `Security.AManifestSignatureDoesNotVerifyAsACheckpoint`, `TaggedHash.FramesTagAndMessageLengths` | FR-FOR-001 | Implemented |
+| G-03 | S | A key used for the wrong purpose | The purpose is checked on every verification | `PolicyTest.ChecksRunInTheDocumentedOrder` (`key_purpose_mismatch`), `Checkpoint.ChainVerifiesAndDetectsForksAndOmissions` | FR-FOR-002 | Implemented. The library's policy checks purpose, not which collector or vault owns a key. The 2B vault checks the owner when a collector is enrolled (`check_signing_keys` in `native/forge-forensics/src/registry.cpp`), and at ingestion it refuses a batch signed with a key that is not that collector's (`key_not_owned` in `native/forge-forensics/src/submission.cpp`; V-02) |
+| G-04 | T, S | Algorithm downgrade or substitution | An allowlist per policy version; an unknown `alg` fails; the key ID binds the algorithm | `Security.AlgorithmSubstitutionFails`, `PolicyTest.ChecksRunInTheDocumentedOrder` (`algorithm_not_allowed`), `Keys.KeyIdIsDerivedFromAlgorithmAndPublicKey` | FR-FOR-002 | Implemented |
+| G-05 | R | Backdating with a compromised key | Revocation with `effective_from_utc`; time is trusted only from anchored checkpoints | `PolicyTest.RevocationTakesPrecedenceAndNeverImprovesAnOutcome`, `PolicyTest.HistoricalModeNeedsAUsableExistenceProof`, `PolicyTest.RetirementGraceBoundaries` | FR-FOR-002 | Implemented in the library. Only the development local anchor exists, and it is never independent, so no anchored time is trusted yet. The outside anchor is decided before production |
+| G-06 | I | Guessable hashes disclose content | A random salt per record; redacted exports show only salted hashes | `Security.SaltsAreUniqueAcross100000Records` | FR-EVD-006 | Implemented |
+| G-07 | E | Test keys reach real use | `test_only` keys are rejected by the default policy | `PolicyTest.ChecksRunInTheDocumentedOrder` (`test_key_rejected` under the default policy) | NFR-SEC-002 | Implemented |
+| G-08 | D | Deep or huge JSON | Limits on depth (32), string (64 KiB) and document (1 MiB), in parsing and in canonicalization | `Parser.EnforcesLimits`, `Canonical.RejectsBuiltValuesAboveTheDocumentLimit`; the negative vectors (for example `depth-33.json`); `fuzz_json_parser` | FR-FOR-001 | Implemented |
+| G-09 | I | Private key material leaks | Private keys only in RAII OpenSSL objects, never logged or serialized; test keys derived at run time from public labels; no key files in Git | `Security.ErrorsNeverCarryKeyBytes`, `Parser.ErrorDetailsNameAnOffsetNotContent`; the secret scan in CI with no allowlist for key files | NFR-SEC-002 | Implemented for test keys. Production key custody is decided before production |
+
+### 10K.3 Residual risks and open items
+
+- **R-02 applies.** A valid signature proves which key signed, not that the content is true.
+- **Production keys, key custody and the outside anchor are decided before production, not now.** Development uses local keys and made-up data only (owner answer of 2026-12-25, OD-07 and DC-ADM-005).
+- **The clock fields of the envelope are provisional** (ADR-0026 section 3).
+- **ADR-0024, ADR-0025 and ADR-0026 are Proposed**, and Phase 2A has no final acceptance.
+- **Lab step 32 is FAIL** in the Phase 2A evidence record; it is not hidden by this section.
+
 ## 11. Maintenance
 
 - Each phase prompt adds a slice threat model, updates the relevant module table, and changes the status of mitigations only with evidence.
@@ -953,3 +996,4 @@ This section covers the first part of Phase 5A: the rules, the decision about on
 | 1.9 | 2026-12-24 | Phase 2B, section 10I: the development evidence vault. Threats V-01 to V-15 with checks, Implemented at most (one development machine, synthetic evidence); residual risks and open items in 10I.3 |
 | 1.10 | 2026-12-25 | After the owner's written decision of 24 December 2026 about resets (DEC-1D-301, recorded in coordination records not yet published): I-38 added for whoever was in a customer's account, three residual risks in 10H.3 that follow from the new way or are left by it, and the one about connected accounts removed, because a reset ends them now. No other status changed |
 | 1.11 | 2026-12-25 | Phase 5A.1, section 10J: the policy engine as a library; threats P-01 to P-10 with checks, In progress at most, because nothing calls it yet |
+| 1.12 | 2026-12-25 | Phase 2A, section 10K: the evidence envelope and integrity library. Threats G-01 to G-09 from prompt 02a section 11, each with its tests; residual risks and open items, production keys among them. Section 10.5 points to it |

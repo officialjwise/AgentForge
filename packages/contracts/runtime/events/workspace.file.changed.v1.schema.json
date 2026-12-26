@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A file was changed through the file API. Changes that processes make are not seen here. old_sha256 is null for a new file, and for a deletion whose caller did not name it. Class c3: a path may say something about a customer.",
+  "type": "object",
+  "required": ["workspace_id", "path", "operation", "old_sha256", "new_sha256", "changed_by"],
+  "additionalProperties": false,
+  "properties": {
+    "workspace_id": {
+      "type": "string",
+      "pattern": "^wsp_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "operation": {
+      "enum": ["created", "edited", "deleted"]
+    },
+    "old_sha256": {
+      "type": ["string", "null"],
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "new_sha256": {
+      "type": ["string", "null"],
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "changed_by": {
+      "type": "string",
+      "pattern": "^svc_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    }
+  }
+}
