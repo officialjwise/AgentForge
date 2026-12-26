@@ -222,6 +222,22 @@ What happened before can still be looked up. The audit trail names both accounts
 
 Disable customers in the console and not in Keycloak. A reset switches the new account on unless the console says that the customer is disabled.
 
+## The evidence vault
+
+The customer API asks the vault once a minute how it is and writes down what it said. The console shows that as the service "Evidence store". **No real vault is connected yet**, so it says "not connected". This is what the other words will mean:
+
+| State | Note | What to do |
+|---|---|---|
+| Working | | |
+| Degraded | It has not verified every organization lately | Nothing is read for these organizations until the vault has verified them, and nobody has to do anything if it was only just started. The vault's own state names them: `forge-accessd status --socket <path>` on its machine |
+| Degraded | It does not take what the customer API has to tell it | The vault was started for reads only. Evidence is read. Start it with statements as well, or releases whose end nobody knows stay open in its ledger |
+| Down | It does not answer, or it is not the one that was set up | Look at the log of the customer API: `evidence.vault_unfit` says which of the two. Then look whether the vault runs, and compare its name with `EVIDENCE_VAULT_ID` |
+| Down | Nobody has looked at it in the last two and a half minutes, or the customer API is down | The customer API is what has to be looked at |
+
+- Until about three minutes after the vault stopped, the console can still say "Working". A read fails at once.
+- `unanswered_last_day` counts the questions about evidence that failed at the vault or whose end nobody knows. It goes on counting while the vault is down. Refusals are answers and do not count.
+- When several customer APIs run, each writes into the same row, and the last one counts. They have to use the same vault.
+
 ## Events and emails that were given up
 
 **Events.** The relay tries an event ten times (`RELAY_ATTEMPTS`), then sets it aside and logs `relay.dead_lettered`. The console shows how many there are. An event set aside stays in the database with its number of attempts and its last error, and it does not hold up the others. Nothing sends it again by itself, and there is no command for it yet. Once the cause is gone, the administrator of the database looks at what is there and releases it by its ID:
@@ -275,6 +291,7 @@ The page about [restoring](control-plane-restore.md#after-restoring-an-older-sta
 - An emergency access of which nobody could be told, and the message that follows later (`support.test.ts`).
 - Changed, removed and cut entries, a file that was changed, shortened or cannot be written, and a crash at every step of copying a record (`worker.test.ts`).
 - Verification of an export without the database (`programs.test.ts`).
+- What the console says about the evidence vault in each state, with a made-up vault (`test/integration/vault.test.ts`, `test/administration/overview.test.ts`).
 - An event that is set aside while the event stream is stopped, and released with the statement above (`test/integration/failure.ts`).
 
 Not tested: more than one machine, a file for the anchors on another system, and a recovery by real people with a real key.

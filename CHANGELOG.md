@@ -6,6 +6,15 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### The staff can see how the evidence vault is (2026-12-26)
+
+- `getEvidenceHealth` and the list of services now say whether the evidence vault is `working`,
+  `degraded` or `down`, instead of `not_connected` in every case. Two new members in the answer:
+  how many organizations nobody has verified lately, and how many questions about evidence got no
+  answer in the last 24 hours. No organization, case or person is named.
+- **No real vault is connected**, and without one the answer is `not_connected` as before. Tested with
+  a made-up vault. Migration 0026.
+
 ### The API's side of the vault connection (2026-12-25)
 
 - The customer API can ask an evidence vault: one signed request, one answer, and nothing is shown
