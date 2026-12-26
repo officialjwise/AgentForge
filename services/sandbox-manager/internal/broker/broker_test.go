@@ -378,7 +378,7 @@ func TestPatienceCountsFromTheBreak(t *testing.T) {
 		if _, err := b.b.ResumeRun(t.Context(), b.tenant, run, r.Last.ID, b.decide(policy.ResumeRun, run, r.SpecHash)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := b.db.Owner.Exec(t.Context(), "UPDATE runtime.runs SET state_since=state_since-interval '1 hour'"); err != nil {
+		if _, err := b.db.Owner.Exec(t.Context(), "UPDATE runtime.runs SET state_since=state_since-interval '1 hour' WHERE state='accepted'"); err != nil {
 			t.Fatal(err)
 		}
 		if r = step(); r.State != statemachine.RunAccepted {
