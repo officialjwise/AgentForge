@@ -231,11 +231,13 @@ The customer API asks the vault once a minute how it is and writes down what it 
 | Working | | |
 | Degraded | It has not verified every organization lately | Nothing is read for these organizations until the vault has verified them, and nobody has to do anything if it was only just started. The vault's own state names them, on the machine where it runs. The program that will show it is not on `main` yet |
 | Degraded | It does not take what the customer API has to tell it | The vault was started for reads only. Evidence is read. Start it with statements as well, or releases whose end nobody knows stay open in its ledger |
-| Down | It does not answer, or it is not the one that was set up | Look at the log of the customer API: `evidence.vault_unfit` says which of the two. Then look whether the vault runs, and compare its name with `EVIDENCE_VAULT_ID` |
+| Down | It does not answer, it is not the one that was set up, or it gives itself more time than the customer API waits | Look at the log of the customer API: `evidence.vault_unfit` says which of the three. `no_answer`: look whether the vault runs. `another_vault`: compare its name with `EVIDENCE_VAULT_ID`. `its_limit_is_not_shorter`: start the vault with a time limit below 8 seconds, and do not make the API wait longer |
 | Down | Nobody has looked at it in the last two and a half minutes, or the customer API is down | The customer API is what has to be looked at |
+| Down | Nobody can tell. The tables do not fit this release | The console runs before its migration, and "Database" says so too. Apply the migrations |
 
 - Until about three minutes after the vault stopped, the console can still say "Working". A read fails at once.
-- `unanswered_last_day` counts the questions about evidence that failed at the vault or whose end nobody knows. It goes on counting while the vault is down. Refusals are answers and do not count.
+- `unanswered_last_day` counts the questions about evidence that failed at the vault, that found it too busy, or whose end nobody knows. It goes on counting while the vault is down. A refusal by the vault is an answer and does not count.
+- The vault takes one question of an organization at a time, and another one waits for a second at most. So a customer who asks many things at once makes the number grow as well, although the vault is well.
 - When several customer APIs run, each writes into the same row, and the last one counts. They have to use the same vault.
 
 ## Events and emails that were given up

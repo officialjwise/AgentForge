@@ -646,7 +646,7 @@ test("how many questions the vault left without an answer", async (t) => {
     const [{ n }] = (await f.beyond(
       `SELECT control.unanswered_evidence_questions()-count(*)::int AS n
  FROM control.evidence_access_outcomes WHERE tenant_id<>$1 AND finished_at>now()-interval '1 day'
- AND (outcome='unknown' OR (outcome='failed' AND process_end IS NOT NULL))`,
+ AND (outcome='unknown' OR code='vault_busy' OR (outcome='failed' AND process_end IS NOT NULL))`,
       [p.tenant],
     )) as [{ n: number }];
     return n;
@@ -668,13 +668,24 @@ test("how many questions the vault left without an answer", async (t) => {
   saysNothing(p, await list(p));
   assert.equal((await last(f, p)).outcome, "failed");
   assert.equal(await unanswered(), 2);
-  // The API was gone before the end of a call. The job that finds the attempt knows nothing about the call.
+  // One question at a time for each organization. The second one is refused here, and nobody answered it.
   v.change({ absent: false });
   await look();
   v.behave({ waits: 1000 });
-  const n = v.received().length,
-    pending = list(p);
-  await waitFor(async () => v.received().length > n, 5000);
+  const asked = async () => {
+    const n = v.received().length,
+      answer = list(p);
+    await waitFor(async () => v.received().length > n, 5000);
+    // In an object, or this would wait for the answer.
+    return { answer };
+  };
+  const first = await asked();
+  saysNothing(p, await list(p));
+  assert.equal(ending(await last(f, p)), "refused vault_busy not_started null");
+  assert.equal((await first.answer).status, 200);
+  assert.equal(await unanswered(), 3);
+  // The API was gone before the end of a call. The job that finds the attempt knows nothing about the call.
+  const { answer: pending } = await asked();
   await f.beyond(
     "UPDATE control.evidence_access_open SET since=since-interval '6 minutes' WHERE tenant_id=$1 RETURNING 1",
     [p.tenant],
@@ -686,7 +697,7 @@ test("how many questions the vault left without an answer", async (t) => {
     [interrupted.outcome, interrupted.code, interrupted.process_end],
     ["unknown", "interrupted", null],
   );
-  assert.equal(await unanswered(), 3);
+  assert.equal(await unanswered(), 4);
   // Tomorrow it is a matter of yesterday.
   await f.beyond(
     "UPDATE control.evidence_access_outcomes SET finished_at=finished_at-interval '25 hours' WHERE tenant_id=$1 RETURNING 1",
