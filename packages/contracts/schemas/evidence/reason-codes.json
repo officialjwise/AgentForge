@@ -66,7 +66,9 @@
     "entries_elided",
     "key_record_differs",
     "not_understood",
-    "tenant_unchecked"
+    "tenant_unchecked",
+    "vault_notice",
+    "vault_verification_failed"
   ],
   "never_pass": ["sequence_gap_declared", "sequence_gap_undeclared", "stream_end_unclean"]
 }

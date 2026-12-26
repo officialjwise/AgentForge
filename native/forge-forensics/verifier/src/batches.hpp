@@ -15,6 +15,9 @@
 
 namespace agentforge::forensics::verifier {
 
+/// Why a manifest withholds an original: some records of its batch do not belong to the export.
+inline constexpr std::string_view kPartlyOutsideExport = "partly_outside_export";
+
 /// Everything the bundle says about one batch.
 struct BatchView {
   /// Unset for an unsigned batch.

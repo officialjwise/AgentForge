@@ -31,7 +31,7 @@ class Checkpoints {
   void compare_with_log(const Examination& examination, const EvidenceLog& log);
   static void compare_with_custody(const Examination& examination, const EvidenceLog& log,
                                    const CustodyLog& custody);
-  void compare_with_pins(const Examination& examination);
+  void compare_with_pins(const Examination& examination, const EvidenceLog& log);
   /// The checkpoints on both sides of this position are linked to each other, so this history never
   /// had one there.
   [[nodiscard]] bool has_no_place_for(std::uint64_t position) const;
@@ -43,6 +43,8 @@ class Checkpoints {
     std::optional<evidence::Sha256Digest> previous;
     /// The signature, the ledger and the head are good.
     bool usable = false;
+    /// The ledger of the bundle has another entry there, or ends before it.
+    bool contradicted = false;
     std::optional<evidence::UtcTime> anchored_at;
   };
   /// By position.

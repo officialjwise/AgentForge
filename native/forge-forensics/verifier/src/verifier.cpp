@@ -1,6 +1,10 @@
 #include "agentforge/forensics/verifier/verifier.hpp"
 
+#include <algorithm>
+#include <cstdint>
+#include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -15,6 +19,7 @@
 #include "contracts.hpp"
 #include "examination.hpp"
 #include "findings.hpp"
+#include "json_reading.hpp"
 #include "logs.hpp"
 #include "records.hpp"
 
@@ -53,14 +58,24 @@ void state_inputs(const TrustFile& trust, Findings& findings) {
                     std::to_string(trust.keys.size()) + " keys");
 }
 
+/// The first question about a bundle: is it all of the case, and is it as the vault holds it?
+[[nodiscard]] std::string extent_of(const Contents& contents) {
+  const bool is_whole =
+      contents.stated().selection == evidence::exports::ExportSelection::whole_case;
+  return std::string(is_whole ? "the whole case" : "selected records of the case") +
+         " by the vault's statement, " +
+         (contents.is_redacted() ? "with redacted records" : "with full records");
+}
+
 void check_manifest(const Examination& examination) {
   const auto& contents = *examination.contents;
   const auto& stated = contents.stated();
   auto& findings = *examination.findings;
   const auto subject = contents.subject();
   if (const auto hash = evidence::exports::export_manifest_hash(stated); hash) {
-    findings.verified(subject, "export_manifest", ReasonCode::fields_match,
-                      "export_manifest_hash " + hash.value().to_string());
+    findings.verified(
+        subject, "export_manifest", ReasonCode::fields_match,
+        "export_manifest_hash " + hash.value().to_string() + "; " + extent_of(contents));
   }
   auto signature = evidence::exports::verify_export_signature(
       contents.manifest, examination.options->policy, examination.trust->keys,
@@ -115,6 +130,81 @@ void check_scope(const Examination& examination) {
                     "the scope and the manifest disagree about the case");
   } else {
     findings.verified(contents.subject(), "scope_digest", ReasonCode::hash_matches);
+  }
+}
+
+/// The scope file and the manifest are signed with the export key alone. The version of the scope
+/// that the vault registered stands in the custody ledger, under another key.
+void check_registration(const Examination& examination, const CustodyLog& custody) {
+  const auto& contents = *examination.contents;
+  const auto& stated = contents.stated();
+  const auto subject = contents.subject();
+  auto& findings = *examination.findings;
+  const auto version = evidence::to_decimal(stated.scope_version);
+  bool is_shown = false;
+  bool is_same = true;
+  std::uint64_t newest = 0;
+  for (const auto& [custody_id, entry] : custody.entries) {
+    const auto* document =
+        entry.action == "case_scope_registered" ? entry.details.find("case_scope") : nullptr;
+    if (document == nullptr) {
+      continue;
+    }
+    const auto scope = evidence::access::decode_case_scope(*document);
+    if (!scope || scope.value().case_id != stated.case_id) {
+      continue;  // Its form was checked with its entry. A bundle shows no other case.
+    }
+    newest = std::max(newest, scope.value().scope_version);
+    if (scope.value().scope_version != stated.scope_version) {
+      continue;
+    }
+    const auto digest = evidence::access::case_scope_digest(scope.value());
+    is_shown = true;
+    is_same = is_same && digest && digest.value() == stated.scope_digest &&
+              text_of(entry.details, "scope_digest") == stated.scope_digest.to_string();
+  }
+  if (!is_same) {
+    findings.failed(
+        subject, "scope_registration", ReasonCode::hash_mismatch,
+        "the custody ledger registers another scope as version " + version + " of this case");
+  } else if (!is_shown) {
+    findings.unverifiable(subject, "scope_registration", ReasonCode::custody_record_missing,
+                          "no custody record shows the registration of version " + version +
+                              " of the scope, so only the export key speaks for it");
+  } else {
+    findings.verified(subject, "scope_registration", ReasonCode::hash_matches);
+  }
+  if (newest > stated.scope_version) {
+    findings.unverifiable(subject, "scope_registration", ReasonCode::field_mismatch,
+                          "version " + evidence::to_decimal(newest) +
+                              " of the scope was registered, and the export is by version " +
+                              version);
+  }
+}
+
+/// Every key that signed something in the bundle and of which the bundle has no record. The vault
+/// exports the records of all of them, and one of them could name an end of the key.
+void check_missing_key_records(const Examination& examination, const CustodyLog& custody) {
+  const auto& contents = *examination.contents;
+  std::set<std::string, std::less<>> used{contents.stated().key_id};
+  for (const auto& manifest : contents.batch_manifests) {
+    used.insert(manifest.manifest.key_id);
+  }
+  for (const auto& checkpoint : contents.checkpoints) {
+    used.insert(checkpoint.checkpoint.key_id);
+  }
+  for (const auto& [custody_id, entry] : custody.entries) {
+    if (entry.signature.has_value()) {
+      used.insert(entry.signature->key_id);
+    }
+  }
+  for (const auto& record : contents.key_records) {
+    used.erase(record.key_id);
+  }
+  for (const auto& key_id : used) {
+    examination.findings->warn("key:" + key_id, "key_record", ReasonCode::key_record_differs,
+                               "the bundle has no record of this key, so it does not say whether "
+                               "the key ended");
   }
 }
 
@@ -173,6 +263,8 @@ evidence::Result<VerificationReport> verify_bundle(const bundle::Bundle& bundle,
   compare_key_records(examination);
   const auto log = read_evidence_log(examination);
   const auto custody = read_custody_log(examination);
+  check_registration(examination, custody);
+  check_missing_key_records(examination, custody);
   const auto checkpoints = Checkpoints::check(examination, log, custody);
   check_custody_signatures(examination, custody, checkpoints);
   const auto batches = check_batches(examination, log, custody, checkpoints);

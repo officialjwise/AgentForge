@@ -49,6 +49,30 @@ template <typename... Names>
   return value.if_string() == nullptr ? JsonValue(otherwise) : std::move(value);
 }
 
+/// The signed event's own statement about time. Version 1 of the rules never states an event time:
+/// no source says that its time is that of the event and not of its observation.
+struct ExpectedTimes {
+  JsonValue observed;
+  JsonValue bound_ms;
+  JsonValue reason = "observed_time_unknown";
+};
+[[nodiscard]] ExpectedTimes expected_times(const JsonValue& event) {
+  constexpr std::uint64_t kNanosecondsPerMillisecond = 1'000'000;
+  const auto observed = time_of(event, "observed_time_utc");
+  if (!observed.has_value()) {
+    return {};
+  }
+  ExpectedTimes times{.observed = evidence::format_utc(*observed),
+                      .bound_ms = {},
+                      .reason = "source_states_no_uncertainty"};
+  // Rounded up, so that a bound never gets narrower. Zero is no bound.
+  if (const auto bound = decimal_of(event, "time_uncertainty_ns").value_or(0); bound > 0) {
+    times.bound_ms = static_cast<std::int64_t>(((bound - 1) / kNanosecondsPerMillisecond) + 1);
+    times.reason = {};
+  }
+  return times;
+}
+
 struct Expected {
   std::string_view member;
   JsonValue value;
@@ -107,8 +131,16 @@ constexpr std::array<std::string_view, 16> kStatedByOthers{
 
 std::string derive_problem(const JsonValue& envelope, const evidence::SourceRecord& record) {
   const auto& event = record.event;
-  // Nothing derives these for any source.
-  const std::array<Expected, 8> always{{
+  auto times = expected_times(event);
+  // The same for every source and type of event.
+  const std::array<Expected, 15> always{{
+      {.member = "event_time_utc", .value = {}},
+      {.member = "time_uncertainty_ms", .value = {}},
+      {.member = "time_uncertainty_reason", .value = "event_time_unknown"},
+      {.member = "observed_time_utc", .value = std::move(times.observed)},
+      {.member = "observed_time_uncertainty_ms", .value = std::move(times.bound_ms)},
+      {.member = "observed_time_uncertainty_reason", .value = std::move(times.reason)},
+      {.member = "monotonic_time_ns", .value = at(event, "monotonic_ns")},
       {.member = "checkpoint_ref", .value = {}},
       {.member = "clock_source", .value = expected_clock(record)},
       {.member = "clock_sync_state", .value = "unknown"},

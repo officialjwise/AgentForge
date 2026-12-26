@@ -229,6 +229,15 @@ void BundleEditor::rewrite_ledger(const std::function<bool(JsonValue&)>& change)
           body.set(reference, place->second);
         }
       }
+      if (const auto* recorded = body.find("custody_head"); recorded != nullptr) {
+        const auto now = new_custody_heads_.find(text_in(*recorded, "position"));
+        if (now != new_custody_heads_.end()) {
+          auto custody_head = *recorded;
+          custody_head.set("position", evidence::to_decimal(now->second.position));
+          custody_head.set("entry_hash", now->second.entry_hash.to_string());
+          body.set("custody_head", custody_head);
+        }
+      }
       if (const auto hash = evidence::parse_hash_string(text_in(body, "checkpoint_hash")); hash) {
         const auto made = std::ranges::find_if(remade, [&](const auto& checkpoint) {
           return evidence::checkpoint_hash(checkpoint.checkpoint).value() ==
@@ -279,10 +288,13 @@ void BundleEditor::rewrite_custody(const std::function<bool(JsonValue&)>& change
   auto head = ledger::empty_log(excerpt.log_id).value();
   const auto before = lines(path);
   Lines written;
+  std::uint64_t old_position = 0;
   for (const auto& line : before) {
+    ++old_position;
     if (const auto* shown = line.find("body"); shown != nullptr) {
       auto body = *shown;
       if (!change(body)) {
+        new_custody_heads_.insert_or_assign(evidence::to_decimal(old_position), head);
         continue;
       }
       auto entry = ledger::next_entry(kKind, excerpt.log_id, head, std::move(body)).value();
@@ -291,6 +303,7 @@ void BundleEditor::rewrite_custody(const std::function<bool(JsonValue&)>& change
                   .value();
       written.push_back(evidence::parse_json(ledger::encode_entry(kKind, entry).value()).value());
       head = entry.head();
+      new_custody_heads_.insert_or_assign(evidence::to_decimal(old_position), head);
       continue;
     }
     const ledger::ElidedEntry entry{
@@ -300,10 +313,35 @@ void BundleEditor::rewrite_custody(const std::function<bool(JsonValue&)>& change
         .body_hash = evidence::parse_hash_string(text_in(line, "body_hash")).value()};
     written.push_back(evidence::parse_json(ledger::encode_elided_entry(entry).value()).value());
     head = ledger::head_after(kKind, entry).value();
+    new_custody_heads_.insert_or_assign(evidence::to_decimal(old_position), head);
   }
   EXPECT_NE(before, written) << "the custody ledger was not changed";
   set_lines(path, written);
   new_custody_end_ = head;
+}
+
+void BundleEditor::add_custody(JsonValue body) {
+  constexpr auto kKind = ledger::LogKind::custody;
+  const auto excerpt = manifest().custody_excerpt;
+  auto entry = ledger::next_entry(kKind, excerpt.log_id, new_custody_end_.value_or(excerpt.last),
+                                  std::move(body))
+                   .value();
+  entry = ledger::sign_entry(kKind, std::move(entry), keys_->custody.private_key).value();
+  new_custody_end_ = entry.head();
+  edit("custody-ledger.jsonl", [&entry](Lines& all) {
+    all.push_back(evidence::parse_json(ledger::encode_entry(kKind, entry).value()).value());
+  });
+}
+
+void BundleEditor::end_ledger_at(std::uint64_t position) {
+  const auto start = manifest().evidence_excerpt.after.position;
+  edit(std::string(kLedger), [&](Lines& all) {
+    const auto kept = static_cast<std::size_t>(position - start);
+    ASSERT_LT(kept, all.size()) << "nothing would be cut off";
+    const auto hash = evidence::parse_hash_string(text_in(all.at(kept), "prev_entry_hash"));
+    new_end_ = evidence::ledger::LogHead{.position = position, .entry_hash = hash.value()};
+    all.resize(kept);
+  });
 }
 
 std::string BundleEditor::original_with(std::string_view text) const {

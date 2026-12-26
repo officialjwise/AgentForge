@@ -53,6 +53,13 @@ class VerifierTest : public testing::VerifierFixture {
                .value() +
            "\n";
   }
+  /// The report repeats something that the vault wrote down, with this reason and these words.
+  [[nodiscard]] static bool is_noted(const evidence::VerificationReport& report, ReasonCode reason,
+                                     std::string_view words) {
+    return std::ranges::any_of(with(report, reason), [words](const auto& item) {
+      return item.check == "annotation" && item.detail.find(words) != std::string::npos;
+    });
+  }
   /// Replaces one file and its line in the signed list.
   void change_file(bundle::Bundle& bundle, const std::string& path, std::string content) {
     bundle.files.at(path) = std::move(content);
@@ -225,7 +232,118 @@ TEST_F(VerifierTest, ADeclaredLossIsStillIncomplete) {
   expect_verdict(report, Verdict::incomplete, VerificationStatus::warning,
                  ReasonCode::sequence_gap_declared);
   EXPECT_TRUE(with(report, ReasonCode::sequence_gap_undeclared).empty()) << problems(report);
+  EXPECT_TRUE(is_noted(report, ReasonCode::vault_notice, "reported a loss of 2 events"));
 }
+
+// ---- What the vault noticed ------------------------------------------------------------------
+
+TEST_F(VerifierTest, AGapIsReportedAlsoWhenItsNeighboursAreNotChosen) {
+  first_.source().produce(7);
+  take(first_, first_.batch(1, 3, 1));
+  static_cast<void>(first_.batch(4, 5, 2));  // Signed, and it never arrives.
+  take(first_, first_.batch(6, 7, 3));
+  register_scope(scope_of());
+  const auto report = verify(exported(ExportMode::full, ids_of(1)), trust(), lenient());
+  expect_verdict(report, Verdict::incomplete, VerificationStatus::unverifiable,
+                 ReasonCode::sequence_gap_undeclared);
+  EXPECT_TRUE(is_noted(report, ReasonCode::sequence_gap_undeclared, "the records 4 to 5 of src-a"));
+}
+
+TEST_F(VerifierTest, AGapThatWasFilledLaterIsNone) {
+  first_.source().produce(9);
+  const auto one = first_.batch(1, 3, 1);
+  const auto two = first_.batch(4, 6, 2);
+  const auto three = first_.batch(7, 9, 3);
+  for (const auto* batch : {&one, &three, &two}) {
+    take(first_, *batch);
+  }
+  register_scope(scope_of());
+  ASSERT_EQ(entries("gap_detected").size(), 1U);
+  ASSERT_EQ(entries("gap_filled").size(), 1U);
+  const auto report = verify(exported(), trust(), lenient());
+  EXPECT_EQ(report.verdict, Verdict::pass) << problems(report);
+  EXPECT_TRUE(with(report, ReasonCode::sequence_gap_undeclared).empty());
+}
+
+TEST_F(VerifierTest, ASilentCollectorIsReported) {
+  fill();
+  sources_->advance(181);
+  ASSERT_TRUE(ingestor_->check_heartbeats());
+  ASSERT_FALSE(entries("heartbeat_missing").empty());
+  const auto report = verify(exported(), trust(), lenient());
+  EXPECT_EQ(report.verdict, Verdict::pass) << problems(report);
+  EXPECT_TRUE(is_noted(report, ReasonCode::vault_notice, "no heartbeat of src-a in epoch 1"));
+}
+
+TEST_F(VerifierTest, AnEpochWithoutItsEarlierEndIsReported) {
+  first_.source().produce(3);
+  take(first_, first_.batch(1, 3, 1));
+  ChainedSource lost({.epoch = 2, .nonce_digit = 'b'});
+  lost.source().lost_its_state();
+  lost.source().produce(1);
+  take(lost, lost.batch(1, 1, 2));
+  register_scope(scope_of());
+  ASSERT_EQ(entries("epoch_link_missing").size(), 1U);
+  EXPECT_TRUE(is_noted(verify(exported(), trust(), lenient()), ReasonCode::epoch_link_missing,
+                       "src-a in epoch 2"));
+}
+
+TEST_F(VerifierTest, AnEpochWhoseEarlierEndCameLateIsLinked) {
+  first_.source().produce(3);
+  const auto late = first_.batch(1, 3, 1);
+  ChainedSource second({.epoch = 2, .nonce_digit = 'b'});
+  second.source().follows(first_.source().end());
+  second.source().produce(1);
+  take(second, second.batch(1, 1, 2));
+  take(first_, late);
+  register_scope(scope_of());
+  ASSERT_EQ(entries("epoch_link_missing").size(), 1U);
+  ASSERT_EQ(entries("epoch_linked").size(), 1U);
+  const auto report = verify(exported(), trust(), lenient());
+  EXPECT_EQ(report.verdict, Verdict::pass) << problems(report);
+  EXPECT_FALSE(is_noted(report, ReasonCode::epoch_link_missing, "src-a"));
+}
+
+TEST_F(VerifierTest, AStatementWithoutItsRecordsIsReported) {
+  SimulatedSource plain({.source_id = "col-1"});
+  plain.produce(1);
+  expect_accepted(plain, plain.unsigned_batch(9, 9, 1, SequenceRange{.first = 1, .last = 4}));
+  register_scope(scope_of(kCaseB, 1, {"col-1"}));
+  ASSERT_EQ(entries("batch_without_records").size(), 1U);
+  EXPECT_TRUE(is_noted(verify(exported(ExportMode::full, {}, kCaseB), trust(), lenient()),
+                       ReasonCode::vault_notice, "no record with it"));
+}
+
+TEST_F(VerifierTest, ARangeThatCameAgainIsReported) {
+  fill();
+  const auto again = ingest(first_.source(), first_.source().batch(3, 6, 9));
+  ASSERT_EQ(again.status, IngestStatus::restated) << again.reason;
+  const auto report = verify(exported(), trust(), lenient());
+  EXPECT_EQ(report.verdict, Verdict::pass) << problems(report);
+  EXPECT_TRUE(is_noted(report, ReasonCode::vault_notice, "sent a range again"));
+}
+
+TEST_F(VerifierTest, AScopeThatWasOfferedTwiceIsReported) {
+  fill();
+  auto other = registration(scope_of(forensics::testing::kCaseA, 1, {"src-a", "src-b"}));
+  ASSERT_EQ(ask(other).code(), "scope_conflict");
+  auto custody = bodies(layout().custody);
+  std::erase_if(custody,
+                [](const auto& body) { return text(body, "action") != "case_scope_conflict"; });
+  ASSERT_EQ(custody.size(), 1U);
+  const auto resolved =
+      ask(registration(scope_of(forensics::testing::kCaseA, 2),
+                       evidence::JsonValue::object(
+                           {{"conflict_id", text(*custody.front().find("details"), "conflict_id")},
+                            {"superseded", nullptr},
+                            {"decision_id", forensics::testing::kDecision}})));
+  ASSERT_EQ(resolved.code(), "") << resolved.answer.refusal->detail;
+  const auto report = verify(exported(), trust(), lenient());
+  EXPECT_EQ(report.verdict, Verdict::pass) << problems(report);
+  EXPECT_TRUE(is_noted(report, ReasonCode::vault_notice, "was offered with two contents"));
+}
+
+// ---- Interrupted and unsigned batches ---------------------------------------------------------
 
 /// The vault dies while it writes the entries of a batch, starts again and gets the batch again.
 /// The entries of the first attempt stay in the ledger, and they are no missing evidence.
@@ -324,6 +442,53 @@ TEST_F(VerifierTest, BothSidesDeriveTheSameEnvelopes) {
   EXPECT_GE(seen, 20U);
 }
 
+/// Every statement about time follows from the signed event, whatever kind of event it is. The
+/// envelope says nothing more, and nothing less.
+TEST_F(VerifierTest, NoStatementAboutTimeCanBeAddedOrLeftOut) {
+  const auto observed = evidence::JsonValue("2026-03-01T11:59:00Z");
+  for (const auto* type : {"sensor.process", "sensor.lifecycle", "agent.tool_call"}) {
+    for (const evidence::JsonValue& bound :
+         {evidence::JsonValue(), evidence::JsonValue("0"), evidence::JsonValue("1"),
+          evidence::JsonValue("1000000"), evidence::JsonValue("1000001")}) {
+      evidence::SourceRecord record;
+      record.ordering = {
+          .source_id = "src-a", .stream_epoch = 1, .source_sequence = 1, .boot_id = std::nullopt};
+      record.salt = std::string(32, '1');
+      record.event_type = type;
+      record.event = evidence::JsonValue::object({{"source_kind", "synthetic_fixture"},
+                                                  {"observed_time_utc", observed},
+                                                  {"monotonic_ns", "5"},
+                                                  {"time_uncertainty_ns", bound}});
+      const auto built = build_envelope({.tenant_id = std::string(forensics::testing::kTenantA),
+                                         .collector_id = "col-1",
+                                         .manifest = std::nullopt,
+                                         .batch_id = SimulatedSource::batch_id(1),
+                                         .ingest_time = utc("2026-03-01T12:00:00Z")},
+                                        record, evidence::source_record_hash(record).value(),
+                                        forensics::testing::numbered("evd", 1), 0);
+      ASSERT_TRUE(built) << forensics::testing::why(built);
+      const auto& envelope = built.value();
+      ASSERT_EQ(derive_problem(envelope, record), "") << type;
+      const bool is_bounded = !envelope.find("observed_time_uncertainty_ms")->is_null();
+      EXPECT_EQ(is_bounded, !bound.is_null() && bound != evidence::JsonValue("0")) << type;
+      const std::vector<std::pair<std::string, evidence::JsonValue>> lies{
+          {"event_time_utc", observed},
+          {"time_uncertainty_ms", 1},
+          {"time_uncertainty_reason", "source_states_no_uncertainty"},
+          {"observed_time_utc", "2026-03-01T11:58:00Z"},
+          {"observed_time_uncertainty_ms",
+           is_bounded ? evidence::JsonValue() : evidence::JsonValue(1)},
+          {"observed_time_uncertainty_reason", "source_clock_unsynchronized"},
+          {"monotonic_time_ns", "6"}};
+      for (const auto& [member, value] : lies) {
+        auto changed = envelope;
+        changed.set(member, value);
+        EXPECT_EQ(derive_problem(changed, record), member) << type;
+      }
+    }
+  }
+}
+
 // ---- Whom the reader trusts --------------------------------------------------------------------
 
 TEST_F(VerifierTest, AKeyOnlyTheBundleNamesIsNotTrusted) {
@@ -387,6 +552,7 @@ TEST_F(VerifierTest, TheReportSaysWhatItIsAbout) {
   };
   EXPECT_TRUE(has("trust_file", trusted.file_hash.to_string()));
   EXPECT_TRUE(has("export_manifest", "export_manifest_hash sha256:"));
+  EXPECT_TRUE(has("export_manifest", "the whole case by the vault's statement, with full records"));
   EXPECT_TRUE(has("program", "version "));
   EXPECT_TRUE(has("pins", "0 pinned checkpoints for this ledger"));
   EXPECT_TRUE(has("elided_entries", " at "));
@@ -441,6 +607,62 @@ TEST_F(VerifierTest, WhatTheBundleSaysAboutAKeyIsComparedAndNotBelieved) {
   key = evidence::retire_key(key, utc("2026-06-01T00:00:00Z"), 0).value();
   expect_verdict(verify(bundle, trust_in(known), lenient()), Verdict::incomplete,
                  VerificationStatus::warning, ReasonCode::key_record_differs);
+}
+
+TEST_F(VerifierTest, ThePartOfACaseIsNamedAsOne) {
+  fill();
+  const auto report =
+      verify(exported(ExportMode::redacted, {ids_of(1).front()}), trust(), lenient());
+  EXPECT_TRUE(std::ranges::any_of(report.items, [](const auto& item) {
+    return item.check == "export_manifest" &&
+           item.detail.find(
+               "selected records of the case by the vault's statement, with redacted "
+               "records") != std::string::npos;
+  })) << problems(report);
+}
+
+TEST_F(VerifierTest, AKeyWithoutItsRecordIsReported) {
+  fill();
+  const auto honest = exported();
+  EXPECT_TRUE(with(verify(honest, trust(), lenient()), ReasonCode::key_record_differs).empty());
+  const auto lines = bundle::lines_of(honest.files.at("key-records.jsonl")).value();
+  ASSERT_GE(lines.size(), 2U);
+  for (const auto left_out : lines) {
+    auto bundle = honest;
+    std::string text;
+    for (const auto line : lines) {
+      text += line == left_out ? "" : std::string(line) + "\n";
+    }
+    change_file(bundle, "key-records.jsonl", text);
+    expect_verdict(verify(bundle, trust(), lenient()), Verdict::pass, VerificationStatus::warning,
+                   ReasonCode::key_record_differs);
+  }
+}
+
+/// An original stays out when some records of its batch do. With all of them there, nothing
+/// explains why it is missing.
+TEST_F(VerifierTest, AnOriginalIsNotWithheldForNothing) {
+  fill();
+  auto bundle = exported();
+  const auto original = std::ranges::find_if(bundle.files, [](const auto& file) {
+    return file.first.starts_with("acquired/") &&
+           file.second.find(SimulatedSource::batch_id(1)) != std::string::npos;
+  });
+  ASSERT_NE(original, bundle.files.end());
+  const auto path = original->first;
+  bundle.files.erase(original);
+  change_manifest(bundle, [&path](evidence::exports::ExportManifest& manifest) {
+    std::erase_if(manifest.files, [&path](const auto& file) { return file.path == path; });
+    --manifest.batch_count;
+    manifest.withheld = {{.reason = "partly_outside_export",
+                          .batch_count = 1,
+                          .batch_ids = {SimulatedSource::batch_id(1)}}};
+  });
+  const auto report = verify(bundle, trust(), lenient());
+  EXPECT_EQ(report.verdict, Verdict::fail) << problems(report);
+  EXPECT_TRUE(std::ranges::any_of(report.items, [](const auto& item) {
+    return item.check == "record_in_export" && item.status == VerificationStatus::failed;
+  })) << problems(report);
 }
 
 /// The exporter writes the present records of its keys. A reader with an older trust file learns of

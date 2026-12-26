@@ -219,6 +219,7 @@ class RecordCheck {
     }
     if (ref->second.content_hash != content_hash || ref->second.batch_id != batch_id ||
         !is_of_commit(ref->second, *batches_->find(batch_id)->second.committed) ||
+        !has_leaf(envelope, ref->second) ||
         decimal_of(envelope, "source_sequence") != ref->second.sequence) {
       findings_->failed(subject, "ledger_reference", ReasonCode::field_mismatch,
                         "the envelope and the ledger disagree about the record");
@@ -290,6 +291,7 @@ class RecordCheck {
     } else {
       findings_->verified(subject, "derived_fields", ReasonCode::fields_match);
     }
+    note_time(record, view, subject);
     const auto fit = examination_->contracts->check_event(record.event_type, record.event);
     if (!fit.known) {
       findings_->unverifiable(subject, "event_contract", ReasonCode::not_understood,
@@ -301,12 +303,35 @@ class RecordCheck {
     }
   }
 
+  /// A record cannot arrive before it was observed, unless one of the two clocks was wrong.
+  void note_time(const SourceRecord& record, const BatchView& view, const std::string& subject) {
+    const auto observed = time_of(record.event, "observed_time_utc");
+    if (view.accepted == nullptr || !view.accepted->ingested_at.has_value() ||
+        !observed.has_value()) {
+      return;
+    }
+    const auto bound = decimal_of(record.event, "time_uncertainty_ns").value_or(0);
+    const auto seconds = static_cast<std::int64_t>((bound / 1'000'000'000) + 1);
+    if (*observed > evidence::add_seconds(*view.accepted->ingested_at, seconds)) {
+      findings_->warn(subject, "arrival_times", ReasonCode::ordering_inconsistent,
+                      "its source observed it at " + evidence::format_utc(*observed) +
+                          ", and the vault says that it arrived at " +
+                          evidence::format_utc(*view.accepted->ingested_at));
+    }
+  }
+
   // ---- What is missing or left over ------------------------------------------------------------
 
   /// A vault that died while it stored a batch leaves entries without a commit, and takes the same
   /// batch again later. Only the entries between an acceptance and its commit are evidence.
   [[nodiscard]] static bool is_of_commit(const EnvelopeRef& ref, const CommittedBatch& committed) {
     return ref.position > committed.accepted_position && ref.position < committed.position;
+  }
+
+  /// The envelope of a signed record names its place in the batch. An unsigned one names none.
+  [[nodiscard]] static bool has_leaf(const JsonValue& envelope, const EnvelopeRef& ref) {
+    const auto stated = decimal_of(envelope, "signed_batch_leaf_index");
+    return !stated.has_value() || *stated == ref.leaf_index;
   }
 
   void check_leftovers() {
@@ -352,7 +377,10 @@ class RecordCheck {
       const auto subject = batch_subject(batch_id);
       const auto count = evidence::to_decimal(exported) + " of " + evidence::to_decimal(all) +
                          " records are in the export";
-      if (exported == all) {
+      if (exported == all && view.withheld == kPartlyOutsideExport) {
+        findings_->failed(subject, "record_in_export", ReasonCode::field_mismatch,
+                          count + ", and its original is withheld as if some were not");
+      } else if (exported == all) {
         findings_->verified(subject, "record_in_export", ReasonCode::fields_match, count);
       } else if (exported > all || exported == 0 || must_be_whole(view)) {
         findings_->failed(subject, "record_in_export", ReasonCode::record_missing_in_scope, count);

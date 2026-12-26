@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <optional>
@@ -10,6 +11,7 @@
 #include "agentforge/evidence/checkpoint.hpp"
 #include "agentforge/evidence/exports/export_manifest.hpp"
 #include "agentforge/evidence/json.hpp"
+#include "agentforge/evidence/ledger/log_entry.hpp"
 #include "agentforge/forensics/bundle/bundle.hpp"
 #include "agentforge/forensics/keystore.hpp"
 
@@ -54,9 +56,17 @@ class BundleEditor {
   void rewrite_ledger(const std::function<bool(evidence::JsonValue&)>& change);
 
   /// The same for the custody ledger, signed with the vault's custody key or with another one. The
-  /// heads that the evidence ledger recorded stay as they were.
+  /// evidence ledger recorded heads of this one: a rewrite_ledger() after this takes over the new
+  /// ones, and without it the old ones stay.
   void rewrite_custody(const std::function<bool(evidence::JsonValue&)>& change,
                        const evidence::Ed25519PrivateKey* key = nullptr);
+
+  /// One more custody record at the end, signed as the vault signs. Needs sign() afterwards.
+  void add_custody(evidence::JsonValue body);
+
+  /// Ends the evidence ledger after this position and changes nothing else. Needs sign()
+  /// afterwards.
+  void end_ledger_at(std::uint64_t position);
 
   /// The path of the only acquired object that holds this text.
   [[nodiscard]] std::string original_with(std::string_view text) const;
@@ -67,6 +77,8 @@ class BundleEditor {
   /// Of the evidence ledger, after rewrite_ledger().
   std::optional<evidence::ledger::LogHead> new_end_;
   std::optional<evidence::ledger::LogHead> new_custody_end_;
+  /// After rewrite_custody(): what became of the head at each old position.
+  std::map<std::string, evidence::ledger::LogHead> new_custody_heads_;
 };
 
 [[nodiscard]] std::string text_in(const evidence::JsonValue& value, std::string_view name);

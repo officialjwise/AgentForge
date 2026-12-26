@@ -325,6 +325,47 @@
       "detected": true
     },
     {
+      "name": "ledger-cut",
+      "attacker": "export_key",
+      "description": "The ledger ends at an earlier checkpoint, without the last batch, and the later checkpoint is still there",
+      "verdict": "fail",
+      "reasons": [
+        "checkpoint_inconsistent"
+      ],
+      "detected": true
+    },
+    {
+      "name": "ledger-cut-pinned",
+      "attacker": "export_key",
+      "description": "The same, and the trust file pins the later checkpoint",
+      "verdict": "fail",
+      "reasons": [
+        "checkpoint_inconsistent",
+        "pinned_checkpoint_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "ledger-cut-with-checkpoints",
+      "attacker": "export_key",
+      "description": "The same without a pinned checkpoint, and the later checkpoint is left out too. A known limit: the bundle is what an export at that time would have been",
+      "verdict": "pass",
+      "reasons": [
+        "stream_end_not_reported"
+      ],
+      "detected": false
+    },
+    {
+      "name": "ledger-cut-with-checkpoints-pinned",
+      "attacker": "export_key",
+      "description": "The same, and the trust file pins the later checkpoint",
+      "verdict": "incomplete",
+      "reasons": [
+        "checkpoint_missing"
+      ],
+      "detected": true
+    },
+    {
       "name": "batch-removed",
       "attacker": "export_key",
       "description": "A batch and every line about it removed",
@@ -357,12 +398,43 @@
       "detected": true
     },
     {
+      "name": "newest-batch-elided-with-custody",
+      "attacker": "export_key",
+      "description": "The same with the last batch, after which no record shows a gap. A known limit: the report counts the elided entries and says that the end of the stream is not shown",
+      "verdict": "pass",
+      "reasons": [
+        "entries_elided",
+        "stream_end_not_reported"
+      ],
+      "detected": false
+    },
+    {
       "name": "scope-narrowed",
       "attacker": "export_key",
       "description": "The case scope in the bundle names another source",
       "verdict": "fail",
       "reasons": [
         "hash_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "scope-narrowed-signed",
+      "attacker": "export_key",
+      "description": "The case scope ends earlier, the manifest names its new digest, and the last batch is left out",
+      "verdict": "fail",
+      "reasons": [
+        "hash_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "scope-narrowed-registration-elided",
+      "attacker": "export_key",
+      "description": "The same, with the custody record of the registered scope elided",
+      "verdict": "incomplete",
+      "reasons": [
+        "custody_record_missing"
       ],
       "detected": true
     },
@@ -377,9 +449,29 @@
       "detected": true
     },
     {
+      "name": "event-time-invented-by-vault",
+      "attacker": "vault_keys",
+      "description": "The vault states when an event happened, and the signed event says only when it was observed",
+      "verdict": "fail",
+      "reasons": [
+        "field_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "clock-reason-invented-by-vault",
+      "attacker": "vault_keys",
+      "description": "The vault gives another reason why the time of an observation has no bound",
+      "verdict": "fail",
+      "reasons": [
+        "field_mismatch"
+      ],
+      "detected": true
+    },
+    {
       "name": "time-backdated-by-vault-pinned",
       "attacker": "vault_keys",
-      "description": "The vault rewrites when a batch arrived, and the trust file pins an earlier checkpoint",
+      "description": "The vault rewrites when a batch arrived, in both of its ledgers, and the trust file pins an earlier checkpoint",
       "verdict": "fail",
       "reasons": [
         "pinned_checkpoint_mismatch"
@@ -389,7 +481,7 @@
     {
       "name": "time-backdated-by-vault",
       "attacker": "vault_keys",
-      "description": "The same without a pinned checkpoint. Nothing in the bundle can show it: a development anchor is not independent, and the report says so",
+      "description": "The same without a pinned checkpoint. A known limit: every statement about the arrival is the vault's own, and a development anchor is not independent, as the report says",
       "verdict": "pass",
       "reasons": [
         "anchor_not_independent"

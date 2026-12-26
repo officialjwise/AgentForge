@@ -22,19 +22,24 @@ AddressSanitizer and ThreadSanitizer do not work on this Mac (REC-0B-08). They r
 | Contract tests (`packages/contracts`, vitest) | 783 passed, 0 failed |
 | `clang-tidy` 18 on the new source files | 32 findings, corrected afterwards |
 
-What changed after that run: the corrections of these findings, a shorter network check with the same patterns, one more test (a batch whose manifest names no collector), and a correction in the schema reader of the vault: a pattern counts as a 64-bit number only when the whole text is one, so that the names of scopes in a report can be checked against the contract. **Second run, on the committed code: NOT RUN yet.**
+What changed after that run: the corrections of these findings, a shorter network check with the same patterns, one more test (a batch whose manifest names no collector), and a correction in the schema reader of the vault: a pattern counts as a 64-bit number only when the whole text is one, so that the names of scopes in a report can be checked against the contract. 
+
+An independent review by reading then found gaps in the verifier and in the signer. They were closed, each with a test: a ledger that ends before a kept checkpoint, a narrower scope signed with the export key, times that do not follow from the signed event, the vault's own findings, arrival times that contradict each other, a new key after a lost one, and a rotation while the collector runs. **Second run, on the committed code: NOT RUN yet.** Until then nothing in this record shows that the present code works.
 
 ## 3. The alteration suite
 
-`packages/contracts/fixtures/evidence-verify/alterations.json` has 40 cases. The expected verdict is the one with warnings allowed, so what is found is found under every policy.
+`packages/contracts/fixtures/evidence-verify/alterations.json` has 49 cases. The expected verdict is the one with warnings allowed, so what is found is found under every policy.
 
 | Verdict | Cases |
 |---|---|
-| `fail` | 35 |
-| `incomplete` | 4: checkpoints removed; receipts removed; a batch whose entries were replaced by their hashes in both ledgers; a loss at the source, which is no alteration |
-| `pass` | 1: `time-backdated-by-vault` |
+| `fail` | 40 |
+| `incomplete` | 6: checkpoints removed; receipts removed; a batch whose entries were replaced by their hashes in both ledgers; a narrower scope whose registration was elided; a bundle that ends before a pinned checkpoint; a loss at the source, which is no alteration |
+| `pass` | 3: `newest-batch-elided-with-custody`, `ledger-cut-with-checkpoints`, `time-backdated-by-vault` |
 
-**The one that passes is a real limit.** A vault can sign a changed statement of its own with its own keys. Without a checkpoint that the reader pinned, nothing in the bundle contradicts it. The same change is found when a checkpoint is pinned (`time-backdated-by-vault-pinned`).
+**The three that pass are real limits.** They pass only with `--allow-warnings`, as an honest bundle does.
+
+- The holder of the export key alone can leave the newest records off. Their ledger entries are shown as elided, or the bundle ends at an earlier checkpoint. It then looks like an honest export. A pinned later checkpoint makes the second form `incomplete` and does not help against the first.
+- A vault can change a statement of its own in both of its ledgers with its own keys, here the time of an arrival. It is found when the reader pinned a checkpoint (`time-backdated-by-vault-pinned`), and when only one ledger was changed the report warns.
 
 Two further tests go beyond the list: 300 random edits, the same ones every time, none of which may break a promise of the verifier, and one changed byte at about 25 places in every file, each of which gives `fail`.
 

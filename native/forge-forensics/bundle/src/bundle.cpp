@@ -108,7 +108,8 @@ class Reader {
       return "a symbolic link";
     }
     if (!is_bundle_path(path)) {
-      return "a name that no bundle has";
+      return "a file or directory with a name that the format does not allow, such as the ones a "
+             "desktop adds; its name is not repeated here";
     }
     return fs::is_directory(status) ? "a directory too deep" : "neither a file nor a directory";
   }

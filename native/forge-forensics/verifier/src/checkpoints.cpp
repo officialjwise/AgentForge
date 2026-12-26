@@ -56,7 +56,7 @@ Checkpoints Checkpoints::check(const Examination& examination, const EvidenceLog
   checkpoints.add_signatures(examination);
   checkpoints.compare_with_log(examination, log);
   checkpoints.compare_with_custody(examination, log, custody);
-  checkpoints.compare_with_pins(examination);
+  checkpoints.compare_with_pins(examination, log);
   return checkpoints;
 }
 
@@ -82,6 +82,7 @@ void Checkpoints::add_signatures(const Examination& examination) {
         .head_hash = checkpoint.checkpoint.head_hash,
         .previous = checkpoint.checkpoint.prev_checkpoint_hash,
         .usable = false,
+        .contradicted = false,
         .anchored_at = receipt == anchored.end() ? std::nullopt : std::optional(receipt->second)};
     if (!held.anchored_at.has_value()) {
       findings.unverifiable(subject, "anchor", ReasonCode::anchor_missing,
@@ -130,11 +131,24 @@ void Checkpoints::compare_with_log(const Examination& examination, const Evidenc
   bool start_is_known = log.walk.after.position == 0;
   for (auto& held : held_) {
     const auto head = log.walk.head_at(held.position);
+    if (held.position > log.walk.last_position()) {
+      // An excerpt ends at the newest checkpoint. So entries were cut off here, and what the
+      // checkpoint covers cannot be seen.
+      held.usable = false;
+      held.contradicted = true;
+      findings.failed(checkpoint_subject(held.hash), "ledger_head",
+                      ReasonCode::checkpoint_inconsistent,
+                      "the ledger went on to position " + evidence::to_decimal(held.position) +
+                          ", and the bundle shows it only up to " +
+                          evidence::to_decimal(log.walk.last_position()));
+      continue;
+    }
     if (!head.has_value()) {
       continue;  // Before the excerpt. Its place in the chain of checkpoints is checked.
     }
     if (*head != held.head_hash) {
       held.usable = false;
+      held.contradicted = true;
       findings.failed(checkpoint_subject(held.hash), "ledger_head",
                       ReasonCode::checkpoint_inconsistent,
                       "the ledger in the bundle has another entry at position " +
@@ -217,7 +231,7 @@ bool Checkpoints::has_no_place_for(std::uint64_t position) const {
                                : next->previous == std::prev(next)->hash;
 }
 
-void Checkpoints::compare_with_pins(const Examination& examination) {
+void Checkpoints::compare_with_pins(const Examination& examination, const EvidenceLog& log) {
   auto& findings = *examination.findings;
   const auto& log_id = examination.contents->stated().evidence_excerpt.log_id;
   std::size_t of_this_ledger = 0;
@@ -229,7 +243,12 @@ void Checkpoints::compare_with_pins(const Examination& examination) {
     const auto subject = checkpoint_subject(pin.checkpoint_hash);
     const auto position = evidence::to_decimal(pin.position);
     const auto [first, last] = std::ranges::equal_range(held_, pin.position, {}, &Held::position);
-    if (std::ranges::find(first, last, pin.checkpoint_hash, &Held::hash) != last) {
+    const auto held = std::ranges::find(first, last, pin.checkpoint_hash, &Held::hash);
+    if (held != last && held->contradicted) {
+      findings.failed(subject, "pinned_checkpoint", ReasonCode::pinned_checkpoint_mismatch,
+                      "the bundle holds the pinned checkpoint of position " + position +
+                          ", and its ledger does not lead there");
+    } else if (held != last) {
       findings.verified(
           subject, "pinned_checkpoint", ReasonCode::checkpoint_consistent,
           "the history up to position " + position +
@@ -241,6 +260,7 @@ void Checkpoints::compare_with_pins(const Examination& examination) {
     } else {
       findings.unverifiable(subject, "pinned_checkpoint", ReasonCode::checkpoint_missing,
                             "the bundle has no checkpoint at position " + position +
+                                " and ends at " + evidence::to_decimal(log.walk.last_position()) +
                                 ", so the pinned one was not compared");
     }
   }

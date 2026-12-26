@@ -10,6 +10,8 @@
 
 #include <gtest/gtest.h>
 
+#include "agentforge/evidence/access/case_scope.hpp"
+#include "agentforge/evidence/checkpoint.hpp"
 #include "agentforge/evidence/encoding.hpp"
 #include "agentforge/evidence/envelope.hpp"
 #include "agentforge/evidence/ledger/log_entry.hpp"
@@ -88,15 +90,56 @@ class AlterationTest : public testing::VerifierFixture {
     return text_in(body, "batch_id") == batch_id ||
            (details != nullptr && text_in(*details, "batch_id") == batch_id);
   }
-  /// Everything of batch 2 but its entries in the two logs.
-  static void drop_content_of_batch_2(BundleEditor& editor) {
-    editor.remove(editor.original_with(batch(2)));
-    drop(editor, kEnvelopes,
-         [](const JsonValue& line) { return text_in(line, "signed_batch_ref") == batch(2); });
+  /// Everything of a batch but its entries in the two logs.
+  static void drop_content_of(BundleEditor& editor, const std::string& batch_id) {
+    editor.remove(editor.original_with(batch_id));
+    drop(editor, kEnvelopes, [&batch_id](const JsonValue& line) {
+      return text_in(line, "signed_batch_ref") == batch_id;
+    });
     drop(editor, kProofs,
-         [](const JsonValue& line) { return text_in(line, "batch_id") == batch(2); });
-    drop(editor, kManifests, [](const JsonValue& line) {
-      return text_in(*line.find("manifest"), "batch_id") == batch(2);
+         [&batch_id](const JsonValue& line) { return text_in(line, "batch_id") == batch_id; });
+    drop(editor, kManifests, [&batch_id](const JsonValue& line) {
+      return text_in(*line.find("manifest"), "batch_id") == batch_id;
+    });
+  }
+  /// The last batch goes, with its entries shown as if they were about another case.
+  static void hide_batch_3(BundleEditor& editor) {
+    const auto about_it = [](const JsonValue& body) { return is_about(body, batch(3)); };
+    drop_content_of(editor, batch(3));
+    editor.elide(kLedger, about_it);
+    editor.elide(kCustody, about_it);
+  }
+  /// The last batch goes, and the evidence ledger ends at the first checkpoint, before it.
+  static void cut_before_batch_3(BundleEditor& editor) {
+    drop_content_of(editor, batch(3));
+    editor.elide(kCustody, [](const JsonValue& body) { return is_about(body, batch(3)); });
+    editor.end_ledger_at(checkpoints_of(editor).front().position);
+  }
+  [[nodiscard]] static std::vector<evidence::Checkpoint> checkpoints_of(
+      const BundleEditor& editor) {
+    std::vector<evidence::Checkpoint> found;
+    for (const auto& line : editor.lines("checkpoints.jsonl")) {
+      found.push_back(evidence::decode_signed_checkpoint(line).value().checkpoint);
+    }
+    return found;
+  }
+  /// Leaves only the first checkpoint and its receipt.
+  static void drop_later_checkpoints(BundleEditor& editor) {
+    editor.edit("checkpoints.jsonl", [](Lines& lines) { lines.resize(1); });
+    editor.edit("anchor-receipts.jsonl", [](Lines& lines) { lines.resize(1); });
+  }
+  /// The scope of the case ends before the last batch, and the manifest names the new digest.
+  static void narrow_the_scope(BundleEditor& editor) {
+    hide_batch_3(editor);
+    auto scope = evidence::access::decode_case_scope(editor.lines("case-scope.json").front());
+    scope.value().ingest_until_utc = utc("2026-03-01T12:00:15Z");
+    restate_scope(editor, scope.value());
+  }
+  static void restate_scope(BundleEditor& editor, const evidence::access::CaseScope& scope) {
+    editor.set_lines("case-scope.json", {evidence::access::case_scope_to_json(scope)});
+    editor.sign([&scope](BundleEditor::Manifest& manifest) {
+      manifest.scope_version = scope.scope_version;
+      manifest.scope_digest = evidence::access::case_scope_digest(scope).value();
     });
   }
 
@@ -175,16 +218,26 @@ class AlterationTest : public testing::VerifierFixture {
       return true;
     });
   }
-  static void backdate_batch_1(BundleEditor& editor) {
-    static constexpr std::string_view kEarlier = "2026-02-01T00:00:00Z";
+  /// The vault says that a batch arrived earlier: after its records were observed, and before the
+  /// vault says of anything else in the bundle that it happened.
+  static void backdate(BundleEditor& editor, const std::string& batch_id, bool in_both_ledgers) {
+    static constexpr std::string_view kEarlier = "2026-03-01T11:59:30Z";
+    if (in_both_ledgers) {
+      editor.rewrite_custody([&batch_id](JsonValue& body) {
+        if (text_in(body, "action") == "acquisition" && is_about(body, batch_id)) {
+          body.set("recorded_at_utc", kEarlier);
+        }
+        return true;
+      });
+    }
     restate_envelopes(
         editor,
-        [](JsonValue& line) {
-          const bool is_one = text_in(line, "signed_batch_ref") == batch(1);
-          return is_one && line.set("ingest_time_utc", kEarlier);
+        [&batch_id](JsonValue& line) {
+          return text_in(line, "signed_batch_ref") == batch_id &&
+                 line.set("ingest_time_utc", kEarlier);
         },
-        [](JsonValue& body) {
-          if (text_in(body, "batch_id") == batch(1)) {
+        [&batch_id](JsonValue& body) {
+          if (text_in(body, "batch_id") == batch_id) {
             body.set("recorded_at_utc", kEarlier);
             if (text_in(body, "entry_type") == "batch_accepted") {
               body.set("retention_basis_utc", kEarlier);
@@ -193,14 +246,21 @@ class AlterationTest : public testing::VerifierFixture {
         });
     editor.sign();
   }
-  static void pin(const BundleEditor& before, Reader& reader) {
-    const auto checkpoint =
-        evidence::decode_signed_checkpoint(before.lines("checkpoints.jsonl").front())
-            .value()
-            .checkpoint;
+  static void pin(const evidence::Checkpoint& checkpoint, Reader& reader) {
     reader.pins = {{.ledger_id = checkpoint.ledger_id,
                     .position = checkpoint.position,
                     .checkpoint_hash = evidence::checkpoint_hash(checkpoint).value()}};
+  }
+
+  /// Ten records in three batches, and a checkpoint before the last batch and after it.
+  [[nodiscard]] bundle::Bundle honest_bundle() {
+    first_.source().produce(10);
+    take(first_, first_.batch(1, 4, 1));
+    take(first_, first_.batch(5, 8, 2));
+    register_scope(scope_of());
+    static_cast<void>(exported());
+    take(first_, first_.batch(9, 10, 3));
+    return exported();
   }
 
   // One part of all alterations for each kind of thing that is changed.
@@ -263,6 +323,25 @@ void AlterationTest::add_content(Alterations& all) {
     });
     editor.sign();
   };
+  // The records of this suite were observed a minute before they arrived, and no source says when
+  // the events themselves were.
+  const auto restate_one = [](BundleEditor& editor, const std::function<bool(JsonValue&)>& how) {
+    restate_envelopes(editor, [&how](JsonValue& line) {
+      return text_in(line, "source_sequence") == "6" && how(line);
+    });
+    editor.sign();
+  };
+  all["event-time-invented-by-vault"] = [=](BundleEditor& editor, Reader&) {
+    restate_one(editor, [](JsonValue& line) {
+      return line.set("event_time_utc", text_in(line, "observed_time_utc")) &&
+             line.set("time_uncertainty_reason", "source_states_no_uncertainty");
+    });
+  };
+  all["clock-reason-invented-by-vault"] = [=](BundleEditor& editor, Reader&) {
+    restate_one(editor, [](JsonValue& line) {
+      return line.set("observed_time_uncertainty_reason", "source_clock_unsynchronized");
+    });
+  };
   all["export-signed-by-a-stranger"] = [](BundleEditor& editor, Reader&) {
     const auto key = test_key("stranger");
     editor.sign(nullptr, &key);
@@ -291,6 +370,13 @@ void AlterationTest::add_content(Alterations& all) {
   all["scope-narrowed"] = [](BundleEditor& editor, Reader&) {
     replace(editor.file("case-scope.json"), "src-a", "src-b");
     editor.sign();
+  };
+  all["scope-narrowed-signed"] = [](BundleEditor& editor, Reader&) { narrow_the_scope(editor); };
+  all["scope-narrowed-registration-elided"] = [](BundleEditor& editor, Reader&) {
+    editor.elide(kCustody, [](const JsonValue& body) {
+      return text_in(body, "action") == "case_scope_registered";
+    });
+    narrow_the_scope(editor);
   };
 }
 
@@ -327,20 +413,24 @@ void AlterationTest::add_batches(Alterations& all) {
   };
   const auto about_batch_2 = [](const JsonValue& body) { return is_about(body, batch(2)); };
   all["batch-removed"] = [=](BundleEditor& editor, Reader&) {
-    drop_content_of_batch_2(editor);
+    drop_content_of(editor, batch(2));
     remove_batch_2(editor, kLedger);
     remove_batch_2(editor, kCustody);
     editor.sign();
   };
   all["batch-elided"] = [=](BundleEditor& editor, Reader&) {
-    drop_content_of_batch_2(editor);
+    drop_content_of(editor, batch(2));
     editor.elide(kLedger, about_batch_2);
     editor.sign();
   };
   all["batch-elided-with-custody"] = [=](BundleEditor& editor, Reader&) {
-    drop_content_of_batch_2(editor);
+    drop_content_of(editor, batch(2));
     editor.elide(kLedger, about_batch_2);
     editor.elide(kCustody, about_batch_2);
+    editor.sign();
+  };
+  all["newest-batch-elided-with-custody"] = [](BundleEditor& editor, Reader&) {
+    hide_batch_3(editor);
     editor.sign();
   };
 }
@@ -475,16 +565,39 @@ void AlterationTest::add_logs(Alterations& all) {
     editor.rewrite_custody(other_actor, &key);
     editor.sign();
   };
-  all["time-backdated-by-vault"] = [](BundleEditor& editor, Reader&) { backdate_batch_1(editor); };
+  all["ledger-cut"] = [](BundleEditor& editor, Reader&) {
+    cut_before_batch_3(editor);
+    editor.sign();
+  };
+  all["ledger-cut-pinned"] = [](BundleEditor& editor, Reader& reader) {
+    pin(checkpoints_of(editor).back(), reader);
+    cut_before_batch_3(editor);
+    editor.sign();
+  };
+  all["ledger-cut-with-checkpoints"] = [](BundleEditor& editor, Reader&) {
+    cut_before_batch_3(editor);
+    drop_later_checkpoints(editor);
+    editor.sign();
+  };
+  all["ledger-cut-with-checkpoints-pinned"] = [](BundleEditor& editor, Reader& reader) {
+    pin(checkpoints_of(editor).back(), reader);
+    cut_before_batch_3(editor);
+    drop_later_checkpoints(editor);
+    editor.sign();
+  };
+  all["time-backdated-by-vault"] = [](BundleEditor& editor, Reader&) {
+    backdate(editor, batch(1), true);
+  };
   all["time-backdated-by-vault-pinned"] = [](BundleEditor& editor, Reader& reader) {
-    pin(editor, reader);
-    backdate_batch_1(editor);
+    pin(checkpoints_of(editor).front(), reader);
+    backdate(editor, batch(1), true);
   };
 }
 
 TEST_F(AlterationTest, EveryCaseIsFoundWithItsReason) {
-  fill();
-  const auto honest = exported();
+  const auto honest = honest_bundle();
+  ASSERT_EQ(checkpoints_of(BundleEditor(honest, vault_->keys())).size(), 2U);
+  ASSERT_EQ(verify(honest, trust(), lenient()).verdict, testing::Verdict::pass);
   Alterations alterations;
   add_content(alterations);
   add_batches(alterations);
@@ -523,7 +636,77 @@ TEST_F(AlterationTest, EveryCaseIsFoundWithItsReason) {
     expected.erase(wanted);
   }
   EXPECT_TRUE(expected.empty()) << expected.begin()->first << " has no alteration";
-  EXPECT_EQ(undetected, 1U) << "the one known limit: a vault that rewrites its own statements";
+  // The known limits: a vault that rewrites everything it ever said, and an exporter that leaves
+  // the newest records off and shows their entries as those of another case, or not at all.
+  EXPECT_EQ(undetected, 3U);
+}
+
+/// A time that is changed in one place only contradicts the others.
+TEST_F(AlterationTest, ATimeChangedInOneLedgerIsReported) {
+  BundleEditor editor(honest_bundle(), vault_->keys());
+  backdate(editor, batch(1), false);
+  const auto report = verify(editor.bundle(), trust(), lenient());
+  const auto found = with(report, ReasonCode::ordering_inconsistent);
+  ASSERT_EQ(found.size(), 1U) << problems(report);
+  EXPECT_EQ(found.front().check, "arrival_times");
+  EXPECT_NE(found.front().detail.find("in the custody ledger 2026-03-01T12:00:00Z"),
+            std::string::npos)
+      << found.front().detail;
+  EXPECT_EQ(verify(editor.bundle(), trust(), strict()).verdict, testing::Verdict::incomplete);
+}
+
+/// Changed everywhere, it can still be out of order with what came before it.
+TEST_F(AlterationTest, ATimeBeforeTheEntriesBeforeItIsReported) {
+  BundleEditor editor(honest_bundle(), vault_->keys());
+  backdate(editor, batch(2), true);
+  const auto report = verify(editor.bundle(), trust(), lenient());
+  const auto found = with(report, ReasonCode::ordering_inconsistent);
+  EXPECT_EQ(found.size(), 2U) << problems(report);
+  for (const auto& item : found) {
+    EXPECT_EQ(item.check, "recorded_times");
+  }
+}
+
+/// An exporter that shows the older of two scopes leaves out what the newer one added.
+TEST_F(AlterationTest, AnOlderScopeThanTheRegisteredOneIsReported) {
+  fill();
+  auto newer = scope_of(forensics::testing::kCaseA, 2);
+  newer.ingest_until_utc = utc("2027-01-01T00:00:00Z");
+  register_scope(newer);
+  BundleEditor editor(exported(), vault_->keys());
+  EXPECT_EQ(verify(editor.bundle(), trust(), lenient()).verdict, testing::Verdict::pass);
+  restate_scope(editor, scope_of());
+  const auto report = verify(editor.bundle(), trust(), lenient());
+  EXPECT_EQ(report.verdict, testing::Verdict::incomplete) << problems(report);
+  EXPECT_TRUE(std::ranges::any_of(report.items, [](const auto& item) {
+    return item.check == "scope_registration" && item.reason == ReasonCode::field_mismatch &&
+           item.status == VerificationStatus::unverifiable;
+  })) << problems(report);
+}
+
+/// The vault checks itself too. Its own bad result is no caveat that a reader can accept.
+TEST_F(AlterationTest, AVerificationThatTheVaultFailedIsNoPass) {
+  const auto honest = honest_bundle();
+  for (const auto& [verdict, wanted] :
+       {std::pair{"pass", testing::Verdict::pass}, std::pair{"fail", testing::Verdict::incomplete},
+        std::pair{"incomplete", testing::Verdict::incomplete}}) {
+    BundleEditor editor(honest, vault_->keys());
+    auto body = acquisitions().back();
+    body.set("custody_id", forensics::testing::numbered("cus", 999'999));
+    body.set("action", "verification");
+    body.set(
+        "details",
+        JsonValue::object(
+            {{"report_hash",
+              evidence::tagged_hash(evidence::HashTag::raw_object, "a report").value().to_string()},
+             {"verdict", verdict}}));
+    editor.add_custody(std::move(body));
+    editor.sign();
+    const auto report = verify(editor.bundle(), trust(), lenient());
+    EXPECT_EQ(report.verdict, wanted) << verdict << "\n" << problems(report);
+    EXPECT_EQ(with(report, ReasonCode::vault_verification_failed).empty(),
+              wanted == testing::Verdict::pass);
+  }
 }
 
 /// The contract lets a manifest leave its collector out. Then its key belongs to nobody, although

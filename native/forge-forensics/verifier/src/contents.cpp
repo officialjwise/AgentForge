@@ -105,8 +105,10 @@ class Loader {
     }
     if (names_later_minor(value.value())) {
       // A newer vault wrote it. That is no alteration, and nothing here can say what it means.
-      findings_->unverifiable(subject, std::string(kContract), ReasonCode::not_understood,
-                              "a later version of the export manifest than this program knows");
+      findings_->unverifiable(
+          subject, std::string(kContract), ReasonCode::not_understood,
+          "a later version of the export manifest than this program knows; nothing "
+          "in the bundle was checked, its signature neither");
       return std::nullopt;
     }
     auto manifest = exports::decode_signed_export_manifest(value.value());

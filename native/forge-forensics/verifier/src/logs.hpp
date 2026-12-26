@@ -41,6 +41,7 @@ struct AcceptedBatch {
   std::optional<std::string> signing_key_id;
   std::string authenticity;
   std::optional<evidence::UtcTime> ingested_at;
+  std::optional<evidence::UtcTime> recorded_at;
 };
 struct CommittedBatch {
   std::uint64_t position = 0;
@@ -61,7 +62,6 @@ struct EnvelopeRef {
 };
 struct Tombstone {
   evidence::Sha256Digest original_hash;
-  std::string custody_id;
 };
 /// What the vault wrote down when it signed a checkpoint.
 struct WrittenCheckpoint {
@@ -83,6 +83,7 @@ struct EvidenceLog {
 
 struct CustodyEntry {
   std::uint64_t position = 0;
+  std::optional<evidence::UtcTime> recorded_at;
   std::string action;
   evidence::JsonValue details;
   std::optional<evidence::SignatureValue> signature;

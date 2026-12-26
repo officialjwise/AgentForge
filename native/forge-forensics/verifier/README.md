@@ -43,10 +43,13 @@ You write it, from sources other than the bundle: [`trust.v1.schema.json`](../..
 - A signature shows who holds a key, not that the source told the truth. A compromised machine can change or hold back events before they are signed.
 - Events that the kernel dropped before they were numbered leave no gap. Only the source's own loss counts show them.
 - An entry that was left out is counted, and the report says so. It can belong to another case, to this one or to the vault as a whole. The bundle does not say which.
-- A vault can leave out the end of a stream, a whole stream or a whole source. At the end of a stream only warnings remain.
+- Whoever holds the export key can leave out the newest records, a whole stream or a whole source, or call a part of a case a selection. Then only warnings remain. The item `export_manifest` says whether the bundle claims to be the whole case.
+- The times of an arrival are the vault's word. The verifier compares all of them with each other, and a vault that changes every one is found only with a pinned checkpoint.
 - The program has no trusted time. After a key was revoked, everything it signed fails, honest evidence from before included. After a key was retired, the bundle is `incomplete`.
 - "Redacted" speaks of the evidence records alone. Custody records name people and reasons as they were given.
 
 ## Tests
 
-`ctest --preset dev -R 'Forensics.Verify|FuzzCorpusReplay'`. The bundles come from the vault's real export. The alteration suite changes copies of them; its cases and expected findings are in [`alterations.json`](../../../packages/contracts/fixtures/evidence-verify/alterations.json). One case is a known limit and is listed as not detected.
+`ctest --preset dev -R 'Forensics.Verify|FuzzCorpusReplay'`. The bundles come from the vault's real export. The alteration suite changes copies of them; its cases and expected findings are in [`alterations.json`](../../../packages/contracts/fixtures/evidence-verify/alterations.json). Three cases are known limits and are listed as not detected.
+
+A file that a desktop adds to the directory, such as `.DS_Store`, makes the bundle `fail`: nothing unlisted is accepted. Remove it and run the program again.

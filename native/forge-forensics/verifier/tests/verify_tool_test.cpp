@@ -124,6 +124,13 @@ TEST_F(VerifyToolTest, TheReportIsWrittenOnceAndWhole) {
   EXPECT_EQ(run(command({"--report", directory_.at("bundle/report.json")})).status, 74);
   EXPECT_FALSE(fs::exists(directory_.at("bundle/report.json")));
   EXPECT_EQ(run(command({"--report", directory_.at("none/report.json")})).status, 74);
+
+  // Somebody else's file, although its name ends like one of an interrupted run.
+  const auto taken = directory_.at("taken.json.partial");
+  fs::copy_file(path, taken);
+  EXPECT_EQ(run(command({"--report", directory_.at("taken.json")})).status, 74);
+  EXPECT_EQ(content("taken.json.partial"), report);
+  EXPECT_FALSE(fs::exists(directory_.at("taken.json")));
 }
 
 TEST_F(VerifyToolTest, WrongArgumentsGiveNoVerdict) {

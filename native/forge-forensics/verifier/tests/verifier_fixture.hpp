@@ -28,8 +28,7 @@ using evidence::VerificationStatus;
 using evidence::exports::ExportMode;
 using forensics::testing::SimulatedSource;
 
-/// The simulated source of the vault's tests, with one difference: each manifest names the hash of
-/// the one before it, as a real collector does.
+/// A source whose manifests name the one before them.
 class ChainedSource {
  public:
   ChainedSource() = default;

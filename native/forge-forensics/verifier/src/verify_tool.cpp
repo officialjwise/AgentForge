@@ -163,6 +163,9 @@ class ArgumentReader {
 [[nodiscard]] bool write_report(const std::string& path, std::string_view text) {
   const fs::path partial = path + ".partial";
   std::error_code error;
+  if (fs::exists(fs::symlink_status(partial, error))) {
+    return false;  // Whatever it is, this run did not write it.
+  }
   {
     std::ofstream file(partial, std::ios::binary | std::ios::trunc);
     file << text << '\n';

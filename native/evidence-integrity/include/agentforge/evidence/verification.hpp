@@ -92,12 +92,14 @@ enum class ReasonCode : std::uint8_t {
   batch_unsigned,               // unverifiable: nobody signed the batch
   records_outside_export,       // warning: the batch also holds records that the export leaves out
   entries_elided,               // warning: ledger entries whose content the vault left out
-  key_record_differs,  // warning; unverifiable: the bundle knows of an end of a trusted key
-  not_understood,      // unverifiable: a type or version this verifier does not know
-  tenant_unchecked,    // unverifiable: the reader named no tenant to compare with
+  key_record_differs,         // warning; unverifiable: the bundle knows of an end of a trusted key
+  not_understood,             // unverifiable: a type or version this verifier does not know
+  tenant_unchecked,           // unverifiable: the reader named no tenant to compare with
+  vault_notice,               // warning: the vault itself recorded an irregularity
+  vault_verification_failed,  // unverifiable: the vault recorded that a check of its own failed
 };
 
-inline constexpr std::array<std::string_view, 64> kReasonCodeNames{
+inline constexpr std::array<std::string_view, 66> kReasonCodeNames{
     "signature_valid",
     "key_retired_within_grace",
     "key_retired_proven_before",
@@ -162,6 +164,8 @@ inline constexpr std::array<std::string_view, 64> kReasonCodeNames{
     "key_record_differs",
     "not_understood",
     "tenant_unchecked",
+    "vault_notice",
+    "vault_verification_failed",
 };
 
 [[nodiscard]] std::string_view to_string(VerificationStatus status) noexcept;

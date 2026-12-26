@@ -13,9 +13,10 @@ releasable artifacts exist; until then entries are grouped by phase.
   ([ADR-0053](docs/adr/ADR-0053-offline-verifier-and-trust-file.md)). On an untouched export of the
   development vault it passes only with `--allow-warnings`.
 - The trust file (`trust.v1`) says which keys the reader trusts, the expected tenant and any pinned
-  checkpoints. The registry of reason codes has 15 more codes at its end, 64 in all; ADR-0025 gives the new number.
-- A suite of 40 cases, with the expected verdict and reasons of each. One case is listed as not
-  detected: a vault that signs a changed statement of its own, when the reader pinned no checkpoint.
+  checkpoints. The registry of reason codes has 17 more codes at its end, 66 in all; ADR-0025 gives the new number.
+- A suite of 49 cases, with the expected verdict and reasons of each. Three cases are listed as not
+  detected: a vault that signs changed statements of its own in both of its ledgers, and two ways in
+  which the holder of the export key alone leaves the newest records off.
 - The collector can sign evidence batches with a key of its own and write them as files. Sending them
   signed over the network is blocked until a transport version carries a signature.
 - Tested on macOS arm64. The provenance graph, the timeline and the end-to-end run in the lab are not

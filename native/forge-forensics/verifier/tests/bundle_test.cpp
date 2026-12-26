@@ -66,6 +66,14 @@ TEST_F(BundleTest, ReportsStrangeNamesWithoutThem) {
   }
 }
 
+/// What a desktop leaves in a folder makes a bundle fail. The reader has to learn why.
+TEST_F(BundleTest, SaysThatANameIsNotAllowed) {
+  write(".DS_Store", "x");
+  const auto bundle = read();
+  ASSERT_EQ(bundle.strangers.size(), 1U);
+  EXPECT_NE(bundle.strangers.front().what.find("the format does not allow"), std::string::npos);
+}
+
 TEST_F(BundleTest, HasLimits) {
   write("one", std::string(100, 'x'));
   write("two", std::string(100, 'x'));

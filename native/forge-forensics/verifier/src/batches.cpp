@@ -17,7 +17,9 @@ namespace {
 using evidence::Sha256Digest;
 
 constexpr std::string_view kDisposed = "original_disposed";
-constexpr std::string_view kPartlyOutside = "partly_outside_export";
+/// Seconds between the first and the last note of one arrival. A vault writes them at once, unless
+/// it stopped in between.
+constexpr std::int64_t kPromptly = 60;
 
 /// What differs between a signed manifest and the ledger's entry about it. Empty: nothing.
 [[nodiscard]] std::string_view ledger_difference(const evidence::BatchManifest& manifest,
@@ -56,8 +58,9 @@ class BatchCheck {
         checkpoints_(&checkpoints) {
     for (const auto& [custody_id, entry] : custody.entries) {
       if (entry.action == "acquisition") {
-        arrivals_.emplace(text_of(entry.details, "batch_id"),
-                          decimal_of(entry.details, "commit_position").value_or(0));
+        arrivals_.emplace(std::pair(text_of(entry.details, "batch_id"),
+                                    decimal_of(entry.details, "commit_position").value_or(0)),
+                          &entry);
       }
     }
   }
@@ -69,14 +72,17 @@ class BatchCheck {
       if (view.manifest != nullptr) {
         check_signed(batch_id, view);
       } else {
-        findings_->unverifiable(batch_subject(batch_id), "signature", ReasonCode::batch_unsigned,
-                                "nobody signed this batch, so nothing shows who made its records");
+        findings_->unverifiable(
+            batch_subject(batch_id), "signature", ReasonCode::batch_unsigned,
+            "nobody signed this batch, so nothing shows who made its records; they "
+            "were not compared with the bytes as received either");
         view.has_original = view.accepted != nullptr && take_original(view.accepted->original_hash);
       }
       check_custody(batch_id, view);
     }
     // The vault shows the arrival of a batch only in a bundle that holds records of it.
-    for (const auto& [batch_id, commit_position] : arrivals_) {
+    for (const auto& [place, entry] : arrivals_) {
+      const auto& batch_id = place.first;
       if (!views_.contains(batch_id)) {
         findings_->failed(batch_subject(batch_id), "custody", ReasonCode::record_missing_in_scope,
                           "a custody record shows its arrival, and nothing else of it is here");
@@ -257,7 +263,7 @@ class BatchCheck {
                               "original bytes later: they cannot be checked again");
       return;
     }
-    if (view.withheld == kPartlyOutside) {
+    if (view.withheld == kPartlyOutsideExport) {
       return;  // check_records() counts what is in the export.
     }
     if (!view.withheld.empty()) {
@@ -285,12 +291,50 @@ class BatchCheck {
       return;  // Records that name the bytes of an unsigned batch can be left out.
     }
     const auto subject = batch_subject(batch_id);
-    if (arrivals_.contains({batch_id, view.committed->position})) {
-      findings_->verified(subject, "custody", ReasonCode::fields_match);
-    } else {
+    const auto arrival = arrivals_.find({batch_id, view.committed->position});
+    if (arrival == arrivals_.end()) {
       findings_->unverifiable(subject, "custody", ReasonCode::custody_record_missing,
                               "no custody record shows the arrival of this batch");
+      return;
     }
+    findings_->verified(subject, "custody", ReasonCode::fields_match);
+    check_arrival_times(subject, view, *arrival->second);
+  }
+
+  /// The vault writes down four times when a batch arrives, one after the other and in two ledgers.
+  /// Whoever changes one of them has to change all.
+  void check_arrival_times(const std::string& subject, const BatchView& view,
+                           const CustodyEntry& arrival) {
+    struct Stated {
+      std::string_view what;
+      std::optional<evidence::UtcTime> time;
+    };
+    std::vector<Stated> times;
+    if (view.accepted != nullptr) {
+      times.push_back({.what = "arrived", .time = view.accepted->ingested_at});
+      times.push_back({.what = "accepted", .time = view.accepted->recorded_at});
+    }
+    times.push_back({.what = "committed", .time = view.committed->recorded_at});
+    times.push_back({.what = "in the custody ledger", .time = arrival.recorded_at});
+    std::erase_if(times, [](const Stated& stated) { return !stated.time.has_value(); });
+    if (times.empty()) {
+      return;
+    }
+    const bool in_order = std::ranges::is_sorted(
+        times, [](const Stated& left, const Stated& right) { return *left.time < *right.time; });
+    if (in_order && *times.back().time <= evidence::add_seconds(*times.front().time, kPromptly)) {
+      findings_->verified(subject, "arrival_times", ReasonCode::fields_match);
+      return;
+    }
+    std::string detail;
+    for (const auto& stated : times) {
+      detail += (detail.empty() ? "" : ", ") + std::string(stated.what) + " " +
+                evidence::format_utc(*stated.time);
+    }
+    findings_->warn(subject, "arrival_times", ReasonCode::ordering_inconsistent,
+                    detail + "; the vault recorded it late (basis " +
+                        text_of(arrival.details, "basis") +
+                        "), its clock was changed, or a time was changed");
   }
 
   const Examination* examination_;
@@ -299,7 +343,7 @@ class BatchCheck {
   const EvidenceLog* log_;
   const Checkpoints* checkpoints_;
   /// The batches whose arrival has a custody record, with the position of their commit.
-  std::set<std::pair<std::string, std::uint64_t>> arrivals_;
+  std::map<std::pair<std::string, std::uint64_t>, const CustodyEntry*> arrivals_;
   BatchViews views_;
   /// The originals that the ledger names.
   std::set<Sha256Digest> used_;

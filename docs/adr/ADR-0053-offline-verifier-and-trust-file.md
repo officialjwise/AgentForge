@@ -44,6 +44,8 @@ The file is not signed. Whoever can change it decides what is trusted. It has no
 | A receipt in a bundle never makes an anchor independent, even when it says so | Receipts are not signed. The vault wrote them into its own bundle |
 | A checkpoint pinned in the trust file speaks against a vault that rewrote its own statements, up to the position of the pin | Everything the vault alone says is signed with the vault's keys. What the collectors signed is another matter: their chains contradict a batch that was removed from the middle of a stream, without any pin |
 | A pin is never silent. The same checkpoint in the bundle verifies it. Another one at its position, or two linked checkpoints on both sides of it, fail. A bundle that does not reach the position, or lacks the checkpoint there, makes it unverifiable (`checkpoint_missing`). Pins of other ledgers are counted | A reader who pinned something has to learn whether it was compared |
+| A checkpoint after the end of the excerpt fails, and so does a pin that names it | The vault ends every excerpt at its newest checkpoint. A later one shows that entries were cut off, and it proves nothing about what is there |
+| The scope of the case is the one that the vault registered. Another scope under the same version fails. A bundle without the registration, or with a newer one, is unverifiable | `case-scope.json` and the export manifest are signed with the export key alone. The registration stands in the custody ledger, under another key |
 | A declared loss explains a gap only when it covers the whole gap of the same source and epoch, and the batch that carries it is signed by a trusted key and holds the record | An unsigned statement can be written by anybody (ADR-0040, section 7) |
 
 ### 4. What is compared
@@ -51,17 +53,30 @@ The file is not signed. Whoever can change it decides what is trusted. It has no
 | Part | Compared with |
 |---|---|
 | Files | The signed list: names, sizes, hashes. An unlisted file fails |
-| Case scope | The digest in the manifest. Every record has to be inside the scope |
+| Case scope | The digest in the manifest and the registration in the custody ledger. Every record has to be inside the scope |
 | Both ledgers | Their chains from the stated start to the stated end, the contract of every shown entry, the signature of every custody record |
 | Checkpoints | Their signatures and chain, the head of the ledger at their position, the custody heads that the ledger recorded, the pinned ones |
-| Batches | The signed manifest with the ledger entry, the original bytes, the Merkle root and the custody record of the arrival |
+| Batches | The signed manifest with the ledger entry, the original bytes, the Merkle root and the custody record of the arrival, with the times that all of them state |
 | Records | The envelope with the hash in the ledger, the inclusion proof, the signed source record, the signed manifest, and what follows from the signed event |
 | Completeness | See below |
 | Streams | Record chains, manifest chains, links between epochs and stream ends, with one verdict each (ADR-0026, section 4B) |
 
 **Completeness.** All records of a batch have one source and one time of ingestion. So a batch can lie partly outside an export only when the scope has ranges of evidence IDs, or when the export is of selected records. In every other bundle a record that its batch holds and the bundle does not is missing: `record_missing_in_scope`, failed. Where a part can lie outside, the finding is `records_outside_export`, a warning with the numbers. In a redacted bundle the ledger entries of the single records are left out. There the number of records in the commit of each batch is compared with the number in the bundle, by the same rule; which record is missing cannot be said.
 
-Every check runs, also after one that failed. A manifest of a later minor version than the program knows is not altered, only unknown: the verdict is `incomplete`. Manifests of versions 1.0 and 1.1 are read. When a manifest does not say which parts no redaction touched, the report says so (DC-EVD-030, DC-EVD-034).
+**Times.** An envelope states the time of the observation, its bound and the reason for a missing one exactly as they follow from the signed event. It never states when the event itself happened, because no source says that yet. This holds for every type of event.
+
+The vault writes four times when a batch arrives: two in the ledger entry of the acceptance, one in that of the commit, one in the custody record. They have to be in this order and within a minute. The times of the shown entries of a ledger must not run backwards, and a record is not observed after it arrived. An honest vault breaks these rules when its clock is set back, or when it stopped in the middle and wrote the custody record after its next start. So each is a warning with the times (`ordering_inconsistent`).
+
+**What the vault noticed.** The exporter shows what the vault wrote down about the sources of the case. The report repeats it, so that nobody has to read the ledger for it:
+
+| Entry | In the report |
+|---|---|
+| A gap that nothing in the bundle shows as filled | `sequence_gap_undeclared`, or `sequence_gap_declared` when the source stated the loss. Neither passes |
+| A refused submission that contradicts held evidence; a used epoch again; an epoch without its link | Warning with the code of the matter |
+| Missing heartbeats, a stated loss, a statement without records, a range that came again, two contents for one version of the scope | Warning `vault_notice` |
+| A verification by the vault itself that did not pass | `vault_verification_failed`, unverifiable. No honest bundle needs it, so `--allow-warnings` does not accept it |
+
+Every check runs, also after one that failed. A manifest of a later minor version than the program knows is not altered, only unknown: the verdict is `incomplete`. Nothing in such a bundle was checked, its signature neither, and the report says so. Manifests of versions 1.0 and 1.1 are read. When a manifest does not say which parts no redaction touched, the report says so (DC-EVD-030, DC-EVD-034).
 
 ### 5. The verdict
 
@@ -71,7 +86,7 @@ The rule is the one of ADR-0025, section 5: any failure gives `fail`; otherwise 
 |---|---|---|
 | A contradiction, a wrong hash, a key that is not trusted or is revoked, a missing record that the ledger shows, a listed file that is not there | failed | `fail` |
 | A gap, a missing checkpoint, a batch that nobody signed, an original that was disposed of, redacted content, a pin that was not compared, a trust file without a tenant or with an outdated key | unverifiable, or a gap that never passes | `incomplete`, whatever is allowed |
-| An anchor of the vault itself, a stream without a stated end, entries that were left out, records outside the export, the end of the custody ledger | warning | `incomplete`; `pass` with `--allow-warnings` |
+| An anchor of the vault itself, a stream without a stated end, entries that were left out, records outside the export, the end of the custody ledger, times that do not fit, what the vault noticed | warning | `incomplete`; `pass` with `--allow-warnings` |
 
 **What may be a warning.** Only a caveat that honest bundles have and that the reader cannot remove. With `--allow-warnings` a warning no longer shows in the exit status, so whatever the reader can put right is unverifiable instead.
 
@@ -88,7 +103,7 @@ A statement that an entry was left out is not a missing record in the sense of A
 
 A redacted bundle never passes. That the originals were in signed batches can be proven. What the redacted records say cannot.
 
-Fifteen reason codes were added at the end of the registry (`reason-codes.json`), which now has 64. No code changed its position or its meaning.
+Seventeen reason codes were added at the end of the registry (`reason-codes.json`), which now has 66. No code changed its position or its meaning.
 
 | Code | Status | Meaning |
 |---|---|---|
@@ -98,17 +113,19 @@ Fifteen reason codes were added at the end of the registry (`reason-codes.json`)
 | `pinned_checkpoint_mismatch` | failed | The bundle contradicts a pinned checkpoint |
 | `checkpoint_missing` | unverifiable | A checkpoint that is named, pinned or needed is not in the bundle. **A warning** for the end of the custody ledger, which is always newer than the last checkpoint |
 | `anchor_missing` | unverifiable | A checkpoint without a receipt |
-| `custody_record_missing` | unverifiable | No custody record shows the arrival of a batch |
+| `custody_record_missing` | unverifiable | No custody record shows the arrival of a batch, or the registration of the scope |
 | `original_disposed` | unverifiable | The batch was verified at ingestion and its original was disposed of (ADR-0040, section 10) |
 | `derived_fields_unverifiable` | unverifiable | Redacted records cannot be hashed again |
 | `batch_unsigned` | unverifiable | Nobody signed the batch |
 | `records_outside_export` | warning | Records of a batch that the scope or the selection leaves out |
 | `entries_elided` | warning | Entries without their content, with their number and positions |
-| `key_record_differs` | unverifiable | The bundle knows of an end of a trusted key that the trust file does not. **A warning** for any other difference |
+| `key_record_differs` | unverifiable | The bundle knows of an end of a trusted key that the trust file does not. **A warning** for any other difference, and for a key that signed something and has no record in the bundle |
 | `not_understood` | unverifiable | A type or version this program does not know. **A warning** when a manifest does not say what no redaction touched |
 | `tenant_unchecked` | unverifiable | The trust file names no tenant |
+| `vault_notice` | warning | The vault recorded something unusual about a source or the case |
+| `vault_verification_failed` | unverifiable | The vault checked its own evidence, and the result was not `pass` |
 
-**What a report is about.** The report contract has no member for it, so four items say it in every report: `trust_file` has the hash of the trust file in its subject, `export_manifest` the hash of the export manifest, `program` the version of the program, and `pins` the number of pinned checkpoints for the ledger. "0 pinned checkpoints" is how a report says that nothing speaks against a rewritten vault.
+**What a report is about.** The report contract has no member for it, so four items say it in every report: `trust_file` has the hash of the trust file in its subject, `export_manifest` the hash of the export manifest and whether it is the whole case or selected records, full or redacted, `program` the version of the program, and `pins` the number of pinned checkpoints for the ledger. "0 pinned checkpoints" is how a report says that nothing speaks against a rewritten vault.
 
 ### 6. Exit status
 
@@ -119,7 +136,7 @@ Fifteen reason codes were added at the end of the registry (`reason-codes.json`)
 | 70 | The program made a mistake. There is no verdict |
 | 74 | A file cannot be read or written. There is no verdict. A file that the manifest lists and the bundle does not have is a finding and gives `fail` |
 
-A report file is never overwritten, gets its name only when it is complete, and cannot go into the bundle.
+A report file is never overwritten, gets its name only when it is complete, and cannot go into the bundle. A file that is already there under the temporary name (`<report>.partial`) is not touched either.
 
 ### 7. The controlled alteration suite
 
@@ -129,12 +146,17 @@ A report file is never overwritten, gets its name only when it is complete, and 
 
 - The collector signs with an Ed25519 key of its own, in a directory apart from the TLS key and the spool key. The key file is refused when anybody else can read it.
 - The end of the chain is made durable before the batch leaves the signer. A crash between the two gives missing records, which is what happened. The other order would give a contradiction between two epochs, which looks like tampering.
-- When the record of the last chain is lost, the next epoch says so (`source_state_lost`).
+- When the record of the last chain is lost, the next epoch says so (`source_state_lost`). A new key does not begin a new history: `keygen` keeps the record of the chain that is there, also a damaged one. When the whole directory is lost, nothing on the machine knows of earlier epochs. The operator then has to say so (`keygen --state-lost`), or the next epoch would claim to be the first.
+- A running collector holds a lock on the directory. `keygen` and `rotate` need the same lock, so a key never changes under a collector that goes on signing with the old one, and two collectors never share a chain.
 - Signed batches leave the collector as files, in the format that the vault ingests today. The published transport 1.0 has no place for a signature, and this ADR does not change that. **Live signed delivery over the network is blocked** until a transport version carries it.
 
 ## What the verifier cannot show
 
-- **A vault that rewrites its own statements.** With all its keys a vault can change what only it says, for example when a batch arrived. Without a pinned checkpoint nothing in the bundle contradicts it. The suite contains this case as the one that is not detected.
+- **A vault that rewrites its own statements.** With all its keys a vault can change what only it says, for example when a batch arrived. When it changes both of its ledgers and keeps the order of its times, no check speaks against it without a pinned checkpoint. The suite contains this case as one that is not detected (`time-backdated-by-vault`). Identifiers contain the time at which they were made. That time is no evidence (ADR-0024), the vault can choose it, and nothing here compares it.
+- **Newest records that the exporter left off.** This needs the export key alone. The entries of the last batches can be shown as elided, or the bundle can end at an earlier checkpoint with nothing after it. It then looks like an honest export with other cases in between, or like one from an earlier time. The suite has both as not detected (`newest-batch-elided-with-custody`, `ledger-cut-with-checkpoints`). A pinned later checkpoint makes the second one `incomplete`. The first one leaves only the warnings.
+- **Whether a selection is one.** That a bundle holds selected records, and which ones were asked for, is a statement under the export key alone. Whoever holds it can present a part of a case as a selection, and leave off the end of a batch with the warning `records_outside_export`.
+- **A newer scope whose registration was elided.** The report says when the bundle shows a newer version than the exported one. An elided registration cannot be told from any other elided entry.
+- **How a batch reached the vault.** `ingest_authentication` in the envelope is the vault's word. The collector, boot, epoch and number that an event names itself are not compared with those of its signed record (DC-EVD-017).
 - **Why an entry was left out.** An elided entry keeps its hash. It can belong to another case. It can also belong to this case and hold a hash that a reader could guess from, as every entry of a single record in a redacted bundle does, or concern the vault as a whole, such as a recovery after a crash (ADR-0040, section 10A). The bundle does not say which. The report gives their number and positions.
 - **What was left out altogether.** A vault can leave out the end of a stream, a whole stream or a whole source of the case. In the middle of a stream the collector's chain shows it. At the end only the warnings `stream_end_not_reported` and `entries_elided` remain.
 - **What came after the newest pin.** A pinned checkpoint covers the history up to its position.

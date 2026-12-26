@@ -60,6 +60,12 @@ namespace agentforge::forensics::verifier {
                                           : std::optional(static_cast<std::uint64_t>(*number));
 }
 
+[[nodiscard]] inline bool is_true(const evidence::JsonValue& value, std::string_view name) {
+  const auto* member = value.find(name);
+  const auto* flag = member == nullptr ? nullptr : member->if_bool();
+  return flag != nullptr && *flag;
+}
+
 [[nodiscard]] inline std::optional<evidence::Sha256Digest> hash_of(const evidence::JsonValue& value,
                                                                    std::string_view name) {
   const auto hash = evidence::parse_hash_string(text_of(value, name));
