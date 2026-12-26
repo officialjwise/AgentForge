@@ -22,7 +22,7 @@ AddressSanitizer and ThreadSanitizer do not work on this Mac (REC-0B-08). They r
 | Contract tests (`packages/contracts`, vitest) | 783 passed, 0 failed |
 | `clang-tidy` 18 on the new source files | 32 findings, corrected afterwards |
 
-What changed after that run: the corrections of these findings, a shorter network check with the same patterns, and one more test (a batch whose manifest names no collector). **Second run, on the committed code: NOT RUN yet.**
+What changed after that run: the corrections of these findings, a shorter network check with the same patterns, one more test (a batch whose manifest names no collector), and a correction in the schema reader of the vault: a pattern counts as a 64-bit number only when the whole text is one, so that the names of scopes in a report can be checked against the contract. **Second run, on the committed code: NOT RUN yet.**
 
 ## 3. The alteration suite
 

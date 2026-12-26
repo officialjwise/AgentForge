@@ -128,12 +128,8 @@ TEST_F(VerifierTest, TheReportFitsItsContract) {
     const auto report = verify(exported(mode), trust(), strict());
     ASSERT_TRUE(report.scopes.has_value());
     EXPECT_FALSE(report.scopes->empty());
-    // Without the scopes: the vault's schema reader takes the number at the end of a scope's name
-    // for the whole text. Their form is tested where the library makes them (Phase 2A).
-    auto unscoped = report;
-    unscoped.scopes.reset();
     EXPECT_EQ(
-        forensics::testing::schema_problem(evidence::report_to_json(unscoped),
+        forensics::testing::schema_problem(evidence::report_to_json(report),
                                            "schemas/evidence/verification-report.v1.schema.json"),
         "");
   }
