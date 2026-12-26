@@ -663,13 +663,14 @@ TEST_F(AlterationTest, EveryCaseIsFoundWithItsReason) {
 
 /// A time that is changed in one place only contradicts the others.
 TEST_F(AlterationTest, ATimeChangedInOneLedgerIsReported) {
+  sources_->advance(60);  // Then the change is larger than what the verifier allows for.
   BundleEditor editor(honest_bundle(), vault_->keys());
   backdate(editor, batch(1), false);
   const auto report = verify(editor.bundle(), trust(), lenient());
   const auto found = with(report, ReasonCode::ordering_inconsistent);
   ASSERT_EQ(found.size(), 1U) << problems(report);
   EXPECT_EQ(found.front().check, "arrival_times");
-  EXPECT_NE(found.front().detail.find("in the custody ledger 2026-03-01T12:00:00Z"),
+  EXPECT_NE(found.front().detail.find("in the custody ledger 2026-03-01T12:01:00Z"),
             std::string::npos)
       << found.front().detail;
   EXPECT_EQ(verify(editor.bundle(), trust(), strict()).verdict, testing::Verdict::incomplete);

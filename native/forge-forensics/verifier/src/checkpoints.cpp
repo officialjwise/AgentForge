@@ -55,7 +55,7 @@ Checkpoints Checkpoints::check(const Examination& examination, const EvidenceLog
   checkpoints.written_ = log.checkpoints;
   checkpoints.add_signatures(examination);
   checkpoints.compare_with_log(examination, log);
-  checkpoints.compare_with_custody(examination, log, custody);
+  compare_with_custody(examination, log, custody);
   checkpoints.compare_with_pins(examination, log);
   return checkpoints;
 }

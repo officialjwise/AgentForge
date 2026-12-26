@@ -341,7 +341,9 @@ TEST_F(VerifierTest, RecordsObservedAfterTheyArrivedAreOneFinding) {
 
 TEST_F(VerifierTest, ASilentCollectorIsReported) {
   fill();
-  sources_->advance(181);
+  const auto& source = first_.source();
+  ASSERT_TRUE(ingestor_->heard(source.submitter(), source.stream(), 10'000));
+  sources_->advance(31);
   ASSERT_TRUE(ingestor_->check_heartbeats());
   ASSERT_FALSE(entries("heartbeat_missing").empty());
   const auto report = verify(exported(), trust(), lenient());
@@ -727,7 +729,6 @@ TEST_F(VerifierTest, AnOriginalIsNotWithheldForNothing) {
   bundle.files.erase(original);
   change_manifest(bundle, [&path](evidence::exports::ExportManifest& manifest) {
     std::erase_if(manifest.files, [&path](const auto& file) { return file.path == path; });
-    --manifest.batch_count;
     manifest.withheld = {{.reason = "partly_outside_export",
                           .batch_count = 1,
                           .batch_ids = {SimulatedSource::batch_id(1)}}};
