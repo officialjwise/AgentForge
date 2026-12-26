@@ -966,6 +966,7 @@ The nine threats of [prompt 02a](../../prompts/02a-evidence-envelope-integrity.m
 - **The clock fields of the envelope are provisional** (ADR-0026 section 3).
 - **ADR-0024, ADR-0025 and ADR-0026 are Proposed**, and Phase 2A has no final acceptance.
 - **Lab step 32 is FAIL** in the Phase 2A evidence record; it is not hidden by this section.
+
 ## 10L. Phase 3B: the API's side of the vault connection
 
 This section covers the client with which the customer API asks the evidence vault ([ADR-0052](../adr/ADR-0052-reading-evidence-through-the-vault.md)). It refines TB-16 from the side of the caller; section 10I has the side of the vault. "Implemented" means built and tested against a made-up vault on development machines and in CI. **No real vault is connected.** Files are in `services/api-gateway/test`: `integration/vault.test.ts` where nothing else is named.
