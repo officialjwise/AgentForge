@@ -47,6 +47,7 @@ test/unit        without services
 test/integration with PostgreSQL and NATS
 test/administration the same, for the administration
 test/live        with Keycloak and the mail catcher as well
+test/joint       with the process of a real evidence vault that holds made-up data; only when named
 ```
 
 ## What happens to a request

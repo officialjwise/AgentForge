@@ -1,0 +1,445 @@
+// The API and the evidence vault as two real processes, with made-up evidence. What counts here: nothing is
+// shown without the vault's record of its release and ours of the outcome, to nobody without the right,
+// and whatever happens to the vault, the answer is evidence or a clear refusal.
+import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { external, internal } from "../../src/common/ids";
+import { Statements } from "../../src/modules/evidence/statements";
+import { EvidenceVault } from "../../src/vault/client";
+import { read, type Json } from "../../src/vault/document";
+import { signer } from "../../src/vault/keys";
+import { run } from "../../src/vault/program";
+import { lifetime, signed, type Question } from "../../src/vault/request";
+import type { Terms } from "../../src/vault/scope";
+import { quiet, waitFor, type Answer, type Asker } from "../integration/setup";
+import {
+  about,
+  accesses,
+  api,
+  compared,
+  control,
+  ending,
+  facts,
+  ledger,
+  question,
+  relay,
+  started,
+  tried,
+  type Ours,
+  type Place,
+} from "./vault";
+const said = (a: Answer) => [a.status, a.code];
+const missing = [404, "resource.not_found"],
+  silent = [503, "evidence.store_unavailable"];
+const rounds = Number(process.env.VAULT_ROUNDS ?? 10);
+// A refusal says that nothing can be said, and that asking again can help.
+function saysNothing(a: Answer) {
+  assert.deepEqual(said(a), silent, JSON.stringify(a.json));
+  assert.ok(a.json.retryable && !("data" in a.json) && !/evd_|cus_/.test(JSON.stringify(a.json)));
+}
+
+test("the API and the vault as two processes", { skip: !!facts.damaged_tenant }, async (t) => {
+  const { f, vault, places, register, inquiry, role, ready } = await started(t),
+    [p, other] = places as [Place, Place];
+  assert.ok(other, "Two organizations are needed");
+  // Whatever a test did to it, the next one finds it running.
+  t.afterEach(async () => {
+    await control("thaw").catch(() => undefined);
+    await control("start").catch(() => undefined);
+    await ready();
+  });
+  const get = (w: Place, path: string, as: Asker = w.owner.as) => as("GET", w.home + path),
+    last = async (w: Place) => (await accesses(f, w)).at(-1)!,
+    terms = async (case_id: string) =>
+      (
+        await f.beyond("SELECT * FROM control.case_scopes WHERE case_id=$1 ORDER BY revision", [
+          internal("case", case_id),
+        ])
+      ).at(-1) as Terms;
+  // Everything that a list holds, page by page.
+  async function all(w: Place, path = "/evidence?limit=100") {
+    const ids: string[] = [];
+    let cursor = "";
+    do {
+      const a = await get(w, path + cursor);
+      assert.equal(a.status, 200, JSON.stringify(a.json));
+      for (const e of a.json.data) {
+        assert.equal(e.source_id, w.held.collector_id);
+        ids.push(e.evidence_id);
+      }
+      cursor = a.json.page.has_more ? "&cursor=" + a.json.page.next_cursor : "";
+    } while (cursor);
+    assert.equal(new Set(ids).size, ids.length);
+    return ids;
+  }
+  // The vault stands still while somebody asks and something changes. Then it answers, to somebody who
+  // may not have the right any more.
+  async function meanwhile(w: Place, ask: () => Promise<Answer>, change: () => Promise<unknown>) {
+    const before = (await accesses(f, w)).length;
+    await control("freeze");
+    let pending;
+    try {
+      pending = ask();
+      await waitFor(async () => (await accesses(f, w)).length > before, 3000);
+      await change();
+    } finally {
+      await control("thaw");
+    }
+    return pending;
+  }
+  // Asks without the API, so there is no record on our side. Gives the code of the refusal.
+  async function directly(asked: Question) {
+    tried.add(asked.access_id);
+    const o = await vault.ask(asked);
+    return o.served ? "served" : o.code;
+  }
+  const phases = (w: Place, a: Ours) => about(ledger(w.tenant_id), a.access_id).map((e) => e.phase);
+
+  await t.test("a case that the vault does not know shows nothing", async () => {
+    // Our side believes that it was registered.
+    saysNothing(await get(p, "/evidence"));
+    assert.equal(ending(await last(p)), "refused case_not_registered exited 3");
+    for (const w of places) await register(w, w.case_id);
+    assert.equal((await get(p, "/evidence")).status, 200);
+  });
+
+  await t.test("every kind of read, with its records on both sides", async () => {
+    const id = p.held.an_evidence_id;
+    for (const [path, operation] of [
+      ["/evidence", "evidence.list"],
+      ["/evidence/" + id, "evidence.get"],
+      [`/evidence/${id}/raw`, "evidence.get_raw"],
+      ["/custody", "custody.history"],
+      ["/custody?evidence_id=" + id, "custody.history"],
+    ] as const) {
+      const a = await get(p, path);
+      assert.equal(a.status, 200, path + JSON.stringify(a.json));
+      const mine = await last(p);
+      assert.deepEqual([mine.operation, ending(mine)], [operation, "completed null exited 0"]);
+      assert.deepEqual(phases(p, mine), ["release_attempted", "release_completed"]);
+    }
+    // The history of a record names the access that read it a moment ago.
+    const history = await get(p, "/custody?limit=100&evidence_id=" + id);
+    const reads = (await accesses(f, p)).filter((a) => a.evidence_ids?.includes(id));
+    assert.ok(reads.length >= 2);
+    for (const { access_id } of reads)
+      assert.ok(history.json.data.some((e: { access_id: string }) => e.access_id === access_id));
+  });
+  await t.test("the list is complete, for each organization its own", async () => {
+    const lists: Set<string>[] = [];
+    for (const w of places) {
+      const ids = await all(w);
+      assert.equal(ids.length, w.held.records + (w.held.later_records ?? 0));
+      assert.ok(ids.includes(w.held.an_evidence_id));
+      lists.push(new Set(ids));
+    }
+    assert.ok([...lists[0]!].every((id) => !lists[1]!.has(id)));
+  });
+
+  await t.test("nothing of another organization, whichever way it is asked for", async () => {
+    const before = ledger(other.tenant_id).length,
+      theirs = other.held.an_evidence_id;
+    // Its case does not exist for a stranger, and its records do not exist in one's own case.
+    for (const path of ["/evidence", "/evidence/" + theirs, "/custody"])
+      assert.deepEqual(said(await get(other, path, p.owner.as)), missing);
+    for (const path of ["", "/raw"]) {
+      assert.deepEqual(said(await get(p, `/evidence/${theirs}${path}`)), missing);
+      const mine = await last(p);
+      assert.equal(ending(mine), "refused not_found exited 3");
+      assert.deepEqual(phases(p, mine), ["release_refused"]);
+      assert.ok(mine.refusal_custody_id);
+    }
+    // The history of a record that is not in the case says nothing about it either.
+    const history = await get(p, "/custody?evidence_id=" + theirs);
+    assert.ok(history.status !== 200 || !history.json.data.length, JSON.stringify(history.json));
+    // A source of another organization in one's own scope finds nothing.
+    const wide = await inquiry(p, { source_ids: [p.held.collector_id, other.held.collector_id] });
+    assert.equal((await all(wide)).length, p.held.records + (p.held.later_records ?? 0));
+    // Nor does it help if this service itself mixes the two up.
+    const scope = await terms(p.case_id);
+    for (const [tenant_id, case_id] of [
+      [other.tenant_id, p.case_id],
+      [p.tenant_id, other.case_id],
+    ] as const) {
+      const code = await directly(question({ tenant_id }, case_id, scope));
+      assert.equal(code, "case_not_registered");
+    }
+    assert.equal(ledger(other.tenant_id).length, before);
+  });
+
+  await t.test("a scope with an end shows nothing from after it", async (t) => {
+    if (!facts.split_at_utc) return t.skip("nothing was stored later");
+    const early = await inquiry(p, { ingested_until: facts.split_at_utc }),
+      late = p.held.a_later_evidence_id!;
+    const ids = await all(early);
+    assert.equal(ids.length, p.held.records);
+    assert.ok(!ids.includes(late));
+    assert.deepEqual(said(await get(early, "/evidence/" + late)), missing);
+    assert.equal(ending(await last(early)), "refused not_found exited 3");
+    // A filter cannot reach further than the scope.
+    const far = "/evidence?limit=100&ingested_until=2100-01-01T00:00:00Z";
+    assert.equal((await all(early, far)).length, p.held.records);
+    // Narrower while the vault is answering: what it gives is not shown.
+    const whole = await inquiry(p);
+    const narrow = {
+      ...{ purpose: "exercise", source_ids: [p.held.collector_id] },
+      ...{ ingested_until: facts.split_at_utc, reason: "Too much" },
+    };
+    const a = await meanwhile(
+      whole,
+      () => get(whole, "/evidence/" + late),
+      async () => {
+        const r = await p.owner.as("PUT", whole.home + "/scope", { body: narrow, revision: 1 });
+        assert.equal(r.status, 200, JSON.stringify(r.json));
+      },
+    );
+    saysNothing(a);
+    const mine = await last(whole);
+    assert.equal(ending(mine), "refused scope_changed exited 0");
+    assert.deepEqual(phases(whole, mine), ["release_attempted", "release_completed"]);
+    // Until the vault knows the new scope, it is not asked. Afterwards the record is gone.
+    saysNothing(await get(whole, "/evidence"));
+    assert.equal(ending(await last(whole)), "refused scope_unconfirmed null null");
+    await register(whole, whole.case_id);
+    assert.deepEqual(said(await get(whole, "/evidence/" + late)), missing);
+    assert.equal((await get(whole, "/evidence/" + p.held.an_evidence_id)).status, 200);
+    // The vault refuses the old scope by itself.
+    const old = { ...(await terms(whole.case_id)), ...{ revision: 1, ingested_until: null } };
+    assert.equal(await directly(question(p, whole.case_id, old)), "scope_stale");
+  });
+
+  await t.test("a closed case shows no evidence, also when it closes in between", async () => {
+    const q = await inquiry(p);
+    const a = await meanwhile(
+      q,
+      () => get(q, "/evidence"),
+      async () => {
+        const r = await p.owner.as("POST", q.home + "/close", { body: { reason: "Done" } });
+        assert.equal(r.status, 200, JSON.stringify(r.json));
+      },
+    );
+    assert.deepEqual([...said(a), a.json.reason], [409, "resource.conflict", "case_closed"]);
+    const mine = await last(q);
+    assert.equal(ending(mine), "refused case_closed exited 0");
+    assert.deepEqual(mine.evidence_ids, []);
+    // The vault's record of the release stands. Ours says that nobody saw it.
+    assert.deepEqual(phases(q, mine), ["release_attempted", "release_completed"]);
+    for (const path of ["/evidence", "/evidence/" + p.held.an_evidence_id])
+      assert.deepEqual(said(await get(q, path)), [409, "resource.conflict"]);
+    // Who read what stays readable, as soon as the vault knows that the case is closed.
+    saysNothing(await get(q, "/custody"));
+    await register(q, q.case_id);
+    assert.equal((await get(q, "/custody")).status, 200);
+    assert.deepEqual(said(await get(q, "/evidence")), [409, "resource.conflict"]);
+  });
+
+  await t.test("whoever loses the right to ask sees nothing, also in between", async (t) => {
+    const url = "/evidence/" + p.held.an_evidence_id,
+      q = await inquiry(p);
+    const colleague = async () => {
+      const who = await f.join(p, await f.person(), "member");
+      await role(p, q.case_id, who, "case_viewer");
+      assert.equal((await get(q, url, who.as)).status, 200);
+      return who;
+    };
+    const update = (text: string, id: string) => () => f.beyond(text, [id]);
+    for (const [name, table, change, back] of [
+      [
+        "the role is taken away",
+        "role",
+        "UPDATE control.role_grants SET revoked_at=now(),revoked_by=granted_by WHERE principal_id=$1",
+        null,
+      ],
+      [
+        "the account is disabled",
+        "user",
+        "UPDATE control.users SET status='disabled' WHERE id=$1",
+        null,
+      ],
+      [
+        "the customer is suspended",
+        "tenant",
+        "UPDATE control.tenants SET status='suspended' WHERE id=$1",
+        "UPDATE control.tenants SET status='active' WHERE id=$1",
+      ],
+    ] as const)
+      await t.test(name, async () => {
+        const who = await colleague(),
+          id = table === "tenant" ? p.tenant : who.id;
+        let a: Answer, lost: Ours;
+        try {
+          a = await meanwhile(q, () => get(q, url, who.as), update(change, id));
+          lost = await last(q);
+        } finally {
+          if (back) await update(back, id)();
+        }
+        assert.deepEqual(said(a), missing, JSON.stringify(a.json));
+        assert.ok(!JSON.stringify(a.json).includes(p.held.an_evidence_id));
+        assert.equal(ending(lost), "refused access_ended exited 0");
+        assert.deepEqual(phases(q, lost), ["release_attempted", "release_completed"]);
+        // The next request does not reach the vault.
+        const n = ledger(p.tenant_id).length;
+        if (!back) assert.notEqual((await get(q, url, who.as)).status, 200);
+        assert.equal(ledger(p.tenant_id).length, n);
+      });
+  });
+
+  await t.test("nobody but the two services is heard, and nobody twice", async () => {
+    const scope = await terms(p.case_id),
+      n = ledger(p.tenant_id).length;
+    const send = async (bytes: Uint8Array) => {
+      const args = ["call", "--socket", api.socket, "--wait-seconds", "8"];
+      const { exit, output } = await run(api.program, args, bytes, 8000);
+      const answer = read(output) as { [name: string]: Json } & {
+        readonly error: { readonly code: string } | null;
+      };
+      return { exit, answer, code: answer.error?.code };
+    };
+    const ask = (): Question => question(p, p.case_id, scope);
+    const strange = generateKeyPairSync("ed25519").privateKey;
+    // A key that nobody enrolled, under any name, and each key of ours under another name.
+    for (const by of [
+      signer(external("svc"), strange),
+      signer(api.signer.service, strange),
+      signer(relay.signer.service, api.signer.key),
+      signer(api.signer.service, relay.signer.key),
+    ]) {
+      const { exit, code, answer } = await send(signed(api.vault, by, ask()));
+      assert.deepEqual([exit, code, answer.access_id], [3, "caller_not_authenticated", null]);
+    }
+    const stranger = new EvidenceVault({ ...api, signer: signer(external("svc"), strange) }, quiet);
+    await stranger.look();
+    const o = await stranger.ask(ask());
+    assert.deepEqual([o.served, !o.served && o.code], [false, "caller_not_authenticated"]);
+    // Too late, for another vault, and with one letter changed after signing.
+    const late = await send(signed(api.vault, api.signer, ask(), Date.now() - lifetime));
+    assert.deepEqual([late.exit, late.code], [3, "request_expired"]);
+    const elsewhere = await send(signed("another-vault", api.signer, ask()));
+    assert.equal(elsewhere.exit, 3);
+    const text = signed(api.vault, api.signer, ask()).toString();
+    const changed = await send(Buffer.from(text.replace('"limit":5', '"limit":6')));
+    assert.equal(changed.exit, 3);
+    assert.equal(ledger(p.tenant_id).length, n);
+    // The same document a second time. The first one counts.
+    const mine = ask(),
+      once = signed(api.vault, api.signer, mine);
+    tried.add(mine.access_id);
+    assert.equal((await send(once)).exit, 0);
+    const again = await send(once);
+    assert.deepEqual([again.exit, again.code], [3, "request_replayed"]);
+    assert.deepEqual(
+      about(ledger(p.tenant_id), mine.access_id).map((e) => e.phase),
+      ["release_attempted", "release_completed"],
+    );
+  });
+
+  await t.test("a vault that was stopped, and that stands still", async () => {
+    await control("stop");
+    for (const path of ["/evidence", "/evidence/" + p.held.an_evidence_id, "/custody"]) {
+      saysNothing(await get(p, path));
+      assert.equal(ending(await last(p)), "failed vault_unreachable exited 2");
+    }
+    // Everything else goes on.
+    assert.equal((await fetch(f.baseUrl + "/readyz")).status, 200);
+    assert.equal((await get(p, "")).status, 200);
+    await control("start");
+    await ready();
+    assert.equal((await get(p, "/evidence")).status, 200);
+    await control("freeze");
+    const from = performance.now(),
+      a = await get(p, "/evidence");
+    const waited = performance.now() - from;
+    await control("thaw");
+    saysNothing(a);
+    const mine = await last(p);
+    assert.match(ending(mine), /^unknown (call_stopped our_limit null|call_ended exited 1)$/);
+    assert.ok(waited < 9500, String(waited));
+    // It is told that nobody knows how this ended, or it knows better itself.
+    assert.ok(mine.due);
+    await ready();
+    assert.equal((await get(p, "/evidence")).status, 200);
+  });
+
+  await t.test(`killed ${rounds} times while people read`, async (t) => {
+    const ways = ["/evidence", "/evidence?limit=100", "/custody"];
+    const seen: Record<string, number> = {};
+    for (let round = 0; round < rounds; round++) {
+      const pending: Promise<Answer>[] = [];
+      let gone = false;
+      // Both organizations ask without a pause until it is gone.
+      const crash = delay(round * 7).then(() => control("crash"));
+      void crash.then(() => (gone = true));
+      for (let i = 0; !gone && i < 200; i++) {
+        pending.push(get(places[i % 2]!, ways[i % ways.length]!));
+        await delay(5);
+      }
+      await crash;
+      for (const a of await Promise.all(pending)) if (a.status !== 200) saysNothing(a);
+      await control("start");
+      // It listens, and has not verified everything yet.
+      const early = await get(p, "/evidence");
+      if (early.status !== 200) saysNothing(early);
+      await ready();
+      assert.equal((await get(p, "/evidence")).status, 200);
+    }
+    for (const w of places)
+      for (const a of await accesses(f, w)) {
+        const how = ending(a);
+        seen[how] = (seen[how] ?? 0) + 1;
+      }
+    t.diagnostic("how the calls ended: " + JSON.stringify(seen));
+    // Otherwise it was never killed in the middle of a call, and this test says nothing.
+    assert.ok(Object.keys(seen).some((how) => /^unknown call_ended/.test(how)));
+  });
+
+  await t.test("how long a read takes here, as measured", async (t) => {
+    for (const path of [
+      "/evidence",
+      "/evidence?limit=100",
+      "/evidence/" + p.held.an_evidence_id,
+      "/custody",
+    ]) {
+      const from = (await accesses(f, p)).length;
+      for (let i = 0; i < 20; i++) assert.equal((await get(p, path)).status, 200);
+      const taken = (await accesses(f, p))
+        .slice(from)
+        .map((a) => a.duration_ms!)
+        .sort((a, b) => a - b);
+      assert.equal(taken.length, 20);
+      const what = path.replace(p.held.an_evidence_id, "{id}");
+      t.diagnostic(`${what}: median ${taken[10]} ms, longest ${taken[19]} ms, 20 reads`);
+    }
+  });
+
+  await t.test("the two histories fit, record by record", async (t) => {
+    // What nobody knows is told to the vault, at the time when the product does it.
+    const telling = f.app.get(Statements);
+    await waitFor(async () => {
+      await telling.tell();
+      for (const w of places) if ((await accesses(f, w)).some((a) => a.due)) return false;
+      return true;
+    }, 90000);
+    for (const w of places) {
+      const pairs = await compared(f, w);
+      t.diagnostic(`${w === p ? "first" : "second"} organization: ${JSON.stringify(pairs)}`);
+    }
+    // Also after a restart, when it has read its own records again.
+    await control("stop");
+    await control("start");
+    await ready();
+    for (const w of places) await compared(f, w);
+  });
+  await t.test("the log names no evidence, no key and no session", () => {
+    const log = f.lines.join("");
+    assert.match(log, /evidence\.vault_call/);
+    for (const text of [
+      p.held.an_evidence_id,
+      p.owner.principal.sessionRef!,
+      api.signer.key.export({ format: "jwk" }).d!,
+      api.socket,
+    ])
+      assert.ok(!log.includes(text), text.slice(0, 8));
+  });
+});
