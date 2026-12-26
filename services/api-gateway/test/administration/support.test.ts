@@ -144,7 +144,8 @@ test("support reads what a customer agreed to, and both trails say so", async (t
   ]);
   assert.ok(!JSON.stringify(row).includes(pass));
   assert.equal(row!.session_id, sunny.principal.webSession);
-  assert.ok(row!.expires_at.getTime() - Date.now() <= 15 * minute);
+  // Both times are the database's. The clock of this computer can be behind it.
+  assert.ok(row!.expires_at.getTime() - row!.created_at.getTime() <= 15 * minute);
   // Everything that was agreed to, and only that.
   const access = await visit(c, pass, "/access");
   assert.equal(access.status, 200, JSON.stringify(access.json));

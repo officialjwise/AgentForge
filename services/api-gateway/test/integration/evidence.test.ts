@@ -174,6 +174,8 @@ test("evidence", async (t) => {
         policy_version: e!.policy_version,
         correlation_id: a.headers["x-request-id"] ?? e!.correlation_id,
         requested_at: "",
+        // This store is no process of its own.
+        vault_id: null,
         outcome: "completed",
         code: null,
         record_count: 1,

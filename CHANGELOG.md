@@ -6,6 +6,118 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, thirteenth slice: Settings → API Access in the live app
+
+- On an organization's page, Settings → API Access opens with `service_identity.read` and lists
+  the organization's service identities: kind, client ID, credential, when it was issued, its
+  actions and its status.
+- With `service_identity.manage`, a new key gets a name, a kind and its actions, exactly the
+  contract's lists. It has either a client secret or the program's own public key (EC P-256), and a
+  pasted private key is refused before anything is sent. The answer is shown once: the secret is
+  kept only in the panel's memory until it is dismissed. A repeated request says the secret was
+  already shown, and a key-based identity never has one.
+- Rotating a credential and disabling an identity each ask first. A rotation shows the new client ID
+  once, and a disabled identity stays listed. The key policy has no source on the server, so it is
+  not drawn.
+
+### Phase 3D-4, twelfth slice: Settings → Usage in the live app
+
+- On an organization's page, Settings → Usage opens with `entitlement.read`. It shows what
+  `GET /api/v1/orgs/{org_id}/entitlements` sends, in the approved groups: This period for metered
+  items (there are none yet), Included in your plan for seats, projects, service identities and
+  cases, and Breakdown, marked Planned.
+- Only a measured count is written as a number. Unknown or unavailable usage never reads as zero,
+  and an unknown limit never reads as none or unlimited. A count over its limit is said. There are
+  no sample figures and no amounts.
+
+### Phase 3D-4, eleventh slice: Settings → General in the live app
+
+- On an organization's page, Settings → General opens with `setting.read`. It shows the
+  organization's settings from `GET /api/v1/orgs/{org_id}/settings` in the approved groups:
+  Organization defaults (invitation expiry) and Security policy (who needs a second factor, the
+  longest session, idle sign-out, and how long a second factor counts as fresh).
+- Limits, units, defaults, descriptions, who may change each setting and whether it is locked come
+  from the server's items. A key the app has no words for is still shown, by its key.
+- One Save sends each changed setting with `PUT …/settings/{key}` against that setting's own
+  revision. A value outside the server's limits is not sent. A value looser than the platform allows
+  (`exceeds_restriction`) is reported beside its setting. Another administrator's save (412) offers
+  the latest values. A security change that needs a recent second factor offers that sign-in, and
+  the change is not sent. "Use inherited value" goes back to the platform's value.
+- The workspace type and the Always on list are not drawn in the live app, and Settings search
+  leaves them out.
+
+### Phase 4A: the runtime broker, its worker and two backends (2026-12-25)
+
+- `services/sandbox-manager`, the first Go code of the platform: a broker that starts, stops, resumes and
+  cleans up runs in workspaces, a worker that carries them out, and `runtimectl` for trying it by hand. The
+  broker stores every step before it acts. After a crash or a lost connection it asks the worker what
+  happened, and it never starts a program a second time to find out.
+- **Nothing is isolated yet.** The local backend starts ordinary programs with the rights of the user. It
+  takes trusted, synthetic work only, somebody has to name it, and the broker refuses every environment but
+  `dev` and `test`. Containers come with Phase 4C.
+- `packages/protobuf` and `packages/contracts/runtime`: the contracts between broker, worker and callers, and
+  the formats of the runtime events. One suite of tests is put to every backend.
+- A run whose program nobody can reach after a crash is shown as unknown and needing attention, never as
+  stopped or finished, and its workspace is blocked. A time limit that also works then, and a way for a
+  person to settle such a run, are required for Phase 4B.
+- Two corrections after the merge: a run no longer starts when its decision ends while the broker waits for
+  the database, and a run that has waited for a long time no longer fails at the first short break of the
+  connection to its backend.
+- It is merged and not accepted. It does not run against the shared development database and NATS yet, and
+  it was not run on ARM64 Linux. [Results and limits](docs/planning/handoffs/2026-12-24-phase-4a-backend-contract.md),
+  [ADR-0051](docs/adr/ADR-0051-runtime-rpc-and-module-layout.md) (Proposed).
+
+### Traceability of Phase 2A: vetted cryptography and named tests (2026-12-26)
+
+- Records only. The row of NFR-SEC-002 names the Phase 2A code, the tests of the key and signature rules and
+  a dependency review: OpenSSL is the only cryptographic library in `native/evidence-integrity`, with no
+  hand-written primitive. Its Phase 2A part is In progress; keys in production come later.
+- The rows of FR-FOR-001, NFR-FOR-001 and FR-EVD-004 name their tests.
+- FR-PRV-001 stays Planned and says what exists for evidence: a raw reference needs authorization, and
+  the development vault always writes null. The platform-wide default was not part of Phase 2A.
+- The coverage table counts the 2A rows by status: 4 Implemented, 7 In progress, 2 Planned.
+
+### The API's side of the vault connection (2026-12-25)
+
+- The customer API can ask an evidence vault: one signed request, one answer, and nothing is shown
+  without the vault's custody record and the API's own record of the outcome. **No real vault is
+  connected.** It is tested against a made-up one, and by default the settings name none.
+- A vault that is slow, busy, stopped or not verified for more than 26 hours ends in the same clear
+  refusal, 503 `evidence.store_unavailable`. A call is ended after 8 seconds and never repeated.
+- When nobody knows how a release ended, the record says so, and a job tells the vault.
+- `pnpm evidence:keys` makes the keys for a workstation. Six new settings, `EVIDENCE_*`; with those of
+  staging or production the API refuses to start when they name a vault. Migration 0025.
+  [ADR-0052](docs/adr/ADR-0052-reading-evidence-through-the-vault.md) has the decisions and what is
+  still missing.
+
+### Two more tests of the evidence vault, and the records of Phase 2A (2026-12-25)
+
+- Tests only. A value that stands in for "unknown" is refused when evidence arrives, and a source cannot put
+  a reference to raw evidence into a record of the vault.
+- The records of Phase 2A said that nothing checks this at ingestion yet. They now say what Phase 2B does.
+- The register entries DC-EVD-010, 012, 014 and 015 say the same. The custody of production keys (OD-07), and
+  with it DC-ADM-005, is due before production instead of before the 2A gate; it does not block development.
+
+### Phase 3D-4, tenth slice: the workspace frame and Projects in the live app
+
+- Every page under `/{org}` shares the workspace frame of the approved design: the sidebar and the
+  top bar stay while the pages change. The sidebar has Projects, the organization's active projects
+  and the account menu; the other entries arrive with the services behind them.
+- `/{org}` is the start page: the organization's status, the platform's notices, then its projects
+  or the first steps. Connecting a repository and describing a task are marked Planned.
+- `/{org}/projects` lists the projects the person can see, with search and status through the API
+  and further pages on request. `/{org}/projects/new` creates one, private by default, with one
+  `Idempotency-Key` per body; a taken or reserved address is said at its field.
+- `/{org}/projects/{address}` is a project: its details, changes with `If-Match`, archive and
+  restore, the people with a project role and the environments, each following the project's own
+  `permissions`. A project somebody may not see shows the same page as one that does not exist.
+  An archived project is read-only. Environment health, address and region say "not available
+  yet", never sample values. Repositories, tasks, changes, tests and deployments are marked Planned.
+- Project addresses are in the links, as in the server's e-mails; `new` is reserved for the form.
+- The reserved addresses are the contract's list, the same one the API checks. The account menu's
+  "Switch organization" leaves out an organization at such an address, which can't open here; the
+  page for choosing one lists it with a note.
+
 ### Three more cases of a staff reset (2026-12-25)
 
 - Tests only. `live/staff.test.ts` now also covers a setup link that nobody had opened before the
@@ -435,7 +547,6 @@ database role and contract, with no graphical interface.
 
 ### Phase 2B foundation: contracts and pure rules of the evidence vault (not a completed phase)
 
-
 - **ADR-0040** is accepted for the development implementation of the evidence vault, under the
   conditions it lists. Acceptance for production is separate.
 - **Transport codec in its own library.** `native/event-processing` holds the frame and message codec
@@ -449,6 +560,28 @@ database role and contract, with no graphical interface.
 - **Export bundle.** Manifest and proof schemas, the ledger excerpts and their rules.
 - Three fuzz harnesses with replayed corpora. Results and limits are in
   [the Phase 2B evidence record](docs/evidence/phase-2b/README.md).
+
+### Phase 2A: evidence envelope and integrity library (2026-12-22; PR #21, merge `cdbef49`)
+
+A C++20 library, `native/evidence-integrity`, and versioned contracts for evidence that a source
+signs and an investigator can check offline. A development baseline, not finally accepted. ADR-0024,
+ADR-0025 and ADR-0026 are Proposed.
+
+- **Canonical form and hashing:** the profile `agentforge-jcs-1` (RFC 8785 with stricter input and
+  limits), SHA-256 with one framed tag per object type, and Merkle trees of the RFC 9162 shape
+  (ADR-0024).
+- **Signatures and keys:** Ed25519 through OpenSSL, key IDs bound to the algorithm, key records
+  with purpose and owner, and verification policy v1 for submission and historical checks, with
+  rotation, retirement and revocation (ADR-0025). Test keys only; production keys, key custody and
+  the outside anchor are decided before production.
+- **Envelope, chains and checkpoints:** evidence envelope schema 1.0, source records, per-stream
+  record chains, signed batch manifests, signed checkpoints, a local development anchor that is
+  never independent, and reports that say what a gap can and cannot mean (ADR-0026). The clock
+  fields are provisional.
+- **Checks:** golden and negative vectors, the same bytes from C++ on macOS and Linux and from a
+  TypeScript cross-check, fuzz targets, property and security tests. Threats G-01 to G-09 are in
+  section 10K of the threat model. The record of what ran, lab step 32 (FAIL) included, is
+  `docs/evidence/phase-2a/README.md`.
 
 ### Phase 2A corrections: placeholder values, raw references, correlation examples (2026-12-23)
 

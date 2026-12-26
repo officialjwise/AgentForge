@@ -130,23 +130,23 @@ Checked one by one against the schemas, not the prose (private script; summary h
 | Operation | Forge Web use | Status |
 |---|---|---|
 | `GET/POST /orgs/{org_id}/projects`, `GET .../projects/{project_id}` | Projects list, create, detail | drawn |
-| `PATCH .../projects/{project_id}` | Edit name, description, visibility | not drawn |
-| `POST .../archive`, `POST .../restore` | Archive and restore | partial: restore drawn on the project page (S5, S10); archive not drawn |
-| `GET .../projects/{project_id}/members`, `PUT/DELETE .../members/{user_id}` | Project access (409 `archived`) | not drawn |
+| `PATCH .../projects/{project_id}` | Edit name, description, visibility | live app: the project page (`If-Match`, 412) |
+| `POST .../archive`, `POST .../restore` | Archive and restore | live app: both on the project page; the preview draws restore (S5, S10) |
+| `GET .../projects/{project_id}/members`, `PUT/DELETE .../members/{user_id}` | Project access (409 `archived`) | live app: the project page; not in the preview |
 | `GET .../environments` | Environments page | partial (C5) |
-| `POST/PATCH/DELETE .../environments[/{environment_id}]` | Create, rename, delete an environment (409 `archived`) | not drawn |
+| `POST/PATCH/DELETE .../environments[/{environment_id}]` | Create, rename, delete an environment (409 `archived`) | live app: the project page; not in the preview |
 
 ### API access, settings, usage, audit
 
 | Operation | Forge Web use | Status |
 |---|---|---|
-| `GET/POST /orgs/{org_id}/service-identities`, `GET .../{id}` | API Access list, create, detail | partial (C2) |
+| `GET/POST /orgs/{org_id}/service-identities`, `GET .../{id}` | API Access list, create, detail | live app: Settings → API Access lists and creates (C2: kind, the contract's actions, a client secret or a public key); no detail page |
 | `PATCH .../{id}` | Rename, change actions | not drawn |
-| `POST .../{id}/rotate` | Rotate: new client ID and secret once; null secret means already shown | drawn (S8): `CredentialResult`, with sample values in the preview |
-| `POST .../{id}/disable` | Revoke | drawn as Revoke (ledger item 14) |
-| `GET /orgs/{org_id}/settings`, `PUT .../settings/{key}` | General and Security policy | partial (C3); preview keys without a server side must not appear as working controls in an integrated build |
+| `POST .../{id}/rotate` | Rotate: new client ID and secret once; null secret means already shown | live app: API Access, after a confirmation (S8, `CredentialResult`); the preview shows sample values |
+| `POST .../{id}/disable` | Revoke | live app: API Access, as Disable after a confirmation; the preview draws Revoke (ledger item 14) |
+| `GET /orgs/{org_id}/settings`, `PUT .../settings/{key}` | General and Security policy | live app: Settings → General, the server's five settings (`If-Match` per setting, 412, step-up, `exceeds_restriction`); the preview's keys without a server side are not drawn there (C3) |
 | `GET .../settings/{key}/revisions` | Setting history with reasons (`audit.read`) | not drawn |
-| `GET /orgs/{org_id}/entitlements` | Usage | drawn; only items the server sends |
+| `GET /orgs/{org_id}/entitlements` | Usage | live app: Settings → Usage, only the items the server sends; unknown and unavailable usage never read as zero |
 | `GET /orgs/{org_id}/audit-events` | Recent Activity (filters `outcome`, `action`, `actor_id`, `target_id`, `from`, `to`) | partial: the page has no filters and reads sample activity |
 | `GET .../audit-events/verification` | Check the audit hash chain | not drawn |
 

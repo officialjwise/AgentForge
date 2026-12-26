@@ -28,6 +28,8 @@ const customers: Readonly<Record<string, Rights>> = {
   project_environments: nothing,
   projects: nothing,
   setting_revisions: nothing,
+  vault_statements: nothing,
+  vault_statements_due: nothing,
   team_members: nothing,
   teams: nothing,
   // Their own audit trails and events. The relay process adds the records of the platform.
