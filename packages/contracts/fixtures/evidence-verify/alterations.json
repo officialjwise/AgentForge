@@ -1,0 +1,410 @@
+{
+  "vector_version": "1",
+  "description": "The controlled alteration suite of the offline verifier (NFR-FOR-002, ADR-0053): what native/forge-forensics/verifier/tests/alteration does to a copy of a bundle that the vault exported, and what the verifier has to say. attacker: whose keys the change needs (anyone: none; export_key; vault_keys: all of the vault's; another_vault and another_collector: a key the reader trusts for somebody else; nobody: no alteration of the bundle). The verdict is the one with warnings allowed, so a case that is only incomplete by default does not count as detected. Every reason has to be in the report. detected false: a known limit, and the test shows that the report names it.",
+  "cases": [
+    {
+      "name": "envelope-byte",
+      "attacker": "anyone",
+      "description": "One byte of an envelope changed",
+      "verdict": "fail",
+      "reasons": [
+        "hash_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "envelope-byte-signed",
+      "attacker": "export_key",
+      "description": "The same, listed and signed again",
+      "verdict": "fail",
+      "reasons": [
+        "hash_mismatch",
+        "field_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "original-byte",
+      "attacker": "anyone",
+      "description": "One byte of a batch as received changed",
+      "verdict": "fail",
+      "reasons": [
+        "hash_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "original-byte-signed",
+      "attacker": "export_key",
+      "description": "The same, listed and signed again",
+      "verdict": "fail",
+      "reasons": [
+        "field_mismatch",
+        "record_missing_in_scope"
+      ],
+      "detected": true
+    },
+    {
+      "name": "original-truncated",
+      "attacker": "anyone",
+      "description": "A batch as received cut short",
+      "verdict": "fail",
+      "reasons": [
+        "hash_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "original-truncated-by-vault",
+      "attacker": "vault_keys",
+      "description": "The same, with the ledger rewritten to match",
+      "verdict": "fail",
+      "reasons": [
+        "malformed"
+      ],
+      "detected": true
+    },
+    {
+      "name": "records-reordered",
+      "attacker": "anyone",
+      "description": "Two records of a batch as received change places",
+      "verdict": "fail",
+      "reasons": [
+        "hash_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "records-reordered-by-vault",
+      "attacker": "vault_keys",
+      "description": "The same, with the ledger rewritten to match",
+      "verdict": "fail",
+      "reasons": [
+        "root_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "record-deleted",
+      "attacker": "anyone",
+      "description": "An envelope removed",
+      "verdict": "fail",
+      "reasons": [
+        "hash_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "record-deleted-signed",
+      "attacker": "export_key",
+      "description": "The same, counted, listed and signed again",
+      "verdict": "fail",
+      "reasons": [
+        "record_missing_in_scope"
+      ],
+      "detected": true
+    },
+    {
+      "name": "record-deleted-and-elided",
+      "attacker": "export_key",
+      "description": "The same, with its ledger entry elided as if it belonged to another case",
+      "verdict": "fail",
+      "reasons": [
+        "record_missing_in_scope"
+      ],
+      "detected": true
+    },
+    {
+      "name": "record-inserted",
+      "attacker": "export_key",
+      "description": "A record that no source signed, listed and signed again",
+      "verdict": "fail",
+      "reasons": [
+        "inclusion_invalid"
+      ],
+      "detected": true
+    },
+    {
+      "name": "record-replayed",
+      "attacker": "export_key",
+      "description": "A record again under a new evidence ID",
+      "verdict": "fail",
+      "reasons": [
+        "replay_detected"
+      ],
+      "detected": true
+    },
+    {
+      "name": "record-of-another-tenant",
+      "attacker": "export_key",
+      "description": "An envelope names another tenant",
+      "verdict": "fail",
+      "reasons": [
+        "tenant_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "bundle-of-another-tenant",
+      "attacker": "export_key",
+      "description": "The manifest and its logs name another tenant",
+      "verdict": "fail",
+      "reasons": [
+        "tenant_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "batch-signed-by-a-stranger",
+      "attacker": "vault_keys",
+      "description": "A batch manifest signed with a key that is not in the trust file",
+      "verdict": "fail",
+      "reasons": [
+        "key_untrusted"
+      ],
+      "detected": true
+    },
+    {
+      "name": "batch-signed-by-another-collector",
+      "attacker": "vault_keys and another_collector",
+      "description": "A batch manifest signed with the trusted key of another collector",
+      "verdict": "fail",
+      "reasons": [
+        "field_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "batch-signature-altered",
+      "attacker": "export_key",
+      "description": "The signature of a batch manifest changed",
+      "verdict": "fail",
+      "reasons": [
+        "signature_invalid"
+      ],
+      "detected": true
+    },
+    {
+      "name": "batch-key-revoked-earlier",
+      "attacker": "nobody",
+      "description": "The trust file revokes the collector's key from before the checkpoint",
+      "verdict": "fail",
+      "reasons": [
+        "key_revoked"
+      ],
+      "detected": true
+    },
+    {
+      "name": "export-signed-by-a-stranger",
+      "attacker": "anyone",
+      "description": "The export manifest signed with a key that is not in the trust file",
+      "verdict": "fail",
+      "reasons": [
+        "key_untrusted"
+      ],
+      "detected": true
+    },
+    {
+      "name": "export-signed-by-another-vault",
+      "attacker": "another_vault",
+      "description": "The export manifest signed with the trusted key of another vault",
+      "verdict": "fail",
+      "reasons": [
+        "field_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "proof-altered",
+      "attacker": "export_key",
+      "description": "An inclusion proof leads elsewhere",
+      "verdict": "fail",
+      "reasons": [
+        "inclusion_invalid"
+      ],
+      "detected": true
+    },
+    {
+      "name": "proof-removed",
+      "attacker": "export_key",
+      "description": "An inclusion proof removed",
+      "verdict": "fail",
+      "reasons": [
+        "inclusion_invalid"
+      ],
+      "detected": true
+    },
+    {
+      "name": "checkpoints-removed",
+      "attacker": "export_key",
+      "description": "Every checkpoint and receipt removed",
+      "verdict": "incomplete",
+      "reasons": [
+        "checkpoint_missing"
+      ],
+      "detected": true
+    },
+    {
+      "name": "receipts-removed",
+      "attacker": "export_key",
+      "description": "Every receipt removed",
+      "verdict": "incomplete",
+      "reasons": [
+        "anchor_missing"
+      ],
+      "detected": true
+    },
+    {
+      "name": "checkpoint-altered",
+      "attacker": "export_key",
+      "description": "The head of a checkpoint changed",
+      "verdict": "fail",
+      "reasons": [
+        "signature_invalid"
+      ],
+      "detected": true
+    },
+    {
+      "name": "ledger-entry-altered",
+      "attacker": "export_key",
+      "description": "A ledger entry says something else",
+      "verdict": "fail",
+      "reasons": [
+        "hash_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "ledger-entry-removed",
+      "attacker": "export_key",
+      "description": "A line of the ledger removed",
+      "verdict": "fail",
+      "reasons": [
+        "chain_break"
+      ],
+      "detected": true
+    },
+    {
+      "name": "ledger-entry-recomputed",
+      "attacker": "export_key",
+      "description": "A ledger entry changed and every hash after it recomputed, without the checkpoint key",
+      "verdict": "fail",
+      "reasons": [
+        "checkpoint_inconsistent"
+      ],
+      "detected": true
+    },
+    {
+      "name": "custody-entry-altered",
+      "attacker": "export_key",
+      "description": "A custody record names another actor",
+      "verdict": "fail",
+      "reasons": [
+        "hash_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "custody-entry-recomputed",
+      "attacker": "export_key",
+      "description": "The same, with every hash after it recomputed and signed with a key that is not trusted",
+      "verdict": "fail",
+      "reasons": [
+        "key_untrusted"
+      ],
+      "detected": true
+    },
+    {
+      "name": "custody-entry-removed",
+      "attacker": "export_key",
+      "description": "A line of the custody ledger removed",
+      "verdict": "fail",
+      "reasons": [
+        "chain_break"
+      ],
+      "detected": true
+    },
+    {
+      "name": "batch-removed",
+      "attacker": "export_key",
+      "description": "A batch and every line about it removed",
+      "verdict": "fail",
+      "reasons": [
+        "chain_break",
+        "sequence_gap_undeclared"
+      ],
+      "detected": true
+    },
+    {
+      "name": "batch-elided",
+      "attacker": "export_key",
+      "description": "A batch removed, and its ledger entries elided as if it belonged to another case",
+      "verdict": "fail",
+      "reasons": [
+        "record_missing_in_scope",
+        "sequence_gap_undeclared"
+      ],
+      "detected": true
+    },
+    {
+      "name": "batch-elided-with-custody",
+      "attacker": "export_key",
+      "description": "The same, with the custody record of its arrival elided too",
+      "verdict": "incomplete",
+      "reasons": [
+        "sequence_gap_undeclared"
+      ],
+      "detected": true
+    },
+    {
+      "name": "scope-narrowed",
+      "attacker": "export_key",
+      "description": "The case scope in the bundle names another source",
+      "verdict": "fail",
+      "reasons": [
+        "hash_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "fields-invented-by-vault",
+      "attacker": "vault_keys",
+      "description": "The vault states another user for a signed event, and its ledger agrees",
+      "verdict": "fail",
+      "reasons": [
+        "field_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "time-backdated-by-vault-pinned",
+      "attacker": "vault_keys",
+      "description": "The vault rewrites when a batch arrived, and the trust file pins an earlier checkpoint",
+      "verdict": "fail",
+      "reasons": [
+        "pinned_checkpoint_mismatch"
+      ],
+      "detected": true
+    },
+    {
+      "name": "time-backdated-by-vault",
+      "attacker": "vault_keys",
+      "description": "The same without a pinned checkpoint. Nothing in the bundle can show it: a development anchor is not independent, and the report says so",
+      "verdict": "pass",
+      "reasons": [
+        "anchor_not_independent"
+      ],
+      "detected": false
+    },
+    {
+      "name": "loss-at-the-source",
+      "attacker": "nobody",
+      "description": "No alteration: the source lost records and says so in a signed statement",
+      "verdict": "incomplete",
+      "reasons": [
+        "sequence_gap_declared"
+      ],
+      "detected": true
+    }
+  ]
+}

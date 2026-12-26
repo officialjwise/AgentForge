@@ -67,6 +67,9 @@ endif()
 # own code. Only the tests link all three.
 add_executable(
   evidence_verifier_tests
+  tests/alteration/alteration_test.cpp
+  tests/alteration/bundle_editor.cpp
+  tests/alteration/edit_script.cpp
   tests/bundle_test.cpp
   tests/sensor_to_verdict_test.cpp
   tests/trust_file_test.cpp
@@ -95,3 +98,4 @@ gtest_discover_tests(
   DISCOVERY_TIMEOUT 60
   PROPERTIES LABELS portable TIMEOUT 300)
 
+add_subdirectory(fuzz)
