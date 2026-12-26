@@ -73,7 +73,17 @@ Failed calls, connections that were never established and events without a mappi
 
 **Lanes.** Records of one collector on one boot are ordered by its monotonic clock. Records without that clock are ordered by the numbers of their stream. Two records of different streams with the same clock value have no order.
 
-**Intervals.** Each record has a time in UTC with a bound, or an open interval. A missing bound is never read as no error. An interval says what it rests on: the time of the event, the time of the observation, or an assumption. `--assume-max-skew-ms` lets the reader assume a bound for records without one. The output then says so in the entry and at the top.
+**Intervals.** Each record has an interval in UTC in which the event happened. A missing bound is never read as no error: that side is open. An interval says what it rests on:
+
+| Basis | Interval |
+|---|---|
+| Time of the event, with a bound | Both sides |
+| Time of the observation, with a bound | Only the latest moment. How long the event had waited before somebody saw it is not stated |
+| Assumption of the reader | Both sides |
+
+`--assume-max-skew-ms` lets the reader assume how far a stated time is from the event at most, for every record without a bounded event time. The assumption never makes an interval narrower than the source's own bound. The output says so in the entry and at the top.
+
+A ForgeSensor event states an observation time and no event time. For kernel events both are the moment of the hook, but whether that counts as the event time is still open (ADR-0026, DC-SEN-049). Until it is decided, sensor events of two machines have a proven order only with that assumption.
 
 **Order between lanes.** The order inside a lane narrows the intervals of its entries: nothing later can have happened earlier. An entry comes before one of another lane only when the whole of its interval does. When the bounds of a lane contradict its proven order, at least one of them is wrong, and none of that lane is used.
 
@@ -81,7 +91,7 @@ Failed calls, connections that were never established and events without a mappi
 
 ### 4. Coverage
 
-Graph and timeline carry the same annotations about what was collected: gaps with the part that a declared loss or the scope of the export explains, loss markers and counts, the hooks at the start and their changes, silences, a missing start, and the end of the stream, which no contract states yet.
+Graph and timeline carry the same annotations about what was collected: gaps with the part that a declared loss or the scope of the export explains, a stream of which every record is excluded, loss markers and counts, the hooks at the start and their changes, silences, a missing start, and the end of the stream, which no contract states yet.
 
 No record says how often a heartbeat is due. The usual time is the median of at least three intervals. A silence of more than twice that is reported. With fewer heartbeats the annotation is `heartbeat_absent`.
 
@@ -101,6 +111,7 @@ The two documents have contracts, `provenance-graph.v1` and `timeline.v1`. The v
 |---|---|
 | Hashes as node IDs | They hide what a node stands for. Short values such as a user ID can be guessed from them anyway |
 | Connect events that are close in time | Time proximity alone is not attribution (constitution, section 8) |
+| Take the time of an observation for the time of the event | What was seen late would be "proven" to have happened late |
 | One list sorted by time | It states an order that the clocks do not support |
 | Use the good bounds of a lane that contradicts itself | Nothing shows which of them are good |
 | Read `heartbeat_missing` from the ledger only | It speaks of what arrived at the vault. The records show when the collector itself was silent. The verifier reports the ledger's entry (ADR-0053) |

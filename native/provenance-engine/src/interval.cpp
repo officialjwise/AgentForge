@@ -1,6 +1,6 @@
 #include "agentforge/provenance/interval.hpp"
 
-#include <limits>
+#include <algorithm>
 
 namespace agentforge::provenance {
 namespace {
@@ -77,12 +77,20 @@ Interval interval_of(const Record& record, std::optional<std::uint64_t> assumed_
   if (record.event_time.has_value() && record.event_uncertainty_ms.has_value()) {
     return around(*record.event_time, *record.event_uncertainty_ms, TimeBasis::event_time);
   }
-  if (record.observed_time.has_value() && record.observed_uncertainty_ms.has_value()) {
-    return around(*record.observed_time, *record.observed_uncertainty_ms, TimeBasis::observed_time);
+  if (assumed_skew_ms.has_value()) {
+    if (record.event_time.has_value()) {
+      return around(*record.event_time, *assumed_skew_ms, TimeBasis::assumed_skew);
+    }
+    if (record.observed_time.has_value()) {
+      // Never narrower than what the source itself states about its clock.
+      const auto distance = std::max(*assumed_skew_ms, record.observed_uncertainty_ms.value_or(0));
+      return around(*record.observed_time, distance, TimeBasis::assumed_skew);
+    }
   }
-  const auto& time = record.event_time.has_value() ? record.event_time : record.observed_time;
-  if (assumed_skew_ms.has_value() && time.has_value()) {
-    return around(*time, *assumed_skew_ms, TimeBasis::assumed_skew);
+  if (record.observed_time.has_value() && record.observed_uncertainty_ms.has_value()) {
+    return {.from = std::nullopt,
+            .to = shifted(*record.observed_time, *record.observed_uncertainty_ms, true),
+            .basis = TimeBasis::observed_time};
   }
   return {};
 }

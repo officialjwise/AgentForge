@@ -201,10 +201,13 @@ class StreamCoverage {
 
 std::vector<Annotation> describe_coverage(const Input& input) {
   std::map<StreamId, std::vector<const Record*>> streams;
+  std::map<StreamId, std::uint64_t> excluded;
   for (const auto& record : input.records) {
     // The number of an excluded record is only what somebody wrote into it.
     if (record.standing != Standing::excluded) {
       streams[record.stream].push_back(&record);
+    } else {
+      ++excluded[record.stream];
     }
   }
   std::map<StreamId, std::vector<const KnownAbsence*>> absences;
@@ -212,6 +215,17 @@ std::vector<Annotation> describe_coverage(const Input& input) {
     absences[absence.stream].push_back(&absence);
   }
   std::vector<Annotation> result;
+  // A stream of which nothing is left has no gap that could be shown.
+  for (const auto& [stream, count] : excluded) {
+    if (!streams.contains(stream)) {
+      result.push_back({.type = "stream_excluded",
+                        .stream = stream,
+                        .first_sequence = std::nullopt,
+                        .last_sequence = std::nullopt,
+                        .evidence_id = std::nullopt,
+                        .details = JsonValue::object({{"records", evidence::to_decimal(count)}})});
+    }
+  }
   for (auto& [stream, records] : streams) {
     StreamCoverage(stream, std::move(records), absences[stream], result).describe();
   }

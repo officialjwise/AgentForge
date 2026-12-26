@@ -1,6 +1,7 @@
 #include "agentforge/provenance/timeline.hpp"
 
 #include <algorithm>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -125,7 +126,8 @@ TEST(TimelineTest, ContradictoryBoundsAreNotUsed) {
   EXPECT_EQ(order(timeline, "evd_a_1002", "evd_b_1001"), Order::undecided);
 }
 
-TEST(TimelineTest, AnObservedTimeIsSaidToBeOne) {
+/// An event can wait before anybody sees it, so the time of the observation is only the latest.
+TEST(TimelineTest, AnObservationBoundsTheEventFromAboveOnly) {
   Sensor sensor;
   auto& record = sensor.exec(1, std::nullopt);
   record.observed_time = testing::utc("2026-03-01T12:00:00Z");
@@ -133,9 +135,44 @@ TEST(TimelineTest, AnObservedTimeIsSaidToBeOne) {
   record.event_time = testing::utc("2026-03-01T11:00:00Z");  // Without a bound.
   const auto interval = interval_of(record);
   EXPECT_EQ(interval.basis, TimeBasis::observed_time);
-  EXPECT_EQ(interval.from, testing::utc("2026-03-01T11:59:59.995Z"));
+  EXPECT_FALSE(interval.from.has_value());
+  EXPECT_EQ(interval.to, testing::utc("2026-03-01T12:00:00.005Z"));
+  EXPECT_EQ(interval_of(record, 1'000).from, testing::utc("2026-03-01T10:59:59Z"));
   record.event_uncertainty_ms = 7;
   EXPECT_EQ(interval_of(record).basis, TimeBasis::event_time);
+}
+
+/// It happened before the other one, or it was only seen later: nothing says which.
+TEST(TimelineTest, WhatWasSeenLaterIsNotProvenToHaveHappenedLater) {
+  Sensor here("a");
+  happened(here.exec(1, std::nullopt), 0, 5);
+  Sensor elsewhere("b", kBootB);
+  auto& seen = elsewhere.exec(1, std::nullopt);
+  seen.observed_time = testing::utc("2026-03-01T12:01:00Z");
+  seen.observed_uncertainty_ms = 5;
+  const auto input = input_of(here, elsewhere);
+  EXPECT_EQ(order(timeline_of(input), "evd_a_1001", "evd_b_1001"), Order::undecided);
+
+  // The reader can say how long it waited at most.
+  const auto assumed = timeline_of(input, {.assume_max_skew_ms = 1'000});
+  EXPECT_EQ(order(assumed, "evd_a_1001", "evd_b_1001"), Order::before);
+  EXPECT_EQ(assumed.entries.back().stated.basis, TimeBasis::assumed_skew);
+
+  // What was seen before the other thing happened did happen before it.
+  seen.observed_time = testing::utc("2026-03-01T11:59:00Z");
+  const auto earlier = input_of(here, elsewhere);
+  EXPECT_EQ(order(timeline_of(earlier), "evd_b_1001", "evd_a_1001"), Order::before);
+}
+
+TEST(TimelineTest, AnAssumptionNeverNarrowsWhatTheSourceStates) {
+  Sensor sensor;
+  auto& record = sensor.exec(1, std::nullopt);
+  record.observed_time = testing::utc("2026-03-01T12:00:00Z");
+  record.observed_uncertainty_ms = 5'000;
+  EXPECT_EQ(interval_of(record, 10).from, testing::utc("2026-03-01T11:59:55Z"));
+  happened(record, 0, 5'000);
+  EXPECT_EQ(interval_of(record, 10).basis, TimeBasis::event_time);
+  EXPECT_EQ(interval_of(record, 10).to, testing::utc("2026-03-01T12:00:05Z"));
 }
 
 TEST(TimelineTest, ABoundBeyondTheCalendarIsNoBound) {
@@ -281,6 +318,76 @@ TEST_F(RandomTimelines, ShowExactlyWhatIsProven) {
   }
   EXPECT_GT(proven, 1'000U);
   EXPECT_GT(undecided, 1'000U);
+}
+
+/// Against what really happened, which the engine never sees: clocks are wrong within their bounds,
+/// and events wait before somebody observes them. Nothing false may be called proven.
+TEST_F(RandomTimelines, NeverProveWhatDidNotHappen) {
+  constexpr std::uint64_t kLongestError = 400;  // Milliseconds, like every time here.
+  constexpr std::uint64_t kLongestWait = 3'000;
+  const auto at = [](std::uint64_t milliseconds) {
+    auto time = testing::utc("2026-03-01T12:00:00Z");
+    time.seconds += static_cast<std::int64_t>(milliseconds / 1'000);
+    time.nanoseconds = static_cast<std::uint32_t>(milliseconds % 1'000 * 1'000'000);
+    return time;
+  };
+  testing::Numbers numbers(41);
+  std::size_t proven = 0;
+  std::size_t proven_by_assumption = 0;
+  for (int round = 0; round < 300; ++round) {
+    std::vector<Record> records;
+    std::map<std::string, std::uint64_t> truth;
+    for (const auto* name : {"a", "b", "c"}) {
+      Sensor sensor(name);
+      auto moment = 10'000 + numbers.below(4'000);
+      for (int index = 1; index <= 5; ++index) {
+        moment += 1 + numbers.below(1'500);
+        auto& record = sensor.exec(index, std::nullopt, moment * 1'000'000);
+        truth[record.evidence_id] = moment;
+        const auto bound = 1 + numbers.below(kLongestError);
+        const auto wrong = [&](std::uint64_t time) {
+          return time - bound + numbers.below(2 * bound);
+        };
+        if (numbers.below(3) == 0) {
+          record.event_time = at(wrong(moment));
+          record.event_uncertainty_ms = bound;
+        } else {
+          record.observed_time = at(wrong(moment + numbers.below(kLongestWait)));
+          record.observed_uncertainty_ms =
+              numbers.below(4) == 0 ? std::nullopt : std::optional(bound);
+        }
+      }
+      records.insert(records.end(), sensor.records.begin(), sensor.records.end());
+    }
+    const auto input = input_of(std::move(records));
+    const auto false_orders = [&](const TimelineOptions& options, std::size_t& count) {
+      const auto timeline = timeline_of(input, options);
+      std::size_t wrong = 0;
+      for (std::size_t left = 0; left < timeline.entries.size(); ++left) {
+        for (std::size_t right = 0; right < timeline.entries.size(); ++right) {
+          if (order_of(timeline, left, right) == Order::before) {
+            ++count;
+            wrong += truth.at(timeline.entries[left].record->evidence_id) >=
+                             truth.at(timeline.entries[right].record->evidence_id)
+                         ? 1U
+                         : 0U;
+          }
+        }
+      }
+      for (const auto& lane : timeline.lanes) {
+        EXPECT_FALSE(lane.has_contradictory_bounds) << "every bound of this test is true";
+      }
+      return wrong;
+    };
+    ASSERT_EQ(false_orders({}, proven), 0U) << round;
+    // An assumption that is true proves nothing false either.
+    ASSERT_EQ(
+        false_orders({.assume_max_skew_ms = kLongestWait + kLongestError}, proven_by_assumption),
+        0U)
+        << round;
+  }
+  EXPECT_GT(proven, 300U * 30U) << "more than the order within the three lanes";
+  EXPECT_GT(proven_by_assumption, 300U * 30U);
 }
 
 /// `after` names the last proven one of each other lane, and leaves out what is already said.

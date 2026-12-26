@@ -13,8 +13,8 @@ namespace agentforge::provenance {
 enum class TimeBasis : std::uint8_t {
   none,           // No time is known, or no bound on its error.
   event_time,     // When it happened, by the source.
-  observed_time,  // When the source observed it. That it happened then is not said.
-  assumed_skew,   // A time without a bound, and a bound the reader assumed.
+  observed_time,  // When the source observed it. It happened then or earlier.
+  assumed_skew,   // A distance from the stated time that the reader assumed.
 };
 [[nodiscard]] std::string_view to_string(TimeBasis basis) noexcept;
 
@@ -27,8 +27,10 @@ struct Interval {
   [[nodiscard]] bool is_bounded() const noexcept { return from.has_value() && to.has_value(); }
 };
 
-/// The interval that the record's own times state. A missing bound is never read as no error: the
-/// interval is then open on both sides, unless the reader assumes a bound.
+/// The interval that the record's own times state for the moment when it happened. The time of an
+/// observation bounds it from above only: how long the event had waited is not stated. A missing
+/// bound is never read as no error. The reader can assume a distance for everything that no bound
+/// of the source covers.
 [[nodiscard]] Interval interval_of(const Record& record,
                                    std::optional<std::uint64_t> assumed_skew_ms = std::nullopt);
 

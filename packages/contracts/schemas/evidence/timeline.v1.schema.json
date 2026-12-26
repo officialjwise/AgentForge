@@ -48,7 +48,7 @@
       "additionalProperties": false,
       "properties": {
         "max_skew_ms": {
-          "description": "The bound the reader assumed for times without one, or null. An entry that rests on it says assumed_skew.",
+          "description": "How far a stated time is from the event at most, assumed by the reader for records without a bounded event time, or null. An entry that rests on it says assumed_skew.",
           "oneOf": [
             {
               "$ref": "#/$defs/decimal_u64"
@@ -329,7 +329,7 @@
           ]
         },
         "basis": {
-          "description": "event_time: when it happened, by the source. observed_time: when the source observed it. assumed_skew: a time without a bound, and a bound that the reader assumed. none: no time, or no bound on its error.",
+          "description": "event_time: when it happened, by the source. observed_time: when the source observed it, which gives the latest moment only. assumed_skew: a distance from the stated time that the reader assumed. none: no time, or no bound on its error.",
           "type": "string",
           "enum": [
             "none",
@@ -355,7 +355,7 @@
       "additionalProperties": false,
       "properties": {
         "type": {
-          "description": "Open set. Now: stream_start_missing, stream_end_unknown, gap, loss_declared, loss_counted, coverage_stated, coverage_change, heartbeat_missing, heartbeat_absent.",
+          "description": "Open set. Now: stream_start_missing, stream_end_unknown, gap, loss_declared, loss_counted, coverage_stated, coverage_change, heartbeat_missing, heartbeat_absent, stream_excluded.",
           "$ref": "#/$defs/snake_name"
         },
         "source_id": {

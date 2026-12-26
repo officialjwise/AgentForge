@@ -94,6 +94,19 @@ TEST(CoverageTest, WhatTheCollectorSaysAboutItselfIsShown) {
   EXPECT_EQ(counted.front().evidence_id, "evd_a_1004");
 }
 
+TEST(CoverageTest, AStreamOfWhichNothingIsLeftIsNamed) {
+  Sensor sensor;
+  sensor.exec(1, std::nullopt).standing = Standing::excluded;
+  sensor.exec(2, 1);
+  EXPECT_TRUE(of_type(input_of(sensor.records), "stream_excluded").empty());
+  sensor.records.back().standing = Standing::excluded;
+  const auto input = input_of(sensor.records);
+  const auto all = describe_coverage(input);
+  ASSERT_EQ(all.size(), 1U);
+  EXPECT_EQ(all.front().type, "stream_excluded");
+  EXPECT_EQ(testing::text(all.front().details), R"({"records":"2"})");
+}
+
 TEST(CoverageTest, LossesOfZeroAreNoLoss) {
   Sensor sensor;
   sensor.lifecycle(R"({"lifecycle_type":"sensor_stop","loss":{"kernel":"0","spool":null}})");

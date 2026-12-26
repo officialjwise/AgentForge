@@ -51,7 +51,7 @@ Both check the bundle first. The exit status and the summary are those of `verif
 
 - They write their file for every verdict. **Read the verdict in it before anything else.** Records that failed a check support nothing and are listed.
 - `--mermaid` draws the graph without the records. With more nodes than `--max-nodes` nothing is written at all.
-- `--assume-max-skew-ms` is your own assumption about clocks that state no error. The timeline marks every time that rests on it.
+- `--assume-max-skew-ms` is your own assumption: how far a stated time is from the event at most, where the source does not bound the time of the event itself. The timeline marks every time that rests on it. Without it, events that ForgeSensor saw on two machines have no proven order.
 - Existing files are never replaced, and nothing can be written into the bundle.
 
 ## What a verdict does not say
