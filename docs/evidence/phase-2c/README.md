@@ -32,13 +32,23 @@ An independent review by reading then found gaps in the verifier and in the sign
 |---|---|
 | Build of everything | PASS |
 | New tests of the verifier and of signing, the fuzz seeds and the golden vectors | 131 passed, **3 failed** |
-| All native tests without the crash matrix. The new tests are among them | 1,616 passed, the same **3 failed** |
+| All native tests without the crash matrix. The new tests are among them | 1,614 passed, 2 skipped, the same **3 failed** |
 | Contract tests (`packages/contracts`, vitest) and `tsc` | 786 passed, 0 failed; `tsc` PASS |
 | `clang-tidy` 18 on the changed source files | **6 findings** |
 
 The three tests were written after the first run and had never run: `ATimeChangedInOneLedgerIsReported`, `ASilentCollectorIsReported` and `AnOriginalIsNotWithheldForNothing`. By reading, the fault is in the tests: a change of 30 seconds where the verifier allows a minute, a collector that had never sent a heartbeat, and a wrong number of batches in a manifest that the test signs itself. The tests and the six findings were corrected in `2caed45a`.
 
-**Third run, on the corrected code: NOT RUN yet.** Until it passes, nothing in this record shows that the present code works.
+**Third run: PASS**, 2026-12-26 from 08:39Z to 08:47Z, on the committed code, `d507e95f`. Later commits up to this record change documents only. The Mac was on mains power and did not sleep. The build continued from that of the second run, so only the changed files were compiled.
+
+| Check | Result |
+|---|---|
+| Build | PASS |
+| New tests of the verifier and of signing, the fuzz seeds and the golden vectors | 134 passed, 0 failed |
+| All native tests without the crash matrix. The new tests are among them | 1,617 passed, 0 failed, 2 skipped |
+| Contract tests (`packages/contracts`, vitest) and `tsc` | 786 passed, 0 failed; `tsc` PASS |
+| `clang-tidy` 18 on the 6 source files that changed since `8d5b9d78` | No finding |
+
+The two skipped tests belong to the sensor and read records of lab runs that are not in the repository. They were skipped in the second run too. The other 31 of the 37 changed source files had no `clang-tidy` finding in the second run and have not changed since. The hosted job checks all of them.
 
 ## 3. The alteration suite
 
