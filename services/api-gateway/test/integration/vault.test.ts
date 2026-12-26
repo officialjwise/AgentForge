@@ -7,6 +7,7 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { external, internal } from "../../src/common/ids";
 import { scoped } from "../../src/db/transaction";
 import { Accesses } from "../../src/modules/evidence/accesses";
@@ -591,6 +592,9 @@ test("how the vault is, noted for the staff without the name of anybody", async 
     recently = Math.floor(Date.now() / 1000) * 1000,
     earlier = recently - hour;
   const moment = (row: Record<string, unknown>) => Date.parse(row.verified_at as string);
+  // There is one row for everybody, and a test before this one may have left it.
+  await f.db.query("DELETE FROM control.evidence_store_state WHERE one");
+  await delay(400);
   try {
     assert.equal(await noted(), null, "Nobody looks before the program says so");
     v.change({ verified: { [p.tenant_id]: recently, [q.tenant_id]: earlier } });
@@ -617,7 +621,11 @@ test("how the vault is, noted for the staff without the name of anybody", async 
     const before = await becomes(gone);
     // It goes on looking, and what it then finds is a store with another name.
     v.change({ absent: false, vault_id: "vault-test-0002" });
-    await waitFor(async () => (await noted())!.looked_at !== before.looked_at, 10_000);
+    // Another test may start the program without a store at the same time, which takes the row away.
+    await waitFor(async () => {
+      const row = await noted();
+      return !!row && row.looked_at !== before.looked_at;
+    }, 10_000);
     await becomes({ ...gone, vault_id: v.connection.vault });
     v.change({ vault_id: v.connection.vault });
     await becomes(well);
@@ -633,34 +641,58 @@ test("how many questions the vault left without an answer", async (t) => {
   const { v, f, look } = await started(t),
     p = await place(f, v);
   await look();
+  // The number is about everybody. Other tests ask at the same time, so what is theirs is taken off.
   const unanswered = async () => {
-    const [{ n }] = (await f.beyond("SELECT control.unanswered_evidence_questions() AS n")) as [
-      { n: number },
-    ];
+    const [{ n }] = (await f.beyond(
+      `SELECT control.unanswered_evidence_questions()-count(*)::int AS n
+ FROM control.evidence_access_outcomes WHERE tenant_id<>$1 AND finished_at>now()-interval '1 day'
+ AND (outcome='unknown' OR (outcome='failed' AND process_end IS NOT NULL))`,
+      [p.tenant],
+    )) as [{ n: number }];
     return n;
   };
-  const before = await unanswered();
+  assert.equal(await unanswered(), 0);
   // An answer and a refusal are both answers.
   assert.equal((await list(p)).status, 200);
   v.behave({ refuses: "not_found" });
   assert.notEqual((await list(p)).status, 200);
-  assert.equal(await unanswered(), before);
+  assert.equal((await last(f, p)).outcome, "refused");
+  assert.equal(await unanswered(), 0);
   v.behave({ exits: 1 });
   saysNothing(p, await list(p));
   assert.equal((await last(f, p)).outcome, "unknown");
-  assert.equal(await unanswered(), before + 1);
+  assert.equal(await unanswered(), 1);
   v.behave();
   v.change({ absent: true });
   await look();
   saysNothing(p, await list(p));
   assert.equal((await last(f, p)).outcome, "failed");
-  assert.equal(await unanswered(), before + 2);
+  assert.equal(await unanswered(), 2);
+  // The API was gone before the end of a call. The job that finds the attempt knows nothing about the call.
+  v.change({ absent: false });
+  await look();
+  v.behave({ waits: 1000 });
+  const n = v.received().length,
+    pending = list(p);
+  await waitFor(async () => v.received().length > n, 5000);
+  await f.beyond(
+    "UPDATE control.evidence_access_open SET since=since-interval '6 minutes' WHERE tenant_id=$1 RETURNING 1",
+    [p.tenant],
+  );
+  await f.app.get(Accesses).closeInterrupted();
+  saysNothing(p, await pending);
+  const interrupted = await last(f, p);
+  assert.deepEqual(
+    [interrupted.outcome, interrupted.code, interrupted.process_end],
+    ["unknown", "interrupted", null],
+  );
+  assert.equal(await unanswered(), 3);
   // Tomorrow it is a matter of yesterday.
   await f.beyond(
     "UPDATE control.evidence_access_outcomes SET finished_at=finished_at-interval '25 hours' WHERE tenant_id=$1 RETURNING 1",
     [p.tenant],
   );
-  assert.equal(await unanswered(), before);
+  assert.equal(await unanswered(), 0);
 });
 
 test("telling the vault what nobody knows", async (t) => {

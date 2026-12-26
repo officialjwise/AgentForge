@@ -291,5 +291,7 @@ test("a function with the rights of the tables' owner answers one question each"
     { name: "control.queues", roles: ["af_admin"] },
     // What the ticket of a member of staff opens.
     { name: "control.support_ticket", roles: ["af_app"] },
+    // How many questions about evidence got no answer in the last day.
+    { name: "control.unanswered_evidence_questions", roles: ["af_admin"] },
   ]);
 });
