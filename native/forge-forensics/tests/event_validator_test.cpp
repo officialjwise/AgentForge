@@ -148,7 +148,10 @@ TEST(JsonSchemaTest, TheContractsWriteNumbersInTwoWays) {
       if (!name.ends_with(".schema.json")) {
         continue;
       }
-      const auto text = contract_text(directory + "/" + name);
+      auto path = directory;
+      path += '/';
+      path += name;
+      const auto text = contract_text(path);
       for (auto place = text.find(kBegin); place != std::string::npos;
            place = text.find(kBegin, place + 1)) {
         const auto from = place + kBegin.size();

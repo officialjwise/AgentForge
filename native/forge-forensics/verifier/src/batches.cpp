@@ -307,29 +307,32 @@ class BatchCheck {
                            const CustodyEntry& arrival) {
     struct Stated {
       std::string_view what;
-      std::optional<evidence::UtcTime> time;
+      evidence::UtcTime time;
     };
     std::vector<Stated> times;
+    const auto add = [&times](std::string_view what, const std::optional<evidence::UtcTime>& time) {
+      if (time.has_value()) {
+        times.push_back({.what = what, .time = *time});
+      }
+    };
     if (view.accepted != nullptr) {
-      times.push_back({.what = "arrived", .time = view.accepted->ingested_at});
-      times.push_back({.what = "accepted", .time = view.accepted->recorded_at});
+      add("arrived", view.accepted->ingested_at);
+      add("accepted", view.accepted->recorded_at);
     }
-    times.push_back({.what = "committed", .time = view.committed->recorded_at});
-    times.push_back({.what = "in the custody ledger", .time = arrival.recorded_at});
-    std::erase_if(times, [](const Stated& stated) { return !stated.time.has_value(); });
+    add("committed", view.committed->recorded_at);
+    add("in the custody ledger", arrival.recorded_at);
     if (times.empty()) {
       return;
     }
-    const bool in_order = std::ranges::is_sorted(
-        times, [](const Stated& left, const Stated& right) { return *left.time < *right.time; });
-    if (in_order && *times.back().time <= evidence::add_seconds(*times.front().time, kPromptly)) {
+    const bool in_order = std::ranges::is_sorted(times, {}, &Stated::time);
+    if (in_order && times.back().time <= evidence::add_seconds(times.front().time, kPromptly)) {
       findings_->verified(subject, "arrival_times", ReasonCode::fields_match);
       return;
     }
     std::string detail;
     for (const auto& stated : times) {
       detail += (detail.empty() ? "" : ", ") + std::string(stated.what) + " " +
-                evidence::format_utc(*stated.time);
+                evidence::format_utc(stated.time);
     }
     findings_->warn(subject, "arrival_times", ReasonCode::ordering_inconsistent,
                     detail + "; the vault recorded it late (basis " +

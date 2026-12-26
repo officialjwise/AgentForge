@@ -315,10 +315,12 @@ class RecordCheck {
     const auto bound = decimal_of(record.event, "time_uncertainty_ns").value_or(0);
     const auto seconds = static_cast<std::int64_t>((bound / 1'000'000'000) + 1);
     if (*observed > evidence::add_seconds(*view.accepted->ingested_at, seconds)) {
-      auto& early = early_[view.manifest->manifest.batch_id];
+      const auto place = early_.try_emplace(
+          view.manifest->manifest.batch_id,
+          Early{.records = 0, .latest = *observed, .arrived = *view.accepted->ingested_at});
+      auto& early = place.first->second;
       ++early.records;
-      early.latest = std::max(early.latest.value_or(*observed), *observed);
-      early.arrived = *view.accepted->ingested_at;
+      early.latest = std::max(early.latest, *observed);
     }
   }
   void report_times() {
@@ -326,7 +328,7 @@ class RecordCheck {
       findings_->warn(batch_subject(batch_id), "arrival_times", ReasonCode::ordering_inconsistent,
                       evidence::to_decimal(early.records) +
                           " records were observed after they arrived: the last of them at " +
-                          evidence::format_utc(*early.latest) +
+                          evidence::format_utc(early.latest) +
                           " by its source, and the vault says that the batch arrived at " +
                           evidence::format_utc(early.arrived));
     }
@@ -497,7 +499,7 @@ class RecordCheck {
   /// Records that their source observed later than they arrived.
   struct Early {
     std::uint64_t records = 0;
-    std::optional<evidence::UtcTime> latest;
+    evidence::UtcTime latest;
     evidence::UtcTime arrived;
   };
   std::map<std::string, Early, std::less<>> early_;
