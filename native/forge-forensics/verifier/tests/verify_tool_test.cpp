@@ -83,6 +83,14 @@ class VerifyToolTest : public testing::VerifierFixture {
     return all;
   }
 
+  /// The same for another command.
+  [[nodiscard]] std::vector<std::string> as(const std::string& name,
+                                            const std::vector<std::string>& more) const {
+    auto all = command(more);
+    all.front() = name;
+    return all;
+  }
+
   forensics::testing::TemporaryDirectory directory_;
 };
 
@@ -180,6 +188,69 @@ TEST_F(VerifyToolTest, MissingKeysCountAsTheReaderSays) {
   EXPECT_EQ(run(command({"--allow-warnings"})).status, 1);
   EXPECT_EQ(run(command({"--allow-warnings", "--missing-keys", "fail"})).status, 1);
   EXPECT_EQ(run(command({"--allow-warnings", "--missing-keys", "unverifiable"})).status, 2);
+}
+
+TEST_F(VerifyToolTest, WritesAGraphWithTheVerdictAsItsStatus) {
+  const auto out = directory_.at("graph.json");
+  const auto drawing = directory_.at("graph.mmd");
+  const auto report = directory_.at("report.json");
+  const auto given = as("graph", {"--out", out, "--mermaid", drawing, "--report", report});
+  const auto ran = run(given);
+  EXPECT_EQ(ran.status, 2) << ran.err;
+  EXPECT_TRUE(ran.out.starts_with("INCOMPLETE"));
+  EXPECT_NE(ran.out.find("The graph has 16 nodes and 12 relations"), std::string::npos) << ran.out;
+  EXPECT_TRUE(content("graph.json").starts_with("{"));
+  EXPECT_NE(content("graph.mmd").find("flowchart LR"), std::string::npos);
+  EXPECT_NE(content("report.json").find(R"("verdict":"incomplete")"), std::string::npos);
+  EXPECT_EQ(run(given).status, 74) << "earlier files stay as they are";
+
+  const auto again = directory_.at("again.json");
+  EXPECT_EQ(run(as("graph", {"--out", again, "--allow-warnings"})).status, 0);
+}
+
+TEST_F(VerifyToolTest, WritesATimelineThatNamesItsAssumption) {
+  EXPECT_EQ(run(as("timeline", {"--out", directory_.at("plain.json")})).status, 2);
+  const auto ran =
+      run(as("timeline", {"--out", directory_.at("assumed.json"), "--assume-max-skew-ms", "250"}));
+  EXPECT_EQ(ran.status, 2) << ran.err;
+  EXPECT_NE(ran.out.find("The timeline has 10 entries in 1 lanes"), std::string::npos) << ran.out;
+  EXPECT_NE(content("plain.json").find(R"("max_skew_ms":null)"), std::string::npos);
+  EXPECT_NE(content("assumed.json").find(R"("max_skew_ms":"250")"), std::string::npos);
+  EXPECT_NE(content("assumed.json").find("assumed_skew"), std::string::npos);
+}
+
+/// Everything is made before the first file is written, so there is all of it or nothing.
+TEST_F(VerifyToolTest, ADrawingThatIsTooLargeLeavesNoFile) {
+  const auto out = directory_.at("graph.json");
+  const auto ran =
+      run(as("graph", {"--out", out, "--mermaid", directory_.at("a.mmd"), "--max-nodes", "2"}));
+  EXPECT_EQ(ran.status, 64);
+  EXPECT_NE(ran.err.find("the limit is 2"), std::string::npos) << ran.err;
+  EXPECT_EQ(ran.out, "");
+  EXPECT_FALSE(fs::exists(out));
+}
+
+TEST_F(VerifyToolTest, GraphAndTimelineTakeTheirOwnOptionsOnly) {
+  const auto out = directory_.at("x.json");
+  for (const auto& wrong : {as("graph", {}), as("timeline", {}), as("verify", {"--out", out}),
+                            as("graph", {"--out", out, "--assume-max-skew-ms", "5"}),
+                            as("timeline", {"--out", out, "--mermaid", directory_.at("x.mmd")}),
+                            as("graph", {"--out", out, "--max-nodes", "0"}),
+                            as("timeline", {"--out", out, "--assume-max-skew-ms", "-1"})}) {
+    EXPECT_EQ(run(wrong).status, 64) << wrong.back();
+  }
+  EXPECT_EQ(run(as("graph", {"--out", out, "--mermaid", out})).status, 74);
+  EXPECT_EQ(run(as("graph", {"--out", directory_.at("bundle/x.json")})).status, 74);
+  EXPECT_FALSE(fs::exists(out));
+}
+
+TEST_F(VerifyToolTest, WithoutAManifestThereIsAVerdictAndNoGraph) {
+  fs::remove(directory_.at("bundle/export-manifest.json"));
+  const auto out = directory_.at("graph.json");
+  const auto ran = run(as("graph", {"--out", out}));
+  EXPECT_EQ(ran.status, 1);
+  EXPECT_NE(ran.out.find("There is no graph"), std::string::npos) << ran.out;
+  EXPECT_FALSE(fs::exists(out));
 }
 
 /// Nothing a bundle holds can command the terminal of the person who checks it.

@@ -1,0 +1,892 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence:provenance-graph:v1",
+  "title": "AgentForge provenance graph v1 (draft)",
+  "description": "What the records of one evidence export state about processes, files, network endpoints, users, workloads and collectors, as a graph in the terms of W3C PROV (FR-FOR-007). Every edge names the records behind it, the method and how far it is established. The same export, trust file, options and versions give the same bytes. The graph shows what was collected: a relation that is not there is not shown not to exist. Readers also enforce: node IDs are unique; both ends of every edge are nodes of the document; every ID in unverified_evidence_ids is also in supporting_evidence_ids; no excluded record supports an edge.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/. Written by native/provenance-engine (ADR-0055). An output and no signed evidence object: it can be larger than the canonical profile allows for a document.",
+  "type": "object",
+  "required": [
+    "engine",
+    "input",
+    "verification",
+    "records",
+    "source_kinds",
+    "graph_version",
+    "nodes",
+    "edges",
+    "without_edge",
+    "excluded_evidence_ids",
+    "coverage"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "engine": {
+      "$ref": "#/$defs/engine"
+    },
+    "input": {
+      "$ref": "#/$defs/input"
+    },
+    "verification": {
+      "$ref": "#/$defs/verification"
+    },
+    "records": {
+      "$ref": "#/$defs/records"
+    },
+    "source_kinds": {
+      "$ref": "#/$defs/source_kinds"
+    },
+    "graph_version": {
+      "const": "1"
+    },
+    "nodes": {
+      "description": "By ID.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/edge"
+      }
+    },
+    "without_edge": {
+      "description": "Records whose event gave no edge, and why, for example call_failed.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "reason",
+          "evidence_ids"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "$ref": "#/$defs/snake_name"
+          },
+          "evidence_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/$defs/evidence_id"
+            }
+          }
+        }
+      }
+    },
+    "excluded_evidence_ids": {
+      "description": "Records that failed a check.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/evidence_id"
+      }
+    },
+    "coverage": {
+      "description": "What is known about the collection. An empty list does not show that nothing is missing.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/annotation"
+      }
+    }
+  },
+  "$defs": {
+    "decimal_u64": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "utc_time": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "evidence_id": {
+      "type": "string",
+      "pattern": "^evd_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "boot_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "simple_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    },
+    "snake_name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "engine": {
+      "type": "object",
+      "required": [
+        "name",
+        "version",
+        "mapping_version",
+        "rules_version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "const": "agentforge-provenance-engine"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "mapping_version": {
+          "description": "Raised with every change of the nodes and edges that the same records give.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,8}$"
+        },
+        "rules_version": {
+          "description": "Raised with every change of the status that the same support gives an edge.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,8}$"
+        }
+      }
+    },
+    "input": {
+      "description": "The export this was made from, and what its reader trusted.",
+      "type": "object",
+      "required": [
+        "export_id",
+        "export_manifest_hash",
+        "trust_file_hash",
+        "is_redacted"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "export_id": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "export_manifest_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "trust_file_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "is_redacted": {
+          "type": "boolean"
+        }
+      }
+    },
+    "verification": {
+      "description": "What the verifier said about the whole export. A document is made for every verdict: with fail, the records that failed are left out and listed.",
+      "type": "object",
+      "required": [
+        "verdict",
+        "findings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "pass",
+            "fail",
+            "incomplete"
+          ]
+        },
+        "findings": {
+          "description": "How often the verification gave each reason that is not verified. The report itself has the details.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "status",
+              "reason",
+              "count"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "warning",
+                  "unverifiable",
+                  "failed"
+                ]
+              },
+              "reason": {
+                "$ref": "#/$defs/snake_name"
+              },
+              "count": {
+                "$ref": "#/$defs/decimal_u64"
+              }
+            }
+          }
+        }
+      }
+    },
+    "records": {
+      "description": "Records of the export by how far they can be relied on. verified: the signature of the batch, the place in it and everything derived from the record are good. unverifiable: nothing contradicts it and something could not be checked. excluded: a check failed; the record supports nothing.",
+      "type": "object",
+      "required": [
+        "verified",
+        "unverifiable",
+        "excluded"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "verified": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "unverifiable": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "excluded": {
+          "$ref": "#/$defs/decimal_u64"
+        }
+      }
+    },
+    "source_kinds": {
+      "description": "Records that are not excluded, by the source_kind their event states (not_stated where it states none). A synthetic event is never one that a kernel gave.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/decimal_u64"
+      }
+    },
+    "interval": {
+      "description": "A side that is null has no bound. A missing bound is never read as no error.",
+      "type": "object",
+      "required": [
+        "from_utc",
+        "to_utc",
+        "basis"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "from_utc": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/utc_time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to_utc": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/utc_time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "basis": {
+          "description": "event_time: when it happened, by the source. observed_time: when the source observed it. assumed_skew: a time without a bound, and a bound that the reader assumed. none: no time, or no bound on its error.",
+          "type": "string",
+          "enum": [
+            "none",
+            "event_time",
+            "observed_time",
+            "assumed_skew"
+          ]
+        }
+      }
+    },
+    "annotation": {
+      "description": "Something about what was collected, and not about what happened.",
+      "type": "object",
+      "required": [
+        "type",
+        "source_id",
+        "stream_epoch",
+        "first_sequence",
+        "last_sequence",
+        "evidence_id",
+        "details"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "Open set. Now: stream_start_missing, stream_end_unknown, gap, loss_declared, loss_counted, coverage_stated, coverage_change, heartbeat_missing, heartbeat_absent.",
+          "$ref": "#/$defs/snake_name"
+        },
+        "source_id": {
+          "$ref": "#/$defs/simple_id"
+        },
+        "stream_epoch": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "first_sequence": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_sequence": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidence_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/evidence_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "details": {
+          "description": "By type. gap and stream_start_missing: missing, declared_lost, outside_export and unexplained, each a number of records.",
+          "type": "object"
+        }
+      }
+    },
+    "node_id": {
+      "description": "Made of what identifies the thing, so the same thing has the same ID in every bundle.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8192
+    },
+    "node": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "type",
+        "attributes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/node_id"
+        },
+        "kind": {
+          "description": "The three kinds of W3C PROV.",
+          "type": "string",
+          "enum": [
+            "entity",
+            "activity",
+            "agent"
+          ]
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "process",
+            "file",
+            "network_endpoint",
+            "evidence_record",
+            "acquired_batch",
+            "workload",
+            "user",
+            "collector"
+          ]
+        },
+        "attributes": {
+          "type": "object"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "process"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "activity"
+              },
+              "attributes": {
+                "$ref": "#/$defs/process_attributes"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "file"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "entity"
+              },
+              "attributes": {
+                "$ref": "#/$defs/file_attributes"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "network_endpoint"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "entity"
+              },
+              "attributes": {
+                "$ref": "#/$defs/network_endpoint_attributes"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "evidence_record"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "entity"
+              },
+              "attributes": {
+                "$ref": "#/$defs/evidence_record_attributes"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "acquired_batch"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "entity"
+              },
+              "attributes": {
+                "$ref": "#/$defs/acquired_batch_attributes"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "workload"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "agent"
+              },
+              "attributes": {
+                "$ref": "#/$defs/workload_attributes"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "user"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "agent"
+              },
+              "attributes": {
+                "$ref": "#/$defs/user_attributes"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "collector"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "agent"
+              },
+              "attributes": {
+                "$ref": "#/$defs/collector_attributes"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "edge": {
+      "type": "object",
+      "required": [
+        "type",
+        "from",
+        "to",
+        "status",
+        "confidence",
+        "method",
+        "attributes",
+        "supporting_evidence_ids",
+        "unverified_evidence_ids",
+        "time",
+        "monotonic_ns"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "generated and deployed_as are in the vocabulary, and nothing that is collected today states them.",
+          "type": "string",
+          "enum": [
+            "used",
+            "generated",
+            "associated",
+            "deployed_as",
+            "observed_by",
+            "derived_from",
+            "started_by"
+          ]
+        },
+        "from": {
+          "$ref": "#/$defs/node_id"
+        },
+        "to": {
+          "$ref": "#/$defs/node_id"
+        },
+        "status": {
+          "description": "observed: verified records state the relation. corroborated: independent verified sources state it. inferred: a rule concludes it, or only records that could not be verified state it. unknown: it is named, and the evidence at hand does not show it. Closeness in time is never a reason for a relation.",
+          "type": "string",
+          "enum": [
+            "observed",
+            "corroborated",
+            "inferred",
+            "unknown"
+          ]
+        },
+        "confidence": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            "none"
+          ]
+        },
+        "method": {
+          "type": "object",
+          "required": [
+            "name",
+            "version"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/snake_name"
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,8}$"
+            }
+          }
+        },
+        "attributes": {
+          "description": "By method.",
+          "type": "object"
+        },
+        "supporting_evidence_ids": {
+          "description": "Every record behind the relation, sorted. Never empty.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/evidence_id"
+          }
+        },
+        "unverified_evidence_ids": {
+          "description": "The part of them that is not verified.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence_id"
+          }
+        },
+        "time": {
+          "$ref": "#/$defs/interval"
+        },
+        "monotonic_ns": {
+          "description": "From the first to the last record, by the clock of one collector on one boot. Null when more than one collector or boot is behind the relation.",
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "first",
+                "last"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "first": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "last": {
+                  "$ref": "#/$defs/decimal_u64"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "process_attributes": {
+      "type": "object",
+      "required": [
+        "boot_id",
+        "pid",
+        "start_time_ns",
+        "task_names",
+        "exec_evidence_ids",
+        "exits",
+        "has_unresolved_workload"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "boot_id": {
+          "$ref": "#/$defs/boot_id"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "start_time_ns": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "task_names": {
+          "description": "Names the program chose for itself. No name identifies a program.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "exec_evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence_id"
+          }
+        },
+        "exits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "evidence_id",
+              "raw_exit_code"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "evidence_id": {
+                "$ref": "#/$defs/evidence_id"
+              },
+              "raw_exit_code": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "has_unresolved_workload": {
+          "type": "boolean"
+        }
+      }
+    },
+    "file_attributes": {
+      "type": "object",
+      "required": [
+        "requested_path",
+        "path_redaction",
+        "is_truncated",
+        "relative_to",
+        "is_shared"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "requested_path": {
+          "description": "The path as the program asked for it, not the file behind it.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 4096
+        },
+        "path_redaction": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "is_truncated": {
+          "type": "boolean"
+        },
+        "relative_to": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 64
+        },
+        "is_shared": {
+          "description": "The node stands for the same path in all records of one cgroup on one boot. Otherwise it belongs to one record alone.",
+          "type": "boolean"
+        }
+      }
+    },
+    "network_endpoint_attributes": {
+      "type": "object",
+      "required": [
+        "protocol",
+        "address",
+        "port",
+        "address_scope"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "address_scope": {
+          "type": "string",
+          "maxLength": 64
+        }
+      }
+    },
+    "evidence_record_attributes": {
+      "type": "object",
+      "required": [
+        "event_type",
+        "standing",
+        "is_redacted"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "event_type": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "standing": {
+          "type": "string",
+          "enum": [
+            "verified",
+            "unverifiable"
+          ]
+        },
+        "is_redacted": {
+          "type": "boolean"
+        }
+      }
+    },
+    "acquired_batch_attributes": {
+      "type": "object",
+      "required": [],
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "workload_attributes": {
+      "type": "object",
+      "required": [
+        "collector_id",
+        "workload_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "collector_id": {
+          "$ref": "#/$defs/simple_id"
+        },
+        "workload_id": {
+          "type": "string",
+          "maxLength": 256
+        }
+      }
+    },
+    "user_attributes": {
+      "type": "object",
+      "required": [
+        "boot_id",
+        "uid"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "boot_id": {
+          "$ref": "#/$defs/boot_id"
+        },
+        "uid": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "collector_attributes": {
+      "type": "object",
+      "required": [
+        "collector_id"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "collector_id": {
+          "$ref": "#/$defs/simple_id"
+        }
+      }
+    }
+  }
+}

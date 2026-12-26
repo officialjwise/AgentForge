@@ -42,7 +42,7 @@ class RecordCheck {
     }
   }
 
-  [[nodiscard]] std::vector<evidence::ScopeVerdict> run() {
+  [[nodiscard]] RecordsChecked run() {
     index_proofs();
     index_sources();
     for (const auto& envelope : contents_->envelopes) {
@@ -53,7 +53,9 @@ class RecordCheck {
     check_completeness();
     check_counts();
     tally();
-    return check_streams();
+    auto losses = evidence::sensor_loss_ranges(authentic_records_);
+    auto scopes = check_streams(losses);
+    return {.scopes = std::move(scopes), .losses = std::move(losses)};
   }
 
  private:
@@ -455,7 +457,8 @@ class RecordCheck {
 
   /// A loss explains a gap only when its statement is signed. No contract carries a statement about
   /// the end of a stream yet, so every stream says that it has none.
-  [[nodiscard]] std::vector<evidence::ScopeVerdict> check_streams() {
+  [[nodiscard]] std::vector<evidence::ScopeVerdict> check_streams(
+      const evidence::DeclaredLosses& losses) {
     std::vector<evidence::SignedManifest> manifests;
     for (const auto& [batch_id, view] : *batches_) {
       if (view.manifest != nullptr) {
@@ -465,8 +468,7 @@ class RecordCheck {
     if (manifests.empty()) {
       return {};
     }
-    auto streams = evidence::verify_streams(exported_records_, manifests,
-                                            evidence::sensor_loss_ranges(authentic_records_), {},
+    auto streams = evidence::verify_streams(exported_records_, manifests, losses, {},
                                             examination_->options->policy.allow_warnings);
     if (!streams) {
       findings_->failed(contents_->subject(), "record_chain", ReasonCode::malformed,
@@ -507,9 +509,8 @@ class RecordCheck {
 
 }  // namespace
 
-std::vector<evidence::ScopeVerdict> check_records(const Examination& examination,
-                                                  const EvidenceLog& log,
-                                                  const BatchViews& batches) {
+RecordsChecked check_records(const Examination& examination, const EvidenceLog& log,
+                             const BatchViews& batches) {
   return RecordCheck(examination, log, batches).run();
 }
 

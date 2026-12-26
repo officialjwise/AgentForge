@@ -2,7 +2,7 @@
 
 Checks an evidence bundle that the vault exported ([ADR-0040](../../../docs/adr/ADR-0040-development-evidence-vault.md), section 10A) without the vault, without a network and without an AI. The rules and their reasons are in [ADR-0053](../../../docs/adr/ADR-0053-offline-verifier-and-trust-file.md).
 
-**Status:** in progress (Phase 2C), for development with synthetic data. The graph and the timeline are not built yet.
+**Status:** in progress (Phase 2C), for development with synthetic data. What was run is in [the evidence record](../../../docs/evidence/phase-2c/README.md).
 
 ## Use it
 
@@ -39,6 +39,20 @@ You write it, from sources other than the bundle: [`trust.v1.schema.json`](../..
 - `keys` are key records ([`key-record.v1`](../../../packages/contracts/schemas/evidence/key-record.v1.schema.json)). Copying them from the bundle's `key-records.jsonl` proves nothing: whoever made the bundle chose them.
 - `expected_export_manifest_hash` is the `manifest_hash` that `forge-evidence export` printed. Get it from the person who made the export, by another way than the bundle. Another bundle then fails, also one that was changed and signed again with the vault's export key. Leave the member out when you do not know the hash. The report then says so, and shows the hash of the bundle you have (`export_manifest_hash`), so that you can compare it later.
 - `pinned_checkpoints` are checkpoints you kept from an earlier time or got from somebody else. Without one, nothing in the bundle speaks against a vault that changed its own statements, such as the time of an arrival. A pin covers the history up to its position. A pin that could not be compared makes the bundle `incomplete`.
+
+## The graph and the timeline
+
+```bash
+$V graph --bundle <directory> --trust <trust.json> --out <new file> [--mermaid <new file>] [--max-nodes 200]
+$V timeline --bundle <directory> --trust <trust.json> --out <new file> [--assume-max-skew-ms <n>]
+```
+
+Both check the bundle first. The exit status and the summary are those of `verify`, and `--report` works too. The rules are in [ADR-0055](../../../docs/adr/ADR-0055-provenance-graph-and-timeline.md), the code in [`native/provenance-engine`](../../provenance-engine/README.md), the contracts in [`provenance-graph.v1`](../../../packages/contracts/schemas/evidence/provenance-graph.v1.schema.json) and [`timeline.v1`](../../../packages/contracts/schemas/evidence/timeline.v1.schema.json).
+
+- They write their file for every verdict. **Read the verdict in it before anything else.** Records that failed a check support nothing and are listed.
+- `--mermaid` draws the graph without the records. With more nodes than `--max-nodes` nothing is written at all.
+- `--assume-max-skew-ms` is your own assumption about clocks that state no error. The timeline marks every time that rests on it.
+- Existing files are never replaced, and nothing can be written into the bundle.
 
 ## What a verdict does not say
 

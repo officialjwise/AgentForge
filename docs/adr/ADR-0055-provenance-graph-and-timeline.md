@@ -24,6 +24,10 @@ An investigator asks two things of verified records: what is connected with what
 | `unverifiable` | Nothing contradicts it, and something could not be checked. A redacted record is never better than this | A relation that rests on such records alone is `inferred` with low confidence |
 | `excluded` | A check failed | It supports nothing and is listed |
 
+**What excludes a record** is a failed check of the record itself, of its place in the stream, of its batch or of the manifest of the batch. Four checks are the exception, because they say nothing about the content of a record that is there: a record of the batch that is missing from the export (`record_in_export`), the batch as it was received (`batch_original`), its custody entries (`custody`) and the time of its arrival (`arrival_times`). A failure elsewhere, for example in a ledger, excludes no record either. It makes the verdict `fail`, which every output repeats.
+
+**A record is `verified`** only when a key that the reader trusts signed its batch, its place in the batch and its derived fields were checked with a good result, and no check of the record or of the key was left open. An unsigned batch gives `unverifiable`.
+
 Every output names the export, the trust file, the verdict, the number of findings of each kind and the versions of the engine, its mapping and its rules. It counts the records by `source_kind`, so that a synthetic event is never taken for one that a kernel gave.
 
 ### 2. The graph
@@ -87,6 +91,10 @@ No record says how often a heartbeat is due. The usual time is the median of at 
 
 The output is canonical JSON (ADR-0024) and does not depend on the order of the records. Above a limit there is an error and no partial graph. The optional Mermaid drawing leaves records and batches out, and reduces text from evidence to a small set of signs, so that nothing in it can end a label.
 
+### 6. Contracts and commands
+
+The two documents have contracts, `provenance-graph.v1` and `timeline.v1`. The verifier writes them with `graph` and `timeline`. Each command checks the bundle first and gives the verdict as its exit status. It writes the document for every verdict, because an investigator of a damaged bundle needs what is left of it. When the export manifest cannot be read there is no document, since nothing then says what the bundle is.
+
 ## Alternatives considered
 
 | Alternative | Why not |
@@ -105,5 +113,4 @@ The output is canonical JSON (ADR-0024) and does not depend on the order of the 
 
 ## Follow-ups
 
-- Contracts `provenance-graph.v1` and `timeline.v1`, and the commands `graph` and `timeline` of the verifier. Until they exist this ADR describes the library alone.
 - Mappings for model, tool, Git, build and deployment evidence, with the phases that collect it. They are the first that can give `corroborated`, `generated` and `deployed_as`.

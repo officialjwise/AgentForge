@@ -1,8 +1,8 @@
-# Phase 2C evidence: the offline verifier, the alteration suite and signing in the collector
+# Phase 2C evidence: the offline verifier, the alteration suite, signing in the collector, the graph and the timeline
 
 What was run for Phase 2C, where, and with which result. Last updated 2026-12-26.
 
-**Phase 2C is not complete and not accepted.** The offline verifier, its alteration suite and signing in the collector exist. The provenance graph (FR-FOR-007) and the timeline (FR-FOR-008) are not started. The design is [ADR-0053](../../adr/ADR-0053-offline-verifier-and-trust-file.md). How to use the program is in [its README](../../../native/forge-forensics/verifier/README.md).
+**Phase 2C is not complete and not accepted.** The offline verifier, its alteration suite and signing in the collector exist. The provenance graph (FR-FOR-007) and the timeline (FR-FOR-008) are written and not built or run yet (section 5). The design is [ADR-0053](../../adr/ADR-0053-offline-verifier-and-trust-file.md) and [ADR-0055](../../adr/ADR-0055-provenance-graph-and-timeline.md). How to use the program is in [its README](../../../native/forge-forensics/verifier/README.md).
 
 ## 1. Environment
 
@@ -53,7 +53,17 @@ Two further tests go beyond the list: 300 random edits, the same ones every time
 
 The finished program contains socket functions of the cryptographic library, which nothing here calls (ADR-0053, section 1).
 
-## 5. Blocked and not run
+## 5. The graph and the timeline
+
+| Check | Result |
+|---|---|
+| Syntax of the engine, the two commands and their tests | PASS on the Mac, one file at a time |
+| The two contracts compile in strict mode | PASS on the Mac |
+| Build and tests of the engine (`Provenance.*`), of the connection to the verifier and of the two commands | NOT RUN |
+| Contract tests with the two contracts | NOT RUN |
+| Golden documents for the contracts | Not made yet: they come from the first real run |
+
+## 6. Blocked and not run
 
 | Item | State |
 |---|---|

@@ -6,6 +6,16 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 2C, second part: the provenance graph and the timeline (written, not run yet)
+
+- `native/provenance-engine` makes a graph and a timeline from the records of a checked bundle
+  ([ADR-0055](docs/adr/ADR-0055-provenance-graph-and-timeline.md)). Each relation says how far it is
+  established and by which records. Closeness in time never makes one. The timeline says which order is
+  proven and marks what is not.
+- `forge-evidence-verify graph` and `timeline` write the two documents after the same checks as `verify`,
+  with the verdict as their exit status. Contracts: `provenance-graph.v1` and `timeline.v1`.
+- Neither has been built or run yet: [the evidence record](docs/evidence/phase-2c/README.md), section 5.
+
 ### Phase 2C, first parts: the offline verifier, the alteration suite and signing in the collector (2026-12-26)
 
 - `forge-evidence-verify` reads one export bundle and one trust file and says `pass`, `fail` or
@@ -21,8 +31,7 @@ releasable artifacts exist; until then entries are grouped by phase.
   trust file names the expected export.
 - The collector can sign evidence batches with a key of its own and write them as files. Sending them
   signed over the network is blocked until a transport version carries a signature.
-- Tested on macOS arm64. The provenance graph, the timeline and the end-to-end run in the lab are not
-  part of this. What ran and what did not: [the evidence record](docs/evidence/phase-2c/README.md).
+- Tested on macOS arm64. The end-to-end run in the lab is not part of this. What ran and what did not: [the evidence record](docs/evidence/phase-2c/README.md).
 
 ### Phase 4A: the runtime broker, its worker and two backends (2026-12-25)
 
