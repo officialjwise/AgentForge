@@ -567,7 +567,15 @@ test("reading evidence through a vault", async (t) => {
 
 test("telling the vault what nobody knows", async (t) => {
   const { v, f, look, vault } = await started(t);
-  const tell = () => f.app.get(Statements).tell();
+  // The job takes the 20 oldest tasks at a time. What earlier runs on the same database have left behind is
+  // older than the task of a test, so this goes on until nothing is due.
+  const tell = async () => {
+    for (let pass = 0; pass < 10; pass++) {
+      await f.app.get(Statements).tell();
+      const due = "SELECT 1 FROM control.vault_statements_due WHERE due_at<=now() LIMIT 1";
+      if (!(await f.db.query(due)).rowCount) return;
+    }
+  };
   // Lets the time pass until the next try.
   const due = (w: World) =>
     f.beyond(
