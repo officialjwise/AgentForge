@@ -6,6 +6,23 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 2B: a vault process that stays open
+
+- `forge-accessd` opens a development vault once, verifies it in full and then answers signed
+  access requests over a local socket. The command `forge-evidence access` reads every log of the
+  tenant for each request, and that time grows with the vault. How fast the new process is has not
+  been measured yet.
+- It serves the seven operations of the access contract and nothing else, with the same checks and
+  the same custody records as the command. It has no network address and serves one local user.
+- It refuses when it cannot show that the files are still the ones it verified.
+- The time limit of `forge-evidence access` now covers the opening of the vault as well, and the
+  custody record of a late answer says whether the answer had left.
+- `forge-ingestd` no longer waits for the log of refusals without a tenant. Up to 256 such refusals
+  wait in memory, and a program that is killed loses them.
+- For development with made-up data only. A real loss of power is not demonstrated. The
+  [evidence record](docs/evidence/phase-2b/README.md#18-the-vault-process-that-stays-open-forge-accessd)
+  has every run, also the ones that failed and what has not run.
+
 ### Phase 3D-4, fourteenth slice: Recent activity in the live app
 
 - `/{org}/activity` shows the organization's audit trail, newest first, to a role with

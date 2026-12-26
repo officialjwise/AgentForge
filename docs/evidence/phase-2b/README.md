@@ -1,6 +1,6 @@
 # Phase 2B evidence: the development evidence vault
 
-What was run for Phase 2B, where, and with which result. Last updated 2026-12-25.
+What was run for Phase 2B, where, and with which result. Last updated 2026-12-26.
 
 **The vault is implemented for development. The phase is not complete and not accepted.** An independent review of commit `18409103` found nothing critical or high; what was changed after it, and what was run on the changed commit, is in section 15. The same reviewer then checked these changes and found the vault ready to merge for development (section 16). What was done with its nine low findings is in section 17. Pull request #39 was merged on 2026-12-25. Sections 2 to 9 ran on one Mac, with synthetic data and test keys. The hosted jobs of the pull request ran the same tests on Linux x86-64 with GCC 13 and Clang 18, under AddressSanitizer and ThreadSanitizer, and passed (section 2). Nothing here shows what a real loss of power does to a real disk.
 
@@ -567,3 +567,99 @@ The check of section 16 left nine findings open, all low or notes. This section 
 | The lock of the log of refusals is kept while the tenants are opened (G2) | `AStartDoesNotKeepTheLogWithoutATenantWhileItOpensTheTenants` |
 
 The tests were written with the mistakes known. The reviewer had written tests of its own for the first three; these were adapted, not copied.
+
+## 18. The vault process that stays open (`forge-accessd`)
+
+This section belongs to the pull request that adds `forge-accessd` ([ADR-0040](../../adr/ADR-0040-development-evidence-vault.md), section 12.7). It is for development with made-up data. The code was written with Claude Opus 5.6 by the author's session, apart from its first draft. The review was made by another session, which wrote none of it. The owner ordered on 2026-12-25 that it is merged when that session says "ready" of the exact commit (recorded in coordination records not yet published).
+
+All results are from the Mac of section 1 (M2, macOS 26.5.1), Debug build, with synthetic data. Every run of the checks below is listed, also the ones that failed or stopped. The commits named in this section are those of the working branch, which is not published. **What is in the pull request under `native/` and `packages/contracts` is byte for byte that of `ee0a6625`**, so its results hold for the pull request.
+
+### The reviewer's ten conditions
+
+| # | Condition | Shown by |
+|---|---|---|
+| 1 | What is read again is compared with the hash that was verified | `AForgedCustodyRecordIsNotServedThoughTheFileLooksUntouched`, `AChangedEntryOfABatchIsNotServedThoughTheFileLooksUntouched`, `AChangedEvidenceFileThatACallReadsStopsTheTenantUntilTheNextStart` |
+| 2 | The process says what "intact" covers | ADR-0040, section 12.7; the state names the time of the last full verification (`AScheduledVerificationLeavesRoomForCallsAndForOtherWriters`) |
+| 3 | A tenant that was closed because of a change stays closed until a restart | `AVerifiedEntryThatChangedStopsTheTenantUntilTheNextStart`, `DamageThatIsFoundAtTheStartStopsTheTenantUntilTheNextOne`, `AForgedRegistryEntryEndsTheServiceForEveryTenant` |
+| 4 | No long wait on the thread that serves | `AHeldLockIsAnsweredLongBeforeTheTimeLimit`, `AHeldRegistryLockBetweenTwoCallsHoldsUpNobody`, `TheHeldLockOfATenantThatIsTriedAgainHoldsUpNobody`, `TheNoteOfACallerTurnedAwayHoldsUpNobody` |
+| 5 | The daily verification runs in slices | Four tests `AScheduledVerification…` |
+| 6 | The socket is local and private, the caller's user is checked, sizes are bounded, and no caller can end the service | `LocalSocketTest`, `AnotherLocalUserIsTurnedAwayBeforeItsRequestCounts`, `CallersThatLeaveBeforeTheyAreTakenDoNotEndTheService`, `TheSocketMustNotLieInTheVault` |
+| 7 | The access contract does not change | No file of `packages/contracts` differs; `TheServiceAnswersAsTheCommandForOneCallDoes` |
+| 8 | The time in the queue counts | `TheTimeARequestWaitedForItsTurnCounts`, `WhoWaitsBehindOthersIsAnsweredWithinItsOwnTime`, `WhatIsSentIsAReleaseOnlyWhenItHoldsAnAnswer` |
+| 9 | The order of the custody records stays | `AStoppedReadIsOnRecordWheneverAByteOfItLeft`, `AReleaseIsNeverRecordedAsCompletedAfterTheTimeLimit`, `AnOutcomeThatWasStatedFirstIsTheOnlyOne`, `AChangeJustBeforeTheReleaseIsFoundAndNothingLeaves`, `AnAnswerThatIsReadyTooLateIsWithheldAndTheRecordSaysSo`, `AnAttemptWhoseOutcomeMetAHeldLockIsClosedLaterAsNotKnown` |
+| 10 | A kill test with reads under way, and a test that changes an old entry | `tests/kill/kill_reads.py` (below); the tests of condition 1 |
+
+**Stops, restarts and loss of power.** A read, the upkeep and the three statements are each stopped at every file operation, and what was not flushed is forgotten (`AStoppedReadIsOnRecordWheneverAByteOfItLeft`, `AStoppedUpkeepLeavesOneOutcomeForTheAttempt`, `AStoppedRegistrationThroughTheServiceIsThereOrNot` and two more). The loss of power in these tests is **simulated**. A real loss of power is **not demonstrated**.
+
+### What was found on the way
+
+These faults existed only on the unpublished branch. No merged version had them.
+
+| Found by | Fault | What was done |
+|---|---|---|
+| The first build after several commits that were written without a compiler | The process ended itself after a finding in the registry's log. And the client hid the refusal of a request that was too long | Corrected; a test for each |
+| The first run of the queue test | A call that ran over its time limit got no answer at all, because the service sent nothing after the limit. That broke the owner's rule that a caller always gets a clear refusal and never an empty answer | Only the document of a release is held to the limit now. A refusal, which releases nothing, may leave up to one second later |
+| The independent review of 2026-12-26 | On macOS, a caller that connected and left before it was taken ended the service. Nothing was served until a person started it again; no evidence was in danger | Such a connection is dropped and the next caller is taken |
+| The same review | Three waits for a lock between two calls could last 5 seconds and hold up every caller: the registry's lock, the lock of a tenant that is tried again, the lock of the log in which a caller that was turned away is noted | A quarter of a second at most, as for a call |
+| The same review | A caller whom the system did not name was noted as user 0, the administrator. And a registry lock held at the start closed the service until a restart | Noted as not known. The start is put off and begins again |
+| The same review, second reading | When the log of refusals without a tenant could not take a refusal (a request that nobody signed, one that was sent twice, one for an unknown tenant), nothing said that the record was missing | The service's own output says so (`refusal_not_recorded`). The command `forge-evidence access` still does not |
+| A test run on a slowed machine | The note of a caller that was turned away was dropped without a word when the service was stopped first, or when the queue was full. The callers had their refusals and nothing was released | The notes that wait are written before the process ends. A note without a place is said to be missing in the service's own output (`NoNoteOfACallerTurnedAwayIsLostInSilence`) |
+
+### What ran
+
+| Check | Commit | Result |
+|---|---|---|
+| First build and run of the vault's tests | `ccc8939b`, with one include repaired | **FAIL**: 506 of 516 passed. The ten failures are repaired in `43b3135e` |
+| All native tests except the crash matrix | `d2dcd674` | **FAIL**: 1,606 passed, 1 failed (the queue test above), 2 skipped by design |
+| The same | `8ef90d9d` | **PASS**: 1,608 passed, 0 failed, 2 skipped by design (they need logs of the Linux lab) |
+| The same | `acbc032c` | **FAIL**: 1,618 passed, 2 failed, 2 skipped by design. The two were new tests whose helper never stepped in; the product was not at fault. Corrected in `2ebc180b` |
+| The same | `2ebc180b` | **NOT COUNTED**: 1,603 passed, 17 failed, 2 skipped by design. The Mac slept during the run, which gave 16 timeouts. One failure was real: a dropped note (above), corrected in `1e7c1a20` |
+| The same | `81a8eee6` | **PASS**: 1,621 passed, 0 failed, 2 skipped by design |
+| The same | `65e45b0e` | **PASS**: 1,621 passed, 0 failed, 2 skipped by design |
+| The same | `ee0a6625` | **PASS**: 1,621 passed, 0 failed, 2 skipped by design |
+| `kill_reads.py`, self-test | `8ef90d9d` | **PASS**: it ends with exit 1, as it has to |
+| `kill_reads.py`, short seed 901 | `8ef90d9d` | **STOPPED** in its first vault, not counted (below) |
+| `kill_reads.py`, self-test (the custody ledger cut back) | `81a8eee6` | **PASS**: it ends with exit 1, for the planned reason |
+| `kill_reads.py`, short seed 901 | `81a8eee6` | **STOPPED**, not counted (below) |
+| `kill_reads.py`, both self-tests | `65e45b0e` | **FAIL**: a function of the script was missing. One ended for the wrong reason, the other did not end by itself (below). Seed 901 was not run |
+| `kill_reads.py`, both self-tests | `a09bab07` | **PASS**: each ends with exit 1, for the planned reason |
+| `kill_reads.py`, short seed 901 | `a09bab07` | **PASS**: 10 kills, 76 requests, 121 batches stored meanwhile. A completed release without a status did not occur in it |
+| `kill_reads.py`, both self-tests and short seed 901 | `ee0a6625` | **PASS**: the self-tests as before; the seed is complete, with 10 kills, 76 requests and 117 batches stored meanwhile. A completed release without a status did not occur in it either |
+| `kill_reads.py`, six full seeds | `ee0a6625` | **NOT RUN** |
+| Crash matrix | `ee0a6625` | **NOT RUN** |
+| Deliberate mistakes, each taken out again | `ee0a6625` | **NOT RUN**: 36 are written |
+| `clang-tidy` 18, two files at a time | `81a8eee6` | **STOPPED** after 9 of 36 files, because the Mac ran short of memory. The findings in these files are corrected in `9cbb7eb5` |
+| `clang-tidy` 18, the 36 changed source files, one at a time | `a09bab07` | **FAIL**: 7 findings in 4 files, about style and the length of a function. The other 32 files have none. Corrected in `ee0a6625` |
+| `clang-tidy` 18, the 4 corrected files | `ee0a6625` | **PASS**: no finding. The other 32 files and all headers are those of `a09bab07` |
+| `clang-format` 18; native portability script | `ee0a6625` | **PASS** |
+| Hosted jobs with Linux, AddressSanitizer and ThreadSanitizer | the pull request | **NOT RUN** when this was written. The two sanitizers do not work on this Mac (REC-0B-08), so only the hosted jobs can show them |
+
+### The kill test with reads under way
+
+`native/forge-forensics/tests/kill/kill_reads.py` runs the real `forge-ingestd` and the real `forge-accessd` on one vault, kills `forge-accessd` with SIGKILL at random points while readers ask and batches arrive, and sometimes kills a reader first. The nine checks are described at the top of the script. **It shows what survives the kill of a process, not a loss of power.**
+
+**The rule was changed once after a result.** Seed 901, on `8ef90d9d`, stopped in its first vault, because the program that stores batches ended with an error. The cause, concluded from the times, the code and the ledger, was the script: `forge-accessd` held the tenant's lock for 0.26 seconds while it verified at its start, `forge-ingestd` waits a quarter of a second and then tells a collector to come back, and the script took that answer for a breach. The report of the storing client was not kept, so this is a conclusion and not an observation. The script now sends the same batch again, as a collector does (`620f3947`). It also checks that nothing of a refused batch is held, that the batch is taken within a minute, and that the service's own log gives a held lock as the only reason (`51dfb2ff`). The reviewer read the new rule and found that it cannot hide a loss. The stopped run is not counted.
+
+**The rule was changed a second time after a result.** Seed 901, on `81a8eee6`, stopped because a release was on record as completed and the reader had nothing. The cause, concluded from the code and the records, with which the reviewer agrees: the kill came after the record `release_completed` and before the last byte, the status. `forge-accessd call` passes a document on only when the status came, so it printed nothing. The whole document had left the service, and nothing in the vault was wrong. The script could not see this, because it only saw what the program printed. Since `9cbb7eb5` and `65e45b0e` two of every three readers speak to the socket themselves and keep every byte. For them the rule is stricter than before: a completed release means that every byte of the document arrived. Only a missing status is accepted, and only when the service was killed while that request was open. The six runs count only when both cases were met in them at least once: an answer that arrived in part, and a completed release without a status.
+
+**A mistake in the script itself.** On `65e45b0e` both self-tests failed, because a function that only the path after a failed check needs had been lost when the script was rearranged. A failed check would have stopped the run without giving the reason. Corrected in `a09bab07`, which changes no rule: the reason is now written before anything else happens. No run of the script from before that commit is counted.
+
+Two limits of the script:
+
+- An answer that did not arrive whole counts as served when it announced more than 4,096 bytes. No refusal is that long and no list of evidence that short, and every whole answer is held against this.
+- The two self-tests plant one fault each, for the first and the third check. For the other seven there is no planted fault.
+
+**The six full seeds are NOT RUN.** Until they have run, this test shows one short seed and nothing more.
+
+### How fast it is
+
+**NOT MEASURED.** The owner's target is that a whole request takes under 2 seconds at 10,000 batches. No time is claimed until it is measured on this code at 100, 1,000 and 10,000 batches. Section 10 has the times of the command, which opens the vault for each request.
+
+### Not run, and not covered
+
+- The runs marked NOT RUN above, and the times.
+- A real loss of power.
+- More than one machine; Linux only in the hosted jobs.
+- A vault process under a user of its own. The process and its caller run as the same user.
+- What ADR-0040 lists in section 12.7 under "What is not covered" and "Limits of this version".
+- Refusals that leave no record in the vault: [DC-EVD-018](../../planning/deferred-capabilities.md) and [DC-EVD-032](../../planning/deferred-capabilities.md).
