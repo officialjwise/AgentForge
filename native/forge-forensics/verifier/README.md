@@ -36,13 +36,15 @@ You write it, from sources other than the bundle: [`trust.v1.schema.json`](../..
 ```
 
 - `keys` are key records ([`key-record.v1`](../../../packages/contracts/schemas/evidence/key-record.v1.schema.json)). Copying them from the bundle's `key-records.jsonl` proves nothing: whoever made the bundle chose them.
-- `pinned_checkpoints` are checkpoints you kept from an earlier time or got from somebody else. Without one, a vault that rewrote its own history cannot be seen.
+- `pinned_checkpoints` are checkpoints you kept from an earlier time or got from somebody else. Without one, nothing in the bundle speaks against a vault that changed its own statements, such as the time of an arrival. A pin covers the history up to its position. A pin that could not be compared makes the bundle `incomplete`.
 
 ## What a verdict does not say
 
 - A signature shows who holds a key, not that the source told the truth. A compromised machine can change or hold back events before they are signed.
 - Events that the kernel dropped before they were numbered leave no gap. Only the source's own loss counts show them.
-- An entry that was left out is counted, and the report says so. That it does not concern the case is the vault's word.
+- An entry that was left out is counted, and the report says so. It can belong to another case, to this one or to the vault as a whole. The bundle does not say which.
+- A vault can leave out the end of a stream, a whole stream or a whole source. At the end of a stream only warnings remain.
+- The program has no trusted time. After a key was revoked, everything it signed fails, honest evidence from before included. After a key was retired, the bundle is `incomplete`.
 - "Redacted" speaks of the evidence records alone. Custody records name people and reasons as they were given.
 
 ## Tests

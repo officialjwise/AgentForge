@@ -6,6 +6,21 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 2C, first parts: the offline verifier, the alteration suite and signing in the collector (2026-12-26)
+
+- `forge-evidence-verify` reads one export bundle and one trust file and says `pass`, `fail` or
+  `incomplete`. It opens no connection, reads no clock, uses no model and does not link the vault
+  ([ADR-0053](docs/adr/ADR-0053-offline-verifier-and-trust-file.md)). On an untouched export of the
+  development vault it passes only with `--allow-warnings`.
+- The trust file (`trust.v1`) says which keys the reader trusts, the expected tenant and any pinned
+  checkpoints. The registry of reason codes has 15 more codes at its end, 64 in all; ADR-0025 gives the new number.
+- A suite of 40 cases, with the expected verdict and reasons of each. One case is listed as not
+  detected: a vault that signs a changed statement of its own, when the reader pinned no checkpoint.
+- The collector can sign evidence batches with a key of its own and write them as files. Sending them
+  signed over the network is blocked until a transport version carries a signature.
+- Tested on macOS arm64. The provenance graph, the timeline and the end-to-end run in the lab are not
+  part of this. What ran and what did not: [the evidence record](docs/evidence/phase-2c/README.md).
+
 ### Phase 4A: the runtime broker, its worker and two backends (2026-12-25)
 
 - `services/sandbox-manager`, the first Go code of the platform: a broker that starts, stops, resumes and

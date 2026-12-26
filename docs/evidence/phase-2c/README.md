@@ -1,0 +1,59 @@
+# Phase 2C evidence: the offline verifier, the alteration suite and signing in the collector
+
+What was run for Phase 2C, where, and with which result. Last updated 2026-12-26.
+
+**Phase 2C is not complete and not accepted.** The offline verifier, its alteration suite and signing in the collector exist. The provenance graph (FR-FOR-007) and the timeline (FR-FOR-008) are not started. The design is [ADR-0053](../../adr/ADR-0053-offline-verifier-and-trust-file.md). How to use the program is in [its README](../../../native/forge-forensics/verifier/README.md).
+
+## 1. Environment
+
+MacBook Pro M2, 8 GiB, macOS, `arm64`. Apple clang for the build, Clang 18 for `clang-format` and `clang-tidy`. Debug build, `dev` preset, two build jobs, two tests at a time. The Mac was shared with other work. All data is synthetic and all keys are test keys.
+
+AddressSanitizer and ThreadSanitizer do not work on this Mac (REC-0B-08). They run in the hosted jobs.
+
+## 2. Results on the Mac
+
+**First run**, 2026-12-26 from 02:12Z to 02:29Z, on a working tree that was not committed yet:
+
+| Check | Result |
+|---|---|
+| Build of everything | PASS |
+| New tests of the verifier and of signing, the fuzz seeds and the golden vectors | 103 passed, 0 failed |
+| All tests of the vault and of evidence integrity, without the crash matrix. The new tests of the verifier are among them | 646 passed, 0 failed |
+| Contract tests (`packages/contracts`, vitest) | 783 passed, 0 failed |
+| `clang-tidy` 18 on the new source files | 32 findings, corrected afterwards |
+
+What changed after that run: the corrections of these findings, a shorter network check with the same patterns, and one more test (a batch whose manifest names no collector). **Second run, on the committed code: NOT RUN yet.**
+
+## 3. The alteration suite
+
+`packages/contracts/fixtures/evidence-verify/alterations.json` has 40 cases. The expected verdict is the one with warnings allowed, so what is found is found under every policy.
+
+| Verdict | Cases |
+|---|---|
+| `fail` | 35 |
+| `incomplete` | 4: checkpoints removed; receipts removed; a batch whose entries were replaced by their hashes in both ledgers; a loss at the source, which is no alteration |
+| `pass` | 1: `time-backdated-by-vault` |
+
+**The one that passes is a real limit.** A vault can sign a changed statement of its own with its own keys. Without a checkpoint that the reader pinned, nothing in the bundle contradicts it. The same change is found when a checkpoint is pinned (`time-backdated-by-vault-pinned`).
+
+Two further tests go beyond the list: 300 random edits, the same ones every time, none of which may break a promise of the verifier, and one changed byte at about 25 places in every file, each of which gives `fail`.
+
+## 4. No network
+
+| Check | Result |
+|---|---|
+| None of our libraries behind the verifier refers to a network function (`Forensics.Verify.CallsNoNetworkFunction`) | PASS on the Mac |
+| The same check finds them in the TLS library of the sensor (`TheNetworkCheckFindsOne`) | PASS on the Mac |
+| The verifier's tests in a Linux network namespace without an interface | NOT RUN: it is a step of the hosted jobs |
+
+The finished program contains socket functions of the cryptographic library, which nothing here calls (ADR-0053, section 1).
+
+## 5. Blocked and not run
+
+| Item | State |
+|---|---|
+| Live signed delivery from the sensor to the vault | BLOCKED: transport 1.0 has no place for a signature. Signed batches leave the sensor as files, and a test takes them from there through the vault to a verdict (`SensorToVerdictTest`), with synthetic events |
+| End-to-end run with live ForgeSensor events in the lab (FR-FOR-009) | BLOCKED by the item above |
+| Hosted jobs: Linux x86-64 with GCC 13 and Clang 18, sanitizers, libFuzzer, `clang-tidy` | NOT RUN: the branch is not published |
+| Linux arm64 | NOT RUN |
+| Time and memory for large bundles (NFR-FOR-003) | NOT RUN |
