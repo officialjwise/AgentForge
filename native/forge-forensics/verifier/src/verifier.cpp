@@ -279,6 +279,12 @@ evidence::Result<VerificationReport> verify_bundle(const bundle::Bundle& bundle,
   auto context = evidence::report_context(options.policy, examination.context(std::nullopt));
   const auto contents = read_contents(bundle, contracts.value(), findings);
   if (!contents.has_value()) {
+    if (trust.expected_export_manifest_hash.has_value()) {
+      findings.unverifiable("file:export-manifest.json", "expected_export",
+                            ReasonCode::not_understood,
+                            "the manifest was not read, so nobody compared it with the export that "
+                            "the trust file expects");
+    }
     return Verified::success(evidence::make_report(std::move(context), std::move(findings).take()));
   }
   examination.contents = &*contents;

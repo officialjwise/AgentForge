@@ -869,6 +869,15 @@ TEST_F(VerifierTest, OlderManifestsAreReadAndLaterOnesAreNot) {
   text.replace(place, minor.size(), R"("schema_minor":3)");
   expect_verdict(verify(later, trust(), lenient()), Verdict::incomplete,
                  VerificationStatus::unverifiable, ReasonCode::not_understood);
+
+  // What the reader expects is not dropped without a word when it cannot be compared.
+  auto reader = trust();
+  reader.expected_export_manifest_hash = manifest_hash_of(bundle);
+  const auto report = verify(later, reader, lenient());
+  EXPECT_EQ(report.verdict, Verdict::incomplete) << problems(report);
+  EXPECT_TRUE(std::ranges::any_of(report.items, [](const auto& item) {
+    return item.check == "expected_export" && item.status == VerificationStatus::unverifiable;
+  })) << problems(report);
 }
 
 TEST_F(VerifierTest, AnythingUnlistedFails) {
