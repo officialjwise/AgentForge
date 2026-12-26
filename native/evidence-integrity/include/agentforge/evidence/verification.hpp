@@ -82,19 +82,19 @@ enum class ReasonCode : std::uint8_t {
   record_missing_in_scope,  // failed: the ledger shows a record of the export that the bundle does
                             // not hold
   replay_detected,          // failed: one source record under two evidence IDs
-  pinned_checkpoint_mismatch,  // failed: the bundle contradicts a checkpoint pinned in the trust
-                               // file
-  checkpoint_missing,          // unverifiable: a checkpoint that is named or needed is not supplied
-  anchor_missing,              // unverifiable: a checkpoint without a receipt
-  custody_record_missing,      // unverifiable: a step that leaves a custody record shows none
-  original_disposed,           // unverifiable: the original bytes were disposed of after ingestion
+  pinned_checkpoint_mismatch,   // failed: the bundle contradicts a checkpoint pinned in the trust
+                                // file
+  checkpoint_missing,           // unverifiable; warning: the end of the custody ledger
+  anchor_missing,               // unverifiable: a checkpoint without a receipt
+  custody_record_missing,       // unverifiable: a step that leaves a custody record shows none
+  original_disposed,            // unverifiable: the original bytes were disposed of after ingestion
   derived_fields_unverifiable,  // unverifiable: a redacted record cannot be hashed again
   batch_unsigned,               // unverifiable: nobody signed the batch
   records_outside_export,       // warning: the batch also holds records that the export leaves out
   entries_elided,               // warning: ledger entries whose content the vault left out
-  key_record_differs,           // warning: the bundle describes a trusted key differently
-  not_understood,               // unverifiable: a type or version this verifier does not know
-  tenant_unchecked,             // warning: the reader named no tenant to compare with
+  key_record_differs,  // warning; unverifiable: the bundle knows of an end of a trusted key
+  not_understood,      // unverifiable: a type or version this verifier does not know
+  tenant_unchecked,    // unverifiable: the reader named no tenant to compare with
 };
 
 inline constexpr std::array<std::string_view, 64> kReasonCodeNames{

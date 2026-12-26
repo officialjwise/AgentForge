@@ -24,22 +24,27 @@ Forces:
 
 `forge-evidence-verify` reads one bundle and one trust file and writes one report. It links the rules of `native/evidence-integrity`, the contract schemas and a bundle reader. It does not link the vault. It opens no connection, reads no clock and calls no model. Every file is read once, so what is hashed is what is decoded. Symbolic links are not followed.
 
+**How "no network" is shown.** The finished program does contain names of socket functions, because the cryptographic library is linked statically and has parts for networks that nothing here calls. So the check looks at the libraries of this repository that the program links: none of them may refer to a socket, name lookup or connection function (`scripts/testing/check-no-network-symbols.sh`, with a counter-test that has to be found). In addition, continuous integration runs the verifier's tests in a Linux network namespace without any connection.
+
 The rules for deriving an envelope from a signed record are written in the verifier a second time (`verifier/src/derivation.cpp`). A mistake in the vault's rules must not confirm itself. A test compares both sides over the contract's examples of every kind of event.
 
 ### 2. The trust file
 
-The reader states what the reader trusts in a file of its own (`trust.v1.schema.json`): key records, the expected tenant and checkpoints of which the reader has an independent copy. Nothing of this is ever taken from the bundle. The key records in a bundle are compared with the trust file, and a difference is a warning, because one of the two is out of date.
+The reader states what the reader trusts in a file of its own (`trust.v1.schema.json`): key records, the expected tenant and checkpoints of which the reader has an independent copy. Nothing of this is ever taken from the bundle.
 
-The file is not signed. Whoever can change it decides what is trusted. The report names the file by its hash.
+The key records in a bundle are compared with the trust file. They can never make a key trusted. They can take trust away: when the bundle shows a revocation, a retirement or an earlier end that the trust file does not have, the finding is unverifiable, because the reader's file is out of date. Such a statement can be believed whoever makes it, since it never makes a false bundle pass. Any other difference is a warning.
+
+The file is not signed. Whoever can change it decides what is trusted. It has no member for its minor version; a program refuses a member it does not know.
 
 ### 3. Rules beyond policy v1
 
 | Rule | Why |
 |---|---|
-| A key counts only for its owner: a batch key for the collector that the manifest names, a vault key for the vault that the export names | Policy v1 checks what a key is for, not whose it is. Without this rule any trusted collector could sign for another one |
+| A key counts only for its owner: a batch key for the collector that the manifest names, a vault key for the vault that the export names. A manifest without a `collector_id` has no owner and fails | Policy v1 checks what a key is for, not whose it is. Without this rule any trusted collector could sign for another one |
 | A receipt in a bundle never makes an anchor independent, even when it says so | Receipts are not signed. The vault wrote them into its own bundle |
-| Only a checkpoint pinned in the trust file can show that the vault rewrote its own history | Every other statement about that history is signed with the vault's keys |
-| A declared loss explains a gap only when the batch that carries the statement is signed by a trusted key and holds the record | An unsigned statement can be written by anybody (ADR-0040, section 7) |
+| A checkpoint pinned in the trust file speaks against a vault that rewrote its own statements, up to the position of the pin | Everything the vault alone says is signed with the vault's keys. What the collectors signed is another matter: their chains contradict a batch that was removed from the middle of a stream, without any pin |
+| A pin is never silent. The same checkpoint in the bundle verifies it. Another one at its position, or two linked checkpoints on both sides of it, fail. A bundle that does not reach the position, or lacks the checkpoint there, makes it unverifiable (`checkpoint_missing`). Pins of other ledgers are counted | A reader who pinned something has to learn whether it was compared |
+| A declared loss explains a gap only when it covers the whole gap of the same source and epoch, and the batch that carries it is signed by a trusted key and holds the record | An unsigned statement can be written by anybody (ADR-0040, section 7) |
 
 ### 4. What is compared
 
@@ -51,8 +56,10 @@ The file is not signed. Whoever can change it decides what is trusted. The repor
 | Checkpoints | Their signatures and chain, the head of the ledger at their position, the custody heads that the ledger recorded, the pinned ones |
 | Batches | The signed manifest with the ledger entry, the original bytes, the Merkle root and the custody record of the arrival |
 | Records | The envelope with the hash in the ledger, the inclusion proof, the signed source record, the signed manifest, and what follows from the signed event |
-| Completeness | Every record the ledger shows, and every record of a batch that has to be whole |
+| Completeness | See below |
 | Streams | Record chains, manifest chains, links between epochs and stream ends, with one verdict each (ADR-0026, section 4B) |
+
+**Completeness.** All records of a batch have one source and one time of ingestion. So a batch can lie partly outside an export only when the scope has ranges of evidence IDs, or when the export is of selected records. In every other bundle a record that its batch holds and the bundle does not is missing: `record_missing_in_scope`, failed. Where a part can lie outside, the finding is `records_outside_export`, a warning with the numbers. In a redacted bundle the ledger entries of the single records are left out. There the number of records in the commit of each batch is compared with the number in the bundle, by the same rule; which record is missing cannot be said.
 
 Every check runs, also after one that failed. A manifest of a later minor version than the program knows is not altered, only unknown: the verdict is `incomplete`. Manifests of versions 1.0 and 1.1 are read. When a manifest does not say which parts no redaction touched, the report says so (DC-EVD-030, DC-EVD-034).
 
@@ -62,15 +69,46 @@ The rule is the one of ADR-0025, section 5: any failure gives `fail`; otherwise 
 
 | Finding | Status | Consequence |
 |---|---|---|
-| A contradiction, a wrong hash, an untrusted key, a missing record that the ledger shows | failed | `fail` |
-| A gap, a missing checkpoint, a batch that nobody signed, an original that was disposed of, redacted content | unverifiable, or a gap that never passes | `incomplete`, whatever is allowed |
-| An anchor of the vault itself, a stream without a stated end, entries that were left out, custody records newer than the last checkpoint | warning | `incomplete`; `pass` with `--allow-warnings` |
+| A contradiction, a wrong hash, a key that is not trusted or is revoked, a missing record that the ledger shows, a listed file that is not there | failed | `fail` |
+| A gap, a missing checkpoint, a batch that nobody signed, an original that was disposed of, redacted content, a pin that was not compared, a trust file without a tenant or with an outdated key | unverifiable, or a gap that never passes | `incomplete`, whatever is allowed |
+| An anchor of the vault itself, a stream without a stated end, entries that were left out, records outside the export, the end of the custody ledger | warning | `incomplete`; `pass` with `--allow-warnings` |
 
-**Under the present contracts a strict run never passes.** Every development anchor is local, and no collector can state the end of a stream yet. That is intended. `--allow-warnings` is the reader's own statement that these caveats are acceptable, the report records it, and the warnings stay in it.
+**What may be a warning.** Only a caveat that honest bundles have and that the reader cannot remove. With `--allow-warnings` a warning no longer shows in the exit status, so whatever the reader can put right is unverifiable instead.
+
+**Under the present contracts a strict run never passes.** Every development anchor is local, and no collector can state the end of a stream yet. FR-FOR-009 asks that the verifier passes on untouched exports. **It does so only with `--allow-warnings`.** That option is the reader's own statement that the caveats are acceptable. The report records it, and the warnings stay in it.
+
+A statement that an entry was left out is not a missing record in the sense of ADR-0025, section 5: the entry's hash is there and the chain goes through it. Allowing warnings never accepts a missing record.
+
+**There is no trusted time.** The program reads no clock and verifies in the mode `historical` of policy v1. It knows only the times the reader gives it. This has two consequences:
+
+- After a key was retired, or when its record has an end, its signatures are `key_validity_unproven`, and the bundle is `incomplete`. That is so after every rotation.
+- After a key was revoked, everything it ever signed fails, honest evidence from long before included. `fail` therefore also means "not allowed", and not only "changed". The reason code tells them apart (`key_revoked`).
+
+`--allow-local-anchors` lets the receipts of the vault's own anchor show when something existed. Evidence from before the end of a key then verifies, or gives a warning for a revoked key. It is the vault's word about time, so it is off unless the reader asks for it. `--verification-time` states the present time, for keys whose end lies in the future.
 
 A redacted bundle never passes. That the originals were in signed batches can be proven. What the redacted records say cannot.
 
-Fifteen reason codes were added at the end of the registry (`reason-codes.json`). No code changed its position or its meaning. `original_disposed` is the code that ADR-0040, section 10, asks for.
+Fifteen reason codes were added at the end of the registry (`reason-codes.json`), which now has 64. No code changed its position or its meaning.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `tenant_mismatch` | failed | Something names another tenant than the export or the trust file |
+| `record_missing_in_scope` | failed | The ledger or a batch shows that a record belongs to the export, and it is not there |
+| `replay_detected` | failed | One source record is there under two evidence IDs |
+| `pinned_checkpoint_mismatch` | failed | The bundle contradicts a pinned checkpoint |
+| `checkpoint_missing` | unverifiable | A checkpoint that is named, pinned or needed is not in the bundle. **A warning** for the end of the custody ledger, which is always newer than the last checkpoint |
+| `anchor_missing` | unverifiable | A checkpoint without a receipt |
+| `custody_record_missing` | unverifiable | No custody record shows the arrival of a batch |
+| `original_disposed` | unverifiable | The batch was verified at ingestion and its original was disposed of (ADR-0040, section 10) |
+| `derived_fields_unverifiable` | unverifiable | Redacted records cannot be hashed again |
+| `batch_unsigned` | unverifiable | Nobody signed the batch |
+| `records_outside_export` | warning | Records of a batch that the scope or the selection leaves out |
+| `entries_elided` | warning | Entries without their content, with their number and positions |
+| `key_record_differs` | unverifiable | The bundle knows of an end of a trusted key that the trust file does not. **A warning** for any other difference |
+| `not_understood` | unverifiable | A type or version this program does not know. **A warning** when a manifest does not say what no redaction touched |
+| `tenant_unchecked` | unverifiable | The trust file names no tenant |
+
+**What a report is about.** The report contract has no member for it, so four items say it in every report: `trust_file` has the hash of the trust file in its subject, `export_manifest` the hash of the export manifest, `program` the version of the program, and `pins` the number of pinned checkpoints for the ledger. "0 pinned checkpoints" is how a report says that nothing speaks against a rewritten vault.
 
 ### 6. Exit status
 
@@ -79,13 +117,13 @@ Fifteen reason codes were added at the end of the registry (`reason-codes.json`)
 | 0, 1, 2 | `pass`, `fail`, `incomplete` |
 | 64 | Wrong arguments, or a trust file that is not one |
 | 70 | The program made a mistake. There is no verdict |
-| 74 | A file cannot be read or written. There is no verdict |
+| 74 | A file cannot be read or written. There is no verdict. A file that the manifest lists and the bundle does not have is a finding and gives `fail` |
 
 A report file is never overwritten, gets its name only when it is complete, and cannot go into the bundle.
 
 ### 7. The controlled alteration suite
 
-`packages/contracts/fixtures/evidence-verify/alterations.json` lists the cases with the verdict and the reasons that have to be found. The tests change copies of a bundle that the real vault exported. The attacker has no key, the vault's export key, or all of the vault's keys. The expected verdict is the one with warnings allowed. A case that is only incomplete by default would otherwise look detected.
+`packages/contracts/fixtures/evidence-verify/alterations.json` lists the cases with the verdict and the reasons that have to be found. The tests change copies of a bundle that the real vault exported. The attacker has no key, the vault's export key, all of the vault's keys, or a key that the reader trusts for another collector or another vault. The expected verdict is the one with warnings allowed. A case that is only incomplete by default would otherwise look detected.
 
 ### 8. Signing in the collector
 
@@ -97,7 +135,10 @@ A report file is never overwritten, gets its name only when it is complete, and 
 ## What the verifier cannot show
 
 - **A vault that rewrites its own statements.** With all its keys a vault can change what only it says, for example when a batch arrived. Without a pinned checkpoint nothing in the bundle contradicts it. The suite contains this case as the one that is not detected.
-- **Why an entry was left out.** An elided entry keeps its hash. That it belongs to another case is the vault's word. The report counts them.
+- **Why an entry was left out.** An elided entry keeps its hash. It can belong to another case. It can also belong to this case and hold a hash that a reader could guess from, as every entry of a single record in a redacted bundle does, or concern the vault as a whole, such as a recovery after a crash (ADR-0040, section 10A). The bundle does not say which. The report gives their number and positions.
+- **What was left out altogether.** A vault can leave out the end of a stream, a whole stream or a whole source of the case. In the middle of a stream the collector's chain shows it. At the end only the warnings `stream_end_not_reported` and `entries_elided` remain.
+- **What came after the newest pin.** A pinned checkpoint covers the history up to its position.
+- **Whether a collector may speak for a source.** A key record names a collector and not its sources. That the collector was enrolled for the source is the vault's word.
 - **Custody records cut off at the end.** The newest records are always after the last recorded head. Only the export's signature covers them. The report says from which position.
 - **A key used for another tenant.** A key record does not name a tenant. The trust file has to hold only keys that belong to the expected one.
 - **Names in custody records.** "Redacted" speaks of the evidence records alone. The report of a redacted bundle repeats it (DC-EVD-028).
