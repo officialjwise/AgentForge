@@ -20,6 +20,9 @@ releasable artifacts exist; until then entries are grouped by phase.
 - A run whose program nobody can reach after a crash is shown as unknown and needing attention, never as
   stopped or finished, and its workspace is blocked. A time limit that also works then, and a way for a
   person to settle such a run, are required for Phase 4B.
+- Two corrections after the merge: a run no longer starts when its decision ends while the broker waits for
+  the database, and a run that has waited for a long time no longer fails at the first short break of the
+  connection to its backend.
 - It is merged and not accepted. It does not run against the shared development database and NATS yet, and
   it was not run on ARM64 Linux. [Results and limits](docs/planning/handoffs/2026-12-24-phase-4a-backend-contract.md),
   [ADR-0051](docs/adr/ADR-0051-runtime-rpc-and-module-layout.md) (Proposed).

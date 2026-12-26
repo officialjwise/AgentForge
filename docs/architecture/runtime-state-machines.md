@@ -20,8 +20,8 @@ States: `accepted`, `provisioning`, `ready`, `running`, `stopping`, `exited` (wi
 | # | From | To | Trigger | Guard | Effect and event |
 |---|---|---|---|---|---|
 | R1 | (none) | `accepted` | `CreateRun` | Decision verified, bound to `spec_hash` and not used before; idempotency key new for the tenant; workspace `ready`, `in_use` or `idle`; R-G1 and R-G2 hold now | Row with tenant, project, principal and mode from the decision; attempt 1 `created` with fencing token 1; `run.state.changed` |
-| R2 | `accepted` | `provisioning` | The engine takes the run | Backend connected and not `unavailable`; R-G1 and R-G2 hold again; active runs of the backend and of the tenant below their limits, counted under a row lock | The current attempt `dispatched`; then the adapter is called |
-| R3 | `accepted` | `failed` | No longer possible | Guard of R2 fails with a registry code. A full backend is no failure: the run stays `accepted` | `reason_code` = `backend.capability_unsatisfied`, `run.isolation_required`, `backend.unavailable` (after 30 seconds without the backend), `workspace.not_ready`, `workspace.local_root_not_authorized`, or `policy.decision_required` when the decision has expired or its grant has ended meanwhile; attempt `not_started` |
+| R2 | `accepted` | `provisioning` | The engine takes the run | Backend connected and not `unavailable`; R-G1 and R-G2 hold again; active runs of the backend and of the tenant below their limits, counted under a row lock; the decision has not ended, looked at once more after all locks are held, by the clock of the database | The current attempt `dispatched`; then the adapter is called |
+| R3 | `accepted` | `failed` | No longer possible | Guard of R2 fails with a registry code. A full backend is no failure: the run stays `accepted` | `reason_code` = `backend.capability_unsatisfied`, `run.isolation_required`, `backend.unavailable` (after 30 seconds without the backend, counted from when the run finds it missing), `workspace.not_ready`, `workspace.local_root_not_authorized`, or `policy.decision_required` when the decision has expired or its grant has ended meanwhile; attempt `not_started` |
 | R4 | `provisioning` | `ready` | Adapter event `prepared` | Current attempt | The attempt stays `dispatched` until the process starts |
 | R5 | `provisioning`, `ready` | `failed` | Adapter event `not_started`, or a definite refusal of the start | Current attempt | Attempt `not_started` |
 | R6 | `ready` | `running` | Adapter event `process_started` | Current attempt | Attempt `started`; `run.process.started` |
@@ -58,7 +58,8 @@ Notes:
 - **It holds no place.** A run in `unknown_outcome` does not count against the limits of the backend and the tenant, or a few of them would block a backend for good. Its process may run beside others, in other workspaces.
 - **No second process beside the first.** `ResumeRun` fails with `run.outcome_unknown` until the run is closed, and the worker refuses the start as well while a process of an earlier attempt may run.
 - **A key that is known answers first.** `CreateRun` with a key that made a run before returns that run, without looking at the decision. Tenant, key and spec have to match.
-- **A decision ends.** A run that waits for its backend or for a place does not start after its decision has expired. It can be resumed with a new one.
+- **A decision ends.** A run that waits for its backend or for a place does not start after its decision has expired. It can be resumed with a new one. What counts is the moment in which R2 is stored. The adapter is called after that, with a limit of 30 seconds, and the request does not carry the end of the decision. So a worker can begin a little later, and it cannot check the end itself.
+- **Patience with a backend.** The 30 seconds belong to one absence of the backend. What the run waited for before does not count, and after a restart of the broker they begin anew, since every worker has to come back first.
 
 Guards:
 
