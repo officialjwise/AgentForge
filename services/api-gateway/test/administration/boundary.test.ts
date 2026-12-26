@@ -94,6 +94,9 @@ const customers: Readonly<Record<string, Rights>> = {
     changes: "revision value updated_at",
     adds: true,
   },
+  evidence_store_state: {
+    sees: "one looked_at usable listens unverified verified_at",
+  },
   processes: {
     sees: "id kind started_at seen_at stopped_at",
     changes: "seen_at stopped_at",

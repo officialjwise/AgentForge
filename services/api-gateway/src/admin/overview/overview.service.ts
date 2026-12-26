@@ -19,11 +19,36 @@ interface Health {
   readonly queues?: readonly port.Queue[];
 }
 const minute = 60000;
+const silent = "None of its processes was heard of in the last 90 seconds.";
+const behind = "Something has waited for more than ten minutes.";
+// In seconds. The customer API looks at the evidence store once a minute.
+const unheard = 150;
 // How long something may wait before the overview calls the service late.
 const late = 10 * minute;
 const titled = <T extends object, V>(of: T, value: (key: keyof T) => V) =>
   (Object.keys(of) as (keyof T)[]).map((key) => ({ key, ...of[key], value: value(key) }));
 const iso = (at: Date | null | undefined) => at?.toISOString() ?? null;
+// Nothing here says which organization it is about. That is in the store's own state and in its log.
+function standing(
+  store: port.Store | undefined,
+  alone: boolean,
+): Health & { readonly state: Exclude<State, "planned"> } {
+  if (!store) return { state: "not_connected" };
+  if (alone)
+    return { state: "down", note: "The customer API asks it, and the customer API is down." };
+  if (store.unheard)
+    return { state: "down", note: "Nobody has looked at it in the last two and a half minutes." };
+  if (!store.usable)
+    return { state: "down", note: "It does not answer, or it is not the one that was set up." };
+  if (store.unverified)
+    return {
+      state: "degraded",
+      note: "It has not verified every organization lately. Nothing is read for the others.",
+    };
+  if (!store.listens)
+    return { state: "degraded", note: "It does not take what the customer API has to tell it." };
+  return { state: "working" };
+}
 async function own(tx: PoolClient, now: Date) {
   const { rows } = await tx.query<{
     staff: number;
@@ -124,8 +149,6 @@ export class OverviewService {
           const since = waiting.get(q)?.since;
           return !!since && d.now.getTime() - since.getTime() > late;
         });
-      const silent = "None of its processes was heard of in the last 90 seconds.";
-      const behind = "Something has waited for more than ten minutes.";
       const carried = ["events", "trail_records", "support_reads", "identity_work"] as const;
       const found: Readonly<Partial<Record<Service, Health>>> = {
         customer_api: lost("customer_api")
@@ -159,7 +182,7 @@ export class OverviewService {
               ? { state: "degraded", note: behind }
               : { state: "working" }),
         },
-        evidence_store: { state: "not_connected" },
+        evidence_store: standing(await port.evidenceStore(d.tx, unheard), lost("customer_api")),
       };
       return {
         checked_at: d.now.toISOString(),
@@ -183,7 +206,10 @@ export class OverviewService {
               since: iso(waiting.get(q)?.since),
               failed: waiting.get(q)?.failed ?? 0,
             })),
-            phase: key in phases ? phases[key as keyof typeof phases] : null,
+            phase:
+              key in phases && /^(planned|not_connected)$/.test(state)
+                ? phases[key as keyof typeof phases]
+                : null,
           };
         }),
       };
@@ -227,13 +253,20 @@ export class OverviewService {
       );
       const [{ waiting, since, submitted }, head] = [submissions[0]!, heads[0]!];
       const anchored = head.anchored === null ? null : Number(head.anchored);
+      const alive = await port.running(d.tx, silence),
+        store = await port.evidenceStore(d.tx, unheard),
+        { state } = standing(store, !alive.get("customer_api")?.running);
+      // What was heard last says nothing any more when the store is down.
+      const known = state === "down" ? undefined : store;
       return {
         checked_at: d.now.toISOString(),
         store: {
-          state: "not_connected" as const,
+          state,
           ingestion_lag: null,
-          last_verified_at: null,
+          last_verified_at: iso(known?.verified_at),
           coverage: null,
+          unverified: known?.unverified ?? null,
+          unanswered_last_day: store?.unanswered ?? null,
         },
         submissions: { waiting, since: iso(since), submitted },
         anchor: {

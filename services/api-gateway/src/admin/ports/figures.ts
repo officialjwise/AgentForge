@@ -1,4 +1,5 @@
-// What the overview counts in the customers' tables, and which processes run. Numbers only.
+// What the overview counts in the customers' tables, which processes run and how the evidence store is.
+// Numbers and moments only.
 import type { PoolClient } from "pg";
 import type { Kind } from "../../health/signs";
 // The mark tells the test of the query plans that this statement reads whole tables on purpose: it
@@ -63,4 +64,23 @@ export async function running(tx: PoolClient, seconds: number) {
     [seconds],
   );
   return new Map(rows.map((r) => [r.kind, r]));
+}
+export interface Store {
+  readonly usable: boolean;
+  readonly listens: boolean;
+  readonly unverified: number | null;
+  readonly verified_at: Date | null;
+  // Nobody has looked at it for this long, so nothing is known.
+  readonly unheard: boolean;
+  readonly unanswered: number;
+}
+// How the evidence store was when the customer API last looked at it. Undefined: none is connected.
+export async function evidenceStore(tx: PoolClient, seconds: number) {
+  const { rows } = await tx.query<Store>(
+    `SELECT usable,listens,unverified,verified_at,looked_at<now()-$1*interval '1 second' AS unheard,
+ control.unanswered_evidence_questions() AS unanswered
+ FROM control.evidence_store_state WHERE one`,
+    [seconds],
+  );
+  return rows[0];
 }
