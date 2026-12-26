@@ -54,6 +54,12 @@ async function complete(f: Setup, tenant: string) {
     `INSERT INTO control.evidence_verifications
  (tenant_id,access_id,attempt,verdict,summary,report_digest)
  ${record},'pass','{}','sha256:'||repeat('0',64) ${records} RETURNING 1`,
+    `INSERT INTO control.vault_statements_due
+ (tenant_id,access_id,attempt,statement_id,code,due_at)
+ ${record},gen_random_uuid(),'drill',now()+interval '1 day' ${records} RETURNING 1`,
+    `INSERT INTO control.vault_statements (tenant_id,access_id,attempt,try,statement_id,vault_id,
+ result,code,process_end,duration_ms)
+ ${record},1,gen_random_uuid(),'vault-drill','failed','drill','not_started',0 ${records} RETURNING 1`,
   ])
     await f.beyond(statement, [tenant]);
   const tables = await f.beyond(

@@ -2,6 +2,9 @@ import { createPrivateKey, createPublicKey, type KeyObject } from "node:crypto";
 import { isIP } from "node:net";
 import { isAbsolute } from "node:path";
 import { mailbox } from "@agentforge/email";
+import { suffix } from "../common/ids";
+import { evidenceLimits } from "../vault/limits";
+import { openKey, type Signer } from "../vault/keys";
 import { variables, stages, type Name, type Service, type Stage, type Variable } from "./variables";
 type Integers = {
   [
@@ -113,6 +116,9 @@ function parse(v: Variable, value: string, stage: Stage): unknown {
       if (key.asymmetricKeyType !== "ed25519") throw Error();
       return key;
     }
+    case "id":
+      if (!/^[A-Za-z0-9._:-]{1,128}$/.test(value)) throw Error();
+      return value;
     case "path":
       if (!isAbsolute(value) || value.length > 1024) throw Error();
       return value;
@@ -341,6 +347,7 @@ export function problems(env: Environment, service: Exclude<Service, "compose">)
     attempt(() => operations(env));
   }
   if (service === "admin") attempt(() => staff(env));
+  if (service === "api") attempt(() => evidence(env));
   return [...found];
 }
 export function verify(env: Environment, service: Exclude<Service, "compose">) {
@@ -371,6 +378,34 @@ export function identity(env: Environment) {
   };
 }
 export type Identity = ReturnType<typeof identity>;
+const connection = [
+  "EVIDENCE_COMMAND",
+  "EVIDENCE_SOCKET",
+  "EVIDENCE_VAULT_ID",
+  "EVIDENCE_SERVICE_ID",
+  "EVIDENCE_KEY_FILE",
+] as const;
+// How the customer API reaches the vault, or nothing while there is none.
+export function evidence(env: Environment) {
+  const stage = stageOf(env);
+  const get = reader(env, stage, "api");
+  if (get("EVIDENCE_STORE") === "none") return;
+  // Nobody has decided yet where a vault runs outside of a workstation, or who keeps its keys.
+  if (deployed(stage)) invalid("EVIDENCE_STORE");
+  const [program, socket, vault, service, file] = connection.map((name) => get(name));
+  if (!program || !socket || !vault || !service || !file)
+    return invalid(...connection.filter((name) => !get(name)));
+  if (!new RegExp("^svc_" + suffix + "$").test(service)) invalid("EVIDENCE_SERVICE_ID");
+  // A stopping process waits for a read that has begun.
+  if (get("SHUTDOWN_MS") <= evidenceLimits.place + evidenceLimits.call) invalid("SHUTDOWN_MS");
+  let signer: Signer;
+  try {
+    signer = openKey(service, file);
+  } catch {
+    return invalid("EVIDENCE_KEY_FILE");
+  }
+  return { program, socket, vault, signer };
+}
 // What the administration API needs: a realm, keys and secrets of its own, and the durations that the
 // owner has decided on so far.
 export function staff(env: Environment) {
