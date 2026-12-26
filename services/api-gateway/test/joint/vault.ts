@@ -18,11 +18,16 @@ import type { Question } from "../../src/vault/request";
 import { caseScope, type Terms } from "../../src/vault/scope";
 import { cfg, quiet, setup, waitFor, type Person, type Setup } from "../integration/setup";
 import { world, type World } from "../integration/world";
-const given = (name: string) => {
-  const value = process.env[name];
-  if (!value) throw Error(name + " is missing. docs/setup/local-development.md says what it is");
+const need = (value: string | undefined) => {
+  if (!value) throw Error("docs/setup/local-development.md says what this suite needs");
   return value;
 };
+const { env } = process,
+  program = need(env.VAULT_ACCESSD),
+  socket = need(env.VAULT_SOCKET),
+  name = need(env.VAULT_ID),
+  keys = need(env.VAULT_KEYS),
+  controller = need(env.VAULT_CONTROL);
 // What was put into the vault for one organization.
 export interface Held {
   readonly tenant_id: string;
@@ -33,7 +38,7 @@ export interface Held {
   readonly later_records?: number;
   readonly a_later_evidence_id?: string;
 }
-export const facts = JSON.parse(readFileSync(given("VAULT_FACTS"), "utf8")) as {
+export const facts = JSON.parse(readFileSync(need(env.VAULT_FACTS), "utf8")) as {
   readonly root: string;
   readonly tenants: readonly Held[];
   readonly split_at_utc?: string;
@@ -41,17 +46,12 @@ export const facts = JSON.parse(readFileSync(given("VAULT_FACTS"), "utf8")) as {
   readonly damaged_tenant?: string;
 };
 // Two test keys, as `pnpm evidence:keys --directory` makes them. The vault knows both services.
-function connection(name: "api" | "relay"): Connection {
-  const folder = given("VAULT_KEYS"),
-    about = JSON.parse(readFileSync(join(folder, name + ".public.json"), "utf8")) as {
-      readonly service_id: string;
-    };
-  return {
-    program: given("VAULT_ACCESSD"),
-    socket: given("VAULT_SOCKET"),
-    vault: given("VAULT_ID"),
-    signer: openKey(about.service_id, join(folder, name + ".pem")),
+function connection(service: "api" | "relay"): Connection {
+  const about = JSON.parse(readFileSync(join(keys, service + ".public.json"), "utf8")) as {
+    readonly service_id: string;
   };
+  const signer = openKey(about.service_id, join(keys, service + ".pem"));
+  return { program, socket, vault: name, signer };
 }
 export const api = connection("api"),
   relay = connection("relay");
@@ -59,7 +59,7 @@ const execute = promisify(execFile);
 // Stops and starts the vault's process: crash is SIGKILL, freeze and thaw are SIGSTOP and SIGCONT.
 // `start` comes back when it listens, which is before it has verified what it holds.
 export const control = (what: "crash" | "stop" | "freeze" | "thaw" | "start") =>
-  execute(given("VAULT_CONTROL"), [what]);
+  execute(controller, [what]);
 // What it says about itself. 0: ready. 4: it still verifies, or refuses an organization.
 export const status = () =>
   run(api.program, ["status", "--socket", api.socket], undefined, 5000).then((r) => r.exit);

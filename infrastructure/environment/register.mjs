@@ -339,6 +339,46 @@ export const groups = [
         value: "A folder",
         about: "Earlier screenshots to compare with.",
       },
+      VAULT_ACCESSD: {
+        ...test,
+        value: "An absolute path",
+        about:
+          "The client and server program of the evidence vault, for `pnpm backend:test joint`.",
+      },
+      VAULT_CONTROL: {
+        ...test,
+        value: "An absolute path",
+        about:
+          "For `joint`: a program that takes `crash`, `stop`, `freeze`, `thaw` or `start`, does that to the vault's process and comes back when it is done.",
+      },
+      VAULT_FACTS: {
+        ...test,
+        value: "A JSON file",
+        about:
+          "For `joint`: what was put into the vault. Its folder, and for each of two organizations the ID, the collector, the number of records and one evidence ID.",
+      },
+      VAULT_ID: {
+        ...test,
+        value: "A name",
+        about: "For `joint`: the name of the vault.",
+      },
+      VAULT_KEYS: {
+        ...test,
+        value: "A folder",
+        about:
+          "For `joint`: the two test keys that `pnpm evidence:keys --directory` made. The vault has to know both services and nobody else.",
+      },
+      VAULT_ROUNDS: {
+        ...test,
+        value: "3",
+        default: "10",
+        about: "For `joint`: how often the vault's process is killed while people read.",
+      },
+      VAULT_SOCKET: {
+        ...test,
+        value: "An absolute path",
+        about: "For `joint`: the socket on which the vault listens.",
+      },
       REMOTION_BROWSER_EXECUTABLE: {
         source: "default",
         needed: "Product film",

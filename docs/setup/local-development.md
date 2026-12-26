@@ -171,15 +171,7 @@ The suites are `environment`, `unit`, `integration`, `administration`, `audited`
 
 `journeys`, `live`, `seed` and `postman` also use the local Keycloak. For `live`, the ports 3001 and 3002 have to be free, so stop `pnpm backend:dev` first. It also stops Keycloak for about half a minute, to see what the APIs do without it.
 
-`joint` runs only when you name it. It asks the process of a real evidence vault, `forge-accessd`, which has to be made for this run, with made-up data and two test keys, and removed afterwards. The suite stops, freezes and kills that process, so never point it at a vault that you want to keep. It needs these variables:
-
-| Variable | Value |
-|---|---|
-| `VAULT_KEYS` | The folder that `pnpm evidence:keys --directory` made. The vault has to know both services, and nobody else |
-| `VAULT_ACCESSD`, `VAULT_SOCKET`, `VAULT_ID` | The program `forge-accessd`, its socket, and the name of the vault |
-| `VAULT_CONTROL` | A program that takes `crash`, `stop`, `freeze`, `thaw` or `start`, does that to the process and comes back when it is done |
-| `VAULT_FACTS` | A JSON file about what was put in: the folder of the vault, and for each of two organizations its ID, its collector, the number of records and one evidence ID. `test/joint/vault.ts` has the exact members |
-| `VAULT_ROUNDS` | How often the process is killed while people read. 10 unless set |
+`joint` runs only when you name it. It asks the process of a real evidence vault, `forge-accessd`, which has to be made for this run, with made-up data and two test keys, and removed afterwards. The suite stops, freezes and kills that process, so never point it at a vault that you want to keep. The variables that it needs begin with `VAULT_` and are described in [Environment variables](environment-variables.md).
 
 ## Your data
 
