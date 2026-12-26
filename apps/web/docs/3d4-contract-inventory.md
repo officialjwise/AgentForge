@@ -147,8 +147,8 @@ Checked one by one against the schemas, not the prose (private script; summary h
 | `GET /orgs/{org_id}/settings`, `PUT .../settings/{key}` | General and Security policy | live app: Settings → General, the server's five settings (`If-Match` per setting, 412, step-up, `exceeds_restriction`); the preview's keys without a server side are not drawn there (C3) |
 | `GET .../settings/{key}/revisions` | Setting history with reasons (`audit.read`) | not drawn |
 | `GET /orgs/{org_id}/entitlements` | Usage | live app: Settings → Usage, only the items the server sends; unknown and unavailable usage never read as zero |
-| `GET /orgs/{org_id}/audit-events` | Recent Activity (filters `outcome`, `action`, `actor_id`, `target_id`, `from`, `to`) | partial: the page has no filters and reads sample activity |
-| `GET .../audit-events/verification` | Check the audit hash chain | not drawn |
+| `GET /orgs/{org_id}/audit-events` | Recent Activity (filters `outcome`, `action`, `actor_id`, `target_id`, `from`, `to`) | live (3D-4 slice 14): `action` by the part before the dot, and `outcome`; `actor_id`, `target_id`, `from` and `to` not drawn yet. The preview's page reads sample activity |
+| `GET .../audit-events/verification` | Check the audit hash chain | live (3D-4 slice 14): goes on from `last`, at most 10 answers per click; the head is shown, not stored |
 
 ### Cases and evidence (3B API; screens 14 to 16, owners Phases 2, 8, 11A)
 
