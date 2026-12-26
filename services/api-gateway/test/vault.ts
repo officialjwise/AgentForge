@@ -27,6 +27,8 @@ export interface Behaviour {
   readonly waits?: number;
   // Members of a served answer that are different from what they should be.
   readonly instead?: { readonly [member: string]: Json };
+  // A custody history has the entries of this case as well, which the contract forbids.
+  readonly mixes?: string;
   // After the attempt to release was recorded.
   readonly breaks?: "half" | "twice" | "too_much" | "dies" | "late" | "dies_after";
   readonly ends?: number;

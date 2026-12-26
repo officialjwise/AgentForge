@@ -281,6 +281,50 @@ test("reading evidence through a vault", async (t) => {
     assert.equal(v.received().length, before);
   });
 
+  await t.test("a custody history that mixes in another case is not shown", async () => {
+    const q = await place(f, v),
+      admin = await f.join(q.org, await f.person(), "security_admin");
+    // A second case of the same organization, with the same person in charge.
+    const scope = {
+      purpose: "exercise",
+      source_ids: [source],
+      ingested_from: "2020-02-01T00:00:00Z",
+    };
+    const made = await admin.as("POST", q.org.url + "/cases", { body: { title: "Second", scope } });
+    assert.equal(made.status, 201, JSON.stringify(made.json));
+    const second = made.json.id as string,
+      url = `${q.org.url}/cases/${second}`;
+    const lead = await admin.as("PUT", `${url}/members/${q.owner.wire}`, {
+      body: { role: "case_lead" },
+    });
+    assert.equal(lead.status, 200, JSON.stringify(lead.json));
+    register(v, { ...q.org, ids: { ...q.org.ids, case_id: second } });
+    await f.confirm(second);
+    await look();
+    assert.equal((await list(q)).status, 200);
+    assert.equal((await q.owner.as("GET", url + "/evidence")).status, 200);
+    const elsewhere = v.ledger().filter((e) => e.case_id === second);
+    assert.deepEqual(phases(elsewhere), ["release_attempted", "release_completed"]);
+    // The history of the one names nothing of the other, and nothing of another organization.
+    const history = () => q.owner.as("GET", q.url + "/custody");
+    const right = await history();
+    assert.equal(right.status, 200, JSON.stringify(right.json));
+    const own = v.ledger().filter((e) => e.case_id === q.ids.case_id);
+    assert.deepEqual(
+      right.json.data.map((e: { id: string }) => e.id),
+      own.slice(0, 2).map((e) => e.custody_id),
+    );
+    v.behave({ mixes: second });
+    const wrong = await history();
+    saysNothing(q, wrong);
+    assert.ok(!JSON.stringify(wrong.json).includes(elsewhere[0]!.access_id));
+    assert.equal(ending(await last(f, q)), "failed outside_case exited 0");
+    // Until the scope is confirmed anew, nothing more is asked for this case.
+    v.behave();
+    saysNothing(q, await history());
+    assert.equal((await last(f, q)).code, "scope_distrusted");
+  });
+
   await t.test("a closed case shows no evidence, also when it closes in between", async () => {
     const q = await place(f, v);
     await look();
@@ -561,15 +605,81 @@ test("telling the vault what nobody knows", async (t) => {
       assert.equal((await last(f, q)).due, null);
     }
   });
+  // How many tries of its task are used up. Undefined: there is no task any more.
+  const used = async (w: World) => {
+    const [row] = (await f.beyond(
+      "SELECT tries FROM control.vault_statements_due WHERE tenant_id=$1",
+      [w.tenant],
+    )) as { tries: number }[];
+    return row?.tries;
+  };
+  await t.test("what reaches nobody is no try", async () => {
+    const { q, a } = await unknown({ breaks: "dies" });
+    const n = v.received().length;
+    // The vault is started again, and this service has not noticed yet.
+    v.change({ absent: true });
+    assert.ok(vault.listens);
+    for (let i = 0; i < 4; i++) {
+      await due(q);
+      await tell();
+      assert.equal(await used(q), 0);
+    }
+    v.change({ absent: false });
+    assert.equal(v.received().length, n);
+    // Somebody reads for the same organization, so there is no place.
+    v.behave({ waits: 1500 });
+    const pending = list(q);
+    await waitFor(async () => v.received().length > n, 5000);
+    await due(q);
+    await tell();
+    assert.equal(await used(q), 0);
+    assert.equal(v.received().length, n + 1);
+    assert.equal((await pending).status, 200);
+    v.behave();
+    assert.deepEqual(await statements(f, q), []);
+    // All three are left. The vault gets the first one, with its number.
+    await due(q);
+    await tell();
+    assert.deepEqual(
+      (await statements(f, q)).map((s) => [s.try, s.result]),
+      [[1, "recorded"]],
+    );
+    assert.equal(v.received().at(-1)!.request.attempt, 1);
+    assert.deepEqual(phases(of(v, a)), ["release_attempted", "outcome_indeterminate"]);
+    assert.equal(await used(q), undefined);
+  });
+  await t.test(
+    "when the service stops, the one that has begun is finished and no other",
+    async () => {
+      const places = [await unknown({ breaks: "dies" }), await unknown({ breaks: "dies" })];
+      for (const { q } of places) await due(q);
+      const job = new Statements(f.db, cfg, vault, v.connection.signer.service, quiet),
+        n = v.received().length;
+      v.behave({ waits: 700 });
+      const pass = job.tell();
+      await waitFor(async () => v.received().length > n, 5000);
+      await job.stop();
+      await pass;
+      v.behave();
+      assert.equal(v.received().length, n + 1);
+      const told = await Promise.all(places.map(({ q }) => used(q)));
+      assert.deepEqual(told.sort(), [0, undefined]);
+      // Nor does it begin again.
+      await job.tell();
+      assert.equal(v.received().length, n + 1);
+      // The next process finds the other one.
+      await tell();
+      assert.deepEqual(await Promise.all(places.map(({ q }) => used(q))), [undefined, undefined]);
+    },
+  );
   await t.test("three tries, and none while nobody listens", async () => {
     const { q, a } = await unknown({ breaks: "dies" });
-    v.change({ absent: true });
     await due(q);
-    // This service still believes that somebody is there. The call tells it otherwise.
-    v.change({ absent: false, serves: "reads" });
+    v.change({ serves: "reads" });
     await look();
     await tell();
     assert.deepEqual(await statements(f, q), []);
+    assert.equal(await used(q), 0);
     v.change({ serves: "reads_and_statements" });
     await look();
     v.behave({ refuses: "lock_timeout" });

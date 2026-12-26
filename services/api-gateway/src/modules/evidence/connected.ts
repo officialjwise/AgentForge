@@ -68,7 +68,7 @@ export function connected(vault: EvidenceVault): ForensicStore {
     at: Attested,
     operation: Operation,
     query: { readonly [name: string]: Json },
-    read: (result: R) => { readonly value: T; readonly evidence_ids: readonly string[] },
+    read: (result: R) => Pick<Released<T>, "value" | "evidence_ids" | "accesses">,
   ): Promise<Released<T>> {
     const { tenant_id, case_id, access_id, attempt, scope, purpose, correlation_id } = at;
     const outcome = await vault.ask({
@@ -136,6 +136,7 @@ export function connected(vault: EvidenceVault): ForensicStore {
         (r: { readonly entries: readonly Entry[]; readonly next_cursor: string | null }) => ({
           value: { items: r.entries.map(recorded), next_cursor: r.next_cursor },
           evidence_ids: [],
+          accesses: r.entries.map((e) => e.access_id).filter((id) => id !== null),
         }),
       ),
     timeline: later,

@@ -461,6 +461,24 @@ async function gone(pids: readonly number[]) {
   for (let i = 0; i < 100 && pids.some(alive); i++) await delay(20);
   return !pids.some(alive);
 }
+// Programs that cannot be started. Node reports the first two with an event and throws for the others.
+function broken() {
+  const put = (name: string, content: string | Buffer, mode = 0o700) => {
+    writeFileSync(join(nothing, name), content, { mode });
+    return join(nothing, name);
+  };
+  const all: [string, string][] = [
+    ["not there", join(nothing, "absent")],
+    ["closed", put("closed", "", 0o600)],
+    ["a path through a file", join(put("plain", ""), "client")],
+    ["an interpreter that cannot be one", put("interpreter", "#!/dev/null/node\n")],
+    ["a name that is too long", join(nothing, "x".repeat(300))],
+  ];
+  // The C library of Linux gives a file that it does not recognize to a shell. That is a start, and the
+  // call then ends in one of the other ways.
+  if (process.platform === "darwin") all.push(["damaged", put("damaged", Buffer.alloc(512))]);
+  return all;
+}
 test("a program is run once, with nothing of ours in it, and is over when the call is", async (t) => {
   await t.test("what it said and how it ended", async () => {
     const echo = await script("process.stdin.pipe(process.stdout)", "é".repeat(200_000));
@@ -470,8 +488,12 @@ test("a program is run once, with nothing of ours in it, and is over when the ca
     assert.deepEqual([five.end, five.exit, five.output.length], ["exited", 5, 0]);
     const killed = await script('process.kill(process.pid,"SIGTERM")');
     assert.deepEqual([killed.end, killed.exit], ["signal", null]);
-    const absent = await run(join(nothing, "absent"), [], undefined, 1000);
-    assert.deepEqual([absent.end, absent.exit, absent.duration_ms], ["not_started", null, 0]);
+  });
+  await t.test("one that cannot be started is an end like any other", async () => {
+    for (const [name, program] of broken()) {
+      const { end, exit, duration_ms, output } = await run(program, [], undefined, 1000);
+      assert.deepEqual([end, exit, duration_ms, output.length], ["not_started", null, 0, 0], name);
+    }
   });
   await t.test("it sees no setting and no folder of this process", async () => {
     const { output } = await script("console.log(JSON.stringify([process.env,process.cwd()]))");
@@ -723,17 +745,46 @@ test("every other end of a call gives nothing, and says how sure that is", async
     assert.equal(ending(o), "failed request_not_signed not_started null");
     assert.equal(v.received().length, before);
   });
-  await t.test("a program that is not there", async () => {
+  await t.test("a program that cannot be started, from the beginning or later", async () => {
     v.behave();
-    const away = { ...v.connection, program: join(nothing, "absent") };
+    const before = v.received().length,
+      q = question({ tenant_id, case_id }),
+      unreachable = "failed vault_unreachable not_started null";
+    for (const [name, program] of broken()) {
+      const connection = { ...v.connection },
+        said: string[] = [];
+      const other = new EvidenceVault(
+        connection,
+        sink((l) => said.push(l)),
+        limits,
+      );
+      Object.assign(connection, { program });
+      await other.start();
+      assert.match(said.join(""), /"evidence\.vault_unfit".*"no_answer".*"not_started"/, name);
+      assert.equal(ending(await other.ask(q)), unreachable, name);
+      // Somebody replaces it while the service runs. The last word of the vault is still fresh.
+      Object.assign(connection, { program: v.connection.program });
+      await other.look();
+      assert.ok(other.listens, name);
+      Object.assign(connection, { program });
+      assert.equal(ending(await other.ask(q)), unreachable, name);
+      await other.look();
+      assert.equal(ending(await other.ask(q)), unreachable, name);
+      await other.stop();
+    }
+    assert.equal(v.received().length, before);
+    // One that the system starts although it is damaged gives nothing either.
+    writeFileSync(join(nothing, "garbage"), Buffer.alloc(512), { mode: 0o700 });
+    const connection = { ...v.connection };
     const other = new EvidenceVault(
-      away,
+      connection,
       sink(() => undefined),
       limits,
     );
     await other.look();
-    const o = await other.ask(question({ tenant_id, case_id }));
-    assert.equal(ending(o), "failed vault_unreachable not_started null");
+    Object.assign(connection, { program: join(nothing, "garbage") });
+    assert.equal((await other.ask(q)).served, false);
+    await other.look();
   });
 });
 

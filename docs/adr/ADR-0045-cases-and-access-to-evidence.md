@@ -31,7 +31,7 @@ When this was written, the vault was not on `main`. Phase 3B therefore built eve
 
 3. **Reading takes two transactions.** The first records who asks for what, in which session, under which decision and scope. Only then is the vault asked. The second records how it ended, together with the audit entry and the event. Only then is anything shown. If either record cannot be written, nothing is shown.
 
-   Before the second one is written, the API asks its own database again whether the caller may still see the answer, and compares the answer with the case. Somebody who lost their role in between gets nothing. If the vault released something that does not belong to the case, nothing is shown, an operator is alerted, and the case stays closed to further reading until its scope is confirmed anew.
+   Before the second one is written, the API asks its own database again whether the caller may still see the answer, and compares the evidence in it with the case. Somebody who lost their role in between gets nothing. If the vault released something that does not belong to the case, nothing is shown, an operator is alerted, and the case stays closed to further reading until its scope is confirmed anew.
 
    The phase prompt asked for one transaction. One is not possible when the vault has to be asked in between, and a single one afterwards would lose an access if the process stopped at the wrong moment.
 

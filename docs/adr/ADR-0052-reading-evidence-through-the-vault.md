@@ -26,13 +26,15 @@ This record is about the client in the API. It was built and tested against a ma
 
 2. **Four records stand around every answer, in this order:** the attempt in the API's database, the release in the vault's custody ledger, the end of the release in the same ledger, and the outcome in the API's database. An answer is shown only after the fourth. If any of them is missing, nothing is shown. An answer without the ID of its custody record is thrown away, also when everything else about it is right.
 
-3. **An answer is used whole or not at all.** It has to pass all five rules of section 6 of the contract: exit code and document agree, the document is valid, it answers this request, each record in it is a valid envelope, and a read names its custody record. The API then asks its own database again whether this person may still see the answer, and compares it with the case. A code that this version does not know is a refusal and never a success.
+3. **An answer is used whole or not at all.** It has to pass all five rules of section 6 of the contract: exit code and document agree, the document is valid, it answers this request, each record in it is a valid envelope, and a read names its custody record. The API then asks its own database again whether this person may still see the answer, and compares each record of evidence with the case. A code that this version does not know is a refusal and never a success.
+
+   The entries of a custody history cannot be compared like that, because they name neither a case nor an organization. The API throws the history away when an access in it was, by the API's own records, for another case of the same organization. For every other entry it relies on the vault alone. The contract says that the vault never returns a record of another case.
 
 4. **Every other end has one of three names.** *Refused*: the vault, or the API before it asked, said no. *Failed*: the vault could not serve, or was not reached. *Unknown*: something was asked, and what came back says nothing for certain, for example because the program was stopped. The caller sees 503 `evidence.store_unavailable` in all three cases, apart from the three answers that ADR-0045 names. The exact code, the way the program ended and the time it took stay in the outcome.
 
 5. **A call is never repeated by the API.** The vault may have released something although nobody received it, so a second call is a new access with records of its own. The person asks again.
 
-6. **The vault is told what nobody knows.** An unknown outcome leaves a task in the same transaction. After 18 seconds, when the call is certainly over, a job tells the vault with a signed statement (`custody.record_outcome`) that nobody knows how the release ended. It tries three times, a minute apart. A try is counted before it begins. While nobody listens, none is used up and the task stays. If the vault knows the outcome already, the vault's record stands.
+6. **The vault is told what nobody knows.** An unknown outcome leaves a task in the same transaction. After 18 seconds, when the call is certainly over, a job tells the vault with a signed statement (`custody.record_outcome`) that nobody knows how the release ended. It tries three times, a minute apart. A try is counted before it begins, so a stop in the middle uses it up. If the vault could not be reached or no place was free, nothing was said, and the try is given back. While nobody listens, none begins and the task stays. When the API stops, it finishes the task it has begun and leaves the others for the next start. If the vault knows the outcome already, the vault's record stands.
 
 7. **Limits, and none is raised to hide that something is slow.**
 
@@ -49,7 +51,7 @@ This record is about the client in the API. It was built and tested against a ma
 
 10. **On a workstation only.** With the settings of staging or production the API refuses to start when a vault is named. Where a vault runs there, and who keeps its keys, is not decided.
 
-11. **The API works without the vault.** It starts and goes on with everything else, and finds a vault that comes back by itself.
+11. **The API works without the vault.** It starts and goes on with everything else, also when the client program is missing or damaged, and finds a vault that comes back by itself.
 
 12. **Only a vault process that stays open counts as connected.** Reads through the command that verifies everything for each request are tests. They do not close the evidence part of the Phase 3 gate.
 
@@ -88,7 +90,7 @@ This record is about the client in the API. It was built and tested against a ma
 |---|---|
 | Register the scope of a case with the vault, and compare both sides. Until then no case can be read through a vault outside of tests | The next change |
 | Show the state of the vault to the staff | After that |
-| First reads from the real process with made-up data: crashes, restarts, wrong organizations, closed cases | When the open vault process is reviewed and on `main` |
+| First reads from the real process with made-up data: crashes, restarts, wrong organizations, closed cases, and the custody of one case while another case and another organization have entries | When the open vault process is reviewed and on `main` |
 | Measure the time of a read, then set the number of places and the limits | With the first reads |
 | Decide whether an old last answer of the vault to anybody stops reads as well. Its state names the moment | With the first reads |
 | A user of its own for the vault, custody of the keys, where it runs | Before staging |
