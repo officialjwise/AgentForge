@@ -347,8 +347,8 @@ test("the evidence store is as well as the customer API last found it", async (t
     );
   };
   const [counted] = await f.beyond(
-    `SELECT count(*)::int AS n FROM control.evidence_access_outcomes WHERE process_end IS NOT NULL
- AND outcome IN ('failed','unknown') AND finished_at>now()-interval '1 day'`,
+    `SELECT count(*)::int AS n FROM control.evidence_access_outcomes WHERE finished_at>now()-interval '1 day'
+ AND (outcome='unknown' OR (outcome='failed' AND process_end IS NOT NULL))`,
   );
   // The same word in both places, with a reason unless all is well, and nothing beyond these members.
   async function says(state: string, note: RegExp | null, numbers: [Date | null, number | null]) {
