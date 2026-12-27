@@ -38,7 +38,7 @@ An independent review by reading then found gaps in the verifier and in the sign
 
 The three tests were written after the first run and had never run: `ATimeChangedInOneLedgerIsReported`, `ASilentCollectorIsReported` and `AnOriginalIsNotWithheldForNothing`. By reading, the fault is in the tests: a change of 30 seconds where the verifier allows a minute, a collector that had never sent a heartbeat, and a wrong number of batches in a manifest that the test signs itself. The tests and the six findings were corrected in `2caed45a`.
 
-**Third run: PASS**, 2026-12-26 from 08:39Z to 08:47Z, on the committed code, `d507e95f`. Later commits of this branch change documents, five test files and the white space of two schemas, all because of the hosted runs (section 6). The merge of main `a7f7df47` brought no change under `native/` or `packages/`. The Mac was on mains power and did not sleep. The build continued from that of the second run, so only the changed files were compiled.
+**Third run: PASS**, 2026-12-26 from 08:39Z to 08:47Z, on the committed code, `d507e95f`. Later commits of this branch change documents, five test files, the white space of two schemas and the options of one fuzz harness in `ci.yml`, all because of the hosted runs (section 6). The merges of main `a7f7df47` and of #95 (`48016caf`) brought no change under `native/`. The Mac was on mains power and did not sleep. The build continued from that of the second run, so only the changed files were compiled.
 
 | Check | Result |
 |---|---|
@@ -83,6 +83,7 @@ The finished program contains socket functions of the cryptographic library, whi
 |---|---|
 | Live signed delivery from the sensor to the vault | BLOCKED: transport 1.0 has no place for a signature. Signed batches leave the sensor as files, and a test takes them from there through the vault to a verdict (`SensorToVerdictTest`), with synthetic events |
 | End-to-end run with live ForgeSensor events in the lab (FR-FOR-009) | BLOCKED by the item above |
+| Case timeline, verification runs and the file of an approved export through the customer API (3B-F16, F18, F19), which moved here from the Phase 3 gate | NOT STARTED. [Prompt 02c, section 18](../../../prompts/02c-provenance-timeline-verifier.md#18-acceptance-criteria-and-definition-of-done) makes them conditions of the Phase 2C gate |
 | Linux arm64 | NOT RUN |
 | Time and memory for large bundles (NFR-FOR-003) | NOT RUN |
 | Fuzzing of the verifier with altered bundles, for long enough to say something | NOT RUN. In run 3 the hosted job reached 138 inputs in its minute, 65 of them the stored seeds, and none had more than one edit (section 6) |
