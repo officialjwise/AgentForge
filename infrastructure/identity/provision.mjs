@@ -554,7 +554,37 @@ export async function drift(kc, file, vars, secrets) {
   }
   return out;
 }
-// A digest of what the realm holds, used to show that a restart changed nothing.
+// Keycloak keeps these lists without an order and returns them as its storage does. That can change
+// with a restart although nothing they hold did. In every other list the order counts.
+const unordered = new Set([
+  "enabledEventTypes",
+  "eventsListeners",
+  "protocolMappers",
+  "redirectUris",
+  "requiredCredentials",
+  "subGroups",
+  "supportedLocales",
+]);
+const text = (value) => JSON.stringify(order(value));
+const settled = (value) =>
+  Array.isArray(value)
+    ? value.map(settled)
+    : value && typeof value === "object"
+      ? Object.fromEntries(
+          Object.entries(value).map(([k, v]) => {
+            const x = settled(v);
+            if (unordered.has(k) && Array.isArray(x))
+              x.sort((a, b) => (text(a) < text(b) ? -1 : 1));
+            return [k, x];
+          }),
+        )
+      : value;
+const digest = (value) => sha256(settled(value));
+// One digest for each, by the name that is unique in a realm. So the order of the list does not
+// matter, and a difference says where it is.
+const each = (list, key) => Object.fromEntries(list.map((x) => [x[key], digest(x)]));
+
+// Digests of what the realm holds, used to show that a restart changed nothing.
 export async function snapshot(kc, realm) {
   const at = "/" + realm;
   const strip = (list, ...keys) =>
@@ -568,9 +598,9 @@ export async function snapshot(kc, realm) {
   const flowsLive = await kc.get(at + "/authentication/flows");
   const executions = [];
   for (const f of flowsLive.filter((x) => !x.builtIn && x.topLevel))
-    executions.push([
-      f.alias,
-      strip(
+    executions.push({
+      alias: f.alias,
+      executions: strip(
         await kc.get(at + "/authentication/flows/" + encodeURIComponent(f.alias) + "/executions"),
         "id",
         "displayName",
@@ -578,15 +608,15 @@ export async function snapshot(kc, realm) {
         "level",
         "index",
       ),
-    ]);
+    });
   const parts = {
-    settings: sha256(live),
-    clients: sha256(strip(clientsLive, "id", "clientId", "redirectUris", "attributes")),
-    scopes: sha256(await kc.get(at + "/client-scopes")),
-    flows: sha256(executions),
-    providers: sha256(await kc.get(at + "/identity-provider/instances")),
-    groups: sha256(groups),
-    users: sha256(strip(users, "id", "username", "email", "emailVerified", "enabled")),
+    settings: digest(live),
+    clients: digest(strip(clientsLive, "id", "clientId", "redirectUris", "attributes")),
+    scopes: each(await kc.get(at + "/client-scopes"), "name"),
+    flows: each(executions, "alias"),
+    providers: each(await kc.get(at + "/identity-provider/instances"), "alias"),
+    groups: each(groups, "name"),
+    users: digest(strip(users, "id", "username", "email", "emailVerified", "enabled")),
   };
   return {
     parts,
