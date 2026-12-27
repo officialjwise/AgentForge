@@ -34,8 +34,9 @@ const SAMPLE_TEXT = /Northwind|example\.test|Preview · Sample data|Sample data|
  * `/projects`, `/projects/new` and `/projects/{project}` with its project pages and `/activity` with
  * its Recent activity, `/investigations` and `/investigations/{case}` with its cases, and a planned
  * address such as `/tasks` with its "Not available yet" page. Each asks the API in the browser
- * whether the person may open it, and what it names exists. Other deeper preview addresses, such as
- * a task's, have no live page.
+ * whether the person may open it. The server answers 200 even for an address no case can have, such
+ * as the preview's `inv-4`: only a signed-in person is then told that it is not found. Other deeper
+ * preview addresses, such as a task's, have no live page.
  */
 const PLANNED = PLANNED_SECTIONS.map((s) => s.slug).join("|");
 const isLiveOrgPage = (url: string) => {
