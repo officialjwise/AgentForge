@@ -19,9 +19,7 @@ import {
   listCases,
   reopenCase,
   type Case,
-  type CaseMember,
   type CaseStatus,
-  type CaseSummary,
 } from "@/api/cases";
 import { apiClient, newIdempotencyKey } from "@/api/client";
 import { memberName } from "@/api/members";
@@ -40,6 +38,7 @@ import {
 } from "@/lib/live-cases";
 import { allows } from "@/lib/live-sections";
 import { describeProblem, type Problem } from "@/lib/problems";
+import { usePages } from "./pages";
 import { useLiveOrganization } from "./settings/organization";
 import { Loading, LiveProblem, useNow, useRead } from "./settings/shared";
 
@@ -104,21 +103,12 @@ export function LiveCases() {
   );
 }
 
-/** Rows not already shown, so a page that shifted while reading does not repeat one. */
-export function appendCases(
-  shown: readonly CaseSummary[],
-  next: readonly CaseSummary[],
-): CaseSummary[] {
-  const seen = new Set(shown.map((c) => c.id));
-  return [...shown, ...next.filter((c) => !seen.has(c.id))];
-}
-
 function CaseResults({ status, onClear }: { status: CaseStatus | null; onClear: () => void }) {
   const m = useLiveOrganization();
-  const [first, reload] = useRead(() => listCases(apiClient(), m.id, status));
-  const [more, setMore] = useState<{ rows: CaseSummary[]; cursor: string | null } | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [moreProblem, setMoreProblem] = useState<Problem | null>(null);
+  const { first, rows, more, reload } = usePages(
+    (cursor) => listCases(apiClient(), m.id, status, cursor),
+    (c) => c.id,
+  );
   const now = useNow();
   if (first.state === "loading")
     return (
@@ -132,18 +122,6 @@ function CaseResults({ status, onClear }: { status: CaseStatus | null; onClear: 
         <LiveProblem problem={first.problem} retryAfter={first.retryAfter} onRetry={reload} />
       </PanelBody>
     );
-  const rows = more ? more.rows : first.data.data;
-  const cursor = more ? more.cursor : first.data.nextCursor;
-  const showMore = async () => {
-    if (!cursor) return;
-    setLoadingMore(true);
-    setMoreProblem(null);
-    const result = await listCases(apiClient(), m.id, status, cursor);
-    setLoadingMore(false);
-    if (result.ok)
-      setMore({ rows: appendCases(rows, result.data.data), cursor: result.data.nextCursor });
-    else setMoreProblem(result.problem);
-  };
   if (rows.length === 0)
     return (
       <PanelBody>
@@ -184,23 +162,7 @@ function CaseResults({ status, onClear }: { status: CaseStatus | null; onClear: 
           />
         ))}
       </ul>
-      {moreProblem || cursor ? (
-        <PanelBody>
-          {moreProblem ? (
-            <LiveProblem problem={moreProblem} onRetry={() => void showMore()} />
-          ) : null}
-          {cursor ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={loadingMore}
-              onClick={() => void showMore()}
-            >
-              {loadingMore ? "Loading…" : "Show more"}
-            </Button>
-          ) : null}
-        </PanelBody>
-      ) : null}
+      {more ? <PanelBody>{more}</PanelBody> : null}
     </>
   );
 }
@@ -333,23 +295,11 @@ function CaseView({ value: c, onChanged }: { value: Case; onChanged: () => void 
 
 function CaseMembers({ caseId }: { caseId: string }) {
   const m = useLiveOrganization();
-  const [first, reload] = useRead(() => listCaseMembers(apiClient(), m.id, caseId));
-  const [more, setMore] = useState<{ rows: CaseMember[]; cursor: string | null } | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [moreProblem, setMoreProblem] = useState<Problem | null>(null);
+  const { first, rows, more, reload } = usePages(
+    (cursor) => listCaseMembers(apiClient(), m.id, caseId, cursor),
+    (p) => p.user_id,
+  );
   const now = useNow();
-  const rows = more ? more.rows : first.state === "done" ? first.data.data : [];
-  const cursor = more ? more.cursor : first.state === "done" ? first.data.nextCursor : null;
-  const showMore = async () => {
-    if (!cursor) return;
-    setLoadingMore(true);
-    setMoreProblem(null);
-    const result = await listCaseMembers(apiClient(), m.id, caseId, cursor);
-    setLoadingMore(false);
-    if (result.ok)
-      setMore({ rows: [...rows, ...result.data.data], cursor: result.data.nextCursor });
-    else setMoreProblem(result.problem);
-  };
   return (
     <Panel>
       <PanelHeader
@@ -387,23 +337,7 @@ function CaseMembers({ caseId }: { caseId: string }) {
           ))}
         </ul>
       )}
-      {moreProblem || cursor ? (
-        <PanelBody>
-          {moreProblem ? (
-            <LiveProblem problem={moreProblem} onRetry={() => void showMore()} />
-          ) : null}
-          {cursor ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={loadingMore}
-              onClick={() => void showMore()}
-            >
-              {loadingMore ? "Loading…" : "Show more"}
-            </Button>
-          ) : null}
-        </PanelBody>
-      ) : null}
+      {more ? <PanelBody>{more}</PanelBody> : null}
     </Panel>
   );
 }

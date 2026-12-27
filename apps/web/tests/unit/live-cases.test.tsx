@@ -32,7 +32,7 @@ import CasePageRoute from "@/app/(live)/[org]/investigations/[investigation]/pag
 import type { Membership } from "@/api/account";
 import type { Session } from "@/api/auth";
 import { isCaseId, type Case, type CaseMember, type CaseSummary } from "@/api/cases";
-import { appendCases, LiveCase, LiveCases } from "@/components/live/cases";
+import { LiveCase, LiveCases } from "@/components/live/cases";
 import { liveCrumbs } from "@/components/live/workspace/shell";
 import { LiveOrganizationProvider } from "@/components/live/settings/organization";
 import { LiveSessionProvider } from "@/components/live/settings/shared";
@@ -275,9 +275,10 @@ describe("the list of cases", () => {
     await click("Show more");
     expect(query(net.seen[1]!).cursor).toBe("c2");
     expect(host.querySelectorAll("li")).toHaveLength(3);
-    expect(appendCases([summary(1)], [summary(1), summary(4)]).map((c) => c.title)).toEqual([
+    expect([...host.querySelectorAll("li a")].map((a) => a.textContent)).toEqual([
       "Case 1",
-      "Case 4",
+      "Case 2",
+      "Case 3",
     ]);
   });
 
