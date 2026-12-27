@@ -23,10 +23,7 @@
     },
     "expected_tenant_id": {
       "description": "The tenant whose evidence the reader expects, or null when the reader does not know it. With null the report says that nobody checked it.",
-      "type": [
-        "string",
-        "null"
-      ],
+      "type": ["string", "null"],
       "pattern": "^tnt_[0-7][0-9a-hjkmnp-tv-z]{25}$"
     },
     "expected_export_manifest_hash": {
@@ -49,11 +46,7 @@
       "maxItems": 1024,
       "items": {
         "type": "object",
-        "required": [
-          "ledger_id",
-          "position",
-          "checkpoint_hash"
-        ],
+        "required": ["ledger_id", "position", "checkpoint_hash"],
         "additionalProperties": false,
         "properties": {
           "ledger_id": {
