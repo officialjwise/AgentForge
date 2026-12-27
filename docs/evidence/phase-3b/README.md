@@ -76,7 +76,7 @@ The numbers are those of the [Phase 3B prompt](../../../prompts/03b-identity-aut
 | 3B-N07 | The identity provider is away | `test/unit/identity.ts`: "during an outage the last ones work for an hour, and then nothing does". `test/integration/signin.test.ts`: "without the provider's keys nobody gets in, and the process says so", "an outage does not sign anybody out" |
 | 3B-N08 | Nothing secret in the logs | `test/integration/signin.test.ts`: "nothing secret is logged". `test/unit/http.ts`: "HTTP boundary, readiness, correlation, redaction and body cap" |
 
-F16 to F19 are tested on the side of the API only, with a synthetic store, and F16 and F17 with a made-up vault as well (`test/integration/vault.test.ts`). Reading from a real vault (F16, F17) is BLOCKED until one is connected. The timeline of F16 and the verification of F18 belong to the gate of Phase 2C, as [section 17 of the Phase 3 overview](../../../prompts/03-identity-control-plane.md#17-phase-3-exit-gate-from-claudemd-section-11-verbatim-in-substance) says. The file of an export (F19) is BLOCKED: it needs Phase 2C too, and whether it may leave the Phase 3 gate is open (DC-EVD-035 in the [register](../../planning/deferred-capabilities.md)). See [Not checked](#not-checked).
+F16 to F19 are tested on the side of the API only, with a synthetic store, and F16 and F17 with a made-up vault as well (`test/integration/vault.test.ts`). Reading from a real vault (F16, F17) is BLOCKED until one is connected. The timeline of F16, the verification of F18 and the file of an approved export (F19, DC-EVD-035 in the [register](../../planning/deferred-capabilities.md)) belong to the gate of Phase 2C, as [section 17 of the Phase 3 overview](../../../prompts/03-identity-control-plane.md#17-phase-3-exit-gate-from-claudemd-section-11-verbatim-in-substance) says. See [Not checked](#not-checked).
 
 ### Outside the database
 
@@ -162,7 +162,7 @@ The complete run for Phase 3C found a mistake in the code of this phase on 2026-
 | Reading evidence from the real vault (F16, F17), and how long that takes (N06) | BLOCKED | The vault is on `main` since 2026-12-25 and the API's side of the connection since 2026-12-26, but no vault is connected. The process that stays open between two requests, which the contract asks for, is not on `main` yet, and no case is registered with a vault. The API is tested with a synthetic store and a made-up vault |
 | Whether a source belongs to the organization whose case names it | BLOCKED | The same, and the contract with the vault has no question for it yet. Until the vault confirms it, a personal workspace shows no evidence |
 | Timelines (F16) and verification reports (F18) | For the gate of Phase 2C | Phase 2C. The API answers that the store is unavailable |
-| The file of an approved export (F19) | BLOCKED | Phase 2C. An approved export stays without a file |
+| The file of an approved export (F19) | For the gate of Phase 2C | Phase 2C. An approved export stays without a file, and "exports" in `evidence.test.ts` shows it |
 | Raw evidence | BLOCKED | A connected vault |
 | The first two measurements [above](#measurements), on `main` | NOT RUN | Last measured at `f37b015` |
 
