@@ -6,6 +6,13 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### The file of an approved export belongs to the Phase 2C gate
+
+- Prompts 03, 04 and 02c and the register (DC-EVD-035) say that the file of an approved evidence
+  export is checked at the Phase 2C gate, because it needs that phase's export primitive and offline
+  verifier. Asking for an export and the approval by a different person stay in the Phase 3 gate.
+- Nothing changes in the API: it makes no export file, and a test shows it. Documents only.
+
 ### Phase 3D-4, fourteenth slice: Recent activity in the live app
 
 - `/{org}/activity` shows the organization's audit trail, newest first, to a role with
