@@ -32,16 +32,17 @@ const SAMPLE_TEXT = /Northwind|example\.test|Preview · Sample data|Sample data|
  * The live app answers any address an organization could have (one path segment, the contract's
  * pattern, not a route of its own) with its organization page, and the same organization's
  * `/projects`, `/projects/new` and `/projects/{project}` with its project pages and `/activity` with
- * its Recent activity, `/investigations` with its cases, and a planned address such as `/tasks` with its "Not available yet" page.
- * Each asks the API in the browser whether the person may open it. Other deeper preview addresses,
- * such as a task's or a sample case's, have no live page.
+ * its Recent activity, `/investigations` and `/investigations/{case}` with its cases, and a planned
+ * address such as `/tasks` with its "Not available yet" page. Each asks the API in the browser
+ * whether the person may open it, and what it names exists. Other deeper preview addresses, such as
+ * a task's, have no live page.
  */
 const PLANNED = PLANNED_SECTIONS.map((s) => s.slug).join("|");
 const isLiveOrgPage = (url: string) => {
   const path = new URL(url, "http://localhost").pathname;
   const segment = "[a-z0-9][a-z0-9-]+";
   const live = new RegExp(
-    `^/${segment}(/projects(/${segment})?|/activity|/investigations|/(${PLANNED}))?$`,
+    `^/${segment}(/projects(/${segment})?|/activity|/investigations(/${segment})?|/(${PLANNED}))?$`,
   );
   const first = path.split("/")[1] ?? "";
   return live.test(path) && !["auth", "api", "account"].includes(first);
@@ -85,6 +86,7 @@ test("a preview organization address opens the live organization page, which hol
       `/${ORG}/projects/inventory-sync`,
       `/${ORG}/activity`,
       `/${ORG}/investigations`,
+      `/${ORG}/investigations/inv-4`,
       `/${ORG}/tasks`,
       `/${ORG}/repositories`,
       `/${ORG}/evidence`,
@@ -97,7 +99,6 @@ test("a preview organization address opens the live organization page, which hol
       `/${ORG}/tasks/new`,
       `/${ORG}/repositories/r-inv`,
       `/${ORG}/evidence/ev-1001`,
-      `/${ORG}/investigations/inv-4`,
     ]),
   );
   for (const path of ORG_PAGE_PATHS) {
