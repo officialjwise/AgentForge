@@ -764,3 +764,65 @@ jobs:
         run: pnpm backend:test identity journeys live seed postman
       - name: The same settings, themes and sign-ins after a restart and in a new container
         run: pnpm identity:verify-restart
+
+  # The contract, the broker and the local and fake backends of ForgeRuntime (Phase 4A). Nothing
+  # here isolates anything: the local backend starts ordinary processes of the runner.
+  runtime:
+    name: ForgeRuntime contract and broker
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    env:
+      GOFLAGS: -p=4
+      # The password belongs to a database that lives as long as this job.
+      RUNTIME_TEST_DATABASE_URL: postgres://postgres:disposable@127.0.0.1:5432/postgres?sslmode=disable
+      RUNTIME_TEST_REQUIRED: "1"
+    services:
+      postgres:
+        image: postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+        env:
+          POSTGRES_PASSWORD: disposable
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s
+          --health-retries 30
+    defaults:
+      run:
+        working-directory: services/sandbox-manager
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Installs the version of the toolchain line and then sets GOTOOLCHAIN=local. If that were set
+      # before, it would take the older version of the go line.
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: services/sandbox-manager/go.mod
+          cache-dependency-path: services/sandbox-manager/**/go.sum
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: Build the pinned tools
+        run: make tools
+      - name: Contracts, and the code generated from them
+        env:
+          CONTRACT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          make lint-proto generate-check
+          make breaking AGAINST="$CONTRACT_BASE"
+      - name: Format, vet, static analysis and tidy modules
+        run: |
+          make fmt-check vet staticcheck
+          go mod verify
+          go mod tidy -diff
+      - name: Licenses of the Go modules
+        run: make licenses
+      - name: Tests with the race detector, on a disposable PostgreSQL
+        if: ${{ !cancelled() }}
+        run: make race
+      - name: Short fuzzing of what reads untrusted input
+        if: ${{ !cancelled() }}
+        run: make fuzz FUZZTIME=20s

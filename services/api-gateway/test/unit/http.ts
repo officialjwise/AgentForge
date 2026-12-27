@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { configuration, identity } from "../../src/config/config";
+import { administration, configuration, identity, staff } from "../../src/config/config";
+import { createAdministration } from "../../src/admin/app.module";
 import { createApp } from "../../src/app.module";
 import { project } from "../../src/api/http";
 import { list, nullable, record, text } from "../../src/api/schema";
@@ -165,6 +166,52 @@ test("HTTP boundary, readiness, correlation, redaction and body cap", async (t) 
     [],
   );
   assert.equal(answers()[0]!.client_request_id, hints["x-client-request-id"]);
+});
+
+// Another process with other operations. It has to be as easy to follow, and as silent.
+test("every line of the administration can be traced to its request", async (t) => {
+  const lines: string[] = [];
+  const app = await createAdministration(administration(fixture), staff(fixture), {
+    log: sink((line) => lines.push(line)),
+  });
+  t.after(() => app.close());
+  const headers = {
+    "x-client-request-id": randomUUID(),
+    "x-request-id": "spoof",
+    authorization: "Bearer secret-bearer",
+    cookie: "secret-cookie",
+  };
+  const asked: unknown[] = [];
+  for (const [url, status] of [
+    ["/livez", 200],
+    // Neither the database nor the provider can be reached here.
+    ["/readyz", 503],
+    ["/admin/v1/auth/login", 302],
+    ["/admin/v1/me", 401],
+    ["/admin/v1/missing?token=secret-query", 404],
+  ] as const) {
+    const r = await app.inject({ url, headers });
+    assert.equal(r.statusCode, status, url);
+    asked.push(r.headers["x-request-id"]);
+  }
+  const logs = () => lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+  const answers = () => logs().filter((l) => l.event === "http.response");
+  // A line is written once the answer has left.
+  for (let i = 0; i < 100 && answers().length < asked.length; i++) await delay(10);
+  assert.deepEqual(
+    answers().map((l) => l.request_id),
+    asked,
+  );
+  assert.equal(new Set(asked).size, asked.length);
+  // Also one that a part wrote which knows nothing about requests.
+  const failed = logs().filter((l) => l.event === "identity.provider_failed");
+  assert.ok(failed.length);
+  assert.ok(failed.every((l) => l.request_id === asked[1] || l.request_id === asked[2]));
+  assert.deepEqual(
+    logs().filter((l) => !asked.includes(l.request_id) || !l.trace_id),
+    [],
+  );
+  assert.doesNotMatch(lines.join(""), /secret-|Bearer|spoof/);
 });
 
 test("an answer holds what the contract names and nothing else", () => {

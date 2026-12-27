@@ -71,7 +71,8 @@ test("audit trail", async (t) => {
       assert.match(e.policy_version, /^authz-/);
       assert.match(e.correlation_id, /^req_/);
       assert.equal(e.client_id, "forge-web");
-      assert.match(e.session_ref, /^sid_/);
+      // The form that sessions.ts gives it, which is also the only one that the vault accepts.
+      assert.match(e.session_ref, /^[A-Za-z0-9_-]{43}$/);
     }
     // Each entry carries the hash of the one before it.
     assert.deepEqual(

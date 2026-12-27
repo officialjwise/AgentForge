@@ -14,6 +14,7 @@ export type Group =
   | "Secrets"
   | "Sign-in"
   | "Administration"
+  | "Evidence"
   | "Tuning";
 interface Meta {
   readonly about: string;
@@ -59,6 +60,7 @@ interface Text extends Meta {
     | "host"
     | "address"
     | "addresses"
+    | "id"
     | "path";
   readonly default?: string;
 }
@@ -110,6 +112,9 @@ const key = (
   about,
   source: "generated",
 });
+// One of the values that belong together: all of them are needed once a store is chosen.
+const connection = (kind: "id" | "path", about: string) =>
+  ({ kind, group: "Evidence", services: api, about, source: "local", optional: true }) as const;
 // A period that only the owner decides. The limit is what the column in the database can hold, the same
 // for every one of them. It catches a wrong unit and is no statement about which values are allowed.
 const undecided = (about: string, services = admin): Integer & Optional => ({
@@ -672,5 +677,29 @@ export const variables = {
     source: "decision",
     optional: true,
   },
+  EVIDENCE_STORE: {
+    kind: "choice",
+    group: "Evidence",
+    services: api,
+    values: ["none", "command"],
+    default: "none",
+    about:
+      "Where evidence is read from. none: nowhere, and every request for evidence is refused. command: through the client program of a vault on this machine. Local development only, with made-up data. The five values below are needed then.",
+    source: "default",
+  } as Choice<"none" | "command">,
+  EVIDENCE_COMMAND: connection("path", "The client program of the vault."),
+  EVIDENCE_SOCKET: connection("path", "The local socket on which the vault listens."),
+  EVIDENCE_VAULT_ID: connection(
+    "id",
+    "The name of the vault. A request for one vault is worthless for another.",
+  ),
+  EVIDENCE_SERVICE_ID: connection(
+    "id",
+    "As which service the vault knows the customer API (svc_...).",
+  ),
+  EVIDENCE_KEY_FILE: connection(
+    "path",
+    "The private key that signs requests to the vault. A file that only the user of the process can read. `pnpm evidence:keys` makes one.",
+  ),
 } as const satisfies Record<string, Variable>;
 export type Name = keyof typeof variables;
