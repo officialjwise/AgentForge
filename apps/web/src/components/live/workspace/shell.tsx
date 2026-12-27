@@ -171,6 +171,9 @@ export function liveCrumbs(
 ): Crumb[] {
   if (path === "/projects") return [{ label: "Projects" }];
   if (path === "/activity") return [{ label: "Recent activity" }];
+  if (path === "/investigations") return [{ label: "Investigations" }];
+  if (/^\/investigations\/[^/]+$/.test(path))
+    return [{ label: "Investigations", href: `${orgHref}/investigations` }, { label: "Case" }];
   const planned = /^\/[^/]+$/.test(path) ? plannedSection(path.slice(1)) : null;
   if (planned) return [{ label: planned.title }];
   if (path === "/projects/new")
