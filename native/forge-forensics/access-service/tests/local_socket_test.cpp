@@ -8,8 +8,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <future>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <span>
@@ -402,11 +405,30 @@ constexpr std::string_view kService = "svc_01j0000000e008000000000001";
 /// Who the operating system says the next caller is.
 enum class Peer : std::uint8_t { as_it_is, another_user, not_known };
 
+/// Something that a test does once, on the service's thread, right before the service writes its
+/// first byte to the next caller. Set before that caller connects.
+class BeforeTheAnswer {
+ public:
+  void set(std::function<void()> then) {
+    const std::scoped_lock guard(mutex_);
+    then_ = std::move(then);
+  }
+  [[nodiscard]] std::function<void()> take() {
+    const std::scoped_lock guard(mutex_);
+    return std::exchange(then_, {});
+  }
+
+ private:
+  std::mutex mutex_;
+  std::function<void()> then_;
+};
+
 /// A caller at the real socket. Only the answer to who it is can be another one.
 class NamedConnection final : public LocalConnection {
  public:
-  NamedConnection(std::unique_ptr<LocalConnection> real, Peer peer)
-      : real_(std::move(real)), peer_(peer) {}
+  NamedConnection(std::unique_ptr<LocalConnection> real, Peer peer,
+                  std::function<void()> before_the_answer)
+      : real_(std::move(real)), peer_(peer), before_the_answer_(std::move(before_the_answer)) {}
 
   [[nodiscard]] VaultResult<std::uint32_t> peer_user() override {
     switch (peer_) {
@@ -423,19 +445,24 @@ class NamedConnection final : public LocalConnection {
     return real_->read_exact(into, until);
   }
   [[nodiscard]] VaultResult<void> write_all(ByteView bytes, Time until) override {
+    if (const auto then = std::exchange(before_the_answer_, {}); then) {
+      then();
+    }
     return real_->write_all(bytes, until);
   }
 
  private:
   std::unique_ptr<LocalConnection> real_;
   Peer peer_;
+  std::function<void()> before_the_answer_;
 };
 
 /// The real socket. `next` says who the next caller is, and those after it are who they are.
 class NamingListener final : public LocalListener {
  public:
-  NamingListener(std::unique_ptr<LocalListener> real, std::atomic<Peer>& next)
-      : real_(std::move(real)), next_(&next) {}
+  NamingListener(std::unique_ptr<LocalListener> real, std::atomic<Peer>& next,
+                 BeforeTheAnswer& before_the_answer)
+      : real_(std::move(real)), next_(&next), before_the_answer_(&before_the_answer) {}
 
   [[nodiscard]] VaultResult<std::unique_ptr<LocalConnection>> accept(
       std::chrono::milliseconds wait) override {
@@ -444,12 +471,13 @@ class NamingListener final : public LocalListener {
       return accepted;
     }
     return VaultResult<std::unique_ptr<LocalConnection>>::success(std::make_unique<NamedConnection>(
-        std::move(accepted).value(), next_->exchange(Peer::as_it_is)));
+        std::move(accepted).value(), next_->exchange(Peer::as_it_is), before_the_answer_->take()));
   }
 
  private:
   std::unique_ptr<LocalListener> real_;
   std::atomic<Peer>* next_;
+  BeforeTheAnswer* before_the_answer_;
 };
 
 /// A vault on disk that was filled in March, and the program in front of it today: the service
@@ -574,7 +602,8 @@ class AccessdProgramTest : public ::testing::Test {
       const auto listen = [this](const std::string& path) {
         auto real = listen_local(path);
         return real ? VaultResult<std::unique_ptr<LocalListener>>::success(
-                          std::make_unique<NamingListener>(std::move(real).value(), next_caller_))
+                          std::make_unique<NamingListener>(std::move(real).value(), next_caller_,
+                                                           before_the_answer_))
                     : std::move(real);
       };
       exit_status_ = run_accessd(options_, listen, stop_, log_, complaints_);
@@ -654,6 +683,31 @@ class AccessdProgramTest : public ::testing::Test {
     found.revoked = registered->versions.back().scope.status == access::CaseStatus::revoked;
     return found;
   }
+  /// How each phase of this access is on the tenant's custody ledger, read from its files after the
+  /// service has ended.
+  [[nodiscard]] std::vector<std::pair<std::string, std::string>> phases_of(
+      const std::string& access_id) const {
+    std::set<std::string> segments;
+    for (const auto& file : fs::recursive_directory_iterator(scratch_.at("vault/tenants/") +
+                                                             std::string(kTenantA) + "/custody")) {
+      if (file.is_regular_file()) {
+        segments.insert(file.path().string());
+      }
+    }
+    std::vector<std::pair<std::string, std::string>> found;
+    for (const auto& segment : segments) {
+      std::ifstream lines(segment);
+      for (std::string line; std::getline(lines, line);) {
+        const auto entry = evidence::parse_json(line);
+        EXPECT_TRUE(entry) << line;
+        if (entry && text(entry.value(), "body.access.access_id") == access_id) {
+          found.emplace_back(text(entry.value(), "body.phase"),
+                             text(entry.value(), "body.outcome_code"));
+        }
+      }
+    }
+    return found;
+  }
   /// Two requests that two callers send at the same time.
   [[nodiscard]] std::array<Called, 2> at_once(const std::string& one,
                                               const std::string& other) const {
@@ -709,6 +763,7 @@ class AccessdProgramTest : public ::testing::Test {
   AccessdOptions options_;
   std::atomic<bool> stop_{false};
   std::atomic<Peer> next_caller_{Peer::as_it_is};
+  BeforeTheAnswer before_the_answer_;
   std::thread server_;
   int exit_status_ = -1;
   std::ostringstream log_;
@@ -1233,6 +1288,53 @@ TEST_F(AccessdProgramTest, CallersThatLeaveBeforeTheyAreTakenDoNotEndTheService)
   stop();
   EXPECT_EQ(exit_status_, 0);
   EXPECT_EQ(log_.str().find("listener_failed"), std::string::npos) << log_.str();
+}
+
+// The answer is ready, its attempt is on record, and the service hands it to a socket whose other
+// end has just gone. That write fails, and the record says so: a release that nobody received is
+// never on record as completed.
+TEST_F(AccessdProgramTest, ACallerWhoLeftBeforeItsAnswerIsOnRecordAsAFailedRelease) {
+  start();
+  ASSERT_TRUE(serves()) << complaints_.str();
+  struct Caller {
+    std::unique_ptr<LocalConnection> connection;
+    std::promise<void> has_sent;
+    std::promise<void> has_left;
+  };
+  const auto caller = std::make_shared<Caller>();
+  before_the_answer_.set([caller] {
+    caller->has_sent.get_future().wait();
+    caller->connection.reset();
+    caller->has_left.set_value();
+  });
+
+  const auto question = listing();
+  const auto left_early = testing_id("acc");
+  auto connected = connect_local(options_.socket);
+  ASSERT_TRUE(connected) << why(connected);
+  caller->connection = std::move(connected).value();
+  const auto sent =
+      caller->connection->write_all(encode_request(FrameKind::access, question), soon());
+  caller->has_sent.set_value();
+  EXPECT_TRUE(sent) << why(sent);
+  ASSERT_EQ(caller->has_left.get_future().wait_until(soon()), std::future_status::ready)
+      << "the service was about to answer";
+
+  // The service goes on, and the next caller has its answer.
+  const auto answered = call(options_.socket, FrameKind::access, listing());
+  const auto stayed = testing_id("acc");
+  EXPECT_EQ(answered.status, ToolStatus::ok) << answered.err;
+  stop();
+  EXPECT_EQ(exit_status_, 0) << complaints_.str();
+
+  using Phases = std::vector<std::pair<std::string, std::string>>;
+  const auto recorded = phases_of(left_early);
+  ASSERT_EQ(recorded.size(), 2U);
+  EXPECT_EQ(recorded.front().first, "release_attempted");
+  EXPECT_EQ(recorded.back(), Phases::value_type("release_failed", "response_write_failed"));
+  const auto complete = phases_of(stayed);
+  ASSERT_EQ(complete.size(), 2U);
+  EXPECT_EQ(complete.back().first, "release_completed");
 }
 
 TEST_F(AccessdProgramTest, TheSocketMustNotLieInTheVault) {
