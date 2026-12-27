@@ -4,6 +4,41 @@
 
 **Local implementation verified with the qualifications below. Final owner acceptance and integration are pending.** Reviewed [Section 17](../../../prompts/03a-api-foundation-persistence.md#17-acceptance-criteria-and-definition-of-done) against [the conventions](../../api/conventions.md), [the first measurements](README.md) and fresh checks. Only tests and documentation changed during reconciliation.
 
+## On main, 2026-12-26
+
+Added after an independent check of `main` on 2026-12-25, and brought up to date after a second one on 2026-12-26. **Where this section and a later one differ, this one counts.** The later ones stay as they were written on 2026-12-21 and 2026-12-22. The service has grown from 3 migrations to 25 since then, and Phases 3B and 3C changed most of its code.
+
+Each test below passed in the hosted run [51899050826](https://github.com/officialjwise/AgentForge/actions/runs/51899050826) on `af60870b002e210566a98475fa732c284aa63727`, first attempt, with nothing skipped: 150 unit, 352 integration and 189 administration tests. Files are in `services/api-gateway/test`; the names of tests stand in quotes.
+
+| ID | State on main | Tests |
+| --- | --- | --- |
+| 3A-F01 | Pass. Only `/api/v1` exists; the alias `/v1` is gone and answers 404 | `unit/http.ts`: "HTTP boundary, readiness, correlation, redaction and body cap" |
+| 3A-F02 | Pass | The same test (six wrong fields, six pointers); "production seam denies synthetic headers, oversized page and nested body fail closed" |
+| 3A-F03 | Pass per conventions | The same first test; `unit/http.ts`: "traceparent v00 rejects invalid flags width, version and zero ids"; `integration/control.test.ts`: "JetStream acknowledgement, scope checks and transactional inbox" (the event carries the request's trace and ID) |
+| 3A-F04 | Pass per conventions | `unit/http.ts`: "HTTP boundary, …", "an answer holds what the contract names and nothing else" |
+| 3A-F05 | Pass | `unit/foundation.ts`: "cursor and canonical fingerprint properties", "signed cursor expires"; `integration/control.test.ts`: "a person lists and reads exactly the tenants of their organizations" |
+| 3A-F06 | Pass per conventions | `unit/foundation.ts`: "idempotency replay, conflict, lock, failed intent"; `integration/control.test.ts`: "HTTP conflict while a transaction holds the same replay key", "expired keys can be reused within the same caller scope" |
+| 3A-F07 | Pass per conventions | `unit/http.ts`: "HTTP boundary, …"; `unit/foundation.ts`: "readiness fails for pending or altered history"; the suite `outages`: NATS and PostgreSQL each degraded and recovered |
+| 3A-F08 | Pass for people and programs that are really signed in. The rule that the standalone process denies everything until 3B is over | `integration/control.test.ts` creates a tenant through the generated client: "a person lists and reads exactly the tenants of their organizations", "transaction rollback and in-flight contention"; `integration/service-identities.test.ts` for a program |
+| 3A-F09 | Pass | `unit/foundation.ts`: "relay success, negative acknowledgement, dead letter and inbox"; `integration/control.test.ts`: "an event nobody accepts is set aside after the last attempt"; `integration/ack-recovery.test.ts` |
+| 3A-F10 | Pass | `integration/control.test.ts`: "JetStream acknowledgement, scope checks and transactional inbox" |
+| 3A-F11 | Pass | `unit/foundation.ts`: "per-tenant audit chain rejects reorder, deletion and mutation"; `integration/control.test.ts`: "RLS without owner privileges and append-only audit", "application role cannot bypass policies or truncate audit" |
+| 3A-F12 | Pass | `unit/http.ts`: "bad config fails closed without values, production excludes test auth"; `unit/settings.ts`: "a server needs its own settings, and says at once which ones are missing", "what is wrong is named, whatever it is, and its value never is" |
+| 3A-F13 | Pass. A request that takes longer than the limit is covered now | `unit/shutdown.ts`: "closing the HTTP listener drains a held request within the shutdown budget", "relay stops on SIGTERM even while waiting after a database error"; `integration/stop.test.ts`: "a request that outlives the grace period" |
+| 3A-N01 | **NOT RUN on main** | Last measured in Phase 3B at `f37b015`, see [its page](../phase-3b/README.md#measurements) |
+| 3A-N02 | Pass | `unit/http.ts`: "HTTP boundary, …" |
+| 3A-N03 | **NOT RUN on main** | As N01. One of six runs then came to 1.9 s of the 2 s allowed |
+| 3A-N04 | Pass | The suite `crash`: 1,000 events, 0 missing, 0 duplicate IDs, 1,000 effects |
+| 3A-N05 | **NOT RUN on main as a timed run.** The history of 25 migrations is applied to an empty database and clean in every hosted run | `integration/migrations.test.ts` |
+| 3A-N06 | **NOT RUN on main** | As N01 |
+| 3A-N07 | Pass | `unit/http.ts`: "HTTP boundary, …"; `integration/signin.test.ts`: "nothing secret is logged" |
+| 3A-N08 | **NOT RUN on main** | As N01 |
+| 3A-N09 | Pass for each area. One file of the outbox is below the target on its own | See below |
+
+**N09, lines covered by unit tests in that run:** errors 94.42 %, correlation 100 %, idempotency 100 %. In the outbox: `events`, `housekeeping`, `inbox` and `relay` 100 % each, `relay.main` 94.44 %, `writer` 71.32 %, which is about 90 % of the outbox as a whole. The uncovered lines of `writer` check and store the events that Phase 3B added. Every integration test that expects an event runs them, and the unit coverage does not count those.
+
+The header of migration `0022` does not name its locks, as 3A-N05 asks. A migration on `main` never changes, so [the page about migrations](../../../services/api-gateway/migrations/README.md) names them.
+
 ## Evidence key
 
 Each requirement links to its command and tested revision below. Local results only. The last revision added tests without changing runtime code. Git comparison from 9eb01a9 through 26e2ab2 found no changes in gateway src, migrations, infrastructure, packages, policy or lockfile.
@@ -18,14 +53,14 @@ The Phase 3 overview gives the conventions precedence where the prompt conflicts
 
 | ID | Command and revision | Local disposition | Evidence and limits |
 | --- | --- | --- | --- |
-| 3A-F01 | [U](#unit) [I](#integration) | Pass with aliases | /v1/tenants and /api/v1/tenants share handlers. Health paths are unversioned. Unknown paths return 404 resource.not_found with correlation. |
+| 3A-F01 | [U](#unit) [I](#integration) | Pass with aliases; [only `/api/v1` since](#on-main-2026-12-26) | /v1/tenants and /api/v1/tenants share handlers. Health paths are unversioned. Unknown paths return 404 resource.not_found with correlation. |
 | 3A-F02 | [U](#unit) | Pass | Strict flat schema, bounded strings and unknown-field rejection. HTTP test asserts all six JSON pointers, wrong type, injected SQL text and nested input. |
 | 3A-F03 | [U](#unit) [I](#integration) | Pass per conventions | X-Request-Id is always server-generated. Only UUID or ULID client hints survive. Valid v00 traceparent links to a fresh trace, which matches the event. Untrusted tracestate is dropped. |
 | 3A-F04 | [U](#unit) | Pass per conventions | application/problem+json, about:blank, title, status, code, retryable, matching correlation_id and field errors verified. No exception strings in client errors. |
 | 3A-F05 | [U](#unit) [I](#integration) | Pass | Default 25, maximum 100, limit and scope bound to signed expiring cursors. Property tests cover tamper, limit, expiry and scope. Two synthetic memberships produced distinct pages. |
 | 3A-F06 | [U](#unit) [I](#integration) | Pass per conventions | 16–128 visible characters, missing key 428, replay returns original 201 body, changed hash 422, real HTTP conflict 409 idempotency.in_progress while the same key was locked. Verified 86,400 s default and expiry with zero-duration test rows. Advisory lock plus atomic result replaces stale in-progress leases. Expired rows are reclaimed on reuse. Bulk retention cleanup remains open. |
 | 3A-F07 | [U](#unit) [I](#integration) [O](#outages) | Pass per conventions | /healthz and /livez return 200. /readyz checks database, exact migration history and stream availability. Failure returns 503 service.unavailable with failed names. The original outage run covered both restarts. Current checks used simulated unreachable ports and real healthy dependencies to preserve access. |
-| 3A-F08 | [I](#integration) | Pass in explicit test mode | Generated SDK created, fetched and listed synthetic tenants. Foreign lookup returned 404. Exactly one tenant.created event (schema_version 1.0) was recorded for the replayed POST. A rollback left neither tenant nor event. The standalone process denies tenant actions pending 3B. |
+| 3A-F08 | [I](#integration) | Pass in explicit test mode; [with real sign-in since](#on-main-2026-12-26) | Generated SDK created, fetched and listed synthetic tenants. Foreign lookup returned 404. Exactly one tenant.created event (schema_version 1.0) was recorded for the replayed POST. A rollback left neither tenant nor event. The standalone process denies tenant actions pending 3B. |
 | 3A-F09 | [U](#unit) [C](#crash) [O](#outages) | Pass | The relay orders eligible rows by available_at and ID under SKIP LOCKED. Ack-before-commit crash, message ID, restart, positive ack and retry tested against real dependencies. Bounded jitter and dead-letter transition tested with a lower unit threshold and asserted default 10. No live ten-failure soak. |
 | 3A-F10 | [I](#integration) [C](#crash) | Pass | The inbox rejected foreign scope and rolled back alongside a failed effect. Two deliveries of the recovered message yielded processed then duplicate with one committed effect. |
 | 3A-F11 | [U](#unit) [I](#integration) | Pass | Application role denied UPDATE and DELETE with SQLSTATE 42501 and lacks TRUNCATE. Verified per-tenant sequence, hash and previous hash across real rows. Changed copies failed verification. No protection claimed against a superuser or unanchored suffix removal. |
@@ -67,7 +102,7 @@ Apple M2, 8 GiB, macOS ARM64, Node 22.23.5, pnpm 10.28.0, PostgreSQL 17.12 and N
 | 3A-N06 | [B](#benchmarks) | Idle API below 250 MiB and container limits respected | **Pass with viewer pressure.** ps showed 107,440 KiB (104.92 MiB) one second after readiness. Cgroup memory.peak after reruns was 91.51/512 MiB PostgreSQL, 35.41/256 MiB NATS and 240/240 MiB pgAdmin. The optional viewer reached the cap. All three reported zero OOM events and zero OOM kills. Peaks cover the current cgroup lifetime. |
 | 3A-N07 | [U](#unit) | No seeded secrets in logs | **Pass.** Captured JSON logs excluded Authorization, Cookie, Set-Cookie, query and password, secret, token and client_secret values. Request IDs and trace IDs present. This is targeted coverage. |
 | 3A-N08 | [B](#benchmarks) | Ready in under 10 s with dependencies running | **Pass.** 585.47 ms from child spawn through first successful loopback readiness poll. Includes probe interval. |
-| 3A-N09 | [U](#unit) | At least 85% unit line coverage in each named area | **Pass.** Errors 98.86%, correlation 100%, idempotency 100%. Outbox inbox, relay and writer each 100%, relay entry point 94.74%. Node unit coverage of compiled JavaScript, including the relay subprocess. |
+| 3A-N09 | [U](#unit) | At least 85% unit line coverage in each named area | **Pass** at that revision; [the numbers on main](#on-main-2026-12-26). Errors 98.86%, correlation 100%, idempotency 100%. Outbox inbox, relay and writer each 100%, relay entry point 94.74%. Node unit coverage of compiled JavaScript, including the relay subprocess. |
 
 Unit branch coverage was 79.17% for errors, 100% for correlation, 95.45% for idempotency and 100% / 95.45% / 100% / 62.50% for inbox / relay / writer / relay entry point. Remaining paths include TypeScript decorator and module interop fallbacks, the equal-key comparator fallback, outbox row and envelope ID mismatch handling, successful batch counting and metrics in the relay process, and its top-level startup failure. The uncovered lines were compiled problem.js line 5 and relay.main.js lines 36–37. Real publish tests exercise the successful relay loop separately. The target applies to lines.
 

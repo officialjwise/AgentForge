@@ -69,7 +69,7 @@ and are not distributed with AgentForge. The owner approved their exceptions in
 | nlohmann-json | 3.12.0 (port revision 2) | MIT | JSON parsing in the `forge-sensor` fixture loader; compiled into the `agentforge_sensor` static library. Its notice must accompany any binary that contains it |
 | GoogleTest | 1.18.0 | BSD-3-Clause | Native unit tests only; not part of any shipped binary |
 | Google Benchmark | 1.10.0 | Apache-2.0 | Phase 1A micro-benchmarks only (`benchmarks` vcpkg feature, `bench` preset); not part of any shipped binary |
-| OpenSSL | 3.5.10 (port revision 0) | Apache-2.0 | Phase 1D sensor transport (TLS 1.3 with mutual authentication) and spool encryption (AES-256-GCM), linked statically into ForgeSensor binaries and the development test receiver and PKI tool (ADR-0023, DEC-1D-06). The Apache-2.0 license text and the OpenSSL notices must accompany any binary that contains it; nothing is distributed outside J-Wise Tech Solutions in 1D |
+| OpenSSL | 3.5.10 (port revision 0) | Apache-2.0 | Phase 1D sensor transport (TLS 1.3 with mutual authentication) and spool encryption (AES-256-GCM), linked statically into ForgeSensor binaries and the development test receiver and PKI tool (ADR-0023, DEC-1D-06). Phase 2A: SHA-256 and Ed25519 signatures (libcrypto only) in `native/evidence-integrity`, its tools and tests (ADR-0024, ADR-0025). Phase 2B: libcrypto in `native/forge-forensics` (the development vault) and `native/event-processing` (the transport codec moved from the sensor; see the module map) (ADR-0040). The Apache-2.0 license text and the OpenSSL notices must accompany any binary that contains it; nothing is distributed outside J-Wise Tech Solutions in 1D |
 | vcpkg-cmake, vcpkg-cmake-config, vcpkg-cmake-get-vars | 2026-11-09, 2026-07-21, 2025-05-29 | MIT | vcpkg build helpers; not shipped |
 
 CI uploads the SPDX documents that vcpkg writes for these ports (`vcpkg.spdx.json`) as the
@@ -126,6 +126,7 @@ header and `vmlinux.h`; it is a build tool and nothing of it is linked.
 | actions/cache | 4.3.0 | MIT |
 | actions/upload-artifact | 4.6.2 | MIT |
 | pnpm/action-setup | 4.3.0 | MIT |
+| actions/setup-go (Phase 4A) | 6.5.0 | MIT |
 
 ## Identity sign-in theme (infrastructure/identity/themes/agentforge, Phase 3B)
 
@@ -191,6 +192,30 @@ shipped. Details and checksums are in `apps/explainer/README.md`.
 The music is original work synthesised for the film; no samples, loops or presets were used. The
 film renders the website's own fonts (Inter and JetBrains Mono, SIL OFL 1.1) and icons
 (lucide-react, ISC).
+
+## ForgeRuntime (`services/sandbox-manager`, Phase 4A, not distributed)
+
+The licence of each module was read from its source. `services/sandbox-manager/tools/licenses.json`
+holds the list with a digest of every licence file, and CI compares it. The notices have to
+accompany any binary that is handed out later.
+
+| Component | Version | License | Use |
+|---|---|---|---|
+| Go toolchain and standard library | 1.26.12 | BSD-3-Clause | Compiler; the library is part of every program |
+| connectrpc.com/connect | 1.21.1 | Apache-2.0 | Calls between broker, workers and callers |
+| google.golang.org/protobuf | 1.36.12 | BSD-3-Clause | Messages |
+| github.com/jackc/pgx/v5, puddle/v2, pgpassfile, pgservicefile | 5.13.0, 2.2.3, 1.0.0, 2024-06-06 | MIT | PostgreSQL client |
+| github.com/golang-jwt/jwt/v5 | 5.4.0 | MIT | Checking signatures of tokens |
+| github.com/nats-io/nats.go, nkeys, nuid | 1.56.0, 0.4.17, 1.0.1 | Apache-2.0 | Publishing events |
+| github.com/klauspost/compress | 1.20.4 | BSD-3-Clause, with parts under Apache-2.0 and MIT | Needed by nats.go |
+| golang.org/x/crypto, sync, sys, text | 0.58.0, 0.24.0, 0.50.0, 0.43.0 | BSD-3-Clause | Needed by the modules above |
+| github.com/nats-io/nats-server/v2, jwt/v2 | 2.15.3, 2.8.3 | Apache-2.0 | Tests only: the event stream inside the test process |
+| github.com/minio/highwayhash | 1.0.4 | Apache-2.0 | Tests only, needed by nats-server |
+| github.com/antithesishq/antithesis-sdk-go | 0.9.0 (no-op) | MIT | Tests only, needed by nats-server |
+| golang.org/x/time | 0.16.0 | BSD-3-Clause | Tests only, needed by nats-server |
+
+Build tools, used and not distributed: buf 1.76.0 (Apache-2.0), protoc-gen-go (BSD-3-Clause),
+protoc-gen-connect-go (Apache-2.0), staticcheck 0.8.2 (MIT).
 
 ## Upstream references used for design only
 
