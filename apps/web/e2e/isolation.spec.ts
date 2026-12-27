@@ -120,6 +120,107 @@ test("a preview organization address opens the live organization page, which hol
   expect(watch.external).toEqual([]);
 });
 
+/**
+ * The server answers 200 for a case address no case can have, so the status proves nothing there.
+ * This checks what a person sees and what is asked. The API's answers are given here, in the
+ * browser; nothing reaches a backend.
+ */
+test("an address no case can have shows nothing and asks for no case, signed in or not", async ({
+  page,
+  baseURL,
+}) => {
+  const id = (prefix: string, end: string) => `${prefix}_0${end.padStart(25, "a")}`;
+  const now = Date.now();
+  const at = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
+  let signedIn = false;
+  let asked: string[] = [];
+  await page.route("**/api/**", (route) => {
+    const { pathname } = new URL(route.request().url());
+    asked.push(pathname);
+    const problem = (status: number, code: string) =>
+      route.fulfill({
+        status,
+        contentType: "application/problem+json",
+        body: JSON.stringify({
+          type: "about:blank",
+          title: "Refused",
+          status,
+          code,
+          retryable: false,
+          correlation_id: "req_isolation01",
+        }),
+      });
+    if (!signedIn) return problem(401, "auth.unauthenticated");
+    if (pathname === "/api/v1/auth/session")
+      return route.fulfill({
+        json: {
+          user: {
+            id: id("usr", "1"),
+            name: "Ada Lovelace",
+            display_name: "Ada",
+            email: "ada@acme.example",
+            email_verified: true,
+          },
+          csrf_token: "tok_isolation",
+          signed_in_at: at(-1),
+          second_factor_at: null,
+          expires_at: at(8),
+          idle_timeout_seconds: 3600,
+        },
+      });
+    if (pathname === "/api/v1/me/organizations")
+      return route.fulfill({
+        json: {
+          data: [
+            {
+              id: id("org", "1"),
+              tenant_id: id("tnt", "1"),
+              slug: ORG,
+              name: "Acme Robotics",
+              status: "active",
+              governance: "managed",
+              revision: 1,
+              role: "member",
+              permissions: ["case.read"],
+              policy_version: "1",
+              joined_at: at(-48),
+            },
+          ],
+          page: { next_cursor: null, has_more: false },
+        },
+      });
+    return problem(404, "resource.not_found");
+  });
+  const watch = watchPage(page, baseURL!);
+  const caseRequests = () => asked.filter((path) => /\/cases(\/|$)/.test(path));
+  const bad = `/${ORG}/investigations/inv-4`;
+
+  // Signed out: the sign-in page, as for every page of an organization.
+  await page.goto(bad);
+  await expect(page).toHaveURL(/\/auth\/sign-in\?/);
+  await expect(page.getByRole("heading", { name: "Sign in to AgentForge" })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(SAMPLE_TEXT);
+  expect(asked).toContain("/api/v1/auth/session");
+  expect(caseRequests()).toEqual([]);
+
+  // Signed in, with a role that may read cases.
+  signedIn = true;
+  asked = [];
+  await page.goto(bad);
+  await expect(page.getByRole("heading", { name: "This page doesn't exist" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("body")).not.toContainText(SAMPLE_TEXT);
+  expect(asked).toContain("/api/v1/me/organizations");
+  expect(caseRequests()).toEqual([]);
+
+  // The same answers do lead to a case request at an address a case can have, so the empty lists
+  // above mean something.
+  asked = [];
+  await page.goto(`/${ORG}/investigations/${id("case", "1")}`);
+  await expect.poll(() => caseRequests().length).toBeGreaterThan(0);
+  expect(watch.external).toEqual([]);
+});
+
 test("the live auth pages answer and hold no sample, with and without ?as= and ?state=", async ({
   request,
 }) => {
