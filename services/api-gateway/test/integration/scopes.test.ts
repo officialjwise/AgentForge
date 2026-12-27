@@ -17,6 +17,7 @@ import { fakeVault, type Behaviour, type FakeVault, type HeldCase } from "../vau
 import { sink } from "../fixtures";
 import { database, move } from "./database";
 import type { Registering } from "./registering-process";
+import { uncounted } from "./plans";
 import { cfg, owner, setup, waitFor, worker, type Answer, type Setup } from "./setup";
 import { source } from "./synthetic-evidence";
 const said = (a: Answer) => [a.status, a.code];
@@ -81,7 +82,7 @@ async function started(t: TestContext) {
       while (await r.step()) assert.ok(++n < 200, "It does not come to an end");
       return n;
     }
-    return { r, db, store, lines, settle };
+    return { r, store, lines, settle };
   }
   return { v, f, relay, name };
 }
@@ -569,14 +570,17 @@ test("the evidence store hears of every scope", async (t) => {
     assert.equal(q.versions().length, 2);
   });
 
-  await t.test("what the database refuses to the relay and to the API", async () => {
+  await t.test("what the database refuses to the relay and to the API", async (t) => {
     const q = await office(f, v),
       p = await office(f, v);
+    // With the rights of the relay, but these statements are not its own: it never sends them.
+    const db = uncounted(pool(worker));
+    t.after(() => db.end());
     const by =
-      (who: typeof one.db, tenant: string | undefined) =>
+      (who: typeof db, tenant: string | undefined) =>
       (text: string, values: unknown[] = []) =>
         scoped(who, cfg, tenant ? { tenant } : {}, (tx) => tx.query(text, values));
-    const mine = by(one.db, q.org.tenant),
+    const mine = by(db, q.org.tenant),
       api = by(f.db, q.org.tenant);
     const refused = (as: typeof mine, text: string, values: unknown[] = []) =>
       assert.rejects(as(text, values), { code: "42501" }, text);
@@ -593,7 +597,7 @@ test("the evidence store hears of every scope", async (t) => {
     assert.equal((await mine("SELECT id FROM control.cases")).rowCount, 1);
     assert.equal((await mine("SELECT revision FROM control.case_scopes")).rowCount, 1);
     assert.equal((await mine("UPDATE control.vault_cases SET tries=0")).rowCount, 1);
-    const nobody = by(one.db, undefined);
+    const nobody = by(db, undefined);
     for (const table of ["cases", "case_scopes", "vault_case_answers"])
       assert.equal((await nobody("SELECT tenant_id FROM control." + table)).rowCount, 0, table);
     for (const text of [

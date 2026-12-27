@@ -1,7 +1,7 @@
 -- Which scopes the evidence store has confirmed. The relay process tells it about every revision of the
 -- scope of a case, in order, and writes down what it answered. Two new tables with three indexes, narrow
--- rights, and one row for each case there is. The cases are locked while those rows are made: at most a
--- thousand for each organization. Forward fix: later migration.
+-- rights, one row for each case there is, and one more key on the scopes. The cases and their scopes are
+-- locked meanwhile: at most a thousand cases for each organization. Forward fix: later migration.
 CREATE TABLE control.vault_cases (
  case_id uuid PRIMARY KEY,
  tenant_id uuid NOT NULL,
@@ -25,6 +25,9 @@ CREATE TABLE control.vault_cases (
 CREATE INDEX vault_cases_due ON control.vault_cases (due_at) WHERE stopped_at IS NULL;
 CREATE INDEX vault_cases_by_comparison ON control.vault_cases (compared_at)
  WHERE stopped_at IS NULL AND tries=0;
+-- So that an answer below can name the organization of the scope that it is about.
+ALTER TABLE control.case_scopes ADD CONSTRAINT scope_of_an_organization
+ UNIQUE (tenant_id,case_id,revision);
 -- Append-only. Each answer of the store that changed what this side knows, and each try that ended without
 -- one: the store may keep no record of its own when it refuses. A comparison that found nothing new leaves
 -- only its time, in the table above.
@@ -54,7 +57,7 @@ CREATE TABLE control.vault_case_answers (
  CHECK ((result='confirmed')=(code IS NULL)),
  CHECK (result<>'confirmed' OR (held_version IS NOT NULL AND held_digest IS NOT NULL)),
  FOREIGN KEY (tenant_id,case_id) REFERENCES control.cases (tenant_id,id),
- FOREIGN KEY (case_id,revision) REFERENCES control.case_scopes (case_id,revision)
+ FOREIGN KEY (tenant_id,case_id,revision) REFERENCES control.case_scopes (tenant_id,case_id,revision)
 );
 CREATE INDEX vault_answers_by_case ON control.vault_case_answers (case_id,held_version);
 -- The owner of the tables is subject to their policies as well and would find no case. Nobody else sees
