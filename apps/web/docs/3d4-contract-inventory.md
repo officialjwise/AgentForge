@@ -154,10 +154,10 @@ Checked one by one against the schemas, not the prose (private script; summary h
 
 | Operation | Forge Web use | Status |
 |---|---|---|
-| `POST/GET /orgs/{org_id}/cases`, `GET/PATCH .../cases/{case_id}` | Open, list, read, retitle a case | list and read live (3D-4 slice 17); open and retitle not drawn |
-| `POST .../close`, `POST .../reopen` | Close, reopen (step-up) | reopen live (3D-4 slice 17), with its reason, the step-up and the plan refusal (S10); close not drawn |
-| `PUT .../scope`, `GET .../scope/revisions` | Case scope and its history | the current scope is live on the case (3D-4 slice 17); changing it and its history not drawn |
-| `GET .../members`, `PUT/DELETE .../members/{user_id}` | Case roles | the list is live (3D-4 slice 17); adding, changing and removing not drawn (preview has "request access", which has no 3B endpoint) |
+| `POST/GET /orgs/{org_id}/cases`, `GET/PATCH .../cases/{case_id}` | Open, list, read, retitle a case | list and read live (3D-4 slice 17); open live (slice 19) at `/{org}/investigations/new`; retitle not built |
+| `POST .../close`, `POST .../reopen` | Close, reopen (step-up) | reopen live (3D-4 slice 17), with its reason, the step-up and the plan refusal (S10); close live (slice 19), with its reason |
+| `PUT .../scope`, `GET .../scope/revisions` | Case scope and its history | the current scope is live on the case (3D-4 slice 17); changing it is live (slice 19), against its revision; its history not built |
+| `GET .../members`, `PUT/DELETE .../members/{user_id}` | Case roles | the list is live (3D-4 slice 17); adding, changing and removing live (slice 19); the preview's "request access" has no 3B endpoint |
 | `GET .../evidence`, `.../evidence/{id}`, `.../evidence/{id}/raw` | Evidence list, record, raw (step-up) | partial: 503 `evidence.store_unavailable` and `scope_confirmed: false` drawn (S9); `completeness: not_reported` never shown as complete |
 | `GET .../timeline`, `GET .../custody` | Timeline, custody (provisional) | partial |
 | `POST/GET .../verifications`, `GET .../verifications/{id}` | Request and read verifications | not drawn |
