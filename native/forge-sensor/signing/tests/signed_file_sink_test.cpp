@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -25,9 +26,14 @@ class SignedFileSinkTest : public ::testing::Test {
  protected:
   void SetUp() override {
     ASSERT_TRUE(store_.create_key(random_, utc("2026-03-01T12:00:00Z")));
-    auto signer = BatchSigner::open(
-        store_, {.collector_id = "col-1", .source_id = "col-1", .source_type = "synthetic_fixture"},
-        random_, ids_);
+    auto signer = BatchSigner::open(store_,
+                                    {.collector_id = "col-1",
+                                     .source_id = "col-1",
+                                     .source_type = "synthetic_fixture",
+                                     .collector_version = std::nullopt,
+                                     .collector_binary_digest = std::nullopt,
+                                     .config_version = std::nullopt},
+                                    random_, ids_);
     ASSERT_TRUE(signer);
     signer_ = std::move(signer).value();
     open({});
@@ -162,7 +168,9 @@ TEST_F(SignedFileSinkTest, NothingUnsignedIsEverWritten) {
 TEST_F(SignedFileSinkTest, AFullDirectoryStopsTheOutput) {
   EXPECT_EQ(submit(1, 4), 4U);
   const auto size = content(written().front()).size();
-  open({.max_bytes = size + (size / 2)});  // Another run, so another epoch.
+  open({.directory = kOut,
+        .stream_nonce = {},
+        .max_bytes = size + (size / 2)});  // Another run, so another epoch.
   EXPECT_EQ(submit(1, 5, 2), 4U)
       << "the batch that finds no room is kept, the next event is not taken";
   EXPECT_EQ(written().size(), 1U);

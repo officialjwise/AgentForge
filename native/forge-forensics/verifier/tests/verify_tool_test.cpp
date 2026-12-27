@@ -47,6 +47,7 @@ class VerifyToolTest : public testing::VerifierFixture {
   }
   [[nodiscard]] static std::string trust_text(const std::vector<evidence::KeyRecord>& keys) {
     evidence::JsonArray records;
+    records.reserve(keys.size());
     for (const auto& key : keys) {
       records.push_back(evidence::key_record_to_json(key));
     }

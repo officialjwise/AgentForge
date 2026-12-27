@@ -267,6 +267,7 @@ void BundleEditor::rewrite_ledger(const std::function<bool(JsonValue&)>& change)
   new_end_ = head;
 
   Lines checkpoint_lines;
+  checkpoint_lines.reserve(remade.size());
   for (const auto& checkpoint : remade) {
     checkpoint_lines.push_back(evidence::signed_checkpoint_to_json(checkpoint));
   }

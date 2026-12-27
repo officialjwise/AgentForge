@@ -9,16 +9,25 @@ import { liveSectionAccess } from "@/lib/live-sections";
 import { ORG_ROLE_LABELS } from "@/lib/roles";
 import { sectionSearchEntries, type SettingsSectionId } from "@/lib/settings-sections";
 import { LiveAccountPanel } from "./account";
+import { LiveApiPanel } from "./api-access";
 import { LiveAppearancePanel } from "./appearance";
+import { LiveGeneralPanel } from "./general";
 import { LiveLoginPanel } from "./login";
 import { LiveOrganizationProvider } from "./organization";
 import { LivePeoplePanel } from "./people";
 import { useLiveSession } from "./shared";
+import { LiveUsagePanel } from "./usage";
 
 const ALL_ENTRIES = sectionSearchEntries();
 
 /** People's groups that a personal workspace leaves out, having nobody to group or invite. */
 const NOT_IN_PERSONAL = new Set(["section-teams", "section-invitations"]);
+
+/**
+ * Groups that the live app doesn't draw: General's workspace type and its conversion, its Always on
+ * list, and API Access's key policy, which have no source on the server.
+ */
+const NOT_LIVE = new Set(["section-workspace-type", "section-always-on", "section-key-policy"]);
 
 /**
  * What Settings search offers: the entries whose section opens here, less the groups a personal
@@ -29,6 +38,7 @@ export function liveSearchIndex(organization: Membership | null) {
   return ALL_ENTRIES.filter(
     (e) =>
       liveSectionAccess(e.sectionId, organization) === "open" &&
+      !(e.target !== null && NOT_LIVE.has(e.target)) &&
       !(personal && e.target !== null && NOT_IN_PERSONAL.has(e.target)),
   );
 }
@@ -47,8 +57,14 @@ function Panel({ id, item }: { id: SettingsSectionId; item: readonly string[] })
           Choosing which updates reach you, by email and in the inbox, arrives with notifications.
         </Alert>
       );
+    case "general":
+      return <LiveGeneralPanel />;
     case "people":
       return <LivePeoplePanel item={item} />;
+    case "usage":
+      return <LiveUsagePanel />;
+    case "api":
+      return <LiveApiPanel />;
     default:
       return null;
   }

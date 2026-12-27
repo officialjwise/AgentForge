@@ -191,6 +191,7 @@ A report file is never overwritten, gets its name only when it is complete, and 
 
 ## Follow-ups
 
+- **Before the verifier is given to anyone outside this repository:** DC-EVD-030 and DC-EVD-034 are settled. They concern export manifests that do not name their minor version, and a manifest of version 1.2 that does not say which parts no redaction touched. The report states the second gap until then (section 4). This condition does not hold back the merge of Phase 2C.
 - Later parts of Phase 2C: the graph, the timeline, and the run against live events in the lab, which is blocked until signed batches can travel from the sensor to the vault.
 - When a contract carries stream ends (ADR-0026, section 5): the verifier reads them, and an honest bundle can pass without the warning.
 - Phase 9B: independent anchors and signed receipts.

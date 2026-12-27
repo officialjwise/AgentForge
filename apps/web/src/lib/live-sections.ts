@@ -17,7 +17,10 @@ export const PERSONAL_SECTIONS: ReadonlySet<SettingsSectionId> = new Set([
 
 /** The organization sections the live app has, with the permission that reads each one. */
 export const LIVE_ORG_SECTIONS: Readonly<Partial<Record<SettingsSectionId, string>>> = {
+  general: "setting.read",
   people: "member.read",
+  usage: "entitlement.read",
+  api: "service_identity.read",
 };
 
 export type SectionAccess = "open" | "planned" | "no-access" | "needs-organization";

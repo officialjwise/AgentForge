@@ -55,6 +55,7 @@ import {
   updateProject,
   type Project,
 } from "@/api/projects";
+import { LiveActivity } from "@/components/live/activity";
 import {
   LiveNewProject,
   LiveProject,
@@ -384,6 +385,28 @@ describe("the live Projects pages", () => {
     // The sidebar lists the same organization's active projects.
     expect(host.querySelector("nav a[href='/team-1/projects']")).not.toBeNull();
     expect(host.textContent).not.toMatch(/Sample|simulat|Preview|fixture|synthetic/i);
+  });
+
+  it("links Recent activity in the sidebar only for a role that may read the audit trail", async () => {
+    serve();
+    await render("/team-1/projects", <LiveProjects />);
+    expect(host.querySelector("nav a[href='/team-1/activity']")).toBeNull();
+    act(() => root?.unmount());
+    root = null;
+    const auditor = { ...ORG, role: "auditor" as const, permissions: ["audit.read"] };
+    serve(
+      {
+        [`GET /api/v1/orgs/${ORG.id}/audit-events`]: () =>
+          json(200, { data: [], page: { next_cursor: null, has_more: false } }),
+      },
+      auditor,
+    );
+    await render("/team-1/activity", <LiveActivity />);
+    const link = host.querySelector<HTMLAnchorElement>("nav a[href='/team-1/activity']");
+    expect(link?.textContent).toContain("Recent activity");
+    expect(link?.getAttribute("aria-current")).toBe("page");
+    expect(host.querySelector("h1")?.textContent).toBe("Recent activity");
+    expect(main().textContent).toContain("Nothing is recorded yet.");
   });
 
   it("leaves an organization at a reserved address out of the account menu", async () => {

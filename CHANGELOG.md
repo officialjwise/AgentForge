@@ -33,6 +33,68 @@ releasable artifacts exist; until then entries are grouped by phase.
   signed over the network is blocked until a transport version carries a signature.
 - Tested on macOS arm64. The end-to-end run in the lab is not part of this. What ran and what did not: [the evidence record](docs/evidence/phase-2c/README.md).
 
+### Phase 3D-4, fourteenth slice: Recent activity in the live app
+
+- `/{org}/activity` shows the organization's audit trail, newest first, to a role with
+  `audit.read`: owners, admins, security admins and auditors. The sidebar links it only for them;
+  others see a refusal, and nothing is read.
+- Filters by type (the part of an action before the dot) and outcome, as the contract takes them,
+  with cursor paging. Each row says who acted and what, or what was refused and why. An action
+  the app does not know is shown by its name, and a missing name is said plainly.
+- Each entry's own record (target, decision, correlation, hash and details) opens in place. Rows
+  link nowhere, because most of what they name has no page yet.
+- "Is the chain consistent?" asks the server to recompute the hash chain and shows its answer:
+  consistent, with the head to note for a later check; not consistent at an entry; or consistent so
+  far, with an offer to go on. The page says what this shows and what it does not: a consistent
+  chain shows that no entry was changed without changing every later one, and whether the trail as
+  a whole was replaced can be seen only against a head noted earlier.
+- "Check from a head you noted" sends a noted entry number and hash as `after` and `after_hash`. If
+  the server refuses that head at its own number, the page says the head is not in the trail.
+  Otherwise it says the head still has the same hash and the entries after it follow from it.
+  Nothing is kept in the browser.
+- The preview's free-text search, project filter and task, review, test, deployment and finding
+  types are not drawn: the API has no text search, and those have no service yet.
+
+### Phase 3D-4, thirteenth slice: Settings → API Access in the live app
+
+- On an organization's page, Settings → API Access opens with `service_identity.read` and lists
+  the organization's service identities: kind, client ID, credential, when it was issued, its
+  actions and its status.
+- With `service_identity.manage`, a new key gets a name, a kind and its actions, exactly the
+  contract's lists. It has either a client secret or the program's own public key (EC P-256), and a
+  pasted private key is refused before anything is sent. The answer is shown once: the secret is
+  kept only in the panel's memory until it is dismissed. A repeated request says the secret was
+  already shown, and a key-based identity never has one.
+- Rotating a credential and disabling an identity each ask first. A rotation shows the new client ID
+  once, and a disabled identity stays listed. The key policy has no source on the server, so it is
+  not drawn.
+
+### Phase 3D-4, twelfth slice: Settings → Usage in the live app
+
+- On an organization's page, Settings → Usage opens with `entitlement.read`. It shows what
+  `GET /api/v1/orgs/{org_id}/entitlements` sends, in the approved groups: This period for metered
+  items (there are none yet), Included in your plan for seats, projects, service identities and
+  cases, and Breakdown, marked Planned.
+- Only a measured count is written as a number. Unknown or unavailable usage never reads as zero,
+  and an unknown limit never reads as none or unlimited. A count over its limit is said. There are
+  no sample figures and no amounts.
+
+### Phase 3D-4, eleventh slice: Settings → General in the live app
+
+- On an organization's page, Settings → General opens with `setting.read`. It shows the
+  organization's settings from `GET /api/v1/orgs/{org_id}/settings` in the approved groups:
+  Organization defaults (invitation expiry) and Security policy (who needs a second factor, the
+  longest session, idle sign-out, and how long a second factor counts as fresh).
+- Limits, units, defaults, descriptions, who may change each setting and whether it is locked come
+  from the server's items. A key the app has no words for is still shown, by its key.
+- One Save sends each changed setting with `PUT …/settings/{key}` against that setting's own
+  revision. A value outside the server's limits is not sent. A value looser than the platform allows
+  (`exceeds_restriction`) is reported beside its setting. Another administrator's save (412) offers
+  the latest values. A security change that needs a recent second factor offers that sign-in, and
+  the change is not sent. "Use inherited value" goes back to the platform's value.
+- The workspace type and the Always on list are not drawn in the live app, and Settings search
+  leaves them out.
+
 ### Phase 4A: the runtime broker, its worker and two backends (2026-12-25)
 
 - `services/sandbox-manager`, the first Go code of the platform: a broker that starts, stops, resumes and
@@ -63,6 +125,19 @@ releasable artifacts exist; until then entries are grouped by phase.
 - FR-PRV-001 stays Planned and says what exists for evidence: a raw reference needs authorization, and
   the development vault always writes null. The platform-wide default was not part of Phase 2A.
 - The coverage table counts the 2A rows by status: 4 Implemented, 7 In progress, 2 Planned.
+
+### The API's side of the vault connection (2026-12-25)
+
+- The customer API can ask an evidence vault: one signed request, one answer, and nothing is shown
+  without the vault's custody record and the API's own record of the outcome. **No real vault is
+  connected.** It is tested against a made-up one, and by default the settings name none.
+- A vault that is slow, busy, stopped or not verified for more than 26 hours ends in the same clear
+  refusal, 503 `evidence.store_unavailable`. A call is ended after 8 seconds and never repeated.
+- When nobody knows how a release ended, the record says so, and a job tells the vault.
+- `pnpm evidence:keys` makes the keys for a workstation. Six new settings, `EVIDENCE_*`; with those of
+  staging or production the API refuses to start when they name a vault. Migration 0025.
+  [ADR-0052](docs/adr/ADR-0052-reading-evidence-through-the-vault.md) has the decisions and what is
+  still missing.
 
 ### Two more tests of the evidence vault, and the records of Phase 2A (2026-12-25)
 
@@ -520,7 +595,6 @@ database role and contract, with no graphical interface.
   The support operations are covered since PR #48; see the entry above.
 
 ### Phase 2B foundation: contracts and pure rules of the evidence vault (not a completed phase)
-
 
 - **ADR-0040** is accepted for the development implementation of the evidence vault, under the
   conditions it lists. Acceptance for production is separate.

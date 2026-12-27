@@ -217,6 +217,17 @@ CI runs `pnpm env:templates --check`. It fails when one of these files is out of
 | `RECOVERY_WAIT_MINUTES` | How long a recovery of the platform's administration waits before it takes effect, in minutes. Without a value no recovery can start. The value for production is open (OD-18). | Whole minutes, set by the owner |  | Commands | No | Owner decision |
 | `RECOVERY_CONTACTS` | People outside of the staff who hear of every recovery besides them, so nobody who holds a staff account can keep it quiet. At least one has to be somebody who never belonged to the staff. Without one no recovery can start. Who they are is open (OD-18). | Up to 20 email addresses, separated by commas |  | Commands | No | Owner decision |
 
+### Evidence
+
+| Variable | What it is for | Value | Default | Read by | Needed | From |
+|---|---|---|---|---|---|---|
+| `EVIDENCE_STORE` | Where evidence is read from. none: nowhere, and every request for evidence is refused. command: through the client program of a vault on this machine. Local development only, with made-up data. The five values below are needed then. | none, command | `none` | API | No | Built in |
+| `EVIDENCE_COMMAND` | The client program of the vault. | Absolute path of a file |  | API | No | You, for each server |
+| `EVIDENCE_SOCKET` | The local socket on which the vault listens. | Absolute path of a file |  | API | No | You, for each server |
+| `EVIDENCE_VAULT_ID` | The name of the vault. A request for one vault is worthless for another. | 1 to 128 letters, digits, `.`, `_`, `:` or `-` |  | API | No | You, for each server |
+| `EVIDENCE_SERVICE_ID` | As which service the vault knows the customer API (svc_...). | 1 to 128 letters, digits, `.`, `_`, `:` or `-` |  | API | No | You, for each server |
+| `EVIDENCE_KEY_FILE` | The private key that signs requests to the vault. A file that only the user of the process can read. `pnpm evidence:keys` makes one. | Absolute path of a file |  | API | No | You, for each server |
+
 ### Local services
 
 Read by the `pnpm services:*` and `pnpm identity:*` commands and the Compose files. Set them in the shell to run a second copy beside the first one, for example `KC_PORT=58081 AF_IDENTITY_PROJECT=second pnpm identity:start`.

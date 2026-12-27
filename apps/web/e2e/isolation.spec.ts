@@ -11,9 +11,9 @@ import { AUTH_PATHS, DETAIL_PATHS, ORG, PAGE_ENTRIES, entryUrl, watchPage } from
  * the browser; and the built client code contains no fixture.
  *
  * The live app has its own pages at seven of the preview's auth addresses (`*.live.tsx`), the
- * invitation page at `/auth/invitation`, an organization's start page at `/{org}` and its project
- * pages under `/{org}/projects`. They must answer, and must hold no sample text either; every other
- * preview address stays not found.
+ * invitation page at `/auth/invitation`, an organization's start page at `/{org}`, its project
+ * pages under `/{org}/projects` and its Recent activity at `/{org}/activity`. They must answer, and
+ * must hold no sample text either; every other preview address stays not found.
  */
 /** In the order of the preview's steps (`AUTH_STEPS`), which the test below compares with. */
 const LIVE_AUTH_PATHS = [
@@ -29,13 +29,14 @@ const SAMPLE_TEXT = /Northwind|example\.test|Preview · Sample data|Sample data|
 /**
  * The live app answers any address an organization could have (one path segment, the contract's
  * pattern, not a route of its own) with its organization page, and the same organization's
- * `/projects`, `/projects/new` and `/projects/{project}` with its project pages. Each asks the API
- * in the browser whether the person may open it. Other deeper preview addresses have no live page.
+ * `/projects`, `/projects/new` and `/projects/{project}` with its project pages and `/activity` with
+ * its Recent activity. Each asks the API in the browser whether the person may open it. Other
+ * deeper preview addresses have no live page.
  */
 const isLiveOrgPage = (url: string) => {
   const path = new URL(url, "http://localhost").pathname;
   const segment = "[a-z0-9][a-z0-9-]+";
-  const live = new RegExp(`^/${segment}(/projects(/${segment})?)?$`);
+  const live = new RegExp(`^/${segment}(/projects(/${segment})?|/activity)?$`);
   const first = path.split("/")[1] ?? "";
   return live.test(path) && !["auth", "api", "account"].includes(first);
 };
@@ -76,6 +77,7 @@ test("a preview organization address opens the live organization page, which hol
       "/harbor/projects",
       `/${ORG}/projects/new`,
       `/${ORG}/projects/inventory-sync`,
+      `/${ORG}/activity`,
     ]),
   );
   expect(PREVIEW_PATHS).toEqual(
