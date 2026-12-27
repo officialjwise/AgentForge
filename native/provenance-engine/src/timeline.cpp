@@ -87,6 +87,7 @@ class TimelineBuilder {
       return std::tie(left.not_before, left.lane) < std::tie(right.not_before, right.lane);
     });
     std::vector<std::size_t> all;
+    all.reserve(timeline_.entries.size());
     std::vector<std::size_t> verified;
     for (std::size_t index = 0; index < timeline_.entries.size(); ++index) {
       all.push_back(index);
@@ -330,6 +331,7 @@ class TimelineBuilder {
 [[nodiscard]] JsonValue entry_to_json(const Entry& entry, std::size_t index) {
   const auto& record = *entry.record;
   JsonArray after;
+  after.reserve(entry.after.size());
   for (const auto earlier : entry.after) {
     after.push_back(position(earlier));
   }
@@ -370,6 +372,7 @@ class TimelineBuilder {
 
 [[nodiscard]] JsonArray parts_to_json(const std::vector<UndecidedGroup>& parts) {
   JsonArray result;
+  result.reserve(parts.size());
   for (const auto& part : parts) {
     result.push_back(
         JsonValue::object({{"first", position(part.first)},
@@ -419,6 +422,7 @@ evidence::Result<Timeline> build_timeline(const Input& input, const TimelineOpti
 
 JsonValue timeline_to_json(const Timeline& timeline, const Input& input) {
   JsonArray lanes;
+  lanes.reserve(timeline.lanes.size());
   for (std::size_t index = 0; index < timeline.lanes.size(); ++index) {
     lanes.push_back(lane_to_json(timeline.lanes[index], index));
   }
@@ -428,6 +432,7 @@ JsonValue timeline_to_json(const Timeline& timeline, const Input& input) {
     entries.push_back(entry_to_json(timeline.entries[index], index));
   }
   std::vector<std::string> excluded;
+  excluded.reserve(timeline.excluded.size());
   for (const auto* record : timeline.excluded) {
     excluded.push_back(record->evidence_id);
   }

@@ -20,6 +20,7 @@ using evidence::JsonValue;
 [[nodiscard]] JsonValue sorted_texts(std::vector<std::string> texts) {
   std::ranges::sort(texts);
   JsonArray result;
+  result.reserve(texts.size());
   for (auto& text : texts) {
     result.emplace_back(std::move(text));
   }

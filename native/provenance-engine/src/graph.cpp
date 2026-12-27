@@ -207,6 +207,7 @@ class GraphBuilder {
 
   [[nodiscard]] static Node process_node(const std::string& id, const ProcessView& view) {
     JsonArray exits;
+    exits.reserve(view.exits.size());
     for (const auto& [evidence_id, exit] : view.exits) {
       exits.push_back(
           JsonValue::object({{"evidence_id", evidence_id},
@@ -215,10 +216,12 @@ class GraphBuilder {
                                                                          : JsonValue()}}));
     }
     JsonArray execs;
+    execs.reserve(view.execs.size());
     for (const auto& [evidence_id, verified] : view.execs) {
       execs.push_back(JsonValue::object({{"evidence_id", evidence_id}, {"is_verified", verified}}));
     }
     JsonArray names;
+    names.reserve(view.task_names.size());
     for (const auto& [name, verified] : view.task_names) {
       names.push_back(JsonValue::object({{"name", name}, {"is_verified", verified}}));
     }
@@ -453,6 +456,7 @@ JsonValue graph_to_json(const Graph& graph, const Input& input) {
               : JsonValue()}}));
   }
   JsonArray unmapped;
+  unmapped.reserve(graph.unmapped.size());
   for (const auto& item : graph.unmapped) {
     unmapped.push_back(JsonValue::object(
         {{"reason", item.reason}, {"evidence_ids", texts_to_json(item.evidence_ids)}}));

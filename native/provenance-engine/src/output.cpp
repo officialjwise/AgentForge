@@ -48,14 +48,17 @@ JsonValue header_to_json(const Input& input) {
     }
   }
   JsonObject records;
+  records.reserve(standings.size());
   for (const auto& [standing, count] : standings) {
     records.push_back({std::string(to_string(standing)), evidence::to_decimal(count)});
   }
   JsonObject by_kind;
+  by_kind.reserve(kinds.size());
   for (const auto& [kind, count] : kinds) {
     by_kind.push_back({kind, evidence::to_decimal(count)});
   }
   JsonArray findings;
+  findings.reserve(input.findings.size());
   for (const auto& finding : input.findings) {
     findings.push_back(JsonValue::object({{"status", finding.status},
                                           {"reason", finding.reason},
