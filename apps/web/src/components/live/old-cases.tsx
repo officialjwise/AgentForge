@@ -10,7 +10,6 @@ import {
   PanelBody,
   PanelHeader,
   SelectField,
-  TextAreaField,
 } from "@agentforge/ui/react";
 import {
   askForHandover,
@@ -19,19 +18,18 @@ import {
   type HandoverKind,
   type HistoricalCase,
 } from "@/api/cases";
-import { apiClient, newIdempotencyKey, type ApiResult } from "@/api/client";
+import { apiClient } from "@/api/client";
 import { listMembers, memberName } from "@/api/members";
 import { Time } from "@/components/Time";
 import {
   CASE_PURPOSES,
-  CASE_REASON_MAX,
   caseReason,
   caseReasonError,
   HANDOVER_STATUS,
   scopePeriod,
 } from "@/lib/live-cases";
 import { allows } from "@/lib/live-sections";
-import type { Problem } from "@/lib/problems";
+import { ReasonField, useSend } from "./case-parts";
 import { usePages } from "./pages";
 import { useLiveOrganization } from "./settings/organization";
 import { Loading, LiveProblem, useLiveSession, useNow, useRead } from "./settings/shared";
@@ -234,25 +232,6 @@ function OldCaseRow({
   );
 }
 
-/** One request as it was sent. The same request again keeps its key, for example after a step-up. */
-function useSend(onDone: () => void) {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | null>(null);
-  const [attempt, setAttempt] = useState<{ body: string; key: string } | null>(null);
-  const send = async (body: string, request: (key: string) => Promise<ApiResult<unknown>>) => {
-    if (busy) return;
-    const key = attempt?.body === body ? attempt.key : newIdempotencyKey();
-    setAttempt({ body, key });
-    setBusy(true);
-    setProblem(null);
-    const result = await request(key);
-    setBusy(false);
-    if (result.ok) onDone();
-    else setProblem(result.problem);
-  };
-  return { busy, problem, send };
-}
-
 function AskDialog({
   row,
   kind,
@@ -343,6 +322,7 @@ function AskDialog({
               ))}
             </SelectField>
             <ReasonField
+              id="handover-reason"
               hint="Recorded with the request and shown to the person who decides."
               value={reason}
               error={errors.reason}
@@ -416,6 +396,7 @@ function DecideDialog({
           <>
             <p>The case stays closed. It can be asked for again.</p>
             <ReasonField
+              id="handover-reason"
               hint="Recorded with the request."
               value={reason}
               error={error}
@@ -426,30 +407,5 @@ function DecideDialog({
         {problem ? <LiveProblem problem={problem} onRetry={submit} /> : null}
       </div>
     </Dialog>
-  );
-}
-
-function ReasonField({
-  hint,
-  value,
-  error,
-  onChange,
-}: {
-  hint: string;
-  value: string;
-  error?: string;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <TextAreaField
-      id="handover-reason"
-      label="Reason"
-      hint={hint}
-      rows={3}
-      maxLength={CASE_REASON_MAX}
-      value={value}
-      error={error}
-      onChange={(e) => onChange(e.target.value)}
-    />
   );
 }

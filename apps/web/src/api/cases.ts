@@ -101,6 +101,98 @@ export function reopenCase(
   );
 }
 
+/* Changing a case ------------------------------------------------------------------------------- */
+
+export type NewCase = components["schemas"]["CreateCase"];
+export type CaseScopeChange = components["schemas"]["ChangeCaseScope"];
+/** The roles people give each other. The fourth, a personal workspace owner's, nobody gives. */
+export type GivenCaseRole = components["schemas"]["SetCaseMember"]["role"];
+
+/**
+ * Opens a case. Whoever opens it isn't in it by that: the answer's `permissions` say whether they
+ * can read it. `key` is the `Idempotency-Key` of this one case.
+ */
+export function createCase(
+  client: ApiClient,
+  orgId: string,
+  body: NewCase,
+  key: string,
+): Promise<ApiResult<Case>> {
+  return call(client, () =>
+    client.POST("/api/v1/orgs/{org_id}/cases", {
+      params: { path: { org_id: orgId }, header: { "Idempotency-Key": key } },
+      body,
+    }),
+  );
+}
+
+/** Closes a case. Its evidence can't be read until it is reopened, and open export requests lapse. */
+export function closeCase(
+  client: ApiClient,
+  orgId: string,
+  caseId: string,
+  reason: string,
+  key: string,
+): Promise<ApiResult<Case>> {
+  return call(client, () =>
+    client.POST("/api/v1/orgs/{org_id}/cases/{case_id}/close", {
+      params: { path: { org_id: orgId, case_id: caseId }, header: { "Idempotency-Key": key } },
+      body: { reason },
+    }),
+  );
+}
+
+/**
+ * Replaces what a case may look at, against the revision of the scope it was read at (`If-Match`);
+ * a newer one answers 412. What `body` leaves out is no longer a limit, so it must carry them all.
+ */
+export function changeCaseScope(
+  client: ApiClient,
+  orgId: string,
+  caseId: string,
+  revision: number,
+  body: CaseScopeChange,
+): Promise<ApiResult<CaseScope>> {
+  return call(client, () =>
+    client.PUT("/api/v1/orgs/{org_id}/cases/{case_id}/scope", {
+      params: {
+        path: { org_id: orgId, case_id: caseId },
+        header: { "If-Match": `"${revision}"` },
+      },
+      body,
+    }),
+  );
+}
+
+/** Adds somebody to a case, or changes their role. A PUT: sending it again changes nothing. */
+export function setCaseMember(
+  client: ApiClient,
+  orgId: string,
+  caseId: string,
+  userId: string,
+  role: GivenCaseRole,
+): Promise<ApiResult<CaseMember>> {
+  return call(client, () =>
+    client.PUT("/api/v1/orgs/{org_id}/cases/{case_id}/members/{user_id}", {
+      params: { path: { org_id: orgId, case_id: caseId, user_id: userId } },
+      body: { role },
+    }),
+  );
+}
+
+export function removeCaseMember(
+  client: ApiClient,
+  orgId: string,
+  caseId: string,
+  userId: string,
+): Promise<ApiResult<unknown>> {
+  return call(client, () =>
+    client.DELETE("/api/v1/orgs/{org_id}/cases/{case_id}/members/{user_id}", {
+      params: { path: { org_id: orgId, case_id: caseId, user_id: userId } },
+    }),
+  );
+}
+
 /* Old cases ------------------------------------------------------------------------------------ */
 
 /**

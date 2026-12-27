@@ -1,6 +1,6 @@
 "use client";
 
-import { FileSearch, Lock } from "lucide-react";
+import { FileSearch, Lock, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import {
@@ -13,31 +13,23 @@ import {
   PanelHeader,
   TextAreaField,
 } from "@agentforge/ui/react";
-import {
-  getCase,
-  listCaseMembers,
-  listCases,
-  reopenCase,
-  type Case,
-  type CaseStatus,
-} from "@/api/cases";
+import { closeCase, getCase, listCases, reopenCase, type Case, type CaseStatus } from "@/api/cases";
 import { apiClient, newIdempotencyKey } from "@/api/client";
-import { memberName } from "@/api/members";
-import { ProblemNotice } from "@/components/ProblemNotice";
 import { Time } from "@/components/Time";
-import { useSettingsNav } from "@/components/settings/settings-context";
 import { FilterSelect, NoResults } from "@/components/workspace/controls";
-import { DetailList, ListRow, PageHeader, Status } from "@/components/workspace/page-parts";
+import { ListRow, PageHeader, Status } from "@/components/workspace/page-parts";
 import {
   CASE_PURPOSES,
   CASE_REASON_MAX,
   CASE_ROLES,
   caseReason,
   caseReasonError,
-  scopePeriod,
 } from "@/lib/live-cases";
 import { allows } from "@/lib/live-sections";
-import { describeProblem, type Problem } from "@/lib/problems";
+import type { Problem } from "@/lib/problems";
+import { PlanFull, ReasonField, useSend } from "./case-parts";
+import { CasePeople } from "./case-people";
+import { CaseScopePanel } from "./case-scope";
 import { OldCases } from "./old-cases";
 import { usePages } from "./pages";
 import { useLiveOrganization } from "./settings/organization";
@@ -67,6 +59,13 @@ export function LiveCases() {
       <PageHeader
         title="Investigations"
         lede="Cases, who may work on each one and what it may look at. A case is visible only to the people in it and to security administrators."
+        actions={
+          allows(m, "case.create") ? (
+            <Link href={caseHref(m.slug, "new")} className="af-btn" data-variant="primary">
+              <Plus size={16} aria-hidden="true" /> New case
+            </Link>
+          ) : undefined
+        }
       />
       {allows(m, "case.read") ? (
         <Panel>
@@ -96,6 +95,9 @@ export function LiveCases() {
             <EmptyState icon={<Lock size={22} />} title="You are not in a case">
               Your role in {m.name} doesn’t open cases by itself. A security administrator or the
               lead of a case adds the people who work on it.
+              {allows(m, "case.create")
+                ? " That also holds for a case you open: you see it once somebody adds you."
+                : ""}
             </EmptyState>
           </PanelBody>
         </Panel>
@@ -132,7 +134,6 @@ function CaseResults({ status, onClear }: { status: CaseStatus | null; onClear: 
         ) : (
           <EmptyState icon={<FileSearch size={22} />} title="No cases">
             There is no case here that you can read.
-            {allows(m, "case.create") ? " Opening a case from this page isn’t available yet." : ""}
           </EmptyState>
         )}
       </PanelBody>
@@ -202,11 +203,18 @@ function CaseNotFound({ orgSlug }: { orgSlug: string }) {
 
 function CaseView({ value: c, onChanged }: { value: Case; onChanged: () => void }) {
   const now = useNow();
-  const { scope } = c;
   const closed = c.status === "closed";
   return (
     <div className="stack">
-      <PageHeader title={c.title} lede={c.description || undefined} />
+      <PageHeader
+        title={c.title}
+        lede={c.description || undefined}
+        actions={
+          !closed && c.permissions.includes("case.update") ? (
+            <CloseCase value={c} onClosed={onChanged} />
+          ) : undefined
+        }
+      />
       <div className="meta-line" style={{ marginTop: "-0.5rem" }}>
         <Status value={c.status} />
         <span>{CASE_PURPOSES[c.purpose]}</span>
@@ -229,53 +237,7 @@ function CaseView({ value: c, onChanged }: { value: Case; onChanged: () => void 
       ) : null}
       <div className="split">
         <div className="stack">
-          <Panel>
-            <PanelHeader
-              title="Scope"
-              description="What this case may look at. Nothing outside it can be read here."
-            />
-            <PanelBody>
-              <DetailList
-                items={[
-                  { term: "Purpose", value: CASE_PURPOSES[scope.purpose] },
-                  {
-                    term: "Evidence sources",
-                    value: (
-                      <span className="af-mono break-anywhere">{scope.source_ids.join(", ")}</span>
-                    ),
-                  },
-                  { term: "Evidence received", value: scopePeriod(scope) },
-                  ...(scope.evidence_ranges
-                    ? [
-                        {
-                          term: "Only these records",
-                          value: (
-                            <span className="af-mono break-anywhere">
-                              {scope.evidence_ranges
-                                .map((r) => `${r.first_evidence_id} to ${r.last_evidence_id}`)
-                                .join(", ")}
-                            </span>
-                          ),
-                        },
-                      ]
-                    : []),
-                  {
-                    term: "Last changed",
-                    value: (
-                      <>
-                        <Time iso={scope.changed_at} now={now} /> by {personName(scope.changed_by)}
-                      </>
-                    ),
-                  },
-                  ...(scope.reason ? [{ term: "Reason", value: scope.reason }] : []),
-                  {
-                    term: "Case ID",
-                    value: <span className="af-mono break-anywhere">{c.id}</span>,
-                  },
-                ]}
-              />
-            </PanelBody>
-          </Panel>
+          <CaseScopePanel value={c} onChanged={onChanged} />
           <Panel>
             <PanelHeader title="Evidence" />
             <PanelBody>
@@ -288,59 +250,78 @@ function CaseView({ value: c, onChanged }: { value: Case; onChanged: () => void 
           </Panel>
         </div>
         <div className="stack">
-          {c.permissions.includes("case.member.read") ? <CaseMembers caseId={c.id} /> : null}
+          {c.permissions.includes("case.member.read") ? <CasePeople value={c} /> : null}
         </div>
       </div>
     </div>
   );
 }
 
-function CaseMembers({ caseId }: { caseId: string }) {
+/** Closing takes a reason and no second factor. Who may comes from the case's `permissions`. */
+function CloseCase({ value: c, onClosed }: { value: Case; onClosed: () => void }) {
   const m = useLiveOrganization();
-  const { first, rows, more, reload } = usePages(
-    (cursor) => listCaseMembers(apiClient(), m.id, caseId, cursor),
-    (p) => p.user_id,
-  );
-  const now = useNow();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | undefined>();
+  const { busy, problem, send } = useSend<Case>(onClosed);
+  const close = () => {
+    if (busy) return;
+    setOpen(false);
+    setError(undefined);
+  };
+  const submit = () => {
+    const invalid = caseReasonError(reason);
+    setError(invalid ?? undefined);
+    if (invalid) {
+      document.getElementById("close-reason")?.focus();
+      return;
+    }
+    const text = caseReason(reason);
+    void send(text, (key) => closeCase(apiClient(), m.id, c.id, text, key));
+  };
   return (
-    <Panel>
-      <PanelHeader
-        title="People"
-        description="Only they and security administrators can read this case."
-      />
-      {first.state === "loading" ? (
-        <PanelBody>
-          <Loading what="people" />
-        </PanelBody>
-      ) : first.state === "failed" ? (
-        <PanelBody>
-          <LiveProblem problem={first.problem} retryAfter={first.retryAfter} onRetry={reload} />
-        </PanelBody>
-      ) : rows.length === 0 ? (
-        <PanelBody>
-          <p className="muted" style={{ margin: 0 }}>
-            Nobody has been added yet. A security administrator adds the people who work on it.
+    <>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        Close case…
+      </Button>
+      <Dialog
+        open={open}
+        onClose={close}
+        titleId="close-title"
+        actions={
+          <>
+            <Button variant="ghost" disabled={busy} onClick={close}>
+              Cancel
+            </Button>
+            <Button variant="danger" pending={busy} onClick={submit}>
+              {busy ? "Closing…" : "Close case"}
+            </Button>
+          </>
+        }
+      >
+        <h2 id="close-title" className="af-panel-title">
+          Close this case?
+        </h2>
+        <div className="dialog-content">
+          <p>
+            Its evidence can’t be read, verified or exported while it is closed, and open export
+            requests lapse. The case, its scope and its people stay readable. A lead or a security
+            administrator can reopen it.
           </p>
-        </PanelBody>
-      ) : (
-        <ul className="row-list" aria-label="People in this case">
-          {rows.map((p) => (
-            <li key={p.user_id} className="list-row">
-              <div className="min-w-0">
-                <span className="break-anywhere">{memberName(p)}</span>
-                <div className="meta-line">
-                  <span>
-                    added <Time iso={p.granted_at} now={now} />
-                  </span>
-                </div>
-              </div>
-              <div className="list-aside">{CASE_ROLES[p.role]}</div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {more ? <PanelBody>{more}</PanelBody> : null}
-    </Panel>
+          <ReasonField
+            id="close-reason"
+            hint="Kept with the case’s history."
+            value={reason}
+            error={error}
+            onChange={(text) => {
+              setReason(text);
+              setError(undefined);
+            }}
+          />
+          {problem ? <LiveProblem problem={problem} onRetry={submit} /> : null}
+        </div>
+      </Dialog>
+    </>
   );
 }
 
@@ -350,7 +331,6 @@ function CaseMembers({ caseId }: { caseId: string }) {
  */
 function ClosedCase({ value: c, onReopened }: { value: Case; onReopened: () => void }) {
   const m = useLiveOrganization();
-  const settings = useSettingsNav();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -437,27 +417,7 @@ function ClosedCase({ value: c, onReopened }: { value: Case; onReopened: () => v
             }}
           />
           {problem && full ? (
-            <ProblemNotice
-              view={{
-                ...describeProblem(problem),
-                title: "Your plan has no room for another case",
-                message: "Close another case, or ask an owner or billing admin about the plan.",
-              }}
-              actions={
-                allows(m, "entitlement.read") ? (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      close();
-                      settings.open("usage");
-                    }}
-                  >
-                    See plan limits
-                  </Button>
-                ) : undefined
-              }
-            />
+            <PlanFull problem={problem} onLeave={close} />
           ) : problem ? (
             <LiveProblem problem={problem} onRetry={() => void send()} />
           ) : null}
