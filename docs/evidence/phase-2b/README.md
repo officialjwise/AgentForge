@@ -572,7 +572,7 @@ The tests were written with the mistakes known. The reviewer had written tests o
 
 This section belongs to the pull request that adds `forge-accessd` ([ADR-0040](../../adr/ADR-0040-development-evidence-vault.md), section 12.7). It is for development with made-up data. The code was written with Claude Opus 5.6 by the author's session, apart from its first draft. The review was made by another session, which wrote none of it. The owner ordered on 2026-12-25 that it is merged when that session says "ready" of the exact commit (recorded in coordination records not yet published).
 
-All results are from the Mac of section 1 (M2, macOS 26.5.1), Debug build, with synthetic data. Every run of the checks below is listed, also the ones that failed or stopped. The commits named in this section are those of the working branch, which is not published. **What is in the pull request under `native/` and `packages/contracts` is byte for byte that of `ee0a6625`**, so its results hold for the pull request.
+All results are from the Mac of section 1 (M2, macOS 26.5.1), Debug build, with synthetic data. Every run of the checks below is listed, also the ones that failed or stopped. The commits named in this section are those of the working branch, which is not published. **What is in the pull request under `native/` and `packages/contracts` is byte for byte that of `e50c1688`**, so its results hold for the pull request. `e50c1688` is `ee0a6625` with four more tests: three came with `3c5ca474`, one with `e50c1688`. The code of the product is the same in all three.
 
 ### The reviewer's ten conditions
 
@@ -580,13 +580,13 @@ All results are from the Mac of section 1 (M2, macOS 26.5.1), Debug build, with 
 |---|---|---|
 | 1 | What is read again is compared with the hash that was verified | `AForgedCustodyRecordIsNotServedThoughTheFileLooksUntouched`, `AChangedEntryOfABatchIsNotServedThoughTheFileLooksUntouched`, `AChangedEvidenceFileThatACallReadsStopsTheTenantUntilTheNextStart` |
 | 2 | The process says what "intact" covers | ADR-0040, section 12.7; the state names the time of the last full verification (`AScheduledVerificationLeavesRoomForCallsAndForOtherWriters`) |
-| 3 | A tenant that was closed because of a change stays closed until a restart | `AVerifiedEntryThatChangedStopsTheTenantUntilTheNextStart`, `DamageThatIsFoundAtTheStartStopsTheTenantUntilTheNextOne`, `AForgedRegistryEntryEndsTheServiceForEveryTenant` |
+| 3 | A tenant that was closed because of a change stays closed until a restart | `AVerifiedEntryThatChangedStopsTheTenantUntilTheNextStart`, `DamageThatIsFoundAtTheStartStopsTheTenantUntilTheNextOne`, `AStoredObjectThatChangedBeforeTheStartStopsItsTenant`, `ACustodyLogThatCouldNotBeWrittenStopsTheTenantUntilTheNextStart`, `AForgedRegistryEntryEndsTheServiceForEveryTenant` |
 | 4 | No long wait on the thread that serves | `AHeldLockIsAnsweredLongBeforeTheTimeLimit`, `AHeldRegistryLockBetweenTwoCallsHoldsUpNobody`, `TheHeldLockOfATenantThatIsTriedAgainHoldsUpNobody`, `TheNoteOfACallerTurnedAwayHoldsUpNobody` |
 | 5 | The daily verification runs in slices | Four tests `AScheduledVerification…` |
 | 6 | The socket is local and private, the caller's user is checked, sizes are bounded, and no caller can end the service | `LocalSocketTest`, `AnotherLocalUserIsTurnedAwayBeforeItsRequestCounts`, `CallersThatLeaveBeforeTheyAreTakenDoNotEndTheService`, `TheSocketMustNotLieInTheVault` |
 | 7 | The access contract does not change | No file of `packages/contracts` differs; `TheServiceAnswersAsTheCommandForOneCallDoes` |
 | 8 | The time in the queue counts | `TheTimeARequestWaitedForItsTurnCounts`, `WhoWaitsBehindOthersIsAnsweredWithinItsOwnTime`, `WhatIsSentIsAReleaseOnlyWhenItHoldsAnAnswer` |
-| 9 | The order of the custody records stays | `AStoppedReadIsOnRecordWheneverAByteOfItLeft`, `AReleaseIsNeverRecordedAsCompletedAfterTheTimeLimit`, `AnOutcomeThatWasStatedFirstIsTheOnlyOne`, `AChangeJustBeforeTheReleaseIsFoundAndNothingLeaves`, `AnAnswerThatIsReadyTooLateIsWithheldAndTheRecordSaysSo`, `AnAttemptWhoseOutcomeMetAHeldLockIsClosedLaterAsNotKnown` |
+| 9 | The order of the custody records stays | `AStoppedReadIsOnRecordWheneverAByteOfItLeft`, `AReleaseIsNeverRecordedAsCompletedAfterTheTimeLimit`, `AnOutcomeThatWasStatedFirstIsTheOnlyOne`, `ACallerWhoLeftBeforeItsAnswerIsOnRecordAsAFailedRelease`, `AChangeJustBeforeTheReleaseIsFoundAndNothingLeaves`, `AnAnswerThatIsReadyTooLateIsWithheldAndTheRecordSaysSo`, `AnAttemptWhoseOutcomeMetAHeldLockIsClosedLaterAsNotKnown` |
 | 10 | A kill test with reads under way, and a test that changes an old entry | `tests/kill/kill_reads.py` (below); the tests of condition 1 |
 
 **Stops, restarts and loss of power.** A read, the upkeep and the three statements are each stopped at every file operation, and what was not flushed is forgotten (`AStoppedReadIsOnRecordWheneverAByteOfItLeft`, `AStoppedUpkeepLeavesOneOutcomeForTheAttempt`, `AStoppedRegistrationThroughTheServiceIsThereOrNot` and two more). The loss of power in these tests is **simulated**. A real loss of power is **not demonstrated**.
@@ -605,6 +605,17 @@ These faults existed only on the unpublished branch. No merged version had them.
 | The same review, second reading | When the log of refusals without a tenant could not take a refusal (a request that nobody signed, one that was sent twice, one for an unknown tenant), nothing said that the record was missing | The service's own output says so (`refusal_not_recorded`). The command `forge-evidence access` still does not |
 | A test run on a slowed machine | The note of a caller that was turned away was dropped without a word when the service was stopped first, or when the queue was full. The callers had their refusals and nothing was released | The notes that wait are written before the process ends. A note without a place is said to be missing in the service's own output (`NoNoteOfACallerTurnedAwayIsLostInSilence`) |
 
+**Four gaps in the tests.** The reviewer planted 16 mistakes of its own in `ee0a6625`. Four of them no test of this repository noticed. The product was not at fault, and it passes the tests that were added for them:
+
+| Mistake in the code | Now noticed by |
+|---|---|
+| The verdict of the full verification at the start is ignored, so a tenant with a changed stored object is served | `AStoredObjectThatChangedBeforeTheStartStopsItsTenant` |
+| A custody log that could not be written is no reason to close the tenant until the next start | `ACustodyLogThatCouldNotBeWrittenStopsTheTenantUntilTheNextStart` |
+| Recovery does not run a second time when another writer left half a line right after the first | `AnEndThatAnotherWriterLeftAfterTheRecoveryIsRepairedAtTheSameStart` |
+| A failed write to the caller's socket counts as success, so a caller who had left is on record as served | `ACallerWhoLeftBeforeItsAnswerIsOnRecordAsAFailedRelease` |
+
+The author planted the same four mistakes with the new tests in place. Each time the test named here failed, and no other test of the service.
+
 ### What ran
 
 | Check | Commit | Result |
@@ -617,6 +628,10 @@ These faults existed only on the unpublished branch. No merged version had them.
 | The same | `81a8eee6` | **PASS**: 1,621 passed, 0 failed, 2 skipped by design |
 | The same | `65e45b0e` | **PASS**: 1,621 passed, 0 failed, 2 skipped by design |
 | The same | `ee0a6625` | **PASS**: 1,621 passed, 0 failed, 2 skipped by design |
+| The test program of the service, with the first three new tests | `3c5ca474` | **PASS**: 90 of 90 |
+| The same, with all four | `e50c1688` | **PASS**: 91 of 91 |
+| All native tests except the crash matrix | `e50c1688` | **NOT RUN** |
+| The reviewer's own build: a selection of the tests, 13 tests of its own, and its 16 mistakes | `3c5ca474` | **PASS**: 182 of 182 (169 of this repository, 13 of the reviewer), and all 16 mistakes noticed. One of them only a test of the reviewer noticed; the test for it is in `e50c1688` |
 | `kill_reads.py`, self-test | `8ef90d9d` | **PASS**: it ends with exit 1, as it has to |
 | `kill_reads.py`, short seed 901 | `8ef90d9d` | **STOPPED** in its first vault, not counted (below) |
 | `kill_reads.py`, self-test (the custody ledger cut back) | `81a8eee6` | **PASS**: it ends with exit 1, for the planned reason |
@@ -625,13 +640,14 @@ These faults existed only on the unpublished branch. No merged version had them.
 | `kill_reads.py`, both self-tests | `a09bab07` | **PASS**: each ends with exit 1, for the planned reason |
 | `kill_reads.py`, short seed 901 | `a09bab07` | **PASS**: 10 kills, 76 requests, 121 batches stored meanwhile. A completed release without a status did not occur in it |
 | `kill_reads.py`, both self-tests and short seed 901 | `ee0a6625` | **PASS**: the self-tests as before; the seed is complete, with 10 kills, 76 requests and 117 batches stored meanwhile. A completed release without a status did not occur in it either |
-| `kill_reads.py`, six full seeds | `ee0a6625` | **NOT RUN** |
-| Crash matrix | `ee0a6625` | **NOT RUN** |
-| Deliberate mistakes, each taken out again | `ee0a6625` | **NOT RUN**: 36 are written |
+| `kill_reads.py`, six full seeds | `e50c1688` | **NOT RUN** |
+| Crash matrix | `e50c1688` | **NOT RUN** |
+| Deliberate mistakes of the author, each taken out again | `e50c1688` | **NOT RUN**: 37 are written |
 | `clang-tidy` 18, two files at a time | `81a8eee6` | **STOPPED** after 9 of 36 files, because the Mac ran short of memory. The findings in these files are corrected in `9cbb7eb5` |
 | `clang-tidy` 18, the 36 changed source files, one at a time | `a09bab07` | **FAIL**: 7 findings in 4 files, about style and the length of a function. The other 32 files have none. Corrected in `ee0a6625` |
 | `clang-tidy` 18, the 4 corrected files | `ee0a6625` | **PASS**: no finding. The other 32 files and all headers are those of `a09bab07` |
-| `clang-format` 18; native portability script | `ee0a6625` | **PASS** |
+| `clang-tidy` 18, the two test files with the four new tests | `3c5ca474`, `e50c1688` | **PASS**: no finding |
+| `clang-format` 18; native portability script | `ee0a6625`, `e50c1688` | **PASS** |
 | Hosted jobs with Linux, AddressSanitizer and ThreadSanitizer | the pull request | **NOT RUN** when this was written. The two sanitizers do not work on this Mac (REC-0B-08), so only the hosted jobs can show them |
 
 ### The kill test with reads under way
