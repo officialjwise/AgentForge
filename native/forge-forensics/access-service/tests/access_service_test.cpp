@@ -664,6 +664,60 @@ TEST_F(AccessServiceTest, AfterAFileThatCouldNotBeReadAFullVerificationDecides) 
   EXPECT_EQ(get(other).code(), "vault_unverified");
 }
 
+// A custody log that could not be written or flushed takes nothing more, and only a new store reads
+// it again. The call that met the fault has its refusal. The next one finds the stopped log, and
+// from then on the tenant is refused until somebody starts the service again.
+TEST_F(AccessServiceTest, ACustodyLogThatCouldNotBeWrittenStopsTheTenantUntilTheNextStart) {
+  const auto custody_files = layout().custody;
+  for (const auto step : {testing::OperationKind::append, testing::OperationKind::sync_file}) {
+    SCOPED_TRACE(testing::to_string(step));
+    make_service({.time_limit_seconds = 6,
+                  .verify_every = std::chrono::seconds(86'400),
+                  .retry_refused = std::chrono::seconds(0)});
+    service_->start();
+    ASSERT_EQ(list().status, ToolStatus::ok);
+    const auto verifications = custody("verification").size();
+    log_.str({});
+    bool failed = false;
+    files_->set_fault_plan([&](std::size_t /*number*/, const testing::Operation& operation) {
+      const bool now =
+          !failed && operation.kind == step && operation.path.starts_with(custody_files);
+      failed = failed || now;
+      return testing::Fault{.kind = now ? testing::Fault::Kind::fail : testing::Fault::Kind::none,
+                            .handle_survives = true};
+    });
+
+    const auto unrecorded = list();
+    files_->set_fault_plan({});
+
+    ASSERT_TRUE(failed) << "the custody log met the fault";
+    EXPECT_EQ(unrecorded.status, ToolStatus::vault);
+    EXPECT_EQ(unrecorded.code(), "custody_unavailable");
+    EXPECT_EQ(unrecorded.out.find("evd_"), std::string::npos) << "nothing of the answer left";
+
+    const auto next = list();
+
+    EXPECT_EQ(next.status, ToolStatus::vault);
+    EXPECT_EQ(next.code(), "custody_unavailable");
+    EXPECT_EQ(next.out.find("evd_"), std::string::npos);
+    EXPECT_EQ(state_of(kTenantA), "refusing");
+    EXPECT_NE(text(tenant_entry(kTenantA), "problem").find("writer_stopped"), std::string::npos);
+    EXPECT_NE(log_.str().find("\"until_restart\":true"), std::string::npos);
+    EXPECT_EQ(state_of(kTenantB), "ready");
+    // Not by itself, though the log could be written again now.
+    service_->upkeep();
+    service_->upkeep();
+    EXPECT_EQ(state_of(kTenantA), "refusing");
+    EXPECT_EQ(list().code(), "vault_unverified");
+    EXPECT_EQ(custody("verification").size(), verifications) << "nobody asked for another one";
+  }
+
+  make_service({});
+  service_->start();
+  EXPECT_EQ(state_of(kTenantA), "ready");
+  EXPECT_EQ(list().status, ToolStatus::ok);
+}
+
 // A refusal that speaks of the request says nothing about the vault.
 TEST_F(AccessServiceTest, ARefusalBecauseOfTheRequestStopsNobody) {
   service_->start();
@@ -686,6 +740,72 @@ TEST_F(AccessServiceTest, DamageThatIsFoundAtTheStartStopsTheTenantUntilTheNextO
 
   EXPECT_EQ(state_of(kTenantA), "refusing");
   EXPECT_EQ(list().code(), "vault_unverified");
+}
+
+// The logs are whole and the object has its old size, so only the full verification finds this. It
+// ends without an error and with the verdict "fail". That verdict alone keeps the tenant from being
+// served.
+TEST_F(AccessServiceTest, AStoredObjectThatChangedBeforeTheStartStopsItsTenant) {
+  make_service({.time_limit_seconds = 6,
+                .verify_every = std::chrono::seconds(86'400),
+                .retry_refused = std::chrono::seconds(0)});
+  const auto untouched = ids_of(2).front();
+  const auto object = files_->files_under(layout().acquired).front();
+  auto content = files_->content(object);
+  content[content.size() / 2] = static_cast<char>(content[content.size() / 2] ^ 0x01);
+  files_->overwrite(object, content);
+
+  service_->start();
+
+  const auto verifications = custody("verification");
+  ASSERT_EQ(verifications.size(), 1U);
+  EXPECT_EQ(text(*verifications.back().find("details"), "verdict"), "fail");
+  EXPECT_EQ(state_of(kTenantA), "refusing");
+  EXPECT_EQ(board_.state(), ServiceState::ready);
+  EXPECT_EQ(state_of(kTenantB), "ready") << "the other tenant is served";
+  EXPECT_NE(list(kTenantB).code(), "vault_unverified");
+  for (const auto& refused : {list(), get(untouched)}) {
+    EXPECT_EQ(refused.status, ToolStatus::vault);
+    EXPECT_EQ(refused.code(), "vault_unverified");
+    EXPECT_TRUE(refused.document().find("result")->is_null());
+    EXPECT_EQ(refused.out.find("content_hash"), std::string::npos);
+  }
+  EXPECT_TRUE(custody("access").empty()) << "nothing was begun";
+  // And no second verification by itself.
+  service_->upkeep();
+  EXPECT_EQ(state_of(kTenantA), "refusing");
+  EXPECT_EQ(custody("verification").size(), 1U);
+}
+
+// Recovery and the verification each take the tenant's lock. Between the two another writer gets it
+// and dies in the middle of a line. That is damage that recovery repairs, and no reason to refuse
+// the tenant: recovery runs once more, and what it moved away is kept.
+TEST_F(AccessServiceTest, AnEndThatAnotherWriterLeftAfterTheRecoveryIsRepairedAtTheSameStart) {
+  const auto lock_file = layout().lock_file;
+  const auto log = files_->files_under(layout().ledger).back();
+  const auto whole = files_->content(log);
+  ASSERT_TRUE(files_->files_under(layout().recovery).empty());
+  int locks = 0;
+  files_->set_fault_plan([&](std::size_t /*number*/, const testing::Operation& operation) {
+    if (operation.kind == testing::OperationKind::lock && operation.path == lock_file &&
+        ++locks == 2) {
+      files_->overwrite(log, whole + whole.substr(0, whole.find('\n') / 2));
+    }
+    return testing::Fault{};
+  });
+
+  service_->start();
+  files_->set_fault_plan({});
+
+  EXPECT_EQ(locks, 4) << "recovery and verification, twice";
+  EXPECT_EQ(state_of(kTenantA), "ready") << text(tenant_entry(kTenantA), "problem");
+  EXPECT_NE(log_.str().find("\"event\":\"recovery\""), std::string::npos);
+  EXPECT_EQ(files_->files_under(layout().recovery).size(), 1U) << "the half line is kept";
+  EXPECT_TRUE(files_->content(log).starts_with(whole));
+  const auto verifications = custody("verification");
+  ASSERT_EQ(verifications.size(), 1U);
+  EXPECT_EQ(text(*verifications.back().find("details"), "verdict"), "pass");
+  EXPECT_EQ(items(list()), 5U);
 }
 
 // A held lock says nothing about the files: that tenant is tried again by itself, and sooner than
