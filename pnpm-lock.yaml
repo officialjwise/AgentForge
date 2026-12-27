@@ -18,6 +18,9 @@ importers:
 
   apps/admin:
     dependencies:
+      '@agentforge/sdk-administration':
+        specifier: workspace:*
+        version: link:../../packages/sdk-administration
       '@agentforge/ui':
         specifier: workspace:*
         version: link:../../packages/ui
