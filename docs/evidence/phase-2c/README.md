@@ -38,7 +38,7 @@ An independent review by reading then found gaps in the verifier and in the sign
 
 The three tests were written after the first run and had never run: `ATimeChangedInOneLedgerIsReported`, `ASilentCollectorIsReported` and `AnOriginalIsNotWithheldForNothing`. By reading, the fault is in the tests: a change of 30 seconds where the verifier allows a minute, a collector that had never sent a heartbeat, and a wrong number of batches in a manifest that the test signs itself. The tests and the six findings were corrected in `2caed45a`.
 
-**Third run: PASS**, 2026-12-26 from 08:39Z to 08:47Z, on the committed code, `d507e95f`. Later commits of this branch change documents only. The merge of main `a7f7df47` brought no change under `native/` or `packages/`. The Mac was on mains power and did not sleep. The build continued from that of the second run, so only the changed files were compiled.
+**Third run: PASS**, 2026-12-26 from 08:39Z to 08:47Z, on the committed code, `d507e95f`. Later commits of this branch change documents, and three lines in tests after the first hosted run (section 5). The merge of main `a7f7df47` brought no change under `native/` or `packages/`. The Mac was on mains power and did not sleep. The build continued from that of the second run, so only the changed files were compiled.
 
 | Check | Result |
 |---|---|
@@ -48,7 +48,7 @@ The three tests were written after the first run and had never run: `ATimeChange
 | Contract tests (`packages/contracts`, vitest) and `tsc` | 786 passed, 0 failed; `tsc` PASS |
 | `clang-tidy` 18 on the 6 source files that changed since `8d5b9d78` | No finding |
 
-The two skipped tests belong to the sensor and read records of lab runs that are not in the repository. They were skipped in the second run too. The other 31 of the 37 changed source files had no `clang-tidy` finding in the second run and have not changed since. The hosted job checks all of them.
+The two skipped tests belong to the sensor and read records of lab runs that are not in the repository. They were skipped in the second run too. The other 31 of the 37 changed source files had no `clang-tidy` finding in the second run and have not changed since. The hosted job checks all of them, and its first run found one thing that no run on the Mac had found (section 5).
 
 ## 3. The alteration suite
 
@@ -83,6 +83,6 @@ The finished program contains socket functions of the cryptographic library, whi
 |---|---|
 | Live signed delivery from the sensor to the vault | BLOCKED: transport 1.0 has no place for a signature. Signed batches leave the sensor as files, and a test takes them from there through the vault to a verdict (`SensorToVerdictTest`), with synthetic events |
 | End-to-end run with live ForgeSensor events in the lab (FR-FOR-009) | BLOCKED by the item above |
-| Hosted jobs: Linux x86-64 with GCC 13 and Clang 18, sanitizers, libFuzzer, `clang-tidy` | NOT RUN: the branch is not published |
+| Hosted jobs: Linux x86-64 with GCC 13 and Clang 18, sanitizers, libFuzzer, `clang-tidy` | First run: **FAIL**, 2026-12-27, [run 52172343964](https://github.com/officialjwise/AgentForge/actions/runs/52172343964) on `4ee39270`. `clang-tidy`, shard 3 of 4, has one finding: `performance-inefficient-vector-operation` in `alteration_test.cpp`, line 305. The capacity is now reserved there and in two loops of the same form, which were found by reading. The corrected code has not run yet. The other jobs had not all finished when this was written |
 | Linux arm64 | NOT RUN |
 | Time and memory for large bundles (NFR-FOR-003) | NOT RUN |

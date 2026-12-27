@@ -301,6 +301,7 @@ void AlterationTest::add_content(Alterations& all) {
     // The manifest, then the records: the first two of them change places.
     std::vector<std::string> lines;
     const auto found = bundle::lines_of(bytes).value();
+    lines.reserve(found.size());
     for (const auto line : found) {
       lines.emplace_back(line);
     }
