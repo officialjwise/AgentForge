@@ -10,6 +10,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -965,6 +967,83 @@ TEST_F(AccessCommandTest, ACallOverItsTimeLimitIsRefusedRecordedAndReleasesNothi
   const auto in_time = ask_late("30");
   EXPECT_EQ(in_time.status, ToolStatus::ok) << in_time.out << in_time.err;
   EXPECT_EQ(count("release_attempted"), begun_before + 1);
+}
+
+// The time of a call can run out at every look that the opening of the vault takes at a file. Some
+// steps have a finding of their own for a file they cannot read: a wrong format, a wrong keystore,
+// an anchor that failed. The caller must hear the reason, which is the time. Nothing is released,
+// and nothing is written down but the checkpoint that the opening finishes: an ingestion was
+// stopped here between the anchor and the ledger.
+TEST_F(AccessCommandTest, WhereverTheTimeOfAnOpeningRunsOutTheCallerHearsThatItDid) {
+  ASSERT_EQ(ask(registration()).status, ToolStatus::ok);
+  const auto ledger = of_tenant("ledger/segment-000001.jsonl");
+  const auto whole = content(ledger);
+  const auto last_line = whole.rfind('\n', whole.size() - 2) + 1;
+  ASSERT_NE(whole.find("checkpoint_written", last_line), std::string::npos);
+  const auto cut = whole.substr(0, last_line);
+  // Every file but the ledger, and but the locks, which name their holder.
+  const auto other_files = [&] {
+    std::map<std::string, std::string> found;
+    for (const auto* directory : {"vault", "anchors", "keys"}) {
+      for (const auto& path : files_under(scratch_.at(directory))) {
+        if (path != ledger && path.filename() != "lock" && path.extension() != ".lock") {
+          found.emplace(path.string(), content(path));
+        }
+      }
+    }
+    return found;
+  };
+  const auto before = other_files();
+  // The limit of 30 seconds is over from the given question on. The first one sets the limit.
+  const auto ask_until = [&](int question) {
+    overwrite(ledger, cut);
+    SystemSources sources;
+    const auto start = std::chrono::steady_clock::now();
+    int asked = 0;
+    const std::vector<std::string> arguments{"access", "--keystore", scratch_.at("keys"), "--root",
+                                             scratch_.at("vault")};
+    const std::vector<std::string_view> given(arguments.begin(), arguments.end());
+    std::istringstream in(listing());
+    std::ostringstream out;
+    std::ostringstream err;
+    Result result;
+    result.status = evidence_tool_main(given, in, out, err, sources.get(), [&] {
+      return ++asked < question ? start : start + std::chrono::hours(1);
+    });
+    result.out = out.str();
+    result.err = err.str();
+    return result;
+  };
+
+  std::set<std::string> met;
+  int refused = 0;
+  constexpr int kFarMoreThanItAsks = 5'000;
+  auto answer = ask_until(2);
+  for (; answer.status != ToolStatus::ok && refused < kFarMoreThanItAsks;
+       answer = ask_until(2 + refused)) {
+    SCOPED_TRACE("over from question " + std::to_string(2 + refused));
+    ++refused;
+    EXPECT_EQ(answer.status, ToolStatus::vault);
+    const auto document = answer.document();
+    EXPECT_EQ(text(document, "status"), "refused");
+    EXPECT_EQ(text(document, "error.code"), "lock_timeout") << answer.err;
+    EXPECT_EQ(answer.out.find("evd_"), std::string::npos);
+    EXPECT_TRUE(other_files() == before) << "a file was changed";
+    const auto now = content(ledger);
+    EXPECT_TRUE(now == cut ||
+                (now.starts_with(cut) && now.find('\n', last_line) == now.size() - 1 &&
+                 now.find("checkpoint_written", last_line) != std::string::npos));
+    for (const auto* file : {"/VAULT_FORMAT", "/keystore.json", ".receipt.json"}) {
+      if (answer.err.find(file) != std::string::npos) {
+        met.emplace(file);
+      }
+    }
+  }
+  EXPECT_EQ(met.size(), 3U) << "a file whose reading has a finding of its own was not met";
+  // The last call had its time. It finished what the ingestion had begun, and was served.
+  EXPECT_EQ(answer.status, ToolStatus::ok) << answer.out << answer.err;
+  EXPECT_NE(content(ledger).find("checkpoint_written", last_line), std::string::npos);
+  RecordProperty("refused", refused);
 }
 
 // The usual wait for a lock is five seconds. A call with a shorter limit must not wait that long.

@@ -189,9 +189,10 @@ VaultResult<Keystore> open_keystore(VaultFileSystem& files, const std::string& d
   if (auto safe = check_private_directory(files, directory); !safe) {
     return Failure::failure(std::move(safe).error());
   }
-  auto content = read_file(files, directory + "/" + std::string(kIndexFile), kMaxIndexBytes);
+  auto content = read_file_or(files, directory + "/" + std::string(kIndexFile), kMaxIndexBytes,
+                              VaultErrorCode::keystore_invalid, "keystore.json is unreadable");
   if (!content) {
-    return vault_fail<Keystore>(VaultErrorCode::keystore_invalid, "keystore.json is unreadable");
+    return Failure::failure(std::move(content).error());
   }
   const std::string text(content.value().begin(), content.value().end());
   const auto index = evidence::parse_json(text);

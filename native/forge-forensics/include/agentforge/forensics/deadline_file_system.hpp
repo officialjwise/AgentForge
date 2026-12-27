@@ -50,7 +50,9 @@ class DeadlineFileSystem final : public VaultFileSystem {
   /// After this time nothing is looked at, listed or read any more: the operation fails with
   /// lock_timeout, which is the vault's word for "busy past its bound". For a program that opens
   /// the vault for one call. A program that keeps a store open leaves it unset: a read that fails
-  /// would stop the store's logs.
+  /// would stop the store's logs. A step on the way of an opening that has a finding of its own
+  /// for a file it cannot read passes this code on (read_file_or): the caller must hear that the
+  /// time ran out.
   void read_until(std::optional<Time> until) noexcept { reads_until_ = until; }
 
   [[nodiscard]] SyncMode sync_mode() const noexcept override { return files_->sync_mode(); }

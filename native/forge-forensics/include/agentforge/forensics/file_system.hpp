@@ -150,6 +150,11 @@ class VaultFileSystem {
 /// Reads a whole file of at most `max_bytes`; invalid_argument when it is longer.
 [[nodiscard]] VaultResult<Bytes> read_file(VaultFileSystem& files, const std::string& path,
                                            std::size_t max_bytes);
+/// read_file for a file that must be there whole: a failure says `finding` and `detail`. Only
+/// lock_timeout is passed on, because time that ran out says nothing about the file.
+[[nodiscard]] VaultResult<Bytes> read_file_or(VaultFileSystem& files, const std::string& path,
+                                              std::size_t max_bytes, VaultErrorCode finding,
+                                              std::string detail);
 /// Writes a new file completely: temporary name, flush, publish, flush of the directory.
 [[nodiscard]] VaultResult<void> write_new_file(VaultFileSystem& files, const std::string& directory,
                                                const std::string& name, ByteView content);

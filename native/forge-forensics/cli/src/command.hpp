@@ -12,6 +12,7 @@
 #include "agentforge/evidence/json.hpp"
 #include "agentforge/evidence/time.hpp"
 #include "agentforge/forensics/actor.hpp"
+#include "agentforge/forensics/deadline_file_system.hpp"
 #include "agentforge/forensics/error.hpp"
 #include "agentforge/forensics/ids.hpp"
 #include "agentforge/forensics/tenant_store.hpp"
@@ -28,6 +29,8 @@ struct Invocation {
   std::istream* in = nullptr;
   std::ostream* out = nullptr;
   std::ostream* err = nullptr;
+  /// Empty: the steady clock (evidence_tool_main).
+  DeadlineFileSystem::Now now;
 };
 
 struct CommandResult {

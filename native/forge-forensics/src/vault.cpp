@@ -178,9 +178,10 @@ template <typename T>
   if (!status.value().exists) {
     return vault_fail<void>(VaultErrorCode::vault_incomplete, "VAULT_FORMAT is missing");
   }
-  const auto content = read_file(files, layout.format_file(), kMaxFormatBytes);
+  const auto content = read_file_or(files, layout.format_file(), kMaxFormatBytes,
+                                    VaultErrorCode::vault_format_invalid, "VAULT_FORMAT");
   if (!content) {
-    return vault_fail<void>(VaultErrorCode::vault_format_invalid, "VAULT_FORMAT");
+    return pass_on<void>(content.error());
   }
   const std::string text(content.value().begin(), content.value().end());
   if (text == std::string(kVaultFormat) + "\n") {

@@ -194,12 +194,16 @@ class RecoveryTest : public testing::VaultFixture {
     /// How often it looked at the disk: a status, a listing or a read.
     std::size_t looks = 0;
     bool stopped = false;
+    /// The error's own words. Of a refused look they end with the path.
+    std::string why;
   };
   /// The program of a call with a time limit, on a copy of `from`: it opens the vault and the
   /// tenant as `forge-evidence access` does, and from its look number `allowed` on its time is
-  /// over. Whatever stops it must be the limit, and say so.
+  /// over. Whatever stops it must be the limit, and say so; or it must be `finding`, for files
+  /// that are damaged.
   [[nodiscard]] Limited open_within(const MemoryFileSystem& from,
-                                    std::optional<std::size_t> allowed) {
+                                    std::optional<std::size_t> allowed,
+                                    VaultErrorCode finding = VaultErrorCode::lock_timeout) {
     using Time = DeadlineFileSystem::Time;
     constexpr std::chrono::hours kNever{1'000};
     auto copy = from.after_process_death();
@@ -212,10 +216,10 @@ class RecoveryTest : public testing::VaultFixture {
                            ? Time{} + std::chrono::nanoseconds(static_cast<std::int64_t>(*allowed))
                            : Time{} + kNever);
     Limited result;
-    const auto note = [&result](const VaultError& error) {
+    const auto note = [&result, finding](const VaultError& error) {
       result.stopped = true;
-      EXPECT_EQ(error.code, VaultErrorCode::lock_timeout)
-          << to_string(error.code) << ": " << error.detail;
+      result.why = error.detail;
+      EXPECT_EQ(error.code, finding) << to_string(error.code) << ": " << error.detail;
     };
     {
       const std::string tenant(kTenantA);
@@ -231,6 +235,24 @@ class RecoveryTest : public testing::VaultFixture {
     result.left = memory->after_process_death();
     result.looks = *looks;
     return result;
+  }
+  /// A run finds a damaged end of the custody log, keeps it and stops before it cuts it off. The
+  /// path of the kept end.
+  [[nodiscard]] std::string leave_an_end_kept_and_uncut() {
+    const auto path = newest_file(layout().custody);
+    const auto damaged = files_->content(path) + R"({"half":)";
+    files_->overwrite(path, damaged);
+    auto next = files_->after_process_death();
+    next->set_fault_plan([](std::size_t, const Operation& operation) {
+      const bool hit = operation.kind == OperationKind::truncate_tail;
+      return Fault{.kind = hit ? Fault::Kind::crash : Fault::Kind::none};
+    });
+    run_until_crash([&] { restart_on(std::move(next)); });
+    files_->set_fault_plan({});
+    const auto kept = files_->files_under(layout().recovery);
+    EXPECT_EQ(kept.size(), 1U);
+    EXPECT_EQ(files_->content(path), damaged);
+    return kept.empty() ? std::string() : kept.front();
   }
   [[nodiscard]] VaultErrorCode blocked_code() const {
     const auto found = ingestor_->blocked().find(kTenantA);
@@ -442,9 +464,6 @@ TEST_P(RecoveryPartsTest, AStoppedRecoveryAtTheTimeLimitOfACallIsContinued) {
       restart_on(std::move(limited.left));
       ASSERT_NO_FATAL_FAILURE(expect_everything_answered_is_held());
       ASSERT_NO_FATAL_FAILURE(expect_that_recovery_is_finished());
-      if (HasFailure()) {
-        return;
-      }
     }
   }
   EXPECT_GT(stops, 10U);
@@ -771,6 +790,103 @@ TEST_F(RecoveryTest, AnEndIsNotCutOffWhenItsKeptCopyHasOtherBytes) {
   restart_on(files_->after_process_death());
   EXPECT_EQ(blocked_code(), VaultErrorCode::log_corrupt);
   EXPECT_EQ(files_->content(path), damaged);
+}
+
+/// The time of a call can run out at any look at the disk, also in the vault of the test above,
+/// where a damaged end is kept and not yet cut off. The answer is then that the time is over, and
+/// never that a file is damaged: nothing was found out about it. The next start finishes the work.
+TEST_F(RecoveryTest, TimeThatRanOutIsNeverTakenForADamagedFile) {
+  start_over();
+  const auto path = newest_file(layout().custody);
+  const auto whole_log = files_->content(path);
+  const auto kept = leave_an_end_kept_and_uncut();
+  const auto damaged = files_->content(path);
+  const auto left = files_->after_process_death();
+
+  stop_and_renew_sources(2);
+  const auto unlimited = open_within(*left, std::nullopt);
+  ASSERT_FALSE(unlimited.stopped);
+  std::size_t at_format = 0;
+  std::size_t at_keystore = 0;
+  std::size_t at_kept_end = 0;
+  for (std::size_t allowed = 0; allowed < unlimited.looks; ++allowed) {
+    SCOPED_TRACE("time over at look " + std::to_string(allowed));
+    stop_and_renew_sources(2);
+    auto limited = open_within(*left, allowed);
+    EXPECT_TRUE(limited.stopped);
+    at_format += limited.why.ends_with("/VAULT_FORMAT") ? 1U : 0U;
+    at_keystore += limited.why.ends_with("/keystore.json") ? 1U : 0U;
+    const bool uncut = limited.left->content(path) == damaged;
+    at_kept_end += uncut && limited.why.ends_with(kept) ? 1U : 0U;
+    restart_on(std::move(limited.left));
+    ASSERT_NO_FATAL_FAILURE(expect_everything_answered_is_held());
+    ASSERT_NO_FATAL_FAILURE(expect_that_recovery_is_finished());
+    EXPECT_TRUE(files_->content(path).starts_with(whole_log));
+  }
+  // Three files whose reading has a finding of its own were met. The first is looked for and then
+  // read; the kept end is looked at before the cut only to compare it.
+  EXPECT_GE(at_format, 2U);
+  EXPECT_GE(at_keystore, 1U);
+  EXPECT_GE(at_kept_end, 1U);
+}
+
+/// The other way round: what a look has found stays what was found, also when the time is over
+/// right after it, so that every further look would be refused. Before that look it is the time.
+TEST_F(RecoveryTest, DamageThatWasFoundIsNeverCalledTimeThatRanOut) {
+  const std::string too_long(20'000, 'x');
+  struct Damage {
+    std::string name;
+    VaultErrorCode finding;
+    std::function<void()> make;
+  };
+  const std::vector<Damage> cases{
+      {"VAULT_FORMAT", VaultErrorCode::vault_format_invalid,
+       [&] { files_->overwrite(vault_->layout().format_file(), too_long); }},
+      {"keystore.json", VaultErrorCode::keystore_invalid,
+       [&] {
+         files_->overwrite(vault_->config().keystore_directory + "/keystore.json", too_long);
+       }},
+      {"a kept end", VaultErrorCode::log_corrupt,
+       [&] {
+         // First the run, which replaces files_.
+         const auto kept = leave_an_end_kept_and_uncut();
+         files_->overwrite(kept, too_long);
+       }},
+      {"an anchored receipt", VaultErrorCode::anchor_failed,
+       [&] {
+         // Without its last entry the ledger does not name its newest checkpoint yet.
+         const auto path = newest_file(layout().ledger);
+         const auto whole = files_->content(path);
+         const auto last_line = whole.rfind('\n', whole.size() - 2) + 1;
+         ASSERT_NE(whole.find("checkpoint_written", last_line), std::string::npos);
+         files_->overwrite(path, whole.substr(0, last_line));
+         std::size_t receipts = 0;
+         for (const auto& name : files_->files_under(vault_->config().anchor_directory)) {
+           if (name.ends_with(".receipt.json")) {
+             files_->overwrite(name, too_long);
+             ++receipts;
+           }
+         }
+         ASSERT_GT(receipts, 0U);
+       }},
+  };
+  for (const auto& damage : cases) {
+    SCOPED_TRACE(damage.name);
+    start_over();
+    ASSERT_NO_FATAL_FAILURE(damage.make());
+    const auto left = files_->after_process_death();
+    stop_and_renew_sources(2);
+    const auto unlimited = open_within(*left, std::nullopt, damage.finding);
+    ASSERT_TRUE(unlimited.stopped);
+    ASSERT_GT(unlimited.looks, 0U);
+    for (std::size_t allowed = 0; allowed <= unlimited.looks; ++allowed) {
+      SCOPED_TRACE("time over at look " + std::to_string(allowed));
+      const bool found = allowed == unlimited.looks;
+      stop_and_renew_sources(2);
+      EXPECT_TRUE(open_within(*left, allowed, found ? damage.finding : VaultErrorCode::lock_timeout)
+                      .stopped);
+    }
+  }
 }
 
 /// The start looks at the size of every object that the ledger names, without reading it: an

@@ -100,10 +100,11 @@ void explain(const AccessRefusal& refusal, std::ostream& err) {
   // and the reading of the logs while the vault and the tenant are opened.
   const auto document = read_request(*run.in);
   const auto received_at = run.sources.clock->now_utc();
-  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(limit.value());
+  const auto until = (run.now ? run.now() : std::chrono::steady_clock::now()) +
+                     std::chrono::seconds(limit.value());
   DeadlineFileSystem* limited = nullptr;
   auto opened = open_root(run, [&](std::unique_ptr<VaultFileSystem> files) {
-    auto within = std::make_unique<DeadlineFileSystem>(std::move(files));
+    auto within = std::make_unique<DeadlineFileSystem>(std::move(files), run.now);
     within->wait_for_locks_until(until);
     within->read_until(until);
     limited = within.get();
