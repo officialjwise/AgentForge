@@ -38,7 +38,7 @@ An independent review by reading then found gaps in the verifier and in the sign
 
 The three tests were written after the first run and had never run: `ATimeChangedInOneLedgerIsReported`, `ASilentCollectorIsReported` and `AnOriginalIsNotWithheldForNothing`. By reading, the fault is in the tests: a change of 30 seconds where the verifier allows a minute, a collector that had never sent a heartbeat, and a wrong number of batches in a manifest that the test signs itself. The tests and the six findings were corrected in `2caed45a`.
 
-**Third run: PASS**, 2026-12-26 from 08:39Z to 08:47Z, on the committed code, `d507e95f`. Later commits up to this record change documents only. The Mac was on mains power and did not sleep. The build continued from that of the second run, so only the changed files were compiled.
+**Third run: PASS**, 2026-12-26 from 08:39Z to 08:47Z, on the committed code, `d507e95f`. Later commits of this branch change documents only. The merge of main `a7f7df47` brought no change under `native/` or `packages/`. The Mac was on mains power and did not sleep. The build continued from that of the second run, so only the changed files were compiled.
 
 | Check | Result |
 |---|---|
