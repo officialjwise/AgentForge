@@ -15,6 +15,8 @@ import { Broker } from "../../src/messaging/nats";
 import type { ControlEvent } from "../../src/outbox/writer";
 import { authenticator, now, service, sink, user } from "../fixtures";
 import type { Clock, Issuer } from "../issuer";
+import type { Connection } from "../../src/vault/client";
+import type { Limits } from "../../src/vault/limits";
 import { asking, type Answer, type Ask, type Asker } from "./asking";
 import { indexed, uncounted } from "./plans";
 import type { SyntheticStore } from "./synthetic-evidence";
@@ -60,9 +62,12 @@ interface Options {
   readonly named?: boolean;
   // Evidence to show. Without it the application has no store, as when it is started.
   readonly store?: SyntheticStore;
+  // A made-up vault in a process of its own, and how long to wait for it.
+  readonly evidence?: Connection;
+  readonly evidenceLimits?: Partial<Limits>;
 }
 export async function setup(options: Options = {}) {
-  const { issuer, clock = issuer?.clock, store } = options;
+  const { issuer, clock = issuer?.clock, store, evidence, evidenceLimits = {} } = options;
   const known = new Map<string, Principal>();
   const ids: string[] = [];
   const lines: string[] = [];
@@ -84,6 +89,7 @@ export async function setup(options: Options = {}) {
       ...(clock ? { now: clock.now } : {}),
       ...(clock && !options.named ? {} : { auth: authenticator(process.env, known) }),
       ...(store ? { store } : {}),
+      ...(evidence ? { evidence, evidenceLimits } : {}),
       log,
       inspect,
     },

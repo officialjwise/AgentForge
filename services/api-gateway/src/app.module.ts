@@ -40,6 +40,8 @@ import { Exports } from "./modules/evidence/exports.service";
 import { HandoversController } from "./modules/evidence/handovers.controller";
 import { Handovers } from "./modules/evidence/handovers.service";
 import { evidenceOperations } from "./modules/evidence/operations";
+import { connected } from "./modules/evidence/connected";
+import { Statements } from "./modules/evidence/statements";
 import { unavailable, type ForensicStore } from "./modules/evidence/store";
 import { Accounts } from "./modules/identity/accounts";
 import { MeController } from "./modules/identity/me.controller";
@@ -74,6 +76,8 @@ import { TenantsController } from "./modules/tenancy/tenants.controller";
 import { Tenants } from "./modules/tenancy/tenants.service";
 import { provide, serve } from "./serve";
 import { paused } from "./settings/features";
+import { EvidenceVault, type Connection } from "./vault/client";
+import type { Limits } from "./vault/limits";
 // Everything the customer API can do. The contract, the client library, the Postman collection and
 // the isolation tests are all derived from this list.
 export const operations = check([
@@ -99,14 +103,18 @@ export interface Options {
   readonly inspect?: Inspect;
   // Tests let time pass for tokens, keys and remembered answers without waiting.
   readonly now?: () => number;
-  // Tests bring synthetic evidence. No evidence store is connected yet, so the start-up code brings
-  // none and every request for evidence says that it is unavailable.
+  // The vault, where the settings name one. Without it every request for evidence says that it is
+  // unavailable.
+  readonly evidence?: Connection | undefined;
+  // Tests do not wait as long as a program does.
+  readonly evidenceLimits?: Partial<Limits>;
+  // Tests bring synthetic evidence without a vault. The start-up code never does.
   readonly store?: ForensicStore;
   // Tests without a database say themselves whether the platform has paused changes.
   readonly paused?: () => Promise<boolean>;
 }
 export async function createApp(cfg: Config, id: Identity, options: Options = {}) {
-  const { log = logger(), now = Date.now, store = unavailable } = options;
+  const { log = logger(), now = Date.now, evidence } = options;
   const db = pool(cfg),
     broker = new Broker(cfg);
   const vault = new Vault(id.secrets);
@@ -135,13 +143,20 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
   const signs = new Signs(db, "customer_api", log);
   const access = new Access(db, cfg, log, now);
   const entitlements = new ManualDevProvider();
+  const reading = evidence && new EvidenceVault(evidence, log, options.evidenceLimits),
+    store = options.store ?? (reading ? connected(reading) : unavailable),
+    statements = reading && new Statements(db, cfg, reading, evidence.signer.service, log);
   const accesses = new Accesses(access, store, log),
     copies = new Exports(access);
-  const minutely = setInterval(() => {
-    accesses.closeInterrupted().catch((e: unknown) => {
+  const upkeep = async () => {
+    try {
+      await accesses.closeInterrupted();
+      await statements?.tell();
+    } catch (e) {
       log.error({ event: "evidence.interrupted_failed", ...trace(e) });
-    });
-  }, 60000).unref();
+    }
+  };
+  const minutely = setInterval(() => void upkeep(), 60000).unref();
   return serve({
     cfg,
     log,
@@ -191,6 +206,8 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
       provide(Notices, new Notices(access)),
       provide(Delegated, new Delegated(db, cfg, log)),
       provide(Accesses, accesses),
+      ...(statements ? [provide(Statements, statements)] : []),
+      ...(reading ? [provide(EvidenceVault, reading)] : []),
       provide(Cases, new Cases(access, entitlements)),
       provide(Evidence, new Evidence(access, accesses)),
       provide(Exports, copies),
@@ -208,7 +225,7 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
     inspect: options.inspect,
     close: async () => {
       clearInterval(minutely);
-      await signs.stop();
+      await Promise.all([signs.stop(), reading?.stop(), statements?.stop()]);
       await Promise.all([db.end(), broker.close()]);
     },
   });

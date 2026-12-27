@@ -2,7 +2,7 @@
 
 The backend of AgentForge: one code base with an API for customers and another one for our own staff. It is written with NestJS on Fastify, PostgreSQL and NATS.
 
-**State:** it works locally and is tested. It is not deployed anywhere. No evidence store is connected yet, so every question about evidence answers `evidence.store_unavailable`.
+**State:** it works locally and is tested. It is not deployed anywhere. The API can ask an evidence vault, which is tested against a made-up one. No real vault is connected, so every question about evidence answers `evidence.store_unavailable`.
 
 | API | Operations | For |
 |---|---|---|
@@ -150,6 +150,9 @@ One JSON object per line, without tokens, addresses, names or request bodies. Ev
 | `security.tenant_mismatch` | A consumer received an event of another tenant and refused it |
 | `identity.provider_failed` | The identity provider did not answer or refused us |
 | `evidence.not_released` | A question about evidence got no answer; `reason` says why |
+| `evidence.vault_call` | A call to the vault gave nothing: `ending` and `code` say how, `custody_id` names the vault's record of its refusal |
+| `evidence.vault_unfit` | The vault does not answer, is another one, or allows itself more time than the API gives it. No evidence is read until that is over |
+| `evidence.statement`, `evidence.statement_open` | The vault was told that nobody knows how a release ended, or could not be told |
 | `mail.failed`, `relay.dead_lettered` | A message or event was given up |
 | `platform.finding` | The administration's audit trail, its anchors, a copy or an account does not fit. [What to do](../../docs/operations/control-plane-operations.md#findings) |
 | `security.staff_denied`, `security.support_denied` | A member of staff was refused |
@@ -157,4 +160,4 @@ One JSON object per line, without tokens, addresses, names or request bodies. Ev
 
 ## Decisions behind it
 
-[HTTP](../../docs/adr/ADR-0027-control-plane-http.md) · [PostgreSQL](../../docs/adr/ADR-0028-control-plane-postgres.md) · [sessions](../../docs/adr/ADR-0035-sessions-sign-in-and-online-checks.md) · [roles](../../docs/adr/ADR-0042-organizations-roles-and-permission-matrix.md) · [operations](../../docs/adr/ADR-0043-one-registry-for-operations.md) · [service identities](../../docs/adr/ADR-0044-service-identities.md) · [evidence](../../docs/adr/ADR-0045-cases-and-access-to-evidence.md) · [email and retention](../../docs/adr/ADR-0046-transactional-email-and-operational-retention.md) · [personal workspaces](../../docs/adr/ADR-0048-personal-workspaces.md) · [administration](../../docs/adr/ADR-0047-administration-entry-point.md)
+[HTTP](../../docs/adr/ADR-0027-control-plane-http.md) · [PostgreSQL](../../docs/adr/ADR-0028-control-plane-postgres.md) · [sessions](../../docs/adr/ADR-0035-sessions-sign-in-and-online-checks.md) · [roles](../../docs/adr/ADR-0042-organizations-roles-and-permission-matrix.md) · [operations](../../docs/adr/ADR-0043-one-registry-for-operations.md) · [service identities](../../docs/adr/ADR-0044-service-identities.md) · [evidence](../../docs/adr/ADR-0045-cases-and-access-to-evidence.md) · [the vault](../../docs/adr/ADR-0052-reading-evidence-through-the-vault.md) · [email and retention](../../docs/adr/ADR-0046-transactional-email-and-operational-retention.md) · [personal workspaces](../../docs/adr/ADR-0048-personal-workspaces.md) · [administration](../../docs/adr/ADR-0047-administration-entry-point.md)
