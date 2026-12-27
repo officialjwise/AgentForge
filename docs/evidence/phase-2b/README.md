@@ -631,6 +631,8 @@ The author planted the same four mistakes with the new tests in place. Each time
 | The test program of the service, with the first three new tests | `3c5ca474` | **PASS**: 90 of 90 |
 | The same, with all four | `e50c1688` | **PASS**: 91 of 91 |
 | All native tests except the crash matrix | `e50c1688` | **NOT RUN** |
+| The reviewer's own build: a selection of the tests, 10 tests of its own, and its 16 mistakes, first try | `ee0a6625` | **STOPPED** after the tests, not counted: 174 of 175 passed. A test of the reviewer had not put a changed file back |
+| The same, repeated | `ee0a6625` | Tests **PASS**: 175 of 175 (165 of this repository, 10 of the reviewer). Mistakes **FAIL**: four of the 16 were noticed by no test of this repository (above) |
 | The reviewer's own build: a selection of the tests, 13 tests of its own, and its 16 mistakes | `3c5ca474` | **PASS**: 182 of 182 (169 of this repository, 13 of the reviewer), and all 16 mistakes noticed. One of them only a test of the reviewer noticed; the test for it is in `e50c1688` |
 | `kill_reads.py`, self-test | `8ef90d9d` | **PASS**: it ends with exit 1, as it has to |
 | `kill_reads.py`, short seed 901 | `8ef90d9d` | **STOPPED** in its first vault, not counted (below) |
