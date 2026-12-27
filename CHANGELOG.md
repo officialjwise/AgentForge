@@ -10,7 +10,8 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 - `/{org}/investigations/new` opens a case with a title, a purpose, its evidence sources and an
   optional period. Opening one does not put a person in it, so somebody who cannot read the case
-  afterwards is told that it is open and who adds people.
+  afterwards is told that it is open and who adds people. The menu links Investigations for those who
+  may open a case, too.
 - A case can be closed with a reason. Its scope can be changed with a reason, against the revision
   that was read; after somebody else's change the page reads the newer scope and keeps the person's
   own edits. A limit to single records is kept and said, since the page cannot change it yet.

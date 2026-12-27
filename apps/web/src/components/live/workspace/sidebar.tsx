@@ -28,15 +28,21 @@ import { useLiveSession, useRead } from "../settings/shared";
 import { signedInName } from "../signed-in";
 
 /**
- * The live workspace's sidebar: Projects, Investigations for those who may read a case or an old one, Recent
- * activity for those who may read the audit trail, the organization's active projects, and the
- * account menu.
+ * The live workspace's sidebar: Projects, Investigations for those who may read or open a case or
+ * read an old one, Recent activity for those who may read the audit trail, the organization's active
+ * projects, and the account menu.
  * Pages that no service provides yet (tasks, agents, plugins and the rest) are not linked here; they
  * arrive with their phases. Search is not drawn until there is something to search.
  */
 
 /** How many active projects the sidebar lists. */
 export const SIDEBAR_PROJECTS = 6;
+
+/**
+ * Any of these leads to Investigations. An owner may open a case without being able to read one, and
+ * would otherwise have no way to the page.
+ */
+const INVESTIGATIONS_FOR = ["case.read", "case.create", "case.handover.read"];
 
 export function LiveSidebar({
   membership: m,
@@ -81,7 +87,7 @@ export function LiveSidebar({
             current={pathname === projects || pathname.startsWith(`${projects}/`)}
             onNavigate={placement.onNavigate}
           />
-          {allows(m, "case.read") || allows(m, "case.handover.read") ? (
+          {INVESTIGATIONS_FOR.some((action) => allows(m, action)) ? (
             <NavItem
               href={cases}
               label="Investigations"
