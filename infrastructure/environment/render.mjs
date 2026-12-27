@@ -21,6 +21,7 @@ const kinds = {
   key: () => "Secret. EC P-256 private key (PKCS#8, base64url)",
   verifier: () => "Ed25519 public key (SPKI, base64url)",
   path: () => "Absolute path of a file",
+  id: () => "1 to 128 letters, digits, `.`, `_`, `:` or `-`",
   origin: () => "Scheme, host and port, without a path. `https` on a server",
   issuer: () => "Address of the realm. `https` on a server",
   name: () => "Lowercase letters, digits and `-`",
