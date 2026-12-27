@@ -6,6 +6,15 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, eighteenth slice: old cases from a personal workspace
+
+- Investigations also lists the cases that reach back into the time when the organization was
+  somebody's personal workspace, for those the API lets read them. They are closed to everybody.
+- The person whose workspace it was can ask to open one, with a lead and a reason. An owner can ask
+  once that person has left; before, the refusal says why.
+- A security administrator who neither asked nor would lead the case can approve or reject.
+- A title is shown only when the API gives it. The page says when nobody can approve.
+
 ### Phase 3D-4, seventeenth slice: Investigations in the live app
 
 - `/{org}/investigations` lists the cases a person may read, from the API, with their own role in

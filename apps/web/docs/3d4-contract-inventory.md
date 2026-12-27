@@ -169,10 +169,10 @@ Checked one by one against the schemas, not the prose (private script; summary h
 |---|---|---|
 | `PUT /api/v1/me/personal-workspace` (`ensurePersonalWorkspace`) | Open or create the caller's personal workspace from Select organization | drawn (owner decision P1), refused while the address is unconfirmed |
 | `POST /orgs/{org_id}/convert` (`convertOrganization`) | Make a personal workspace a managed organization, after a confirmation that names both consequences | drawn in Settings → General → Workspace type, with the step-up |
-| `GET /orgs/{org_id}/historical-cases` (`listHistoricalCases`) | "Old cases" list, shown when `case.handover.read` is in the organization's permissions | drawn as "Cases from the personal workspace" on Investigations; the preview decides visibility by role until `permissions` arrives |
-| `POST .../historical-cases/{case_id}/handovers` (`requestCaseHandover`) | Former owner asks to open one, with a lead and a reason | drawn, with the step-up |
-| `POST .../historical-cases/{case_id}/recovery` (`requestCaseRecovery`) | An owner asks in the former owner's place; 403 `personal_owner_present` while they are still there | drawn |
-| `POST .../handovers/{handover_id}/approve`, `/reject` (`approveCaseHandover`, `rejectCaseHandover`) | A security administrator who neither asked nor leads decides within 7 days | drawn; a rejection needs a reason |
+| `GET /orgs/{org_id}/historical-cases` (`listHistoricalCases`) | "Old cases" list, shown when `case.handover.read` is in the organization's permissions | live (3D-4 slice 18) as "Cases from the personal workspace" on Investigations; the title is shown only when the API gives it |
+| `POST .../historical-cases/{case_id}/handovers` (`requestCaseHandover`) | Former owner asks to open one, with a lead and a reason | live (3D-4 slice 18), with the step-up |
+| `POST .../historical-cases/{case_id}/recovery` (`requestCaseRecovery`) | An owner asks in the former owner's place; 403 `personal_owner_present` while they are still there | live (3D-4 slice 18) |
+| `POST .../handovers/{handover_id}/approve`, `/reject` (`approveCaseHandover`, `rejectCaseHandover`) | A security administrator who neither asked nor leads decides within 7 days | live (3D-4 slice 18); a rejection needs a reason |
 
 ## 4. Operations the screens need that 3B does not provide
 
