@@ -22,6 +22,7 @@ releasable artifacts exist; until then entries are grouped by phase.
 - For development with made-up data only. A real loss of power is not demonstrated. The
   [evidence record](docs/evidence/phase-2b/README.md#18-the-vault-process-that-stays-open-forge-accessd)
   has every run, also the ones that failed and what has not run.
+
 ### Phase 3D-4, fifteenth slice: pages that are not available yet, in the live app
 
 - The preview has workspace pages at seventeen addresses that no service provides yet: tasks,

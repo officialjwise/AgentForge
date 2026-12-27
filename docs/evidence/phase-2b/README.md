@@ -572,7 +572,7 @@ The tests were written with the mistakes known. The reviewer had written tests o
 
 This section belongs to the pull request that adds `forge-accessd` ([ADR-0040](../../adr/ADR-0040-development-evidence-vault.md), section 12.7). It is for development with made-up data. The code was written with Claude Opus 5.6 by the author's session, apart from its first draft. The review was made by another session, which wrote none of it. The owner ordered on 2026-12-25 that it is merged when that session says "ready" of the exact commit (recorded in coordination records not yet published).
 
-All results are from the Mac of section 1 (M2, macOS 26.5.1), Debug build, with synthetic data. Every run of the checks below is listed, also the ones that failed or stopped. The commits named in this section are those of the working branch, which is not published. **What is in the pull request under `native/` and `packages/contracts` is byte for byte that of `e50c1688`**, so its results hold for the pull request. `e50c1688` is `ee0a6625` with four more tests: three came with `3c5ca474`, one with `e50c1688`. The code of the product is the same in all three.
+All results are from the Mac of section 1 (M2, macOS 26.5.1), Debug build, with synthetic data. Every run of the checks below is listed, also the ones that failed or stopped. The commits named in this section are those of the working branch, which is not published. **What is in the pull request under `native/` and `packages/contracts` is byte for byte that of `b3156975`**, so its results hold for the pull request. `e50c1688` is `ee0a6625` with four more tests: three came with `3c5ca474`, one with `e50c1688`. `b3156975` is `e50c1688` with one correction of the product, about time that runs out while the vault is opened (below), and three more tests. Results of an earlier commit are marked with that commit.
 
 ### The reviewer's ten conditions
 
@@ -593,7 +593,7 @@ All results are from the Mac of section 1 (M2, macOS 26.5.1), Debug build, with 
 
 ### What was found on the way
 
-These faults existed only on the unpublished branch. No merged version had them.
+These faults existed only on the branch of this pull request. No merged version had them. The last one was also in the first public version of this pull request (`a917d155`).
 
 | Found by | Fault | What was done |
 |---|---|---|
@@ -604,6 +604,19 @@ These faults existed only on the unpublished branch. No merged version had them.
 | The same review | A caller whom the system did not name was noted as user 0, the administrator. And a registry lock held at the start closed the service until a restart | Noted as not known. The start is put off and begins again |
 | The same review, second reading | When the log of refusals without a tenant could not take a refusal (a request that nobody signed, one that was sent twice, one for an unknown tenant), nothing said that the record was missing | The service's own output says so (`refusal_not_recorded`). The command `forge-evidence access` still does not |
 | A test run on a slowed machine | The note of a caller that was turned away was dropped without a word when the service was stopped first, or when the queue was full. The callers had their refusals and nothing was released | The notes that wait are written before the process ends. A note without a place is said to be missing in the service's own output (`NoNoteOfACallerTurnedAwayIsLostInSilence`) |
+| The first run of the crash matrix on this code | The time limit of `forge-evidence access` also covers the opening of the vault. When the time ran out at one of four files, the caller was told something else: that VAULT_FORMAT, the keystore or a kept end is wrong, or that the anchor failed. The call was refused either way, nothing was released and nothing in the vault was changed by it, but the reason was false | Each of the four places now passes on that the time ran out. What a read did find keeps its name. Tests: `WhereverTheTimeOfAnOpeningRunsOutTheCallerHearsThatItDid`, `TimeThatRanOutIsNeverTakenForADamagedFile`, `DamageThatWasFoundIsNeverCalledTimeThatRanOut` |
+
+**The four failing Linux jobs of `a917d155`: cause and proof.** Linux was not the cause. The same eight tests fail on the Mac with the same code, and every job shows the same 16 failed checks, at the same line, with the same two messages: `vault_format_invalid: VAULT_FORMAT` and `keystore_invalid: keystore.json is unreadable`. The test ends the time of a call at every look at the disk and asks that the reason given is the time. The product gave another reason at four files (last row of the table above). On `a917d155` each of its eight parts stopped after two failures, so it showed only two of the four. It now reports every one, and what it asks has not changed. The product was corrected; no test was weakened, skipped or only run again.
+
+| The eight tests | Before: `a917d155`, code of `e50c1688` | After: code of `b3156975` |
+|---|---|---|
+| The Mac | **FAIL**: 8 of 8 | **PASS**: 8 of 8 passed |
+| Linux, gcc-13 | **FAIL**: 8 of 8 | **NOT RUN** |
+| Linux, clang-18 | **FAIL**: 8 of 8 | **NOT RUN** |
+| eBPF compile job | **FAIL**: 8 of 8 | **NOT RUN** |
+| Crash matrix under AddressSanitizer | **FAIL**: 8 of 8 | **NOT RUN** |
+
+Two steps still give a failed read a name of their own: `TenantStore::write_checkpoint()` when it reads the newest anchor, which the ingestion and the export call, and `ObjectStore::confirm_existing()`. No program limits the time of their reads. Whoever adds such a limit has to change them.
 
 **Four gaps in the tests.** The reviewer planted 16 mistakes of its own in `ee0a6625`. Four of them no test of this repository noticed. The product was not at fault, and it passes the tests that were added for them:
 
@@ -630,7 +643,9 @@ The author planted the same four mistakes with the new tests in place. Each time
 | The same | `ee0a6625` | **PASS**: 1,621 passed, 0 failed, 2 skipped by design |
 | The test program of the service, with the first three new tests | `3c5ca474` | **PASS**: 90 of 90 |
 | The same, with all four | `e50c1688` | **PASS**: 91 of 91 |
-| All native tests except the crash matrix | `e50c1688` | **NOT RUN** |
+| All native tests except the crash matrix | `e50c1688` | **PASS**: 1,625 passed, 0 failed, 2 skipped by design |
+| The same | `b3156975` | **NOT RUN** |
+| Tests around the correction, the three new ones among them: 51 of the library and all 35 of the command | `b3156975` | **PASS**: 86 of 86 |
 | The reviewer's own build: a selection of the tests, 10 tests of its own, and its 16 mistakes, first try | `ee0a6625` | **STOPPED** after the tests, not counted: 174 of 175 passed. A test of the reviewer had not put a changed file back |
 | The same, repeated | `ee0a6625` | Tests **PASS**: 175 of 175 (165 of this repository, 10 of the reviewer). Mistakes **FAIL**: four of the 16 were noticed by no test of this repository (above) |
 | The reviewer's own build: a selection of the tests, 13 tests of its own, and its 16 mistakes | `3c5ca474` | **PASS**: 182 of 182 (169 of this repository, 13 of the reviewer), and all 16 mistakes noticed. One of them only a test of the reviewer noticed; the test for it is in `e50c1688` |
@@ -642,15 +657,22 @@ The author planted the same four mistakes with the new tests in place. Each time
 | `kill_reads.py`, both self-tests | `a09bab07` | **PASS**: each ends with exit 1, for the planned reason |
 | `kill_reads.py`, short seed 901 | `a09bab07` | **PASS**: 10 kills, 76 requests, 121 batches stored meanwhile. A completed release without a status did not occur in it |
 | `kill_reads.py`, both self-tests and short seed 901 | `ee0a6625` | **PASS**: the self-tests as before; the seed is complete, with 10 kills, 76 requests and 117 batches stored meanwhile. A completed release without a status did not occur in it either |
-| `kill_reads.py`, six full seeds | `e50c1688` | **NOT RUN** |
-| Crash matrix | `e50c1688` | **NOT RUN** |
-| Deliberate mistakes of the author, each taken out again | `e50c1688` | **NOT RUN**: 37 are written |
+| `kill_reads.py`, both self-tests and short seed 901 | `b3156975` | **NOT RUN** |
+| `kill_reads.py`, six full seeds | `b3156975` | **NOT RUN** |
+| Crash matrix, its first run on this code | `e50c1688` | **FAIL**: 37 of 45 passed. The eight are the eight parts of one test, `AStoppedRecoveryAtTheTimeLimitOfACallIsContinued`. The cause is the last fault above |
+| The same, with a first correction of three of the four places | `e50c1688` with changes that were not committed | **FAIL**: 38 of 45 passed. The fourth place, the anchor, was found by this run |
+| The same, with all four | `b3156975` | **PASS**: 45 of 45. It ran just before the commit, on the same content |
+| Deliberate mistakes of the author | `e50c1688` | **NOT RUN**: the script did not start, because of a leftover of an earlier trial |
+| Deliberate mistakes of the author in the correction, each taken out again: one for each of the four places, and one that calls real damage time that ran out | `b3156975` | **PASS**: all five noticed |
+| The other 37 | `b3156975` | **NOT RUN** |
 | `clang-tidy` 18, two files at a time | `81a8eee6` | **STOPPED** after 9 of 36 files, because the Mac ran short of memory. The findings in these files are corrected in `9cbb7eb5` |
 | `clang-tidy` 18, the 36 changed source files, one at a time | `a09bab07` | **FAIL**: 7 findings in 4 files, about style and the length of a function. The other 32 files have none. Corrected in `ee0a6625` |
 | `clang-tidy` 18, the 4 corrected files | `ee0a6625` | **PASS**: no finding. The other 32 files and all headers are those of `a09bab07` |
 | `clang-tidy` 18, the two test files with the four new tests | `3c5ca474`, `e50c1688` | **PASS**: no finding |
-| `clang-format` 18; native portability script | `ee0a6625`, `e50c1688` | **PASS** |
-| Hosted jobs with Linux, AddressSanitizer and ThreadSanitizer | the pull request | **NOT RUN** when this was written. The two sanitizers do not work on this Mac (REC-0B-08), so only the hosted jobs can show them |
+| `clang-tidy` 18, the ten source files of the correction | `b3156975` | **PASS**: no finding. The other 32 changed files are as they were when they were checked above |
+| `clang-format` 18; native portability script | `ee0a6625`, `e50c1688`, `b3156975` | **PASS** |
+| Hosted jobs with Linux, AddressSanitizer and ThreadSanitizer. The two sanitizers do not work on this Mac (REC-0B-08), so only these jobs show them | `a917d155` of the pull request, with the code of `e50c1688` | **FAIL**: run 52178393508. Four jobs failed, each on the same eight tests as the crash matrix above and on no other: Linux with gcc-13 and with clang-18 (8 of 1,684), the eBPF compile job (8 of 1,694), and the crash matrix under AddressSanitizer (8 of 45). Sixteen jobs passed, among them the other tests under AddressSanitizer and under ThreadSanitizer. The native fuzz job was **CANCELLED** at its limit of 30 minutes, which is not a pass: all its tests had passed and five of its six fuzz programs had finished without a finding. The sixth, `spool_segment`, was stopped after 25 seconds, so it is not measured on this commit |
+| The same | the pull request with the code of `b3156975` | **NOT RUN** when this was written |
 
 ### The kill test with reads under way
 
