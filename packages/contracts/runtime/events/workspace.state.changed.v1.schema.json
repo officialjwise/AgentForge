@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A workspace changed its state. Its first event has no from_state.",
+  "type": "object",
+  "required": ["workspace_id", "project_id", "backend_id", "from_state", "to_state", "reason_code"],
+  "additionalProperties": false,
+  "properties": {
+    "workspace_id": {
+      "type": "string",
+      "pattern": "^wsp_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "project_id": {
+      "type": "string",
+      "pattern": "^prj_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "backend_id": {
+      "type": "string",
+      "pattern": "^bke_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "from_state": {
+      "enum": [
+        "requested",
+        "provisioning",
+        "ready",
+        "in_use",
+        "idle",
+        "terminating",
+        "terminated",
+        "failed",
+        "quarantined",
+        null
+      ]
+    },
+    "to_state": {
+      "enum": [
+        "requested",
+        "provisioning",
+        "ready",
+        "in_use",
+        "idle",
+        "terminating",
+        "terminated",
+        "failed",
+        "quarantined"
+      ]
+    },
+    "reason_code": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z][a-z_]*(\\.[a-z][a-z_]*)+$"
+    }
+  }
+}
