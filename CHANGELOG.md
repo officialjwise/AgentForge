@@ -13,6 +13,15 @@ releasable artifacts exist; until then entries are grouped by phase.
   verifier. Asking for an export and the approval by a different person stay in the Phase 3 gate.
 - Nothing changes in the API: it makes no export file, and a test shows it. Documents only.
 
+### The staff can see how the evidence vault is (2026-12-26)
+
+- `getEvidenceHealth` and the list of services now say whether the evidence vault is `working`,
+  `degraded` or `down`, instead of `not_connected` in every case. Two new members in the answer:
+  how many organizations nobody has verified lately, and how many questions about evidence got no
+  answer in the last 24 hours. No organization, case or person is named.
+- **No real vault is connected**, and without one the answer is `not_connected` as before. Tested with
+  a made-up vault. Migration 0026.
+
 ### Phase 3D-4, fifteenth slice: pages that are not available yet, in the live app
 
 - The preview has workspace pages at seventeen addresses that no service provides yet: tasks,
