@@ -223,7 +223,7 @@ describe("a scope as it is typed", () => {
         join(process.cwd(), "../../packages/contracts/openapi/control-plane.v1.json"),
         "utf8",
       ),
-    ) as { components: { schemas: Record<string, { properties: Record<string, never> }> } }
+    ) as { components: { schemas: Record<string, { properties: Record<string, unknown> }> } }
   ).components.schemas;
   const rule = (schema: string, name: string) =>
     contract[schema]!.properties[name] as {
