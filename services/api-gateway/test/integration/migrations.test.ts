@@ -8,12 +8,12 @@ import type { Pool } from "pg";
 import { sha256 } from "../../src/common/crypto";
 import { context } from "../../src/common/correlation/context";
 import { external, internal, uuid } from "../../src/common/ids";
-import type { Config } from "../../src/config/config";
 import { append, digest, verify, type Entry } from "../../src/db/audit";
 import { current, migrate } from "../../src/db/migrate";
 import { pool, scoped } from "../../src/db/transaction";
 import { Relay } from "../../src/outbox/relay";
 import { eventFor, type Published } from "../../src/outbox/writer";
+import { at, database } from "./database";
 import { cfg, fact, owner, quiet, superuser, worker } from "./setup";
 // The files of Phase 3A. Databases exist that stop there.
 const former = 3;
@@ -22,13 +22,7 @@ const files = readdirSync("migrations")
   .sort();
 
 async function scratch(t: TestContext) {
-  const name = "upgrade_" + randomUUID().replaceAll("-", "");
-  const at = (config: Config, database: string, extra = {}) =>
-    pool({ ...config, db: { ...config.db, ...extra, database } });
-  // Copying a database can take longer than one statement of the gateway may.
-  const server = at(owner, owner.db.database, { ...superuser, statement_timeout: 30000 });
-  await server.query("CREATE DATABASE " + name);
-  await server.query("GRANT CREATE ON DATABASE " + name + " TO af_owner");
+  const { name, drop } = await database();
   const pools = {
     admin: at(owner, name),
     app: at(cfg, name),
@@ -37,8 +31,7 @@ async function scratch(t: TestContext) {
   };
   t.after(async () => {
     await Promise.all(Object.values(pools).map((p) => p.end()));
-    await server.query("DROP DATABASE " + name);
-    await server.end();
+    await drop();
   });
   return pools;
 }
@@ -199,6 +192,11 @@ test("organizations from before personal workspaces stay managed", async (t) => 
   });
   await migrate(admin);
   assert.equal((await root.query("SELECT 1 FROM control.personal_workspaces")).rowCount, 0);
+  // The evidence store has never heard of the case, so somebody has to tell it.
+  const waiting = "SELECT case_id,tenant_id,vault_id,tries,due_at<=now() AS due";
+  assert.deepEqual((await root.query(waiting + " FROM control.vault_cases")).rows, [
+    { case_id: inquiry, tenant_id: tenant, vault_id: null, tries: 0, due: true },
+  ]);
   await scoped(app, cfg, at, async (tx) => {
     const { rows } = await tx.query(
       `SELECT control.sealed($1) AS sealed,array_agg(role ORDER BY role) AS roles

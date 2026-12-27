@@ -15,7 +15,7 @@ For whoever runs the customer API, the administration API and the relay. It says
 
 - `pnpm backend:dev` starts the first three on a developer's machine.
 - Each program gets only its own settings and refuses to start when one is missing. [The list of settings](../setup/environment-variables.md) says which program reads what. The password of `af_owner` and the recovery settings belong to no program that keeps running.
-- The relay does everything that can wait: events, emails, copies into the customers' audit trails, the anchors, the comparisons and the work at the identity provider. It needs the event stream, the mail server and the administration address of Keycloak. Several can run at the same time.
+- The relay does everything that can wait: events, emails, copies into the customers' audit trails, the anchors, the comparisons, the work at the identity provider and, where a vault is connected, telling it what each case may look at. It needs the event stream, the mail server and the administration address of Keycloak. Several can run at the same time.
 - Each program says twice a minute that it runs. The console lists the programs and their queues ("See what runs"). One that was not heard of for 90 seconds is shown as down.
 
 ## The first owner
@@ -259,6 +259,50 @@ An event that went out in the meantime is not released again. Write down who rel
 
 `mail.staff_limit` says that a member of staff already got 30 messages of the same kind within an hour, so another one was not sent. Messages about requests that wait for their own requester, about roles and ways to sign in, and about recoveries are always sent.
 
+## Cases on which the evidence vault disagrees
+
+No real vault is connected to the control plane yet, so this happens only in tests and on a developer's machine.
+
+The vault keeps its own copy of what each case may look at, and the relay compares both sides once a day and when it starts. When they disagree, the case stops: nobody sees evidence for it, nothing more is sent to the vault, and the relay logs `security.evidence_scope_differs`. Treat it like a changed audit trail until you know the cause. This shows the stopped cases with what the vault last said about them:
+
+```sql
+SELECT v.tenant_id, v.case_id, v.vault_id, v.stopped_at, v.stopped_code, a.request_id,
+       a.revision, a.digest, a.held_version, a.held_digest, a.conflict_id, a.custody_id
+  FROM control.vault_cases v
+  LEFT JOIN LATERAL (SELECT * FROM control.vault_case_answers
+        WHERE case_id=v.case_id AND result='differs' ORDER BY answered_at DESC LIMIT 1) a ON true
+ WHERE v.stopped_at IS NOT NULL ORDER BY v.stopped_at;
+```
+
+`revision` and `digest` are what the control plane had, `held_version` and `held_digest` what the vault has. The vault's ledger has the same request under `request_id`.
+
+| Code | What it means | What to look at |
+|---|---|---|
+| `vault_ahead`, `scope_stale` | The vault knows a revision that does not exist here | Was the control plane restored from a backup? Then its newest changes are missing here |
+| `vault_behind`, `case_not_registered`, `scope_version_unregistered` | The vault no longer has what it had confirmed | Was the vault restored or made anew under the same name? |
+| `scope_digest_differs`, `scope_conflict` | Both sides have the same revision with different content | Somebody changed one of them outside the application |
+| `scope_revoked` | The vault has revoked the case for good | The control plane never does that. Find out who did. The case stays closed |
+| `not_found` | The vault has this case for another organization | This cannot happen by itself. Do not let it go on |
+
+When the cause is clear and one side was put right, the administrator of the database lets the case go on. The relay then sends every revision again, beginning with the first. The vault confirms those that it has, and refuses again whatever contradicts it, so this cannot overwrite anything there:
+
+```sql
+UPDATE control.vault_cases SET stopped_at=NULL, stopped_code=NULL, tries=0, due_at=now()
+ WHERE case_id='<ID>' AND stopped_at IS NOT NULL;
+```
+
+Write down who let which case go on, when and why: this statement leaves no entry in an audit trail.
+
+**A case that has not stopped and still shows no evidence.** Its newest scope is not confirmed yet, and the relay goes on trying. Each try that failed is on record with its code, also when the vault was too busy to keep a record of its refusal itself:
+
+```sql
+SELECT answered_at, request_id, operation, try, revision, code, custody_id
+  FROM control.vault_case_answers WHERE case_id='<ID>' AND result='failed'
+ ORDER BY answered_at DESC LIMIT 20;
+```
+
+`lock_timeout` means that the vault was busy or is still verifying itself, `vault_unverified` that it cannot show that its records are intact and serves this organization nothing. With `call_ended`, `call_stopped` and `answer_unusable` nobody knows how far the vault came. The next try finds out. A number that is missing under `try` belongs to a try during which the relay was stopped. A daily comparison that worked leaves no row, so a stop just before one does not show here. While the vault does not listen at all, nothing is tried and nothing is written.
+
 ## Addresses that AgentForge uses itself
 
 The web app has pages of its own under `/account`, `/api` and `/auth`, and under `projects/new` in every organization. So no organization and no project can take these addresses. [One file](../../packages/contracts/addresses/reserved.v1.json) lists them for the API and for the web app. A request for one gets 409 `resource.conflict` with the reason `address_reserved`.
@@ -281,7 +325,8 @@ The page about [restoring](control-plane-restore.md#after-restoring-an-older-sta
 1. Before the relay starts, move the file with the anchors to a safe place and keep it. It is the only proof of the entries that are missing now. The relay begins a new file and reports `anchor_differs` with `lines_lost` once. With the former file in place it would report `entry_gone` and anchor nothing.
 2. Look at the staff: roles, suspensions and removed ways to sign in from after the backup are gone. Do again what is missing, starting with suspensions.
 3. Look at open support access, and end what should have ended.
-4. Write down who restored what, when and why, and close the finding with that note.
+4. Where a vault is connected, expect cases that [stop](#cases-on-which-the-evidence-vault-disagrees) with `vault_ahead`: the vault still has the scopes from after the backup. First make the same changes here again, in the same order, then let the cases go on. Where the content differs, the vault answers `scope_conflict`.
+5. Write down who restored what, when and why, and close the finding with that note.
 
 ## What is tested
 
@@ -295,5 +340,6 @@ The page about [restoring](control-plane-restore.md#after-restoring-an-older-sta
 - Verification of an export without the database (`programs.test.ts`).
 - What the console says about the evidence vault in each state, with a made-up vault (`test/integration/vault.test.ts`, `test/administration/overview.test.ts`).
 - An event that is set aside while the event stream is stopped, and released with the statement above (`test/integration/failure.ts`).
+- Every kind of disagreement with a made-up evidence vault, and going on after it (`test/integration/scopes.test.ts`).
 
 Not tested: more than one machine, a file for the anchors on another system, and a recovery by real people with a real key.
