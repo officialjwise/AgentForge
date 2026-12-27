@@ -36,6 +36,7 @@
     "audit:verify": "node services/api-gateway/dist/admin/verify.main.js",
     "contracts:export": "pnpm --filter @agentforge/api-gateway contracts:export",
     "contracts:check": "pnpm --filter @agentforge/api-gateway contracts:check",
+    "evidence:keys": "pnpm -s --filter @agentforge/api-gateway build && node services/api-gateway/dist/vault/keys.main.js",
     "identity:start": "node infrastructure/identity/cli.mjs start",
     "identity:stop": "node infrastructure/identity/cli.mjs stop",
     "identity:restart": "node infrastructure/identity/cli.mjs restart",

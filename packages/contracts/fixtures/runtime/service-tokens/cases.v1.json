@@ -1,0 +1,383 @@
+{
+  "description": "Access tokens of services: what the control plane (services/api-gateway/src/identity/tokens.ts, Phase 3B) and the runtime broker (services/sandbox-manager/internal/auth, Phase 4A) accept. Synthetic. Each test signs the claims itself, with keys named rsa and ec. A case changes the good token: header and set replace or add (a header of null is left out), remove leaves out. accepted is null for a refusal.",
+  "now": 1800000000,
+  "issuer": "https://id.example.test/realms/agentforge",
+  "audience": "forge-runtime",
+  "good": {
+    "exp": 1800000300,
+    "iat": 1800000000,
+    "jti": "trrtcc:0d9c8b7a-6f5e-4d3c-8b2a-190817263544",
+    "iss": "https://id.example.test/realms/agentforge",
+    "aud": "forge-runtime",
+    "sub": "6f1d2c3b-4a59-4687-9c8d-7e6f5a4b3c2d",
+    "typ": "Bearer",
+    "azp": "svc-synthetic-orchestrator",
+    "acr": "1",
+    "scope": "",
+    "client_id": "svc-synthetic-orchestrator",
+    "clientHost": "192.0.2.10",
+    "clientAddress": "192.0.2.10"
+  },
+  "cases": [
+    {
+      "name": "as the provider issues it",
+      "accepted": {
+        "subject": "6f1d2c3b-4a59-4687-9c8d-7e6f5a4b3c2d",
+        "client": "svc-synthetic-orchestrator"
+      }
+    },
+    {
+      "name": "signed with PS256",
+      "algorithm": "PS256",
+      "accepted": {
+        "subject": "6f1d2c3b-4a59-4687-9c8d-7e6f5a4b3c2d",
+        "client": "svc-synthetic-orchestrator"
+      }
+    },
+    {
+      "name": "signed with ES256",
+      "algorithm": "ES256",
+      "accepted": {
+        "subject": "6f1d2c3b-4a59-4687-9c8d-7e6f5a4b3c2d",
+        "client": "svc-synthetic-orchestrator"
+      }
+    },
+    {
+      "name": "for several audiences",
+      "set": {
+        "aud": [
+          "account",
+          "forge-runtime"
+        ]
+      },
+      "accepted": {
+        "subject": "6f1d2c3b-4a59-4687-9c8d-7e6f5a4b3c2d",
+        "client": "svc-synthetic-orchestrator"
+      }
+    },
+    {
+      "name": "without client_id",
+      "remove": [
+        "client_id"
+      ],
+      "accepted": {
+        "subject": "6f1d2c3b-4a59-4687-9c8d-7e6f5a4b3c2d",
+        "client": "svc-synthetic-orchestrator"
+      }
+    },
+    {
+      "name": "without azp",
+      "remove": [
+        "azp"
+      ],
+      "accepted": {
+        "subject": "6f1d2c3b-4a59-4687-9c8d-7e6f5a4b3c2d",
+        "client": "svc-synthetic-orchestrator"
+      }
+    },
+    {
+      "name": "marked in the header",
+      "header": {
+        "typ": "at+jwt"
+      },
+      "remove": [
+        "typ"
+      ],
+      "accepted": {
+        "subject": "6f1d2c3b-4a59-4687-9c8d-7e6f5a4b3c2d",
+        "client": "svc-synthetic-orchestrator"
+      }
+    },
+    {
+      "name": "marked in the header with the long name",
+      "header": {
+        "typ": "application/at+jwt"
+      },
+      "remove": [
+        "typ"
+      ],
+      "accepted": {
+        "subject": "6f1d2c3b-4a59-4687-9c8d-7e6f5a4b3c2d",
+        "client": "svc-synthetic-orchestrator"
+      }
+    },
+    {
+      "name": "expired within the skew",
+      "set": {
+        "exp": 1799999970
+      },
+      "accepted": {
+        "subject": "6f1d2c3b-4a59-4687-9c8d-7e6f5a4b3c2d",
+        "client": "svc-synthetic-orchestrator"
+      }
+    },
+    {
+      "name": "issued by a clock that is a little ahead",
+      "set": {
+        "iat": 1800000030
+      },
+      "accepted": {
+        "subject": "6f1d2c3b-4a59-4687-9c8d-7e6f5a4b3c2d",
+        "client": "svc-synthetic-orchestrator"
+      }
+    },
+    {
+      "name": "roles say nothing and change nothing",
+      "set": {
+        "realm_access": {
+          "roles": [
+            "admin"
+          ]
+        },
+        "tenant_id": "tnt_x"
+      },
+      "accepted": {
+        "subject": "6f1d2c3b-4a59-4687-9c8d-7e6f5a4b3c2d",
+        "client": "svc-synthetic-orchestrator"
+      }
+    },
+    {
+      "name": "signed with RS384",
+      "algorithm": "RS384",
+      "accepted": null
+    },
+    {
+      "name": "with an unknown key",
+      "header": {
+        "kid": "other"
+      },
+      "accepted": null
+    },
+    {
+      "name": "without a key ID",
+      "header": {
+        "kid": null
+      },
+      "accepted": null
+    },
+    {
+      "name": "for the control plane",
+      "set": {
+        "aud": "forge-api"
+      },
+      "accepted": null
+    },
+    {
+      "name": "without an audience",
+      "remove": [
+        "aud"
+      ],
+      "accepted": null
+    },
+    {
+      "name": "from another issuer",
+      "set": {
+        "iss": "https://id.example.test/realms/agentforge-staff"
+      },
+      "accepted": null
+    },
+    {
+      "name": "expired",
+      "set": {
+        "exp": 1799999880
+      },
+      "accepted": null
+    },
+    {
+      "name": "without an end",
+      "remove": [
+        "exp"
+      ],
+      "accepted": null
+    },
+    {
+      "name": "without a time of issue",
+      "remove": [
+        "iat"
+      ],
+      "accepted": null
+    },
+    {
+      "name": "issued in the future",
+      "set": {
+        "iat": 1800000300
+      },
+      "accepted": null
+    },
+    {
+      "name": "not valid yet",
+      "set": {
+        "nbf": 1800000300
+      },
+      "accepted": null
+    },
+    {
+      "name": "an ID token",
+      "set": {
+        "typ": "ID"
+      },
+      "accepted": null
+    },
+    {
+      "name": "a refresh token",
+      "set": {
+        "typ": "Refresh"
+      },
+      "accepted": null
+    },
+    {
+      "name": "marked nowhere",
+      "remove": [
+        "typ"
+      ],
+      "accepted": null
+    },
+    {
+      "name": "with an empty mark",
+      "header": {
+        "typ": "at+jwt"
+      },
+      "set": {
+        "typ": ""
+      },
+      "accepted": null
+    },
+    {
+      "name": "with a nonce",
+      "set": {
+        "nonce": "x"
+      },
+      "accepted": null
+    },
+    {
+      "name": "with an empty nonce",
+      "set": {
+        "nonce": null
+      },
+      "accepted": null
+    },
+    {
+      "name": "a logout token",
+      "set": {
+        "events": {
+          "http://schemas.openid.net/event/backchannel-logout": {}
+        }
+      },
+      "accepted": null
+    },
+    {
+      "name": "without a subject",
+      "remove": [
+        "sub"
+      ],
+      "accepted": null
+    },
+    {
+      "name": "with a subject that is too long",
+      "set": {
+        "sub": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+      },
+      "accepted": null
+    },
+    {
+      "name": "without a client",
+      "remove": [
+        "azp",
+        "client_id"
+      ],
+      "accepted": null
+    },
+    {
+      "name": "with a client that is too long",
+      "remove": [
+        "client_id"
+      ],
+      "set": {
+        "azp": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "accepted": null
+    },
+    {
+      "name": "with two clients",
+      "set": {
+        "client_id": "svc-another"
+      },
+      "accepted": null
+    },
+    {
+      "name": "with an empty client_id",
+      "set": {
+        "client_id": ""
+      },
+      "accepted": null
+    },
+    {
+      "name": "with an azp that is no text",
+      "set": {
+        "azp": 7
+      },
+      "accepted": {
+        "subject": "6f1d2c3b-4a59-4687-9c8d-7e6f5a4b3c2d",
+        "client": "svc-synthetic-orchestrator"
+      }
+    },
+    {
+      "name": "with a long subject that is not ASCII",
+      "set": {
+        "sub": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      },
+      "accepted": {
+        "subject": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+        "client": "svc-synthetic-orchestrator"
+      }
+    },
+    {
+      "name": "with a subject that is too long in UTF-16",
+      "set": {
+        "sub": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+      },
+      "accepted": null
+    },
+    {
+      "name": "with a subject that is no text",
+      "set": {
+        "sub": 7
+      },
+      "accepted": null
+    },
+    {
+      "name": "with a client_id of null",
+      "set": {
+        "client_id": null
+      },
+      "accepted": null
+    },
+    {
+      "name": "with events of null",
+      "set": {
+        "events": null
+      },
+      "accepted": null
+    },
+    {
+      "name": "marked in the header, with a typ of null",
+      "header": {
+        "typ": "at+jwt"
+      },
+      "set": {
+        "typ": null
+      },
+      "accepted": null
+    },
+    {
+      "name": "marked by a claim in upper case",
+      "remove": [
+        "typ"
+      ],
+      "set": {
+        "TYP": "Bearer"
+      },
+      "accepted": null
+    }
+  ]
+}
