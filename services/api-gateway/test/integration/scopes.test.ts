@@ -417,32 +417,48 @@ test("the evidence store hears of every scope", async (t) => {
       f.beyond("UPDATE control.cases SET scope_revision=$2 WHERE id=$1", [bad.id, n]);
     await newest(2);
     const asked = [bad.asked().length, q.asked().length] as const;
+    // On a slow machine its next turn can come before the others are through. So this counts its tries
+    // and looks at how long it has to wait after the last one, by the clock of the database.
+    const clock = async () => (await f.beyond("SELECT now()::text AS at"))[0]!.at as string;
+    const waits = async (since: string) => {
+      const [row] = await f.beyond(
+        `SELECT v.tries,v.stopped_code,c.registered_revision AS confirmed,v.due_at BETWEEN
+ $2::timestamptz+0.75*least(power(2,tries),$3)*interval '1 second'
+ AND now()+least(power(2,tries),$3)*interval '1 second' AS fits
+ FROM control.vault_cases v JOIN control.cases c ON c.id=v.case_id WHERE c.id=$1`,
+        [bad.id, since, worker.retryCap],
+      );
+      const { tries, stopped_code, confirmed, fits } = row!;
+      assert.deepEqual([fits, stopped_code, confirmed], [true, null, 1], JSON.stringify(row));
+      return tries as number;
+    };
     // Its turn comes before the other one's, first when a relay starts and compares everything.
     const next = await relay();
+    let since = await clock();
     await next.settle();
-    assert.equal(next.r.metrics.failed, 1);
-    const state = async () => {
-      const { tries, due, stopped_code, registered_revision } = await bad.row();
-      return [tries, due, stopped_code, registered_revision];
-    };
-    assert.deepEqual(await state(), [1, false, null, 1]);
+    const tries = await waits(since);
+    assert.ok(tries >= 1);
+    assert.equal(next.r.metrics.failed, tries);
     assert.deepEqual([bad.asked().length, q.asked().length], [asked[0], asked[1] + 1]);
-    // Then when both have something to do.
+    // Then when both have something to do. One step for each: after its turn it is behind the other one.
     const { failed } = one.r.metrics;
     await bad.due();
     await q.see([source, "second"]);
-    assert.equal(await one.settle(), 2);
+    since = await clock();
+    assert.equal(await one.r.step(), true);
+    assert.deepEqual([one.r.metrics.failed, await q.confirmed()], [failed + 1, false]);
+    assert.equal(await waits(since), tries + 1);
+    assert.equal(await one.r.step(), true);
     assert.deepEqual([q.versions(), await q.confirmed()], [["1 open", "2 open"], true]);
-    assert.deepEqual(await state(), [2, false, null, 1]);
-    assert.deepEqual([bad.asked().length, one.r.metrics.failed], [asked[0], failed + 1]);
-    // The log names it. The store was not asked, so there is no answer on record.
-    for (const { lines } of [one, next]) {
-      const said = lines.filter((l) => l.includes("evidence.scope_not_prepared"));
-      assert.deepEqual(
-        said.map((l) => JSON.parse(l)).map((l) => [l.case_id, l.error]),
-        [[bad.case_id, "TypeError"]],
-      );
-    }
+    assert.deepEqual([one.r.metrics.failed, bad.asked().length], [failed + 1, asked[0]]);
+    // The log names it each time. The store was not asked, so there is no answer on record.
+    const named = ({ lines }: typeof one) =>
+      lines
+        .filter((l) => l.includes("evidence.scope_not_prepared"))
+        .map((l) => JSON.parse(l))
+        .map((l) => [l.case_id, l.error]);
+    assert.deepEqual(named(next), Array(tries).fill([bad.case_id, "TypeError"]));
+    assert.deepEqual(named(one), [[bad.case_id, "TypeError"]]);
     assert.equal((await bad.told()).length, 1);
     // Once it can be prepared again, everything goes on by itself.
     await newest(1);
