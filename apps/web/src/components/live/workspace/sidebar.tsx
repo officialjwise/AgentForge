@@ -28,7 +28,7 @@ import { useLiveSession, useRead } from "../settings/shared";
 import { signedInName } from "../signed-in";
 
 /**
- * The live workspace's sidebar: Projects, Investigations for those who may read a case, Recent
+ * The live workspace's sidebar: Projects, Investigations for those who may read a case or an old one, Recent
  * activity for those who may read the audit trail, the organization's active projects, and the
  * account menu.
  * Pages that no service provides yet (tasks, agents, plugins and the rest) are not linked here; they
@@ -81,7 +81,7 @@ export function LiveSidebar({
             current={pathname === projects || pathname.startsWith(`${projects}/`)}
             onNavigate={placement.onNavigate}
           />
-          {allows(m, "case.read") ? (
+          {allows(m, "case.read") || allows(m, "case.handover.read") ? (
             <NavItem
               href={cases}
               label="Investigations"

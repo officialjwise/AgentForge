@@ -38,6 +38,7 @@ import {
 } from "@/lib/live-cases";
 import { allows } from "@/lib/live-sections";
 import { describeProblem, type Problem } from "@/lib/problems";
+import { OldCases } from "./old-cases";
 import { usePages } from "./pages";
 import { useLiveOrganization } from "./settings/organization";
 import { Loading, LiveProblem, useNow, useRead } from "./settings/shared";
@@ -99,6 +100,7 @@ export function LiveCases() {
           </PanelBody>
         </Panel>
       )}
+      {allows(m, "case.handover.read") ? <OldCases /> : null}
     </div>
   );
 }

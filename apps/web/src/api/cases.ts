@@ -100,3 +100,82 @@ export function reopenCase(
     }),
   );
 }
+
+/* Old cases ------------------------------------------------------------------------------------ */
+
+/**
+ * Cases that reach back into the time when the organization was somebody's personal workspace.
+ * They are closed to everybody until that person, or an owner once that person is gone, asks for
+ * one and a security administrator who neither asked nor would lead it approves.
+ */
+export type HistoricalCase = components["schemas"]["HistoricalCase"];
+export type CaseHandover = components["schemas"]["CaseHandover"];
+
+export async function listHistoricalCases(
+  client: ApiClient,
+  orgId: string,
+  cursor: string | null = null,
+): Promise<ApiResult<Page<HistoricalCase>>> {
+  return page(
+    await call(client, () =>
+      client.GET("/api/v1/orgs/{org_id}/historical-cases", {
+        params: {
+          path: { org_id: orgId },
+          query: { limit: CASE_PAGE, ...(cursor ? { cursor } : {}) },
+        },
+      }),
+    ),
+  );
+}
+
+/** Who asks for an old case: the person whose workspace it was, or an owner in their place. */
+export type HandoverKind = "handover" | "recovery";
+
+/**
+ * Asks to open an old case for a named lead. It opens nothing by itself. Needs a recent second
+ * factor; `key` is the `Idempotency-Key` of this one request.
+ */
+export function askForHandover(
+  client: ApiClient,
+  orgId: string,
+  caseId: string,
+  kind: HandoverKind,
+  body: { lead_id: string; reason: string },
+  key: string,
+): Promise<ApiResult<CaseHandover>> {
+  const params = {
+    path: { org_id: orgId, case_id: caseId },
+    header: { "Idempotency-Key": key },
+  };
+  return call(client, () =>
+    kind === "handover"
+      ? client.POST("/api/v1/orgs/{org_id}/historical-cases/{case_id}/handovers", { params, body })
+      : client.POST("/api/v1/orgs/{org_id}/historical-cases/{case_id}/recovery", { params, body }),
+  );
+}
+
+/** Approves a handover, or rejects it with a reason. Needs a recent second factor. */
+export function decideHandover(
+  client: ApiClient,
+  orgId: string,
+  caseId: string,
+  handoverId: string,
+  decision: { approve: true } | { approve: false; reason: string },
+  key: string,
+): Promise<ApiResult<CaseHandover>> {
+  const params = {
+    path: { org_id: orgId, case_id: caseId, handover_id: handoverId },
+    header: { "Idempotency-Key": key },
+  };
+  return call(client, () =>
+    decision.approve
+      ? client.POST(
+          "/api/v1/orgs/{org_id}/historical-cases/{case_id}/handovers/{handover_id}/approve",
+          { params },
+        )
+      : client.POST(
+          "/api/v1/orgs/{org_id}/historical-cases/{case_id}/handovers/{handover_id}/reject",
+          { params, body: { reason: decision.reason } },
+        ),
+  );
+}
