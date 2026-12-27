@@ -11,8 +11,8 @@ separation of duty section 5).
 - A staff-only surface on its own origin. Never the customer workspace (`apps/web`), the portal or
   the public website. No import from them, no shared session, cookie, token audience or runtime.
 - Two build modes. The fixture preview (`AF_ADMIN_FIXTURE_PREVIEW=1`) runs on synthetic data and
-  simulated decisions. The integrated build (default) contains no fixture code and shows that staff
-  sign-in is not available until 3C and 3E-4.
+  simulated decisions. The integrated build (default) contains no fixture code. Staff sign in through
+  the administration API, and a page whose data is not connected says so and shows none.
 
 ## Rules
 
@@ -47,6 +47,12 @@ separation of duty section 5).
 - Keep inner components out of render bodies; no `setState` inside effects (React Compiler lint).
 - Screenshots go to the private gallery outside Git, never into the repository.
 
+- Live code (`src/api`, `src/components/live`, `src/components/shell/Frame.tsx`) imports nothing of
+  the preview, the screens or the simulated decisions. What a person may do comes from the API's
+  answers (`can`, `abilities`), never from a rule here; `panelVisible` only lists pages.
+- The server forwards `/admin/v1` and `/support/v1` and nothing else (`config/api-forwarding.ts`).
+  The CSRF token stays in memory. Signing in is a page link, never a request or a prefetch.
+
 ## Before you commit
 
 ```bash
@@ -55,5 +61,6 @@ pnpm --filter @agentforge/admin lint && pnpm --filter @agentforge/admin typechec
 npx prettier --check apps/admin
 # heavy, one at a time, coordinated with the coordinating session (8 GiB Mac):
 pnpm --filter @agentforge/admin build:preview && pnpm --filter @agentforge/admin test:e2e
-pnpm --filter @agentforge/admin build && pnpm --filter @agentforge/admin test:integrated
+AF_ADMIN_API_ORIGIN=http://127.0.0.1:9 AF_ADMIN_SUPPORT_API_ORIGIN=http://127.0.0.1:9 \
+  pnpm --filter @agentforge/admin build && pnpm --filter @agentforge/admin test:integrated
 ```

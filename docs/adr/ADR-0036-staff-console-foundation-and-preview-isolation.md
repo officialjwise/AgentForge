@@ -23,7 +23,7 @@ Phase 3E builds the first staff console in `apps/admin` before its backend exist
 | Mode | Selected by | Contains |
 |---|---|---|
 | Fixture preview | `AF_ADMIN_FIXTURE_PREVIEW=1` | The synthetic dataset, the persona selector (in a "Preview tools" menu), the simulated store and decisions, the authentication walkthroughs |
-| Integrated (default) | anything else | No fixture code. Every route renders "Staff sign-in is not available yet" |
+| Integrated (default) | anything else | No fixture code. Every route rendered "Staff sign-in is not available yet" until 3E-4, which connects sign-in first and then the pages |
 
 - Screens, shell and layouts import preview code only through one module, `@/preview/runtime`. In the integrated build the bundler aliases that module to `src/preview/disabled.ts`, a stub with only type imports that exports the same names, returns empty values and throws when called.
 - The console root and the authentication layout check the build mode before rendering anything else and show the unavailable state in the integrated build. There is no fallback from a failing backend to fixtures.
