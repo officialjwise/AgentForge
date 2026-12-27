@@ -268,8 +268,8 @@ TEST(TimelineTest, TooManyLanesAreRefused) {
   Sensor elsewhere("b", kBootB);
   elsewhere.exec(1, std::nullopt);
   const auto input = input_of(here, elsewhere);
-  EXPECT_FALSE(build_timeline(input, {.max_lanes = 1}));
-  EXPECT_TRUE(build_timeline(input, {.max_lanes = 2}));
+  EXPECT_FALSE(build_timeline(input, {.assume_max_skew_ms = std::nullopt, .max_lanes = 1}));
+  EXPECT_TRUE(build_timeline(input, {.assume_max_skew_ms = std::nullopt, .max_lanes = 2}));
 }
 
 TEST(TimelineTest, TwoStreamsAtTheSameMomentHaveNoOrder) {
@@ -300,7 +300,10 @@ TEST(TimelineTest, NoRecordsGiveAnEmptyTimeline) {
   const auto timeline = timeline_of(input);
   EXPECT_TRUE(timeline.entries.empty());
   EXPECT_TRUE(timeline.undecided.empty());
-  EXPECT_FALSE(build_timeline(input_of(Sensor().records), {.max_records = 0}).value().lanes.size());
+  EXPECT_FALSE(build_timeline(input_of(Sensor().records),
+                              {.assume_max_skew_ms = std::nullopt, .max_records = 0})
+                   .value()
+                   .lanes.size());
 }
 
 /// Random clocks on up to four machines, compared with the plain definition of what is proven.

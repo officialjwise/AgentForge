@@ -125,7 +125,11 @@ class GraphBuilder {
     }
     for (const auto& fact : facts.processes) {
       auto& view =
-          processes_.try_emplace(fact.node_id, ProcessView{.identity = fact}).first->second;
+          processes_
+              .try_emplace(
+                  fact.node_id,
+                  ProcessView{.identity = fact, .task_names = {}, .execs = {}, .exits = {}})
+              .first->second;
       learn_process(record, fact, view);
     }
     if (facts.socket.has_value()) {
