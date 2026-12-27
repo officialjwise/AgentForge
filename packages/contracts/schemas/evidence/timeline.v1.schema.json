@@ -43,9 +43,7 @@
     },
     "assumptions": {
       "type": "object",
-      "required": [
-        "max_skew_ms"
-      ],
+      "required": ["max_skew_ms"],
       "additionalProperties": false,
       "properties": {
         "max_skew_ms": {
@@ -64,10 +62,7 @@
     "notes": {
       "description": "The two limits every reader of a timeline has to know, in words.",
       "type": "object",
-      "required": [
-        "order",
-        "coverage"
-      ],
+      "required": ["order", "coverage"],
       "additionalProperties": false,
       "properties": {
         "order": {
@@ -152,12 +147,7 @@
     },
     "engine": {
       "type": "object",
-      "required": [
-        "name",
-        "version",
-        "mapping_version",
-        "rules_version"
-      ],
+      "required": ["name", "version", "mapping_version", "rules_version"],
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -182,12 +172,7 @@
     "input": {
       "description": "The export this was made from, and what its reader trusted.",
       "type": "object",
-      "required": [
-        "export_id",
-        "export_manifest_hash",
-        "trust_file_hash",
-        "is_redacted"
-      ],
+      "required": ["export_id", "export_manifest_hash", "trust_file_hash", "is_redacted"],
       "additionalProperties": false,
       "properties": {
         "export_id": {
@@ -208,39 +193,24 @@
     "verification": {
       "description": "What the verifier said about the whole export. A document is made for every verdict: with fail, the records that failed are left out and listed.",
       "type": "object",
-      "required": [
-        "verdict",
-        "findings"
-      ],
+      "required": ["verdict", "findings"],
       "additionalProperties": false,
       "properties": {
         "verdict": {
           "type": "string",
-          "enum": [
-            "pass",
-            "fail",
-            "incomplete"
-          ]
+          "enum": ["pass", "fail", "incomplete"]
         },
         "findings": {
           "description": "How often the verification gave each reason that is not verified. The report itself has the details.",
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "status",
-              "reason",
-              "count"
-            ],
+            "required": ["status", "reason", "count"],
             "additionalProperties": false,
             "properties": {
               "status": {
                 "type": "string",
-                "enum": [
-                  "warning",
-                  "unverifiable",
-                  "failed"
-                ]
+                "enum": ["warning", "unverifiable", "failed"]
               },
               "reason": {
                 "$ref": "#/$defs/snake_name"
@@ -256,11 +226,7 @@
     "records": {
       "description": "Records of the export by how far they can be relied on. verified: the signature of the batch, the place in it and everything derived from the record are good. unverifiable: nothing contradicts it and something could not be checked. excluded: a check failed; the record supports nothing.",
       "type": "object",
-      "required": [
-        "verified",
-        "unverifiable",
-        "excluded"
-      ],
+      "required": ["verified", "unverifiable", "excluded"],
       "additionalProperties": false,
       "properties": {
         "verified": {
@@ -288,11 +254,7 @@
     "interval": {
       "description": "A side that is null has no bound. A missing bound is never read as no error.",
       "type": "object",
-      "required": [
-        "from_utc",
-        "to_utc",
-        "basis"
-      ],
+      "required": ["from_utc", "to_utc", "basis"],
       "additionalProperties": false,
       "properties": {
         "from_utc": {
@@ -318,12 +280,7 @@
         "basis": {
           "description": "event_time: when it happened, by the source. observed_time: when the source observed it, which gives the latest moment only. assumed_skew: a distance from the stated time that the reader assumed. none: no time, or no bound on its error.",
           "type": "string",
-          "enum": [
-            "none",
-            "event_time",
-            "observed_time",
-            "assumed_skew"
-          ]
+          "enum": ["none", "event_time", "observed_time", "assumed_skew"]
         }
       }
     },
@@ -385,11 +342,7 @@
         "standing": {
           "description": "Of the records this was told from. The gaps and silences of a stream are told from its verified records alone when it has any.",
           "type": "string",
-          "enum": [
-            "verified",
-            "unverifiable",
-            "excluded"
-          ]
+          "enum": ["verified", "unverifiable", "excluded"]
         },
         "details": {
           "description": "By type. gap and stream_start_missing, each a number of records: missing; declared_lost, which the collector signed; outside_export, which is the statement of the vault under its export key; unexplained, the rest of missing; unverifiable_at_hand, the part of missing for which there is a record that could not be verified. Such a record explains nothing, so unexplained counts it too.",
@@ -424,18 +377,12 @@
         "ordered_by": {
           "description": "monotonic_time: the clock of one collector on one boot. nothing: records of one stream without that clock. Their numbers say in which order the source numbered them, which is no order in time.",
           "type": "string",
-          "enum": [
-            "monotonic_time",
-            "nothing"
-          ]
+          "enum": ["monotonic_time", "nothing"]
         },
         "standing": {
           "description": "Of all entries of the lane. Verified records share no lane with others, so these move no bound of a verified one.",
           "type": "string",
-          "enum": [
-            "verified",
-            "unverifiable"
-          ]
+          "enum": ["verified", "unverifiable"]
         },
         "collector_id": {
           "oneOf": [
@@ -527,10 +474,7 @@
         },
         "standing": {
           "type": "string",
-          "enum": [
-            "verified",
-            "unverifiable"
-          ]
+          "enum": ["verified", "unverifiable"]
         },
         "is_redacted": {
           "type": "boolean"
@@ -551,57 +495,32 @@
         "about": {
           "description": "In the words of the event, which its source chose.",
           "type": "object",
-          "required": [
-            "operation",
-            "process",
-            "object",
-            "new_object",
-            "result",
-            "source_kind"
-          ],
+          "required": ["operation", "process", "object", "new_object", "result", "source_kind"],
           "additionalProperties": false,
           "properties": {
             "operation": {
-              "type": [
-                "string",
-                "null"
-              ],
+              "type": ["string", "null"],
               "maxLength": 256
             },
             "process": {
               "description": "The ID of the process in the graph.",
-              "type": [
-                "string",
-                "null"
-              ],
+              "type": ["string", "null"],
               "maxLength": 4096
             },
             "object": {
-              "type": [
-                "string",
-                "null"
-              ],
+              "type": ["string", "null"],
               "maxLength": 4096
             },
             "new_object": {
-              "type": [
-                "string",
-                "null"
-              ],
+              "type": ["string", "null"],
               "maxLength": 4096
             },
             "result": {
-              "type": [
-                "string",
-                "null"
-              ],
+              "type": ["string", "null"],
               "maxLength": 256
             },
             "source_kind": {
-              "type": [
-                "string",
-                "null"
-              ],
+              "type": ["string", "null"],
               "maxLength": 256
             }
           }
@@ -655,11 +574,7 @@
     },
     "part": {
       "type": "object",
-      "required": [
-        "first",
-        "last",
-        "reason"
-      ],
+      "required": ["first", "last", "reason"],
       "additionalProperties": false,
       "properties": {
         "first": {
@@ -670,10 +585,7 @@
         },
         "reason": {
           "type": "string",
-          "enum": [
-            "intervals_overlap",
-            "no_bound"
-          ]
+          "enum": ["intervals_overlap", "no_bound"]
         }
       }
     }

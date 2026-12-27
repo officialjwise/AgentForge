@@ -56,10 +56,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": [
-          "reason",
-          "evidence_ids"
-        ],
+        "required": ["reason", "evidence_ids"],
         "additionalProperties": false,
         "properties": {
           "reason": {
@@ -121,12 +118,7 @@
     },
     "engine": {
       "type": "object",
-      "required": [
-        "name",
-        "version",
-        "mapping_version",
-        "rules_version"
-      ],
+      "required": ["name", "version", "mapping_version", "rules_version"],
       "additionalProperties": false,
       "properties": {
         "name": {
@@ -151,12 +143,7 @@
     "input": {
       "description": "The export this was made from, and what its reader trusted.",
       "type": "object",
-      "required": [
-        "export_id",
-        "export_manifest_hash",
-        "trust_file_hash",
-        "is_redacted"
-      ],
+      "required": ["export_id", "export_manifest_hash", "trust_file_hash", "is_redacted"],
       "additionalProperties": false,
       "properties": {
         "export_id": {
@@ -177,39 +164,24 @@
     "verification": {
       "description": "What the verifier said about the whole export. A document is made for every verdict: with fail, the records that failed are left out and listed.",
       "type": "object",
-      "required": [
-        "verdict",
-        "findings"
-      ],
+      "required": ["verdict", "findings"],
       "additionalProperties": false,
       "properties": {
         "verdict": {
           "type": "string",
-          "enum": [
-            "pass",
-            "fail",
-            "incomplete"
-          ]
+          "enum": ["pass", "fail", "incomplete"]
         },
         "findings": {
           "description": "How often the verification gave each reason that is not verified. The report itself has the details.",
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "status",
-              "reason",
-              "count"
-            ],
+            "required": ["status", "reason", "count"],
             "additionalProperties": false,
             "properties": {
               "status": {
                 "type": "string",
-                "enum": [
-                  "warning",
-                  "unverifiable",
-                  "failed"
-                ]
+                "enum": ["warning", "unverifiable", "failed"]
               },
               "reason": {
                 "$ref": "#/$defs/snake_name"
@@ -225,11 +197,7 @@
     "records": {
       "description": "Records of the export by how far they can be relied on. verified: the signature of the batch, the place in it and everything derived from the record are good. unverifiable: nothing contradicts it and something could not be checked. excluded: a check failed; the record supports nothing.",
       "type": "object",
-      "required": [
-        "verified",
-        "unverifiable",
-        "excluded"
-      ],
+      "required": ["verified", "unverifiable", "excluded"],
       "additionalProperties": false,
       "properties": {
         "verified": {
@@ -257,11 +225,7 @@
     "interval": {
       "description": "A side that is null has no bound. A missing bound is never read as no error.",
       "type": "object",
-      "required": [
-        "from_utc",
-        "to_utc",
-        "basis"
-      ],
+      "required": ["from_utc", "to_utc", "basis"],
       "additionalProperties": false,
       "properties": {
         "from_utc": {
@@ -287,12 +251,7 @@
         "basis": {
           "description": "event_time: when it happened, by the source. observed_time: when the source observed it, which gives the latest moment only. assumed_skew: a distance from the stated time that the reader assumed. none: no time, or no bound on its error.",
           "type": "string",
-          "enum": [
-            "none",
-            "event_time",
-            "observed_time",
-            "assumed_skew"
-          ]
+          "enum": ["none", "event_time", "observed_time", "assumed_skew"]
         }
       }
     },
@@ -354,11 +313,7 @@
         "standing": {
           "description": "Of the records this was told from. The gaps and silences of a stream are told from its verified records alone when it has any.",
           "type": "string",
-          "enum": [
-            "verified",
-            "unverifiable",
-            "excluded"
-          ]
+          "enum": ["verified", "unverifiable", "excluded"]
         },
         "details": {
           "description": "By type. gap and stream_start_missing, each a number of records: missing; declared_lost, which the collector signed; outside_export, which is the statement of the vault under its export key; unexplained, the rest of missing; unverifiable_at_hand, the part of missing for which there is a record that could not be verified. Such a record explains nothing, so unexplained counts it too.",
@@ -374,13 +329,7 @@
     },
     "node": {
       "type": "object",
-      "required": [
-        "id",
-        "kind",
-        "type",
-        "is_verified",
-        "attributes"
-      ],
+      "required": ["id", "kind", "type", "is_verified", "attributes"],
       "additionalProperties": false,
       "properties": {
         "id": {
@@ -389,11 +338,7 @@
         "kind": {
           "description": "The three kinds of W3C PROV.",
           "type": "string",
-          "enum": [
-            "entity",
-            "activity",
-            "agent"
-          ]
+          "enum": ["entity", "activity", "agent"]
         },
         "type": {
           "type": "string",
@@ -609,28 +554,15 @@
         "status": {
           "description": "observed: verified records state the relation. corroborated: independent verified sources state it. inferred: a rule concludes it, or only records that could not be verified state it. unknown: it is named, and the evidence at hand does not show it. Closeness in time is never a reason for a relation.",
           "type": "string",
-          "enum": [
-            "observed",
-            "corroborated",
-            "inferred",
-            "unknown"
-          ]
+          "enum": ["observed", "corroborated", "inferred", "unknown"]
         },
         "confidence": {
           "type": "string",
-          "enum": [
-            "high",
-            "medium",
-            "low",
-            "none"
-          ]
+          "enum": ["high", "medium", "low", "none"]
         },
         "method": {
           "type": "object",
-          "required": [
-            "name",
-            "version"
-          ],
+          "required": ["name", "version"],
           "additionalProperties": false,
           "properties": {
             "name": {
@@ -669,10 +601,7 @@
           "oneOf": [
             {
               "type": "object",
-              "required": [
-                "first",
-                "last"
-              ],
+              "required": ["first", "last"],
               "additionalProperties": false,
               "properties": {
                 "first": {
@@ -722,10 +651,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "name",
-              "is_verified"
-            ],
+            "required": ["name", "is_verified"],
             "additionalProperties": false,
             "properties": {
               "name": {
@@ -742,10 +668,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "evidence_id",
-              "is_verified"
-            ],
+            "required": ["evidence_id", "is_verified"],
             "additionalProperties": false,
             "properties": {
               "evidence_id": {
@@ -761,11 +684,7 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "evidence_id",
-              "is_verified",
-              "raw_exit_code"
-            ],
+            "required": ["evidence_id", "is_verified", "raw_exit_code"],
             "additionalProperties": false,
             "properties": {
               "evidence_id": {
@@ -775,10 +694,7 @@
                 "$ref": "#/$defs/is_verified"
               },
               "raw_exit_code": {
-                "type": [
-                  "integer",
-                  "null"
-                ]
+                "type": ["integer", "null"]
               }
             }
           }
@@ -791,38 +707,23 @@
     },
     "file_attributes": {
       "type": "object",
-      "required": [
-        "requested_path",
-        "path_redaction",
-        "is_truncated",
-        "relative_to",
-        "is_shared"
-      ],
+      "required": ["requested_path", "path_redaction", "is_truncated", "relative_to", "is_shared"],
       "additionalProperties": false,
       "properties": {
         "requested_path": {
           "description": "The path as the program asked for it, not the file behind it.",
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "maxLength": 4096
         },
         "path_redaction": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "maxLength": 64
         },
         "is_truncated": {
           "type": "boolean"
         },
         "relative_to": {
-          "type": [
-            "string",
-            "null"
-          ],
+          "type": ["string", "null"],
           "maxLength": 64
         },
         "is_shared": {
@@ -833,12 +734,7 @@
     },
     "network_endpoint_attributes": {
       "type": "object",
-      "required": [
-        "protocol",
-        "address",
-        "port",
-        "address_scope"
-      ],
+      "required": ["protocol", "address", "port", "address_scope"],
       "additionalProperties": false,
       "properties": {
         "protocol": {
@@ -862,11 +758,7 @@
     },
     "evidence_record_attributes": {
       "type": "object",
-      "required": [
-        "event_type",
-        "standing",
-        "is_redacted"
-      ],
+      "required": ["event_type", "standing", "is_redacted"],
       "additionalProperties": false,
       "properties": {
         "event_type": {
@@ -875,10 +767,7 @@
         },
         "standing": {
           "type": "string",
-          "enum": [
-            "verified",
-            "unverifiable"
-          ]
+          "enum": ["verified", "unverifiable"]
         },
         "is_redacted": {
           "type": "boolean"
@@ -893,10 +782,7 @@
     },
     "workload_attributes": {
       "type": "object",
-      "required": [
-        "collector_id",
-        "workload_id"
-      ],
+      "required": ["collector_id", "workload_id"],
       "additionalProperties": false,
       "properties": {
         "collector_id": {
@@ -910,10 +796,7 @@
     },
     "user_attributes": {
       "type": "object",
-      "required": [
-        "boot_id",
-        "uid"
-      ],
+      "required": ["boot_id", "uid"],
       "additionalProperties": false,
       "properties": {
         "boot_id": {
@@ -927,9 +810,7 @@
     },
     "collector_attributes": {
       "type": "object",
-      "required": [
-        "collector_id"
-      ],
+      "required": ["collector_id"],
       "additionalProperties": false,
       "properties": {
         "collector_id": {
