@@ -1,6 +1,7 @@
 "use client";
 
 import { LogOut } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Alert, Avatar, Badge, Button, SelectField, TextField } from "@agentforge/ui/react";
 import {
@@ -24,6 +25,7 @@ import { describeProblem, type Problem } from "@/lib/problems";
 import { ORG_ROLE_LABELS } from "@/lib/roles";
 import { UNSAFE_TEXT } from "@/lib/text-rules";
 import { timeZoneOptions } from "@/lib/time-zones";
+import { useCurrentLiveOrganization } from "./organization";
 import {
   AccountActionBanner,
   AccountActionLink,
@@ -293,11 +295,26 @@ function IdentityRows({ me }: { me: Me }) {
 
 /* Organizations and invitations -------------------------------------------------------------- */
 
+/** Where to go after leaving the organization whose page is open: its pages no longer open. */
+export const AFTER_LEAVING_CURRENT = "/auth/select-organization";
+
 function OrganizationsGroup() {
   const [orgs, reloadOrgs] = useRead(() => listMyOrganizations(apiClient()));
   const [invites, reloadInvites] = useRead(() => listMyInvitations(apiClient()));
   const [joined, setJoined] = useState<string | null>(null);
+  const [left, setLeft] = useState<string | null>(null);
+  const current = useCurrentLiveOrganization();
+  const router = useRouter();
   const now = useNow();
+  const onLeft = (m: Membership) => {
+    if (current?.id === m.id) {
+      router.replace(AFTER_LEAVING_CURRENT);
+      return;
+    }
+    setJoined(null);
+    setLeft(m.name);
+    reloadOrgs();
+  };
   return (
     <SettingsGroup
       id="organizations"
@@ -309,6 +326,11 @@ function OrganizationsGroup() {
           It is now in your list of organizations.
         </Alert>
       ) : null}
+      {left ? (
+        <Alert tone="success" title={`You left ${left}`}>
+          It is no longer in your list. An owner has to invite you again to return.
+        </Alert>
+      ) : null}
       {orgs.state === "loading" ? (
         <Loading what="your organizations" />
       ) : orgs.state === "failed" ? (
@@ -318,7 +340,7 @@ function OrganizationsGroup() {
       ) : (
         <ul className="sd-list">
           {orgs.data.data.map((m) => (
-            <OrganizationRow key={m.id} membership={m} now={now} onLeft={reloadOrgs} />
+            <OrganizationRow key={m.id} membership={m} now={now} onLeft={() => onLeft(m)} />
           ))}
         </ul>
       )}
@@ -347,6 +369,7 @@ function OrganizationsGroup() {
               now={now}
               onAnswered={(accepted) => {
                 if (accepted) {
+                  setLeft(null);
                   setJoined(i.organization_name);
                   reloadOrgs();
                 }

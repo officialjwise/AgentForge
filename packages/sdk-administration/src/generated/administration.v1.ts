@@ -1300,7 +1300,7 @@ export interface paths {
     };
     /**
      * See whether evidence is kept
-     * @description About the working of the evidence store, never about its content. No store is connected yet, so everything that it would have to say is null. Until then the platform's own records wait here.
+     * @description About the working of the evidence store, never about its content or about who asked for it. Everything that is not known is null, and without a store that is all of it. The platform's own records wait here until a store takes them.
      */
     get: operations["getEvidenceHealth"];
     put?: never;
@@ -2710,6 +2710,8 @@ export interface components {
         ingestion_lag: number | null;
         last_verified_at: string | null;
         coverage: number | null;
+        unverified?: number | null;
+        unanswered_last_day?: number | null;
       };
       submissions: {
         waiting: number;

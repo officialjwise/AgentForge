@@ -24,6 +24,45 @@ releasable artifacts exist; until then entries are grouped by phase.
 - Tested on macOS arm64, and on Linux x86-64 in the hosted jobs. The provenance graph, the timeline and the end-to-end run in the lab are not
   part of this. What ran and what did not: [the evidence record](docs/evidence/phase-2c/README.md).
 
+### Phase 3D-4, sixteenth slice: leaving an organization in the live app
+
+- Settings → Account's Leave now says "You left <name>" once the server has agreed. Before, the row
+  only disappeared. An owner has to invite the person again for them to return.
+- Leaving the organization whose page is open behind the Settings dialog goes to the organization
+  choice, because that page can no longer be read.
+- The leave action is now tested: the question before anything is sent, the request, the last
+  owner's refusal and the personal workspace, which has no Leave.
+
+### The file of an approved export belongs to the Phase 2C gate
+
+- Prompts 03, 04 and 02c and the register (DC-EVD-035) say that the file of an approved evidence
+  export is checked at the Phase 2C gate, because it needs that phase's export primitive and offline
+  verifier. Asking for an export and the approval by a different person stay in the Phase 3 gate.
+- Nothing changes in the API: it makes no export file, and a test shows it. Documents only.
+
+### The staff can see how the evidence vault is (2026-12-26)
+
+- `getEvidenceHealth` and the list of services now say whether the evidence vault is `working`,
+  `degraded` or `down`, instead of `not_connected` in every case. Two new members in the answer:
+  how many organizations nobody has verified lately, and how many questions about evidence got no
+  answer in the last 24 hours. No organization, case or person is named.
+- **No real vault is connected**, and without one the answer is `not_connected` as before. Tested with
+  a made-up vault. Migration 0026.
+
+### Phase 3D-4, fifteenth slice: pages that are not available yet, in the live app
+
+- The preview has workspace pages at seventeen addresses that no service provides yet: tasks,
+  conversations, agents, artifacts, plugins, repositories, code changes, reviews, tests,
+  environments, findings, investigations, evidence, timeline, deployments, logs and monitoring. In
+  the live app each now opens in the organization's frame with "Not available yet". The page says
+  what it will show and what has to be connected first, and links to Projects. It has no sample
+  rows and no control that would do nothing.
+- Evidence, investigations and timeline wait for the evidence vault's connection. Until then they
+  show nothing from the vault, not even an empty list. Environments points to each project's own
+  environments, which work now.
+- Records below these addresses (a task, an evidence item) and any other address stay not found.
+  The sidebar still links only the pages that work.
+
 ### Phase 3D-4, fourteenth slice: Recent activity in the live app
 
 - `/{org}/activity` shows the organization's audit trail, newest first, to a role with
