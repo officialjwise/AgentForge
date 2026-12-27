@@ -39,7 +39,7 @@ CREATE TABLE control.vault_case_answers (
  vault_id text NOT NULL,
  operation text NOT NULL CHECK (operation IN ('case_scope.register','case_scope.get')),
  -- The number of the try since both sides last agreed. Where one is missing before the next, the process
- -- was stopped before it could write down how that try ended.
+ -- was stopped before it could write down how that try ended, or could not prepare it. Then its log says so.
  try integer NOT NULL CHECK (try>=1),
  -- The revision that this side sent, or held when it asked, and its digest.
  revision integer NOT NULL,

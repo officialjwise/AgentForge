@@ -301,7 +301,7 @@ SELECT answered_at, request_id, operation, try, revision, code, custody_id
  ORDER BY answered_at DESC LIMIT 20;
 ```
 
-`lock_timeout` means that the vault was busy or is still verifying itself, `vault_unverified` that it cannot show that its records are intact and serves this organization nothing. With `call_ended`, `call_stopped` and `answer_unusable` nobody knows how far the vault came. The next try finds out. A number that is missing under `try` belongs to a try during which the relay was stopped. A daily comparison that worked leaves no row, so a stop just before one does not show here. While the vault does not listen at all, nothing is tried and nothing is written.
+`lock_timeout` means that the vault was busy or is still verifying itself, `vault_unverified` that it cannot show that its records are intact and serves this organization nothing. With `call_ended`, `call_stopped` and `answer_unusable` nobody knows how far the vault came. The next try finds out. A number that is missing under `try` belongs to a try during which the relay was stopped, or to one that it could not prepare. For the second kind it logs `evidence.scope_not_prepared` with the case and the place in the program. That is a mistake in the program or in the database, not at the vault. The case waits longer each time, and the others go on. A daily comparison that worked leaves no row, so a stop just before one does not show here. While the vault does not listen at all, nothing is tried and nothing is written.
 
 ## Addresses that AgentForge uses itself
 

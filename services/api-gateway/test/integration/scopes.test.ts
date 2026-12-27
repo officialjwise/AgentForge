@@ -408,6 +408,48 @@ test("the evidence store hears of every scope", async (t) => {
     assert.deepEqual(tried(await q.told()), [[1, "failed", "lock_timeout", null]]);
     assert.equal((await q.row()).stopped_code, "drill");
   });
+  await t.test("a case that cannot be prepared waits, and holds up nobody else's", async () => {
+    const bad = await office(f, v),
+      q = await office(f, v);
+    await one.settle();
+    // Nothing that people can do leads here: the case names a revision of its scope that is not there.
+    const newest = (n: number) =>
+      f.beyond("UPDATE control.cases SET scope_revision=$2 WHERE id=$1", [bad.id, n]);
+    await newest(2);
+    const asked = [bad.asked().length, q.asked().length] as const;
+    // Its turn comes before the other one's, first when a relay starts and compares everything.
+    const next = await relay();
+    await next.settle();
+    assert.equal(next.r.metrics.failed, 1);
+    const state = async () => {
+      const { tries, due, stopped_code, registered_revision } = await bad.row();
+      return [tries, due, stopped_code, registered_revision];
+    };
+    assert.deepEqual(await state(), [1, false, null, 1]);
+    assert.deepEqual([bad.asked().length, q.asked().length], [asked[0], asked[1] + 1]);
+    // Then when both have something to do.
+    const { failed } = one.r.metrics;
+    await bad.due();
+    await q.see([source, "second"]);
+    assert.equal(await one.settle(), 2);
+    assert.deepEqual([q.versions(), await q.confirmed()], [["1 open", "2 open"], true]);
+    assert.deepEqual(await state(), [2, false, null, 1]);
+    assert.deepEqual([bad.asked().length, one.r.metrics.failed], [asked[0], failed + 1]);
+    // The log names it. The store was not asked, so there is no answer on record.
+    for (const { lines } of [one, next]) {
+      const said = lines.filter((l) => l.includes("evidence.scope_not_prepared"));
+      assert.deepEqual(
+        said.map((l) => JSON.parse(l)).map((l) => [l.case_id, l.error]),
+        [[bad.case_id, "TypeError"]],
+      );
+    }
+    assert.equal((await bad.told()).length, 1);
+    // Once it can be prepared again, everything goes on by itself.
+    await newest(1);
+    await bad.due();
+    assert.equal(await one.settle(), 1);
+    assert.deepEqual([await bad.confirmed(), (await bad.row()).tries], [true, 0]);
+  });
   await t.test("both sides are compared at the start and once a day", async () => {
     const q = await office(f, v);
     await one.settle();

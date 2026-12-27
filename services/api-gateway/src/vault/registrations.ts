@@ -5,6 +5,7 @@
 // is for a person to decide.
 import type { Pool, PoolClient } from "pg";
 import type { Logger } from "pino";
+import { trace } from "../common/errors/problem";
 import { external, uuid } from "../common/ids";
 import { retrySeconds } from "../common/retry";
 import type { Config } from "../config/config";
@@ -106,7 +107,18 @@ export class Registrations {
     if (!this.vault.listens) return false;
     const of = await this.next();
     if (!of) return false;
-    const task = await this.within(of, (tx) => this.begin(tx, of));
+    let task: Task | undefined;
+    try {
+      task = await this.within(of, (tx) => this.begin(tx, of));
+    } catch (e) {
+      // Its try was undone with the rest. Without a pause it would come first again every time, and no
+      // other case would ever be next. If the database is away, this fails as well.
+      await this.within(of, (tx) => this.postpone(tx, of));
+      this.metrics.failed++;
+      const case_id = external("case", of.id);
+      this.log.error({ event: "evidence.scope_not_prepared", case_id, ...trace(e) });
+      return true;
+    }
     // Somebody else was faster.
     if (!task) return true;
     const outcome = await this.ask(task),
@@ -152,15 +164,29 @@ export class Registrations {
     );
     return rows[0]!;
   }
-  private async begin(tx: PoolClient, of: Of): Promise<Task | undefined> {
-    const { newest, confirmed: before } = await this.lock(tx, of);
+  // Counts a try and keeps everybody else away from the case meanwhile. Nothing if somebody was faster.
+  private async take(tx: PoolClient, { id }: Of) {
     const { rows } = await tx.query<{ vault_id: string | null; tries: number }>(
       `UPDATE control.vault_cases SET tries=tries+1,due_at=now()+$2::interval
  WHERE case_id=$1 AND stopped_at IS NULL AND (due_at<=now() OR (tries=0 AND compared_at<$3))
  RETURNING vault_id,tries`,
-      [of.id, lease, this.since],
+      [id, lease, this.since],
     );
-    const [row] = rows;
+    return rows[0];
+  }
+  private async pause(tx: PoolClient, { id }: Of, tries: number) {
+    await tx.query(
+      "UPDATE control.vault_cases SET due_at=now()+$2*interval '1 second' WHERE case_id=$1",
+      [id, retrySeconds(tries, this.cfg.retryCap)],
+    );
+  }
+  private async postpone(tx: PoolClient, of: Of) {
+    const row = await this.take(tx, of);
+    if (row) await this.pause(tx, of, row.tries);
+  }
+  private async begin(tx: PoolClient, of: Of): Promise<Task | undefined> {
+    const { newest, confirmed: before } = await this.lock(tx, of);
+    const row = await this.take(tx, of);
     if (!row) return;
     const same = row.vault_id === this.vault.id;
     if (!same) {
@@ -237,10 +263,7 @@ export class Registrations {
     if (stopped || vault_id !== this.vault.id) return "late";
     if (answer.failed) {
       // The store takes the same revision twice, so asking again does no harm.
-      await tx.query(
-        "UPDATE control.vault_cases SET due_at=now()+$2*interval '1 second' WHERE case_id=$1",
-        [task.id, retrySeconds(task.tries, this.cfg.retryCap)],
-      );
+      await this.pause(tx, task, task.tries);
       return "failed";
     }
     const { held } = answer,

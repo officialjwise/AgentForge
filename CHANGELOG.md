@@ -17,6 +17,8 @@ releasable artifacts exist; until then entries are grouped by phase.
   says how a person goes on.
 - Each try that the vault refused, or whose end nobody knows, stays on record with its number and its code,
   also when the vault has no record of it.
+- A case for which the relay cannot prepare a request waits, longer each time, and holds up no other one. The
+  log has `evidence.scope_not_prepared`.
 - Two new settings, `EVIDENCE_RELAY_SERVICE_ID` and `EVIDENCE_RELAY_KEY_FILE`; the relay now reads the
   other `EVIDENCE_*` settings of the vault too. Migration 0027.
 

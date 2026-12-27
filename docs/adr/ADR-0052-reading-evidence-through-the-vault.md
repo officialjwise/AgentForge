@@ -69,7 +69,7 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 
 18. **Nothing is repaired by the program.** Which side is right is for a person to find out. A program that sends its own version again would cover up that somebody changed the other one. [How a person goes on](../operations/control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees) is on the operations page.
 
-19. **A try that was not dealt with is made again**, later each time and without an end, because the vault takes the same revision twice. Each one stays on record here with its number and its code, because the vault keeps no record of a call that it refused with `lock_timeout`. If the relay is stopped before it has written that down, the number of the try is missing. While nobody listens, none is counted. When the settings name another vault, everything that the former one confirmed is void, and the new one hears each case from its first revision.
+19. **A try that was not dealt with is made again**, later each time and without an end, because the vault takes the same revision twice. Each one stays on record here with its number and its code, because the vault keeps no record of a call that it refused with `lock_timeout`. If the relay is stopped before it has written that down, the number of the try is missing. A case for which the relay cannot even prepare a request waits in the same way, so it never holds up the others; then the number is missing too, and the log says why. While nobody listens, none is counted. When the settings name another vault, everything that the former one confirmed is void, and the new one hears each case from its first revision.
 
 ## Alternatives considered
 
@@ -106,6 +106,7 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 - When the third try fails too, the vault's ledger keeps a release without an end from the API. The vault's own recovery closes such a release as not known, and the API's record shows the three tries.
 - **After each change of a scope a case shows no evidence for a moment**, and as long as the vault or the relay is away. That is the price of decision 14.
 - While the vault listens and goes on refusing, each case that waits writes one row for each try: with a longest pause of 5 minutes (`RETRY_CAP_S`) up to 384 a day. Nothing removes them yet.
+- One relay asks about one case after the other, for all organizations together. Many changes in one organization delay the new scopes of the others, and nothing is read for their cases until then. This was not measured (DC-EVD-039 in the [register](../planning/deferred-capabilities.md)).
 - A case that has stopped stays closed until a person looks at it. There is no page and no command for it yet, only the log and a statement for the administrator of the database, which leaves no entry in an audit trail.
 - For the first registration of a case the vault checks that no other organization has the same case ID. With many organizations that takes longer; it was not measured.
 - The made-up vault behaves as its author understood the contract. Only reads from the real process can show a common misunderstanding.
