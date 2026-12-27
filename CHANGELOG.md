@@ -6,6 +6,18 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, seventeenth slice: Investigations in the live app
+
+- `/{org}/investigations` lists the cases a person may read, from the API, with their own role in
+  each. It was "Not available yet" before. The sidebar links it for people who may read a case.
+- A case shows its scope (purpose, evidence sources, period, records) and the people in it. A case
+  that does not exist and one the person may not read give the same answer.
+- A closed case can be reopened by those the API allows, with a reason. A second factor and a plan
+  without room are explained.
+- Evidence, the timeline and custody still wait for the evidence vault. The page says so, says that
+  this does not mean there is none, and sends no request for them.
+- Opening, renaming and closing a case, changing its scope and its people are not in the app yet.
+
 ### Phase 3D-4, sixteenth slice: leaving an organization in the live app
 
 - Settings → Account's Leave now says "You left <name>" once the server has agreed. Before, the row
