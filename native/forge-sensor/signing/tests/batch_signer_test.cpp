@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -325,9 +326,14 @@ TEST_F(BatchSignerTest, TheStateOfAnotherSourceIsRefused) {
   ASSERT_TRUE(begin(1));
   expect_signed(1, 1);
   signer_.reset();
-  EXPECT_FALSE(BatchSigner::open(
-      store_, {.collector_id = "col-2", .source_id = "col-2", .source_type = "forge_sensor"},
-      random_, ids_));
+  EXPECT_FALSE(BatchSigner::open(store_,
+                                 {.collector_id = "col-2",
+                                  .source_id = "col-2",
+                                  .source_type = "forge_sensor",
+                                  .collector_version = std::nullopt,
+                                  .collector_binary_digest = std::nullopt,
+                                  .config_version = std::nullopt},
+                                 random_, ids_));
 }
 
 }  // namespace

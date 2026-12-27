@@ -38,7 +38,7 @@ An independent review by reading then found gaps in the verifier and in the sign
 
 The three tests were written after the first run and had never run: `ATimeChangedInOneLedgerIsReported`, `ASilentCollectorIsReported` and `AnOriginalIsNotWithheldForNothing`. By reading, the fault is in the tests: a change of 30 seconds where the verifier allows a minute, a collector that had never sent a heartbeat, and a wrong number of batches in a manifest that the test signs itself. The tests and the six findings were corrected in `2caed45a`.
 
-**Third run: PASS**, 2026-12-26 from 08:39Z to 08:47Z, on the committed code, `d507e95f`. Later commits of this branch change documents, and three lines in tests after the first hosted run (section 5). The merge of main `a7f7df47` brought no change under `native/` or `packages/`. The Mac was on mains power and did not sleep. The build continued from that of the second run, so only the changed files were compiled.
+**Third run: PASS**, 2026-12-26 from 08:39Z to 08:47Z, on the committed code, `d507e95f`. Later commits of this branch change documents, and five test files after the first hosted run (section 5). The merge of main `a7f7df47` brought no change under `native/` or `packages/`. The Mac was on mains power and did not sleep. The build continued from that of the second run, so only the changed files were compiled.
 
 | Check | Result |
 |---|---|
@@ -83,6 +83,13 @@ The finished program contains socket functions of the cryptographic library, whi
 |---|---|
 | Live signed delivery from the sensor to the vault | BLOCKED: transport 1.0 has no place for a signature. Signed batches leave the sensor as files, and a test takes them from there through the vault to a verdict (`SensorToVerdictTest`), with synthetic events |
 | End-to-end run with live ForgeSensor events in the lab (FR-FOR-009) | BLOCKED by the item above |
-| Hosted jobs: Linux x86-64 with GCC 13 and Clang 18, sanitizers, libFuzzer, `clang-tidy` | First run: **FAIL**, 2026-12-27, [run 52172343964](https://github.com/officialjwise/AgentForge/actions/runs/52172343964) on `4ee39270`. `clang-tidy`, shard 3 of 4, has one finding: `performance-inefficient-vector-operation` in `alteration_test.cpp`, line 305. The capacity is now reserved there and in two loops of the same form, which were found by reading. The corrected code has not run yet. The other jobs had not all finished when this was written |
+| Hosted jobs: Linux x86-64 with GCC 13 and Clang 18, sanitizers, libFuzzer, `clang-tidy` | First run: **FAIL**, 2026-12-27, [run 52172343964](https://github.com/officialjwise/AgentForge/actions/runs/52172343964) on `4ee39270`. Three jobs failed, for the two causes below. The other jobs had not all finished when this was written. The corrected code has not run yet |
 | Linux arm64 | NOT RUN |
 | Time and memory for large bundles (NFR-FOR-003) | NOT RUN |
+
+**What the first hosted run found.** All of it is in test files, and none of it showed on the Mac.
+
+| Failed job | Cause | Correction |
+|---|---|---|
+| Native Linux (gcc-13); Native eBPF compile (x86-64, compile-only) | The tests do not compile. `batch_signer_test.cpp` and `signed_file_sink_test.cpp` leave out fields of a structure (`missing-field-initializers`), and the hosted jobs treat that warning as an error. The Apple compiler on the Mac did not report it | Every field is given. Clang 18 with the project's warnings, syntax only, then reported nothing in the 37 changed source files. The build stopped there, so the tests and later checks of these two jobs did not run |
+| Native lint (clang-tidy 18, shard 3 of 4) | `performance-inefficient-vector-operation` in `alteration_test.cpp`, line 305 | The capacity is reserved there and in two loops of the same form, which were found by reading |
