@@ -21,7 +21,7 @@ releasable artifacts exist; until then entries are grouped by phase.
   trust file names the expected export.
 - The collector can sign evidence batches with a key of its own and write them as files. Sending them
   signed over the network is blocked until a transport version carries a signature.
-- Tested on macOS arm64. The provenance graph, the timeline and the end-to-end run in the lab are not
+- Tested on macOS arm64, and on Linux x86-64 in the hosted jobs. The provenance graph, the timeline and the end-to-end run in the lab are not
   part of this. What ran and what did not: [the evidence record](docs/evidence/phase-2c/README.md).
 
 ### Phase 3D-4, fourteenth slice: Recent activity in the live app

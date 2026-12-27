@@ -1,8 +1,8 @@
 # Phase 2C evidence: the offline verifier, the alteration suite and signing in the collector
 
-What was run for Phase 2C, where, and with which result. Last updated 2026-12-26.
+What was run for Phase 2C, where, and with which result. Last updated 2026-12-27.
 
-**Phase 2C is not complete and not accepted.** The offline verifier, its alteration suite and signing in the collector exist. The provenance graph (FR-FOR-007) and the timeline (FR-FOR-008) are not started. The design is [ADR-0053](../../adr/ADR-0053-offline-verifier-and-trust-file.md). How to use the program is in [its README](../../../native/forge-forensics/verifier/README.md).
+**Phase 2C is not complete and not accepted.** The offline verifier, its alteration suite and signing in the collector exist. The provenance graph (FR-FOR-007) and the timeline (FR-FOR-008) are not part of this branch. The design is [ADR-0053](../../adr/ADR-0053-offline-verifier-and-trust-file.md). How to use the program is in [its README](../../../native/forge-forensics/verifier/README.md).
 
 ## 1. Environment
 
@@ -38,7 +38,7 @@ An independent review by reading then found gaps in the verifier and in the sign
 
 The three tests were written after the first run and had never run: `ATimeChangedInOneLedgerIsReported`, `ASilentCollectorIsReported` and `AnOriginalIsNotWithheldForNothing`. By reading, the fault is in the tests: a change of 30 seconds where the verifier allows a minute, a collector that had never sent a heartbeat, and a wrong number of batches in a manifest that the test signs itself. The tests and the six findings were corrected in `2caed45a`.
 
-**Third run: PASS**, 2026-12-26 from 08:39Z to 08:47Z, on the committed code, `d507e95f`. Later commits of this branch change documents, and five test files after the first hosted run (section 5). The merge of main `a7f7df47` brought no change under `native/` or `packages/`. The Mac was on mains power and did not sleep. The build continued from that of the second run, so only the changed files were compiled.
+**Third run: PASS**, 2026-12-26 from 08:39Z to 08:47Z, on the committed code, `d507e95f`. Later commits of this branch change documents, five test files and the white space of two schemas, all because of the hosted runs (section 6). The merge of main `a7f7df47` brought no change under `native/` or `packages/`. The Mac was on mains power and did not sleep. The build continued from that of the second run, so only the changed files were compiled.
 
 | Check | Result |
 |---|---|
@@ -48,7 +48,7 @@ The three tests were written after the first run and had never run: `ATimeChange
 | Contract tests (`packages/contracts`, vitest) and `tsc` | 786 passed, 0 failed; `tsc` PASS |
 | `clang-tidy` 18 on the 6 source files that changed since `8d5b9d78` | No finding |
 
-The two skipped tests belong to the sensor and read records of lab runs that are not in the repository. They were skipped in the second run too. The other 31 of the 37 changed source files had no `clang-tidy` finding in the second run and have not changed since. The hosted job checks all of them, and its first run found one thing that no run on the Mac had found (section 5).
+The two skipped tests belong to the sensor and read records of lab runs that are not in the repository. They were skipped in the second run too. The other 31 of the 37 changed source files had no `clang-tidy` finding in the second run and have not changed since. The hosted job checks all of them, and its first run found one thing that no run on the Mac had found (section 6).
 
 ## 3. The alteration suite
 
@@ -73,7 +73,7 @@ Two further tests go beyond the list: 300 random edits, the same ones every time
 |---|---|
 | None of our libraries behind the verifier refers to a network function (`Forensics.Verify.CallsNoNetworkFunction`) | PASS on the Mac |
 | The same check finds them in the TLS library of the sensor (`TheNetworkCheckFindsOne`) | PASS on the Mac |
-| The verifier's tests in a Linux network namespace without an interface | NOT RUN: it is a step of the hosted jobs |
+| The verifier's tests in a Linux network namespace without an interface | PASS in both Linux builds, 76 tests each, hosted run 3 (section 6) |
 
 The finished program contains socket functions of the cryptographic library, which nothing here calls (ADR-0053, section 1).
 
@@ -83,13 +83,40 @@ The finished program contains socket functions of the cryptographic library, whi
 |---|---|
 | Live signed delivery from the sensor to the vault | BLOCKED: transport 1.0 has no place for a signature. Signed batches leave the sensor as files, and a test takes them from there through the vault to a verdict (`SensorToVerdictTest`), with synthetic events |
 | End-to-end run with live ForgeSensor events in the lab (FR-FOR-009) | BLOCKED by the item above |
-| Hosted jobs: Linux x86-64 with GCC 13 and Clang 18, sanitizers, libFuzzer, `clang-tidy` | First run: **FAIL**, 2026-12-27, [run 52172343964](https://github.com/officialjwise/AgentForge/actions/runs/52172343964) on `4ee39270`. Three jobs failed, for the two causes below. The other jobs had not all finished when this was written. The corrected code has not run yet |
 | Linux arm64 | NOT RUN |
 | Time and memory for large bundles (NFR-FOR-003) | NOT RUN |
+| Fuzzing of the verifier with altered bundles, for long enough to say something | NOT RUN. The hosted job reached 138 inputs in its minute, and 65 of them are the stored seeds (section 6) |
 
-**What the first hosted run found.** All of it is in test files, and none of it showed on the Mac.
+## 6. Hosted runs
 
-| Failed job | Cause | Correction |
+GitHub runners, Ubuntu 24.04, x86-64, pull request #90, 2026-12-27. Each run has 21 jobs.
+
+| Run | Commit | Result |
 |---|---|---|
-| Native Linux (gcc-13); Native eBPF compile (x86-64, compile-only) | The tests do not compile. `batch_signer_test.cpp` and `signed_file_sink_test.cpp` leave out fields of a structure (`missing-field-initializers`), and the hosted jobs treat that warning as an error. The Apple compiler on the Mac did not report it | Every field is given. Clang 18 with the project's warnings, syntax only, then reported nothing in the 37 changed source files. The build stopped there, so the tests and later checks of these two jobs did not run |
-| Native lint (clang-tidy 18, shard 3 of 4) | `performance-inefficient-vector-operation` in `alteration_test.cpp`, line 305 | The capacity is reserved there and in two loops of the same form, which were found by reading |
+| 1: [52172343964](https://github.com/officialjwise/AgentForge/actions/runs/52172343964) | `4ee39270` | **FAIL.** 4 jobs failed, 6 were cancelled by the next push, 11 passed |
+| 2: [52178470677](https://github.com/officialjwise/AgentForge/actions/runs/52178470677) | `1a74ea64` | **FAIL.** 1 job failed, 18 were cancelled by the next push, 2 passed |
+| 3: [52179900279](https://github.com/officialjwise/AgentForge/actions/runs/52179900279) | `ea73ccd2` | **PASS.** All 21 jobs |
+
+**What failed.** None of it was in the code of the verifier or of the signer, and none of it had shown on the Mac.
+
+| Run | Failed job | Cause | Correction |
+|---|---|---|---|
+| 1 | Native Linux (gcc-13), Native Linux (clang-18), Native eBPF compile (x86-64, compile-only) | The tests do not compile. `batch_signer_test.cpp` and `signed_file_sink_test.cpp` leave out fields of a structure (`missing-field-initializers`), and the hosted jobs treat that warning as an error. The Apple compiler on the Mac did not report it. The tests of these three jobs did not run | Every field is given |
+| 1 | Native lint (clang-tidy 18, shard 3 of 4) | `performance-inefficient-vector-operation` in `alteration_test.cpp`, line 305 | The capacity is reserved there and in two loops of the same form, which were found by reading |
+| 2 | Website and tokens | Its format check: `trust.v1.schema.json` and its released copy were not formatted with Prettier. The later steps of the job did not run | Both are formatted. Only white space changed |
+
+**What run 3 shows.**
+
+| Job | Tests |
+|---|---|
+| Native Linux, GCC 13 and Clang 18 | 1,666 passed, 0 failed, 2 skipped, in each |
+| AddressSanitizer and UBSan | 1,627 passed, 0 failed, 2 skipped |
+| ThreadSanitizer | 1,625 passed, 0 failed, 2 skipped |
+| Native eBPF compile, tests without privileges | 1,676 passed, 0 failed, 2 skipped |
+| Vault crash matrix, with AddressSanitizer | 37 passed, 0 failed |
+| Contract tests, in Website and tokens | 786 passed, 0 failed |
+| `clang-tidy` 18, 4 shards | No finding |
+| libFuzzer, `fuzz_trust_file`, 61 s | 196,379 inputs, no finding |
+| libFuzzer, `fuzz_bundle_edits`, 61 s | 138 inputs, no finding |
+
+The two skipped tests are the ones of section 2. **`fuzz_bundle_edits` shows little:** each input verifies a whole bundle, so a minute is hardly more than a replay of the 65 seeds.
