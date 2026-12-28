@@ -36,6 +36,8 @@ const ROLES = Object.keys(GIVEN_ROLES) as GivenCaseRole[];
  * The people in a case. Who may change them comes from the case's `permissions`, also while it is
  * closed. Nobody adds themselves or changes their own role; the server refuses it, and the page
  * offers no control for it. After a change the list is read again, so it shows what the server has.
+ * Giving or taking away the lead is asked first: on some systems one arrow key on a closed select
+ * already chooses. The other roles apply at once.
  */
 export function CasePeople({ value: c }: { value: Case }) {
   const m = useLiveOrganization();
@@ -48,9 +50,12 @@ export function CasePeople({ value: c }: { value: Case }) {
   );
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [removing, setRemoving] = useState<string | null>(null);
+  const [asking, setAsking] = useState<{ person: string; what: GivenCaseRole | "remove" } | null>(
+    null,
+  );
   const [said, setSaid] = useState<{ text: string } | null>(null);
   const line = useRef<HTMLParagraphElement>(null);
+  const asked = useRef<Element | null>(null);
   // The control that was used goes when the list is read again, so the focus goes to the outcome.
   useEffect(() => {
     if (said) line.current?.focus();
@@ -63,13 +68,28 @@ export function CasePeople({ value: c }: { value: Case }) {
     const result = await request;
     setBusy(false);
     if (result.ok) {
-      setRemoving(null);
+      setAsking(null);
       setSaid({ text: done });
       reload();
     } else setProblem(result.problem);
     return result.ok;
   };
   const leads = rows.filter((p) => p.role === "case_lead").length;
+  const giveRole = (p: CaseMember, role: GivenCaseRole) =>
+    void run(
+      setCaseMember(apiClient(), m.id, c.id, p.user_id, role),
+      `${memberName(p)} is ${CASE_ROLES[role].toLowerCase()} now.`,
+    );
+  /** The question takes the focus; without an answer it goes back to the control that asked. */
+  const ask = (p: CaseMember, what: GivenCaseRole | "remove") => {
+    asked.current = document.activeElement;
+    setProblem(null);
+    setAsking({ person: p.user_id, what });
+  };
+  const cancel = () => {
+    setAsking(null);
+    if (asked.current instanceof HTMLElement) asked.current.focus();
+  };
 
   return (
     <Panel>
@@ -126,6 +146,11 @@ export function CasePeople({ value: c }: { value: Case }) {
         <ul className="row-list" aria-label="People in this case">
           {rows.map((p) => {
             const mine = p.user_id === me;
+            const what = asking?.person === p.user_id ? asking.what : null;
+            const lastLead =
+              p.role === "case_lead" && leads === 1 && !more
+                ? " The case then has no lead, and only security administrators can change it."
+                : "";
             return (
               <li key={p.user_id} className="list-row">
                 <div className="min-w-0">
@@ -138,8 +163,9 @@ export function CasePeople({ value: c }: { value: Case }) {
                       added <Time iso={p.granted_at} now={now} />
                     </span>
                   </div>
-                  {removing === p.user_id ? (
+                  {what === "remove" ? (
                     <InlineConfirm
+                      key={what}
                       title={`Remove ${memberName(p)} from this case?`}
                       confirmLabel={busy ? "Removing…" : "Remove"}
                       danger
@@ -150,13 +176,31 @@ export function CasePeople({ value: c }: { value: Case }) {
                             `${memberName(p)} is no longer in the case.`,
                           );
                       }}
-                      onCancel={() => setRemoving(null)}
+                      onCancel={cancel}
                     >
                       They can’t read the case or its evidence any more, unless they are a security
                       administrator. What they did here stays on record.
-                      {p.role === "case_lead" && leads === 1 && !more
-                        ? " The case then has no lead, and only security administrators can change it."
-                        : ""}
+                      {lastLead}
+                    </InlineConfirm>
+                  ) : what ? (
+                    <InlineConfirm
+                      key={what}
+                      title={
+                        what === "case_lead"
+                          ? `Make ${memberName(p)} a lead of this case?`
+                          : `Change ${memberName(p)} from lead to ${CASE_ROLES[what].toLowerCase()}?`
+                      }
+                      confirmLabel={
+                        busy ? "Saving…" : what === "case_lead" ? "Make lead" : "Change role"
+                      }
+                      onConfirm={() => {
+                        if (!busy) giveRole(p, what);
+                      }}
+                      onCancel={cancel}
+                    >
+                      {what === "case_lead"
+                        ? "A lead changes the case, its scope and its people, and approves others’ exports."
+                        : `They can’t change the case, its scope or its people any more, unless they are a security administrator.${lastLead}`}
                     </InlineConfirm>
                   ) : null}
                 </div>
@@ -166,15 +210,11 @@ export function CasePeople({ value: c }: { value: Case }) {
                       person={p}
                       busy={busy}
                       onRole={(role) =>
-                        void run(
-                          setCaseMember(apiClient(), m.id, c.id, p.user_id, role),
-                          `${memberName(p)} is ${CASE_ROLES[role].toLowerCase()} now.`,
-                        )
+                        role === "case_lead" || p.role === "case_lead"
+                          ? ask(p, role)
+                          : giveRole(p, role)
                       }
-                      onRemove={() => {
-                        setProblem(null);
-                        setRemoving(p.user_id);
-                      }}
+                      onRemove={() => ask(p, "remove")}
                     />
                   ) : (
                     CASE_ROLES[p.role]
