@@ -586,7 +586,12 @@ TEST_F(AccessTest, NobodyIsToldAboutSourcesWithoutACase) {
   const auto served = serve(made);
   EXPECT_EQ(served.code(), "case_not_registered");
   EXPECT_TRUE(served.answer.result.is_null());
-  EXPECT_EQ(custody().size(), custody_before);
+  // It leaves the record of a refusal, like any other question of a service.
+  ASSERT_EQ(custody().size(), custody_before + 1);
+  const auto record = custody().back();
+  EXPECT_EQ(text(record, "phase"), "release_refused");
+  EXPECT_EQ(text(record, "outcome_code"), "case_not_registered");
+  EXPECT_TRUE(record.find("case_id")->is_null());
 }
 
 // ---- Attempts --------------------------------------------------------------------------------

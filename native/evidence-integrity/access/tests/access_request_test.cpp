@@ -220,6 +220,17 @@ TEST(AccessQueries, HistoryNamesTheCaseOrOneRecord) {
   EXPECT_FALSE(history(id("case", 1)).has_value());
 }
 
+TEST(AccessQueries, TheQuestionAboutTheSourcesOfACaseHasNoParameters) {
+  const auto question = [](JsonValue query) {
+    return decoded<CaseScopeConfirmSourcesQuery>("case_scope.confirm_sources", std::move(query));
+  };
+  EXPECT_TRUE(question(JsonValue::object({})).has_value());
+  // The names come from the registered scope. A caller cannot ask about others.
+  EXPECT_FALSE(
+      question(JsonValue::object({{"source_ids", evidence::JsonArray{"src-a"}}})).has_value());
+  EXPECT_FALSE(question(JsonValue()).has_value());
+}
+
 TEST(AccessVerification, AuthenticationComesBeforeEveryOtherAnswer) {
   // An unauthenticated caller learns nothing about audience, lifetime or operation.
   auto q = request();
