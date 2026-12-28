@@ -30,6 +30,7 @@ import {
   compared,
   control,
   ending,
+  everyEntryKnown,
   facts,
   ledger,
   logSize,
@@ -510,8 +511,11 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     // The same document a second time. The first one counts.
     const mine = ask(),
       once = signed(api.vault, api.signer, mine);
-    tried.add(mine.access_id);
     assert.equal((await send(once)).exit, 0);
+    // The API has no record of this one, and the comparison of the two histories notices that.
+    await assert.rejects(everyEntryKnown(f, p), new RegExp(`neither the API.*${mine.access_id}`));
+    tried.add(mine.access_id);
+    await everyEntryKnown(f, p);
     const again = await send(once);
     assert.deepEqual([again.exit, again.code], [3, "request_replayed"]);
     assert.deepEqual(
@@ -914,6 +918,12 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
       failed: 0,
       late: 0,
     });
+    // By now everybody has asked everything.
+    for (const w of places) {
+      const n = await everyEntryKnown(f, w);
+      assert.ok(n > 0);
+      t.diagnostic(`${n} entries of the vault name an access, and each one is known here`);
+    }
   });
   await t.test("the log names no evidence, no key and no session", () => {
     const log = f.lines.join("");

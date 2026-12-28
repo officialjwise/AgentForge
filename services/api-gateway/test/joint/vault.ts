@@ -382,6 +382,26 @@ function statementsFit(theirs: readonly Recorded[], ours: readonly Stated[]) {
 const lost: readonly string[] = [own.ended, own.stopped, own.unusable];
 // Questions that a test asked without the API. They have no record on our side.
 export const tried = new Set<string>();
+// Every entry of the vault is known to one of our two sides: whatever its custody log says about an access,
+// also what it wrote there by itself later, belongs to a question that the API or the relay has on record.
+// The only others are those that a test asked with the key of the API. Entries without an access are about
+// what the vault was given and how it was set up. Returns how many name an access.
+export async function everyEntryKnown(f: Setup, w: Place) {
+  // Its log first: whatever is in it was on our record before.
+  const entries = ledger(w.tenant_id).filter((e) => e.access !== null),
+    asked = (await accesses(f, w)).map((a) => a.access_id),
+    statements = (await stated(f, w)).map((s) => s.statement_id),
+    requests = (await told(f, w)).map((a) => a.request_id),
+    known = new Map<string | null, ReadonlySet<string>>([
+      [api.signer.service, new Set([...asked, ...statements, ...tried])],
+      [relay.signer.service, new Set(requests)],
+    ]);
+  // Another service, or none, has nothing on record at all.
+  const strange = entries.filter(({ access: a }) => !known.get(a!.service_id)?.has(a!.access_id)),
+    names = strange.map(({ phase, access: a }) => `${a!.service_id} ${a!.access_id} ${phase}`);
+  assert.equal(strange.length, 0, "on record with neither the API nor the relay: " + names.join());
+  return entries.length;
+}
 // Compares the two histories of an organization, record by record and in both directions. Returns how often
 // each pair was there.
 export async function compared(f: Setup, w: Place) {
@@ -389,10 +409,7 @@ export async function compared(f: Setup, w: Place) {
     theirs = ledger(w.tenant_id).filter((e) => e.access?.service_id === api.signer.service),
     known = new Map(ours.map((a) => [a.access_id, a])),
     pairs: Record<string, number> = {};
-  // Nothing was released, refused or stated for this service that it does not know of.
-  for (const { access: a } of theirs)
-    if (a!.operation !== "custody.record_outcome" && !tried.has(a!.access_id))
-      assert.ok(known.has(a!.access_id), "unknown here " + a!.access_id);
+  await everyEntryKnown(f, w);
   statementsFit(theirs, await stated(f, w));
   for (const a of ours) {
     const entries = about(theirs, a.access_id),
