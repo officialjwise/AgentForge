@@ -12,6 +12,7 @@
 #include "agentforge/evidence/json.hpp"
 #include "agentforge/evidence/time.hpp"
 #include "agentforge/forensics/actor.hpp"
+#include "agentforge/forensics/deadline_file_system.hpp"
 #include "agentforge/forensics/error.hpp"
 #include "agentforge/forensics/ids.hpp"
 #include "agentforge/forensics/tenant_store.hpp"
@@ -28,6 +29,8 @@ struct Invocation {
   std::istream* in = nullptr;
   std::ostream* out = nullptr;
   std::ostream* err = nullptr;
+  /// Empty: the steady clock (evidence_tool_main).
+  DeadlineFileSystem::Now now;
 };
 
 struct CommandResult {
@@ -57,7 +60,8 @@ struct Command {
 // ---- What several commands need --------------------------------------------------------------
 
 /// The vault of --root as every writer opens it. What recovery did is said on `err`.
-[[nodiscard]] VaultResult<OpenedVault> open_root(const Invocation& run);
+[[nodiscard]] VaultResult<OpenedVault> open_root(const Invocation& run,
+                                                 const FileSystemWrapper& wrap = {});
 
 /// The same without recovery, for what looks at a vault and repairs nothing.
 [[nodiscard]] VaultResult<OpenedVault> open_root_as_it_is(const Invocation& run);

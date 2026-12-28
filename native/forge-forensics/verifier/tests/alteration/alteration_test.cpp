@@ -522,6 +522,35 @@ void AlterationTest::add_logs(Alterations& all) {
     });
     editor.sign();
   };
+  // A copy of a line with a change that the hash of its checkpoint does not cover.
+  all["checkpoint-repeated-with-another-signature"] = [](BundleEditor& editor, Reader&) {
+    editor.edit("checkpoints.jsonl", [](Lines& lines) {
+      auto copy = lines.front();
+      auto signature = *copy.find("signature");
+      auto value = text_in(signature, "value");
+      value.front() = value.front() == 'A' ? 'B' : 'A';
+      ASSERT_TRUE(signature.set("value", value));
+      ASSERT_TRUE(copy.set("signature", signature));
+      lines.push_back(copy);
+    });
+    editor.sign();
+  };
+  const auto repeat_line = [](BundleEditor& editor, const std::string& path) {
+    editor.edit(path, [](Lines& lines) {
+      const auto copy = lines.front();
+      lines.push_back(copy);
+    });
+    editor.sign();
+  };
+  all["checkpoint-repeated"] = [=](BundleEditor& editor, Reader&) {
+    repeat_line(editor, "checkpoints.jsonl");
+  };
+  all["receipt-repeated"] = [=](BundleEditor& editor, Reader&) {
+    repeat_line(editor, "anchor-receipts.jsonl");
+  };
+  all["key-record-repeated"] = [=](BundleEditor& editor, Reader&) {
+    repeat_line(editor, "key-records.jsonl");
+  };
   const auto remove_line = [](BundleEditor& editor, const std::string& path) {
     editor.edit(path, [](Lines& lines) { lines.erase(lines.begin() + 2); });
     editor.sign();
@@ -729,6 +758,100 @@ TEST_F(AlterationTest, AVerificationThatTheVaultFailedIsNoPass) {
     EXPECT_EQ(with(report, ReasonCode::vault_verification_failed).empty(),
               wanted == testing::Verdict::pass);
   }
+}
+
+/// The hash of a checkpoint does not cover its signature. So every copy is checked, wherever it is.
+TEST_F(AlterationTest, ACopyOfACheckpointWithAnotherSignatureFails) {
+  const auto honest = honest_bundle();
+  for (const std::string member : {"key_id", "alg", "value"}) {
+    for (const bool before : {true, false}) {
+      SCOPED_TRACE(member + (before ? " before" : " after"));
+      BundleEditor editor(honest, vault_->keys());
+      editor.edit("checkpoints.jsonl", [&](Lines& lines) {
+        auto copy = lines.front();
+        auto signature = *copy.find("signature");
+        auto text = text_in(signature, member);
+        ASSERT_FALSE(text.empty());
+        text.front() = text.front() == 'A' ? 'B' : 'A';
+        ASSERT_TRUE(signature.set(member, text));
+        ASSERT_TRUE(copy.set("signature", signature));
+        lines.insert(before ? lines.begin() : lines.begin() + 1, copy);
+      });
+      editor.sign();
+      const auto report = verify(editor.bundle(), trust(), lenient());
+      EXPECT_EQ(report.verdict, testing::Verdict::fail) << problems(report);
+      EXPECT_TRUE(std::ranges::any_of(report.items, [](const auto& item) {
+        return item.check == "signature" && item.status == VerificationStatus::failed;
+      })) << problems(report);
+    }
+  }
+}
+
+/// The export key alone can write any time into a receipt. That must not make what a key signed
+/// older than the end of the key.
+TEST_F(AlterationTest, ABackdatedReceiptDoesNotSaveAnEndedKey) {
+  const auto honest = honest_bundle();
+  BundleEditor editor(honest, vault_->keys());
+  editor.edit("anchor-receipts.jsonl", [](Lines& lines) {
+    for (auto& line : lines) {
+      ASSERT_TRUE(line.set("anchored_utc", "2026-03-01T12:00:00Z"));
+    }
+  });
+  editor.sign();
+  auto options = lenient();
+  options.policy.allow_non_independent_anchors = true;
+  EXPECT_EQ(verify(editor.bundle(), trust(), options).verdict, testing::Verdict::pass);
+
+  const auto june = utc("2026-06-01T00:00:00Z");
+  const auto end = utc("2026-03-01T12:00:01Z");  // Before every checkpoint.
+  auto all_keys = keys();
+  const auto now = key_for(all_keys, evidence::KeyPurpose::batch_signing, "col-1");
+  for (const auto& ended : {evidence::revoke_key(now, june, end, "stolen").value(),
+                            evidence::retire_key(now, end, 0).value()}) {
+    SCOPED_TRACE(to_string(ended.status));
+    auto known = keys();
+    key_for(known, evidence::KeyPurpose::batch_signing, "col-1") = ended;
+    const auto wanted = verify(honest, trust_in(known), options);
+    EXPECT_NE(wanted.verdict, testing::Verdict::pass) << problems(wanted);
+    const auto report = verify(editor.bundle(), trust_in(known), options);
+    EXPECT_EQ(report.verdict, wanted.verdict) << problems(report);
+    EXPECT_TRUE(with(report, ReasonCode::key_revoked_later).empty()) << problems(report);
+    EXPECT_TRUE(with(report, ReasonCode::key_retired_proven_before).empty()) << problems(report);
+  }
+}
+
+/// The vault refuses to open with two arrival records for one commit. The reader does the same.
+TEST_F(AlterationTest, ASecondArrivalOfOneCommitFails) {
+  BundleEditor editor(honest_bundle(), vault_->keys());
+  auto body = acquisitions().back();
+  body.set("custody_id", forensics::testing::numbered("cus", 999'999));
+  editor.add_custody(std::move(body));
+  editor.sign();
+  const auto report = verify(editor.bundle(), trust(), lenient());
+  EXPECT_EQ(report.verdict, testing::Verdict::fail) << problems(report);
+  const auto found = with(report, ReasonCode::replay_detected);
+  ASSERT_EQ(found.size(), 1U) << problems(report);
+  EXPECT_EQ(found.front().check, "custody");
+}
+
+/// The source records stand alone when only a part of a batch is in the export.
+TEST_F(AlterationTest, ARepeatedSourceRecordFails) {
+  fill();
+  const auto ids = ids_of(1);
+  const auto honest = exported(testing::ExportMode::full, {ids[0], ids[1]});
+  ASSERT_EQ(verify(honest, trust(), lenient()).verdict, testing::Verdict::pass);
+  BundleEditor editor(honest, vault_->keys());
+  editor.edit("source-records.jsonl", [](Lines& lines) {
+    const auto copy = lines.front();
+    lines.push_back(copy);
+  });
+  // sign() counts the batches by their originals, and here none is in the bundle.
+  ASSERT_TRUE(editor.list_and_sign());
+  const auto report = verify(editor.bundle(), trust(), lenient());
+  EXPECT_EQ(report.verdict, testing::Verdict::fail) << problems(report);
+  const auto found = with(report, ReasonCode::replay_detected);
+  ASSERT_EQ(found.size(), 1U) << problems(report);
+  EXPECT_EQ(found.front().check, "record_in_export");
 }
 
 /// The contract lets a manifest leave its collector out. Then its key belongs to nobody, although

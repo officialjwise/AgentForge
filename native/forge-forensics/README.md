@@ -61,6 +61,28 @@ $FE export --root "$V/vault" --tenant <tenant_id> --case <case_id> --output "$V/
 - The bundle shows how many other ledger entries exist, and nothing of what they say.
 - **Do not export a case of a converted personal workspace yet.** The vault cannot recognize one ([ADR-0048](../../docs/adr/ADR-0048-personal-workspaces.md)).
 
+## A vault that stays open: `forge-accessd`
+
+`forge-evidence access` opens the vault for one request and reads every log of the tenant first, so its time grows with the vault. `forge-accessd` reads them once and stays. It was built after the review of the vault and has a review of its own (ADR-0040, section 12.7). It is for development with made-up data, like the vault.
+
+```bash
+mkdir -m 700 "$V/run"
+$B/forge-forensics/access-service/forge-accessd serve --root "$V/vault" --socket "$V/run/access.sock" &
+$B/forge-forensics/access-service/forge-accessd status --socket "$V/run/access.sock"   # verifying, then ready
+$B/forge-forensics/access-service/forge-accessd call --socket "$V/run/access.sock" < request.json
+```
+
+- **Local only.** A Unix domain socket with mode 0600 in a directory with mode 0700. There is no network port. The operating system says which user calls, and only one user is served.
+- **The seven operations of the access contract, and nothing else.** The four that read, and `case_scope.register`, `custody.record_access` and `custody.record_outcome`, with the same checks, lock, order of records and time limit. `--reads-only` turns the last three off. A scope may be narrowed or revoked while a hold is in force, as through the command; the hold keeps protecting all its evidence. The process never ingests, deletes, disposes of or exports anything and changes no hold, retention rule or key.
+- **It records every read itself.** The attempt is appended and flushed before a byte of the answer leaves, the outcome after, both under the tenant's lock, as the command does. No read waits for another program. A request is taken once, also when it was refused without a record. An attempt that a killed program left open is closed as not known after 30 seconds.
+- **Verified first.** Every tenant is verified in full before anything is served: recovery, every log entry, every stored object. Until then `status` says `verifying` and a call is refused with `lock_timeout`. Every 24 hours each tenant is verified in full again, in small steps between the calls. `status` gives the time of the last full verification: an answer was checked for that answer, and everything else at that time.
+- **It notices changes.** It reads what other programs appended and holds the log files against what it verified: about once a second, before each call, twice under the lock of the reading, and once more when the response is ready, just before it leaves. If verified content was replaced, a file is shorter or a segment is gone, nothing is released and the tenant is refused with `vault_unverified` until the process is started again, which verifies it in full. New batches that the ingestion service stores are not such a change, at whatever moment they come. An evidence file that a call reads and that is not what the ledger names closes the tenant in the same way. One that is missing or cannot be read closes it until a full verification has passed.
+- **`--call-times`** writes one event for each call with the microseconds of each step. Names and durations only.
+- **`call` takes the place of `forge-evidence access`**: the same request on standard input, the same document on standard output, the same exit codes. 2 also means that nothing listens on the socket; 1 means that the reply did not arrive whole, and then nothing is passed on.
+- **Time limit** 6 seconds unless `--time-limit-seconds` gives another from 1 to 30. It counts from the receipt of the request, and every wait is inside it.
+- **In this version** the caller must be the user the process runs as. Running the vault under a user of its own is not built yet.
+- **Not covered:** someone with administrator rights, or the process's own user, changing the running program, its memory, its clock or the system under it. The checks are made by the program and are worth what the program is worth (ADR-0040, section 12.7, "What is not covered").
+
 ## What is where
 
 | Part | Contents |
@@ -69,6 +91,7 @@ $FE export --root "$V/vault" --tenant <tenant_id> --case <case_id> --output "$V/
 | `posix/` | `agentforge::forge_forensics_posix`, that interface on macOS and Linux: exclusive creation, no symbolic links, full flush, advisory locks |
 | `server/` | `agentforge::forge_ingestion` and the programs `forge-ingestd` (sessions over transport 1.0, one writer for the vault) and `forge-ingest-test-client` (synthetic collector, also writes signed batch files) |
 | `cli/` | `forge-evidence` |
+| `access-service/` | `forge-accessd`: a vault process that stays open and answers signed access requests for reads over a local socket (below). The socket itself is `posix/src/local_socket.cpp` |
 | `tooling/` | What the programs share: arguments, and opening a vault with recovery |
 | `testing/` | A file system in memory that knows which bytes a flush made durable. Linked only by tests |
 | `fuzz/`, `bench/` | The fuzz harness of the batch readers with its seeds; `forge-vault-bench` |
@@ -99,7 +122,7 @@ A vault on disk:
 - **The tenant comes from the enrollment** of the certificate or the signing key, never from the batch. A batch that names a tenant is refused.
 - **A failed append or flush blocks the tenant** until a new process has recovered it. A failed flush is never repeated and trusted.
 - **Every answer that gives out evidence has a custody record first.** If the record cannot be written, nothing is given out.
-- **A signed access request has a time limit**, 30 seconds unless `access --time-limit-seconds` gives another from 1 to 30. It counts from the receipt of the request and includes the wait for the tenant's lock. At the limit nothing is released and the answer is a refusal. A call that never gets its lock is refused with `lock_timeout` and leaves no custody record; the owner accepted that for development only, and it must be resolved before production (ADR-0040, section 13; DC-EVD-018). Reading a tenant's logs cannot be interrupted, so for a large tenant that refusal can come after the limit (ADR-0040, section 15).
+- **A signed access request has a time limit**, 30 seconds unless `access --time-limit-seconds` gives another from 1 to 30. It counts from the receipt of the request, which is read before the vault is opened, and includes the opening and the wait for every lock, the registry's too. At the limit nothing is released and the answer is a refusal. A call that never gets its lock, or whose limit is reached while the vault is opened, is refused with `lock_timeout` and leaves no custody record; the owner accepted that for development only, and it must be resolved before production (ADR-0040, section 13; DC-EVD-018).
 - **An original that was disposed of is not erased evidence.** Its envelopes, ledger entries and custody records stay.
 - **A vault is for development data only.** No command opens a vault whose configuration names another data class, so nothing can be exported from one. The program cannot recognize real evidence that somebody puts into a development vault.
 - `forge-ingestd` answers only in the published meaning of transport 1.0. A batch it refuses for a reason that 1.0 cannot say stays with the collector and holds up its stream (ADR-0040, section 14).

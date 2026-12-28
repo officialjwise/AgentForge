@@ -99,6 +99,35 @@ TEST_F(AccessDoorTest, TheDeadlineOfACallCountsFromItsReceipt) {
   EXPECT_EQ(this->text(custody("access").back(), "phase"), "release_refused");
 }
 
+// A program that reads the request first and opens the vault afterwards says when it had the
+// request. Freshness and the limit both count from then, so a slow opening neither expires a
+// request that was fresh nor gains the call any time.
+TEST_F(AccessDoorTest, AReceiptTimeThatIsGivenCountsForFreshnessAndForTheLimit) {
+  enroll_service_with({public_key()});
+  register_scope(scope_of());
+  options_.deadline_seconds = 20;
+  const auto received_at = sources_->clock.now_utc();
+  const auto first = question();
+  const auto second = question();
+  const auto third = question();
+  sources_->advance(11);  // Past the ten seconds that a request lives.
+
+  EXPECT_EQ(answer_to(first), "request_expired") << "without a receipt time, now counts";
+  const auto received = receive_request(*vault_, second, received_at);
+
+  ASSERT_TRUE(received.call.has_value()) << received.refusal->detail;
+  const auto served = serve(*received.call);
+  EXPECT_EQ(served.code(), "");
+  EXPECT_EQ(served.answer.release_until, evidence::add_seconds(received_at, 20));
+  ASSERT_TRUE(finish(served));
+
+  // Nine more seconds, and a call that was received twenty seconds ago is over its limit.
+  const auto late = receive_request(*vault_, third, received_at);
+  ASSERT_TRUE(late.call.has_value());
+  sources_->advance(9);
+  EXPECT_EQ(serve(*late.call).code(), "limit_exceeded");
+}
+
 // The limit that `access --time-limit-seconds` sets. What passed before the logs were open, the
 // wait for the lock included, is part of it.
 TEST_F(AccessDoorTest, AShorterLimitRefusesRecordsAndReleasesNothing) {
@@ -288,8 +317,9 @@ TEST_F(AccessDoorTest, ATenantTheVaultDoesNotHaveLooksLikeAnUnknownCase) {
 
   const auto refused = refuse_unknown_tenant(*vault_, received.call->context);
 
-  EXPECT_EQ(refused.code, AccessErrorCode::case_not_registered);
-  EXPECT_FALSE(refused.registered_scope_version.has_value());
+  EXPECT_EQ(refused.refusal.code, AccessErrorCode::case_not_registered);
+  EXPECT_FALSE(refused.refusal.registered_scope_version.has_value());
+  EXPECT_TRUE(refused.recorded);
   const auto entries = without_tenant();
   ASSERT_EQ(entries.size(), 1U);
   EXPECT_EQ(text(entries.front(), "reason"), "case_not_registered");

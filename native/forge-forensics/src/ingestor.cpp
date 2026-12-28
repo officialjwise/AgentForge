@@ -3,10 +3,14 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <ranges>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 
@@ -35,13 +39,23 @@ constexpr std::uint64_t kEntriesPerBatch = 7;
 constexpr std::chrono::milliseconds kBriefLockWait{250};
 constexpr std::chrono::milliseconds kLeftAlone{750};
 
+/// How many refusals without a tenant may wait in memory for their log. Each is a few hundred
+/// bytes.
+constexpr std::size_t kMayWait = 256;
+/// How many of them are written before the thread turns to the next submission or tenant. Each one
+/// that is listed is flushed on its own.
+constexpr std::size_t kWrittenAtOnce = 32;
+/// The record names the time of the refusal. This says that it was written after that time.
+constexpr std::string_view kWrittenLater = "written later than this time";
+
 template <typename T>
 [[nodiscard]] VaultResult<T> pass_on(const VaultError& error) {
   return VaultResult<T>::failure(error);
 }
 
-/// While it lives, the vault waits for a tenant's lock until `until` at most. Afterwards the wait
-/// is what it was: what a call does under the lock it holds is not cut short.
+/// While it lives, the vault waits for a tenant's lock, or for that of the refusals without a
+/// tenant, until `until` at most. Afterwards the wait is what it was: what a call does under the
+/// lock it holds is not cut short.
 class LockWaitUntil {
  public:
   LockWaitUntil(Vault& vault, std::chrono::steady_clock::time_point until) noexcept
@@ -832,6 +846,52 @@ Refusal Ingestor::describe(const Submitter& submitter, const Refused& refused,
   return refusal;
 }
 
+VaultResult<std::unique_ptr<FileLock>> Ingestor::begin_unattributed(bool last) {
+  std::optional<LockWaitUntil> limited;
+  if (waits_briefly_ && !last) {
+    limited.emplace(*vault_, std::chrono::steady_clock::now());
+  }
+  auto lock = vault_->lock_unattributed();
+  if (!lock) {
+    return lock;
+  }
+  if (auto current = unattributed_->refresh(); !current) {
+    unattributed_problem_ = current.error();
+    return pass_on<std::unique_ptr<FileLock>>(current.error());
+  }
+  return lock;
+}
+
+VaultResult<void> Ingestor::write_unwritten(bool last) {
+  auto result = VaultResult<void>::success();
+  const auto count = last ? unwritten_.size() : std::min(unwritten_.size(), kWrittenAtOnce);
+  for (std::size_t done = 0; done < count; ++done) {
+    const auto next = std::move(unwritten_.front());
+    unwritten_.pop_front();
+    const auto recorded = unattributed_->record(next.refusal, next.refused_at);
+    if (recorded) {
+      continue;
+    }
+    // The log counts this one itself: see RejectionLog::record().
+    unattributed_problem_ = recorded.error();
+    result = pass_on<void>(recorded.error());
+    if (!last) {
+      return result;
+    }
+  }
+  if (result && unwritten_.empty() && left_out_ > told_left_out_) {
+    say_left_out(VaultErrorCode::lock_timeout);
+  }
+  return result;
+}
+
+void Ingestor::say_left_out(VaultErrorCode code) {
+  told_left_out_ = left_out_;
+  unattributed_problem_ = VaultError{
+      .code = code,
+      .detail = evidence::to_decimal(left_out_) + " refusals without a tenant are not recorded"};
+}
+
 VaultResult<IngestOutcome> Ingestor::refuse_unattributed(const Submitter& submitter,
                                                          const Refused& refused,
                                                          std::optional<std::string_view> received) {
@@ -840,19 +900,25 @@ VaultResult<IngestOutcome> Ingestor::refuse_unattributed(const Submitter& submit
   outcome.detail = refused.detail;
   auto refusal = describe(submitter, refused, received);
   refusal.submitter_id.clear();
-  const auto lock = vault_->lock_unattributed();
-  if (!lock) {
-    unattributed_problem_ = lock.error();
+  // Behind those that wait already, so that the log keeps the order of the refusals.
+  unwritten_.push_back(
+      {.refusal = std::move(refusal), .refused_at = vault_->sources().clock->now_utc()});
+  const auto lock = begin_unattributed(false);
+  const auto written = lock ? write_unwritten(false) : pass_on<void>(lock.error());
+  if (unwritten_.empty()) {
     return VaultResult<IngestOutcome>::success(std::move(outcome));
   }
-  auto written = unattributed_->refresh();
-  if (written) {
-    const auto recorded = unattributed_->record(refusal, vault_->sources().clock->now_utc());
-    written = recorded ? VaultResult<void>::success() : pass_on<void>(recorded.error());
+  // The newest is the last one, so it waits as well.
+  if (unwritten_.size() <= kMayWait) {
+    auto& detail = unwritten_.back().refusal.detail;
+    detail = std::string(kWrittenLater) + (detail.empty() ? "" : "; ") + detail;
+    return VaultResult<IngestOutcome>::success(std::move(outcome));
   }
-  if (!written) {
-    unattributed_problem_ = written.error();
-  }
+  unwritten_.pop_back();
+  ++left_out_;
+  unattributed_problem_ =
+      VaultError{.code = written ? VaultErrorCode::lock_timeout : written.error().code,
+                 .detail = "too many refusals without a tenant wait for their log"};
   return VaultResult<IngestOutcome>::success(std::move(outcome));
 }
 
@@ -960,11 +1026,18 @@ VaultResult<void> Ingestor::summarize(bool all) {
     keep_first(session ? session.value().store->rejections().summarize(session.value().now, all)
                        : pass_on<void>(session.error()));
   }
-  if (unattributed_->waiting() > 0) {
-    const auto lock = vault_->lock_unattributed();
-    auto current = lock ? unattributed_->refresh() : pass_on<void>(lock.error());
-    keep_first(current ? unattributed_->summarize(vault_->sources().clock->now_utc(), all)
-                       : std::move(current));
+  if (!unwritten_.empty() || unattributed_->waiting() > 0) {
+    const auto lock = begin_unattributed(all);
+    keep_first(lock ? write_unwritten(all) : pass_on<void>(lock.error()));
+    if (lock && unattributed_->waiting() > 0) {
+      keep_first(unattributed_->summarize(vault_->sources().clock->now_utc(), all));
+    }
+    if (!lock && all && !unwritten_.empty()) {
+      // The program ends, and they end with it.
+      left_out_ += unwritten_.size();
+      unwritten_.clear();
+      say_left_out(lock.error().code);
+    }
   }
   return result;
 }

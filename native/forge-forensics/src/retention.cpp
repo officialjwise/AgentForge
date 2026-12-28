@@ -1,6 +1,7 @@
 #include "agentforge/forensics/retention.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <optional>

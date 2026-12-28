@@ -106,12 +106,6 @@ export const PLANNED_SECTIONS: readonly PlannedSection[] = [
     source: "security",
   },
   {
-    slug: "investigations",
-    title: "Investigations",
-    shows: "Investigation cases, who may work on each one, and their reports.",
-    source: "vault",
-  },
-  {
     slug: "evidence",
     title: "Evidence",
     shows: "Preserved evidence, its integrity checks and its chain of custody.",

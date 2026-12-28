@@ -45,7 +45,8 @@ class Checkpoints {
     bool usable = false;
     /// The ledger of the bundle has another entry there, or ends before it.
     bool contradicted = false;
-    std::optional<evidence::UtcTime> anchored_at;
+    /// Only with a receipt.
+    std::optional<evidence::UtcTime> known_since;
   };
   /// By position.
   std::vector<Held> held_;

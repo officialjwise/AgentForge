@@ -16,7 +16,7 @@ Three things make it harder than a call to another service:
 
 - An answer can be lost after the vault released it. Nobody may then claim that nothing was released, or that all went well.
 - The vault can be slow, busy or stopped, and the caller must be able to tell that from a case without evidence.
-- The command that the vault has today verifies every log of an organization for each request. The contract forbids that. A process that stays open and has verified before is being built. It is not on `main`.
+- The vault's command `forge-evidence access` verifies every log of an organization for each request. The contract forbids that. The process that stays open and has verified before is `forge-accessd` ([ADR-0040](ADR-0040-development-evidence-vault.md), section 12.7). It was built after the API's side, and the two have not been tried together yet.
 
 This record is about the client in the API and, from decision 13 on, about how the vault learns what each case may look at. Both were built and tested against a made-up vault. **No real vault is connected**, and the settings have none by default.
 
@@ -69,7 +69,7 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 
 18. **Nothing is repaired by the program.** Which side is right is for a person to find out. A program that sends its own version again would cover up that somebody changed the other one. [How a person goes on](../operations/control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees) is on the operations page.
 
-19. **A try that was not dealt with is made again**, later each time and without an end, because the vault takes the same revision twice. Each one stays on record here with its number and its code, because the vault keeps no record of a call that it refused with `lock_timeout`. If the relay is stopped before it has written that down, the number of the try is missing. A case for which the relay cannot even prepare a request waits in the same way, so it never holds up the others; then the number is missing too, and the log says why. While nobody listens, none is counted. When the settings name another vault, everything that the former one confirmed is void, and the new one hears each case from its first revision.
+19. **A try that was not dealt with is made again**, later each time and without an end, because the vault takes the same revision twice. Each one stays on record here with its number and its code, because the vault keeps no record of a call that it refused with `lock_timeout`. That row is written after the answer. When the relay is stopped in between, or when its database is away as the answer comes, the try has no row, and only its number is missing. If it was a comparison, and the next one finds nothing new, not even that shows, because the count starts again without a row. Nothing is released and no case is opened by such a try, but this is not enough for a vault that is kept: see Follow-ups. A case for which the relay cannot even prepare a request waits in the same way, so it never holds up the others; then the number is missing too, and the log says why. While nobody listens, none is counted. When the settings name another vault, everything that the former one confirmed is void, and the new one hears each case from its first revision.
 
 ## Alternatives considered
 
@@ -115,6 +115,7 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 
 | Item | When |
 |---|---|
+| The relay writes each request to the vault down before it asks, registrations and comparisons alike, and its end afterwards. A request without an end then says that nobody knows how it ended | Before the API or the relay is connected to any vault but a throwaway one that a test makes and deletes. That includes the local development vault |
 | A panel for the state of the vault in the staff console. The API has it; the console does not ask for it yet | With the next change of the console |
 | Show the number of stopped cases to the staff, next to the state of the vault | A later change, before staging |
 | A command or a page with which a person lets a stopped case go on, with an entry in the audit trail | Before staging |

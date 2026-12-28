@@ -22,7 +22,7 @@ import { PLANNED_SECTIONS, PLANNED_SOURCE_TEXT, plannedSection } from "@/lib/pla
 import { ENTRIES } from "@/preview/routes";
 
 /** The addresses under an organization that have a live page of their own. */
-const LIVE_ROUTES = new Set(["", "projects", "activity"]);
+const LIVE_ROUTES = new Set(["", "projects", "activity", "investigations"]);
 
 /** The preview's workspace pages under an organization whose address is one segment deep. */
 const PREVIEW_WORK_PAGES = ENTRIES.filter(
@@ -57,7 +57,7 @@ describe("the planned workspace pages", () => {
   });
 
   it("say that evidence pages wait for the evidence vault", () => {
-    for (const slug of ["evidence", "investigations", "timeline"]) {
+    for (const slug of ["evidence", "timeline"]) {
       expect(plannedSection(slug)?.source).toBe("vault");
     }
     expect(PLANNED_SOURCE_TEXT.vault).toMatch(/evidence vault/);
