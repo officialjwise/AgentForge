@@ -2,7 +2,7 @@
 
 What was run for Phase 2C, where, and with which result. Last updated 2026-12-28.
 
-**Phase 2C is not complete and not accepted.** The offline verifier, its alteration suite and signing in the collector exist. The provenance graph (FR-FOR-007) and the timeline (FR-FOR-008) are written and not built or run yet (section 5). The design is [ADR-0053](../../adr/ADR-0053-offline-verifier-and-trust-file.md) and [ADR-0055](../../adr/ADR-0055-provenance-graph-and-timeline.md). How to use the program is in [its README](../../../native/forge-forensics/verifier/README.md).
+**Phase 2C is not complete and not accepted.** The offline verifier, its alteration suite and signing in the collector exist. The provenance graph (FR-FOR-007) and the timeline (FR-FOR-008) are built and tested on macOS arm64, and not run on Linux or built with GCC yet (section 5). The design is [ADR-0053](../../adr/ADR-0053-offline-verifier-and-trust-file.md) and [ADR-0055](../../adr/ADR-0055-provenance-graph-and-timeline.md). How to use the program is in [its README](../../../native/forge-forensics/verifier/README.md).
 
 ## 1. Environment
 
