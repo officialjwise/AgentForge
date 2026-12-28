@@ -110,6 +110,30 @@ TEST_F(ReleaseToTest, ALateAnswerIsWithheldAndSaysSo) {
   expect_last_outcome("release_failed", "call_deadline_exceeded");
 }
 
+/// Hands on what is written and, when it is flushed, lets the clock reach the limit of the call.
+class SlowReader final : public std::stringbuf {
+ public:
+  explicit SlowReader(testing::TestSources& sources) : sources_(&sources) {}
+
+ protected:
+  int sync() override {
+    sources_->advance(kReleaseDeadlineSeconds);
+    return 0;
+  }
+
+ private:
+  testing::TestSources* sources_;
+};
+
+// Late, too, but here the caller has all of it. Two records that read alike would hide that.
+TEST_F(ReleaseToTest, AnAnswerThatLeftBeforeItWasTooLateIsRecordedAsSent) {
+  SlowReader reader(*sources_);
+  std::ostream out(&reader);
+  EXPECT_EQ(serve(list(), out), ToolStatus::release_unfinished);
+  EXPECT_NE(reader.str().find("evd_"), std::string::npos);
+  expect_last_outcome("release_failed", "response_sent_after_deadline");
+}
+
 TEST_F(ReleaseToTest, WithoutARecordOfTheEndThereIsNoSuccess) {
   // The record that the release began is stored, and the next one is not.
   std::size_t appended = 0;

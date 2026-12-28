@@ -32,8 +32,8 @@ const SAMPLE_TEXT = /Northwind|example\.test|Preview · Sample data|Sample data|
  * The live app answers any address an organization could have (one path segment, the contract's
  * pattern, not a route of its own) with its organization page, and the same organization's
  * `/projects`, `/projects/new` and `/projects/{project}` with its project pages and `/activity` with
- * its Recent activity, `/investigations` and `/investigations/{case}` with its cases, and a planned
- * address such as `/tasks` with its "Not available yet" page. Each asks the API in the browser
+ * its Recent activity, `/investigations`, `/investigations/new` and `/investigations/{case}` with its
+ * cases, and a planned address such as `/tasks` with its "Not available yet" page. Each asks the API in the browser
  * whether the person may open it. The server answers 200 even for an address no case can have, such
  * as the preview's `inv-4`: only a signed-in person is then told that it is not found. Other deeper
  * preview addresses, such as a task's, have no live page.
@@ -54,6 +54,7 @@ const ALL_PREVIEW_PATHS = [
   ...AUTH_PATHS.filter((p) => !LIVE_AUTH_PATHS.includes(p)),
   "/orbit",
   "/harbor/projects",
+  `/${ORG}/investigations/new`,
 ];
 const PREVIEW_PATHS = ALL_PREVIEW_PATHS.filter((p) => !isLiveOrgPage(p));
 const ORG_PAGE_PATHS = ALL_PREVIEW_PATHS.filter(isLiveOrgPage);
@@ -87,6 +88,7 @@ test("a preview organization address opens the live organization page, which hol
       `/${ORG}/projects/inventory-sync`,
       `/${ORG}/activity`,
       `/${ORG}/investigations`,
+      `/${ORG}/investigations/new`,
       `/${ORG}/investigations/inv-4`,
       `/${ORG}/tasks`,
       `/${ORG}/repositories`,

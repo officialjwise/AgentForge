@@ -1,4 +1,5 @@
-import type { CaseMember, CaseScope, CaseSummary } from "@/api/cases";
+import type { BadgeTone } from "@agentforge/ui/react";
+import type { CaseHandover, CaseMember, CaseScope, CaseSummary } from "@/api/cases";
 import { UNSAFE_TEXT } from "./text-rules";
 
 /** Words for the live Investigations pages, from the contract's own names. */
@@ -52,3 +53,14 @@ export function scopePeriod(scope: Pick<CaseScope, "ingested_from" | "ingested_u
   if (until) return `Until ${utcMinute(until)}, with no start`;
   return "No limit in time";
 }
+
+/** How an old case's newest request stands. */
+export const HANDOVER_STATUS: Readonly<
+  Record<CaseHandover["status"], { label: string; tone: BadgeTone }>
+> = {
+  pending: { label: "Waiting for a decision", tone: "warning" },
+  approved: { label: "Approved", tone: "success" },
+  rejected: { label: "Rejected", tone: "danger" },
+  replaced: { label: "Replaced by a newer request", tone: "neutral" },
+  expired: { label: "Expired", tone: "neutral" },
+};

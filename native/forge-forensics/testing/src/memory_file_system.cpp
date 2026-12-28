@@ -70,6 +70,7 @@ class MemoryAppendFile final : public AppendFile {
       auto& target = files_->nodes_[node_].data;
       target.insert(target.end(), data.begin(),
                     data.begin() + static_cast<std::ptrdiff_t>(std::min(bytes, data.size())));
+      files_->nodes_[node_].changed = ++files_->changes_;
     };
     const Fault fault = files_->start(OperationKind::append, path_, data.size());
     if (fault.kind == Fault::Kind::crash) {
@@ -109,7 +110,11 @@ class MemoryAppendFile final : public AppendFile {
                                                        .is_directory = false,
                                                        .size = node.data.size(),
                                                        .permissions = node.permissions,
-                                                       .owned_by_process_user = true});
+                                                       .owned_by_process_user = true,
+                                                       .device = 1,
+                                                       .file_number = node_ + 1,
+                                                       .modified_ns = node.changed,
+                                                       .changed_ns = node.changed});
   }
 
  private:
@@ -176,6 +181,7 @@ std::unique_ptr<MemoryFileSystem> MemoryFileSystem::after_process_death() const 
   auto next = std::make_unique<MemoryFileSystem>(mode_);
   const std::scoped_lock guard(shared_->mutex);
   next->nodes_ = nodes_;
+  next->changes_ = changes_;
   next->volume_ = volume_;
   return next;
 }
@@ -263,6 +269,17 @@ void MemoryFileSystem::overwrite(const std::string& path, std::string_view conte
   }
   nodes_[*node].data.assign(content.begin(), content.end());
   nodes_[*node].durable_bytes = content.size();
+  nodes_[*node].changed = ++changes_;
+}
+
+void MemoryFileSystem::overwrite_unseen(const std::string& path, std::string_view content) {
+  const std::scoped_lock guard(shared_->mutex);
+  const auto node = find(path);
+  if (!node.has_value()) {
+    throw std::runtime_error("no such file: " + path);
+  }
+  nodes_[*node].data.assign(content.begin(), content.end());
+  nodes_[*node].durable_bytes = content.size();
 }
 
 void MemoryFileSystem::set_permissions(const std::string& path, std::uint32_t permissions) {
@@ -272,6 +289,7 @@ void MemoryFileSystem::set_permissions(const std::string& path, std::uint32_t pe
     throw std::runtime_error("no such file: " + path);
   }
   nodes_[*node].permissions = nodes_[*node].durable_permissions = permissions;
+  nodes_[*node].changed = ++changes_;
 }
 
 bool MemoryFileSystem::exists(const std::string& path) const {
@@ -342,7 +360,11 @@ VaultResult<FileStatus> MemoryFileSystem::status(const std::string& path) {
                                                      .is_directory = found.is_directory,
                                                      .size = found.data.size(),
                                                      .permissions = found.permissions,
-                                                     .owned_by_process_user = true});
+                                                     .owned_by_process_user = true,
+                                                     .device = 1,
+                                                     .file_number = *node + 1,
+                                                     .modified_ns = found.changed,
+                                                     .changed_ns = found.changed});
 }
 
 VaultResult<void> MemoryFileSystem::create_directory(const std::string& path) {
@@ -460,6 +482,7 @@ VaultResult<void> MemoryFileSystem::seal(const std::string& path) {
     return vault_fail<void>(VaultErrorCode::not_found, path);
   }
   nodes_[*node].permissions = kSealedMode;
+  nodes_[*node].changed = ++changes_;
   return VaultResult<void>::success();
 }
 
@@ -479,6 +502,7 @@ VaultResult<void> MemoryFileSystem::truncate_tail(const std::string& path, std::
   }
   target.data.resize(static_cast<std::size_t>(size));
   target.durable_bytes = target.data.size();
+  target.changed = ++changes_;
   return VaultResult<void>::success();
 }
 

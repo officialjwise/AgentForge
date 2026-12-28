@@ -32,12 +32,12 @@ Outcome done(JsonValue document, ToolStatus status) {
   return Outcome::success({.status = status, .document = std::move(document)});
 }
 
-VaultResult<OpenedVault> open_root(const Invocation& run) {
+VaultResult<OpenedVault> open_root(const Invocation& run, const FileSystemWrapper& wrap) {
   auto root = run.arguments->required("--root");
   if (!root) {
     return VaultResult<OpenedVault>::failure(root.error());
   }
-  auto opened = open_vault(root.value(), run.sources, this_tool(kEvidenceToolName));
+  auto opened = open_vault(root.value(), run.sources, this_tool(kEvidenceToolName), wrap);
   if (opened) {
     for (const auto& end : opened.value().moved) {
       say(run, "recovery moved a damaged log end aside: " + end.log_id + ", " +

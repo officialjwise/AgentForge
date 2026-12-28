@@ -39,6 +39,8 @@ export type Outcome =
       readonly code: string;
       // The store's record of its refusal.
       readonly custody_id: string | null;
+      // Which scope of the case the store holds, if its refusal says so.
+      readonly registered: string | null;
       readonly trace: Trace;
     };
 // What the staff may know about the store: numbers and moments, and the name of nobody.
@@ -196,15 +198,11 @@ export class EvidenceVault {
       return { served: true, custody_id: answer.custody_id, result: answer.result, trace };
     if (answer.kind === "unusable")
       return this.not("unknown", own.unusable, trace, question, { why: answer.why });
-    const { code, known, custody_id } = answer;
-    return this.not(
-      exit === 3 ? "refused" : "failed",
-      known ? code : own.other,
-      trace,
-      question,
-      known ? {} : { said: code },
-      custody_id,
-    );
+    const { code, known, custody_id, registered } = answer;
+    const more = known ? {} : { said: code },
+      ending = exit === 3 ? "refused" : "failed";
+    const refusal = this.not(ending, known ? code : own.other, trace, question, more, custody_id);
+    return { ...refusal, registered };
   }
   // What an operator needs to find the call in the store's own log. Nothing here is about evidence.
   private not(
@@ -214,10 +212,10 @@ export class EvidenceVault {
     { operation, access_id, attempt, correlation_id: request_id }: Question,
     more: { readonly why?: string; readonly said?: string } = {},
     custody_id: string | null = null,
-  ): Outcome {
+  ) {
     const entry = { event: "evidence.vault_call", request_id, access_id, attempt, operation };
     const level = ending === "refused" || code === "lock_timeout" ? "warn" : "error";
     this.log[level]({ ...entry, ending, code, custody_id, ...trace, ...more });
-    return { served: false, ending, code, custody_id, trace };
+    return { served: false, ending, code, custody_id, registered: null, trace } as const;
   }
 }

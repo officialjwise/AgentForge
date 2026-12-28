@@ -154,10 +154,13 @@ evidence::Result<AnchorReceipt> LedgerAnchor::anchor(const SignedCheckpoint& che
   if (stored) {
     return evidence::Result<AnchorReceipt>::success(std::move(stored).value());
   }
-  return evidence::Result<AnchorReceipt>::failure(evidence::Error{
-      stored.error().code == VaultErrorCode::anchor_invalid ? evidence::ErrorCode::anchor_rejected
-                                                            : evidence::ErrorCode::io_error,
-      stored.error().detail});
+  return evidence::Result<AnchorReceipt>::failure(error_of_anchor(stored.error()));
+}
+
+evidence::Error LedgerAnchor::error_of_anchor(const VaultError& error) {
+  return {error.code == VaultErrorCode::anchor_invalid ? evidence::ErrorCode::anchor_rejected
+                                                       : evidence::ErrorCode::io_error,
+          error.detail};
 }
 
 VaultResult<std::optional<AnchoredCheckpoint>> LedgerAnchor::newest() {

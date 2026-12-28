@@ -765,6 +765,34 @@ TEST_F(IngestorTest, AnEventThatNamesAnotherPlaceThanItsRecordIsRefusedAndRecord
   expect_accepted(source, source.batch(1, 1, ++number));
 }
 
+// The comparison is made for every record of a batch, not for the first one only, and one record
+// that differs refuses the whole batch.
+TEST_F(IngestorTest, TheSecondEventOfABatchIsHeldAgainstItsRecordAsWell) {
+  SimulatedSource source;
+  source.produce(2);
+  std::uint32_t number = 0;
+  const auto expect_differs = [&](std::string_view field, std::string_view value) {
+    SCOPED_TRACE(field);
+    auto records = source.part(1, 2);
+    ASSERT_EQ(records.size(), 2U);
+    ASSERT_NE(text(records.back().event, field), value);
+    records.back().event.set(field, value);
+    const auto outcome = ingest(source, source.batch(records, ++number));
+    EXPECT_EQ(outcome.status, IngestStatus::refused) << to_string(outcome.status);
+    EXPECT_EQ(outcome.reason, "schema_invalid");
+    EXPECT_EQ(outcome.detail,
+              "record 1: " + std::string(field) + ": differs from the record's ordering");
+  };
+  expect_differs("collector_id", "col-2");
+  expect_differs("boot_id", "00000000-0000-4000-8000-000000000002");
+  expect_differs("stream_epoch", "2");
+  expect_differs("sequence", "3");
+  EXPECT_TRUE(ledger().batches().empty());
+  EXPECT_TRUE(files_->files_under(layout().acquired).empty());
+
+  expect_accepted(source, source.batch(1, 2, ++number));
+}
+
 // ---- Unknown is null, and no raw reference ---------------------------------------------------
 
 /// What a source other than the sensor says about one call of a tool.
@@ -1664,6 +1692,21 @@ TEST_F(IngestorTest, AStartDoesNotKeepTheLogWithoutATenantWhileItOpensTheTenants
   EXPECT_EQ(bodies(vault_->layout().unattributed_rejections()).size(), 2U);
 }
 
+/// Another program may be writing the log of refusals without a tenant while this one starts. What
+/// is read without the log's lock may be half a line.
+TEST_F(IngestorTest, AStartReadsTheLogWithoutATenantOnlyUnderItsLock) {
+  ingestor_.reset();
+  auto held = vault_->lock_unattributed();
+  ASSERT_TRUE(held);
+  // The thread that asks holds the lock itself, so the answer comes at once.
+  EXPECT_EQ(code_of(recover_vault(*files_, kRoot, sources_->get(), testing::test_tool())),
+            "lock_timeout");
+  EXPECT_EQ(code_of(Ingestor::open(*vault_)), "lock_timeout");
+  held.value().reset();
+  EXPECT_EQ(code_of(recover_vault(*files_, kRoot, sources_->get(), testing::test_tool())), "ok");
+  EXPECT_EQ(code_of(Ingestor::open(*vault_)), "ok");
+}
+
 /// What a held lock hides at the start is found when the tenant is opened later. The tenant is
 /// closed then as it would have been at the start, and nothing is written to it.
 TEST_F(IngestorTest, DamageBehindALockThatWasHeldAtTheStartClosesTheTenantWhenItIsOpened) {
@@ -1776,6 +1819,173 @@ TEST_F(IngestorTest, TheLastUpkeepWaitsForATenantThatIsNotFree) {
   EXPECT_EQ(store().rejections().waiting(), 0U);
   EXPECT_EQ(step([this] { return ingestor_->checkpoint(true); }), "ok");
   EXPECT_EQ(entries("checkpoint_written", kTenantA).size(), 1U);
+}
+
+// ---- A refusal without a tenant whose log another program holds -----------------------------
+// The same one thread writes this log, so a stranger's submission must not make it wait either. The
+// refusal waits in memory, and the next round of upkeep writes it.
+
+class RefusalWithoutATenant : public IngestorTest {
+ protected:
+  void SetUp() override {
+    IngestorTest::SetUp();
+    stranger_.produce(1);
+    ingestor_->store_for_many_tenants();
+  }
+  void refuse(int times = 1) {
+    for (int count = 0; count < times; ++count) {
+      expect_refused(stranger_, stranger_.batch(1, 1, 1), "unknown_collector");
+    }
+  }
+  [[nodiscard]] std::vector<JsonValue> recorded() const {
+    return bodies(vault_->layout().unattributed_rejections());
+  }
+  [[nodiscard]] std::string now() const { return evidence::format_utc(sources_->clock.now_utc()); }
+
+  SimulatedSource stranger_{{.collector_id = "col-9", .key_label = "key-9"}};
+};
+
+TEST_F(RefusalWithoutATenant, WaitsInMemoryAndKeepsNobodyWaiting) {
+  using namespace std::chrono_literals;
+  SimulatedSource one;
+  one.produce(1);
+  auto held = vault_->lock_unattributed();
+  ASSERT_TRUE(held);
+  std::vector<std::string> times;
+  std::string round;
+  const auto took = on_another_thread([&] {
+    for (int count = 0; count < 3; ++count) {
+      times.push_back(now());
+      refuse();
+      sources_->advance(1);
+    }
+    expect_accepted(one, one.batch(1, 1, 1));
+    round = code_of(ingestor_->summarize(false));
+  });
+  EXPECT_LT(took, 3'000ms) << "the vault's usual wait for a lock is five seconds";
+  EXPECT_EQ(round, "lock_timeout") << "upkeep says that it could not write them";
+  EXPECT_EQ(ingestor_->refusals_waiting(), 3U);
+  EXPECT_TRUE(recorded().empty());
+  EXPECT_FALSE(ingestor_->unattributed_problem().has_value()) << "nothing is lost";
+  EXPECT_FALSE(vault_->locks_waited_for_until().has_value());
+
+  held.value().reset();
+  EXPECT_EQ(code_of(ingestor_->summarize(false)), "ok");
+  EXPECT_EQ(ingestor_->refusals_waiting(), 0U);
+  // One that finds the log free is written before it is answered, and says nothing of a wait.
+  times.push_back(now());
+  refuse();
+  const auto records = recorded();
+  ASSERT_EQ(records.size(), 4U);
+  for (std::size_t index = 0; index < records.size(); ++index) {
+    EXPECT_EQ(text(records[index], "recorded_at_utc"), times[index]);
+    EXPECT_EQ(text(records[index], "reason"), "unknown_collector");
+    EXPECT_EQ(text(records[index], "detail").starts_with("written later than this time"),
+              index < 3);
+  }
+  EXPECT_EQ(ingestor_->refusals_left_out(), 0U);
+  EXPECT_FALSE(ingestor_->unattributed_problem().has_value());
+}
+
+/// The next refusal that finds the log free writes those that wait before itself.
+TEST_F(RefusalWithoutATenant, IsWrittenInTheOrderOfTheRefusals) {
+  auto held = vault_->lock_unattributed();
+  ASSERT_TRUE(held);
+  const auto first = now();
+  refuse();
+  sources_->advance(5);
+  held.value().reset();
+  const auto second = now();
+  refuse();
+  const auto records = recorded();
+  ASSERT_EQ(records.size(), 2U);
+  EXPECT_EQ(text(records[0], "recorded_at_utc"), first);
+  EXPECT_EQ(text(records[1], "recorded_at_utc"), second);
+}
+
+/// Memory is bounded. What no longer finds a place is counted and said, and never silently lost.
+TEST_F(RefusalWithoutATenant, IsCountedWhenTooManyWait) {
+  auto held = vault_->lock_unattributed();
+  ASSERT_TRUE(held);
+  refuse(300);
+  EXPECT_EQ(ingestor_->refusals_waiting(), 256U);
+  EXPECT_EQ(ingestor_->refusals_left_out(), 44U);
+  ASSERT_TRUE(ingestor_->unattributed_problem().has_value());
+  EXPECT_EQ(ingestor_->unattributed_problem()->code, VaultErrorCode::lock_timeout);
+  EXPECT_EQ(ingestor_->unattributed_problem()->detail,
+            "too many refusals without a tenant wait for their log");
+  held.value().reset();
+
+  // Each round writes a part of them, so that a long list keeps nobody waiting either.
+  std::vector<std::size_t> waiting;
+  while (ingestor_->refusals_waiting() > 0 && waiting.size() < 20) {
+    EXPECT_EQ(code_of(ingestor_->summarize(false)), "ok");
+    waiting.push_back(ingestor_->refusals_waiting());
+  }
+  EXPECT_EQ(waiting, (std::vector<std::size_t>{224, 192, 160, 128, 96, 64, 32, 0}));
+  EXPECT_EQ(ingestor_->unattributed_problem()->detail,
+            "44 refusals without a tenant are not recorded");
+  // The usual limit applies to them: ten of a kind one by one, the others in a summary.
+  EXPECT_EQ(recorded().size(), 10U);
+  EXPECT_EQ(ingestor_->unattributed().waiting(), 246U);
+  EXPECT_EQ(code_of(ingestor_->summarize(true)), "ok");
+  EXPECT_EQ(ingestor_->unattributed().counts().summarized.at("unknown_collector"), 246U);
+}
+
+/// The last upkeep has no next round. It waits for the lock as the vault always does.
+TEST_F(RefusalWithoutATenant, IsWrittenByTheLastUpkeep) {
+  using namespace std::chrono_literals;
+  auto held = vault_->lock_unattributed();
+  ASSERT_TRUE(held);
+  refuse(40);
+  std::string answer;
+  std::thread writer([&] { answer = code_of(ingestor_->summarize(true)); });
+  std::this_thread::sleep_for(400ms);
+  held.value().reset();
+  writer.join();
+  EXPECT_EQ(answer, "ok");
+  EXPECT_EQ(ingestor_->refusals_waiting(), 0U);
+  EXPECT_EQ(ingestor_->refusals_left_out(), 0U);
+  EXPECT_EQ(ingestor_->unattributed().counts().listed.at("unknown_collector"), 10U);
+  EXPECT_EQ(ingestor_->unattributed().counts().summarized.at("unknown_collector"), 30U);
+}
+
+TEST_F(RefusalWithoutATenant, IsSaidToBeLostWhenTheLastUpkeepCannotWriteIt) {
+  const auto held = vault_->lock_unattributed();
+  ASSERT_TRUE(held);
+  refuse(2);
+  // This thread holds the lock itself, so the wait ends at once.
+  EXPECT_EQ(code_of(ingestor_->summarize(true)), "lock_timeout");
+  EXPECT_EQ(ingestor_->refusals_waiting(), 0U);
+  EXPECT_EQ(ingestor_->refusals_left_out(), 2U);
+  ASSERT_TRUE(ingestor_->unattributed_problem().has_value());
+  EXPECT_EQ(ingestor_->unattributed_problem()->detail,
+            "2 refusals without a tenant are not recorded");
+}
+
+/// To note the end of this log takes its lock and the registry's. Neither is waited for between two
+/// calls, and the first is not kept while the second is not free.
+TEST_F(RefusalWithoutATenant, TheEndOfTheirLogIsNotedWithoutAWait) {
+  using namespace std::chrono_literals;
+  refuse();
+  sources_->advance(60);  // The end of the log is due to be noted.
+  const auto noted = [this] { return vault_->registry().state().unattributed_head().has_value(); };
+  std::vector<std::string> answers;
+  const auto round = [&] { answers.push_back(code_of(ingestor_->checkpoint(false))); };
+  auto held = vault_->lock_unattributed();
+  ASSERT_TRUE(held);
+  EXPECT_LT(on_another_thread(round), 3'000ms);
+  held.value().reset();
+  auto registry = files_->lock(vault_->layout().registry_lock_file(), {}, "another program");
+  ASSERT_TRUE(registry);
+  EXPECT_LT(on_another_thread(round), 3'000ms);
+  EXPECT_EQ(answers, (std::vector<std::string>{"lock_timeout", "lock_timeout"}));
+  EXPECT_FALSE(noted());
+  EXPECT_TRUE(vault_->lock_unattributed()) << "its lock is given back";
+  registry.value().reset();
+  round();
+  EXPECT_EQ(answers.back(), "ok");
+  EXPECT_TRUE(noted());
 }
 
 }  // namespace

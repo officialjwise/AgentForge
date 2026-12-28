@@ -100,3 +100,174 @@ export function reopenCase(
     }),
   );
 }
+
+/* Changing a case ------------------------------------------------------------------------------- */
+
+export type NewCase = components["schemas"]["CreateCase"];
+export type CaseScopeChange = components["schemas"]["ChangeCaseScope"];
+/** The roles people give each other. The fourth, a personal workspace owner's, nobody gives. */
+export type GivenCaseRole = components["schemas"]["SetCaseMember"]["role"];
+
+/**
+ * Opens a case. Whoever opens it isn't in it by that: the answer's `permissions` say whether they
+ * can read it. `key` is the `Idempotency-Key` of this one case.
+ */
+export function createCase(
+  client: ApiClient,
+  orgId: string,
+  body: NewCase,
+  key: string,
+): Promise<ApiResult<Case>> {
+  return call(client, () =>
+    client.POST("/api/v1/orgs/{org_id}/cases", {
+      params: { path: { org_id: orgId }, header: { "Idempotency-Key": key } },
+      body,
+    }),
+  );
+}
+
+/** Closes a case. Its evidence can't be read until it is reopened, and open export requests lapse. */
+export function closeCase(
+  client: ApiClient,
+  orgId: string,
+  caseId: string,
+  reason: string,
+  key: string,
+): Promise<ApiResult<Case>> {
+  return call(client, () =>
+    client.POST("/api/v1/orgs/{org_id}/cases/{case_id}/close", {
+      params: { path: { org_id: orgId, case_id: caseId }, header: { "Idempotency-Key": key } },
+      body: { reason },
+    }),
+  );
+}
+
+/**
+ * Replaces what a case may look at, against the revision of the scope it was read at (`If-Match`);
+ * a newer one answers 412. What `body` leaves out is no longer a limit, so it must carry them all.
+ */
+export function changeCaseScope(
+  client: ApiClient,
+  orgId: string,
+  caseId: string,
+  revision: number,
+  body: CaseScopeChange,
+): Promise<ApiResult<CaseScope>> {
+  return call(client, () =>
+    client.PUT("/api/v1/orgs/{org_id}/cases/{case_id}/scope", {
+      params: {
+        path: { org_id: orgId, case_id: caseId },
+        header: { "If-Match": `"${revision}"` },
+      },
+      body,
+    }),
+  );
+}
+
+/** Adds somebody to a case, or changes their role. A PUT: sending it again changes nothing. */
+export function setCaseMember(
+  client: ApiClient,
+  orgId: string,
+  caseId: string,
+  userId: string,
+  role: GivenCaseRole,
+): Promise<ApiResult<CaseMember>> {
+  return call(client, () =>
+    client.PUT("/api/v1/orgs/{org_id}/cases/{case_id}/members/{user_id}", {
+      params: { path: { org_id: orgId, case_id: caseId, user_id: userId } },
+      body: { role },
+    }),
+  );
+}
+
+export function removeCaseMember(
+  client: ApiClient,
+  orgId: string,
+  caseId: string,
+  userId: string,
+): Promise<ApiResult<unknown>> {
+  return call(client, () =>
+    client.DELETE("/api/v1/orgs/{org_id}/cases/{case_id}/members/{user_id}", {
+      params: { path: { org_id: orgId, case_id: caseId, user_id: userId } },
+    }),
+  );
+}
+
+/* Old cases ------------------------------------------------------------------------------------ */
+
+/**
+ * Cases that reach back into the time when the organization was somebody's personal workspace.
+ * They are closed to everybody until that person, or an owner once that person is gone, asks for
+ * one and a security administrator who neither asked nor would lead it approves.
+ */
+export type HistoricalCase = components["schemas"]["HistoricalCase"];
+export type CaseHandover = components["schemas"]["CaseHandover"];
+
+export async function listHistoricalCases(
+  client: ApiClient,
+  orgId: string,
+  cursor: string | null = null,
+): Promise<ApiResult<Page<HistoricalCase>>> {
+  return page(
+    await call(client, () =>
+      client.GET("/api/v1/orgs/{org_id}/historical-cases", {
+        params: {
+          path: { org_id: orgId },
+          query: { limit: CASE_PAGE, ...(cursor ? { cursor } : {}) },
+        },
+      }),
+    ),
+  );
+}
+
+/** Who asks for an old case: the person whose workspace it was, or an owner in their place. */
+export type HandoverKind = "handover" | "recovery";
+
+/**
+ * Asks to open an old case for a named lead. It opens nothing by itself. Needs a recent second
+ * factor; `key` is the `Idempotency-Key` of this one request.
+ */
+export function askForHandover(
+  client: ApiClient,
+  orgId: string,
+  caseId: string,
+  kind: HandoverKind,
+  body: { lead_id: string; reason: string },
+  key: string,
+): Promise<ApiResult<CaseHandover>> {
+  const params = {
+    path: { org_id: orgId, case_id: caseId },
+    header: { "Idempotency-Key": key },
+  };
+  return call(client, () =>
+    kind === "handover"
+      ? client.POST("/api/v1/orgs/{org_id}/historical-cases/{case_id}/handovers", { params, body })
+      : client.POST("/api/v1/orgs/{org_id}/historical-cases/{case_id}/recovery", { params, body }),
+  );
+}
+
+/** Approves a handover, or rejects it with a reason. Needs a recent second factor. */
+export function decideHandover(
+  client: ApiClient,
+  orgId: string,
+  caseId: string,
+  handoverId: string,
+  decision: { approve: true } | { approve: false; reason: string },
+  key: string,
+): Promise<ApiResult<CaseHandover>> {
+  const params = {
+    path: { org_id: orgId, case_id: caseId, handover_id: handoverId },
+    header: { "Idempotency-Key": key },
+  };
+  return call(client, () =>
+    decision.approve
+      ? client.POST(
+          "/api/v1/orgs/{org_id}/historical-cases/{case_id}/handovers/{handover_id}/approve",
+          { params },
+        )
+      : client.POST(
+          "/api/v1/orgs/{org_id}/historical-cases/{case_id}/handovers/{handover_id}/reject",
+          { params, body: { reason: decision.reason } },
+        ),
+  );
+}

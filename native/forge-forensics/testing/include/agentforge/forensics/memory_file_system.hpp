@@ -96,6 +96,8 @@ class MemoryFileSystem final : public VaultFileSystem {
   /// Direct access for tests that damage or read files behind the vault's back.
   [[nodiscard]] std::string content(const std::string& path) const;
   void overwrite(const std::string& path, std::string_view content);
+  /// The same, by somebody who also sets the file's times back: its status looks untouched.
+  void overwrite_unseen(const std::string& path, std::string_view content);
   void set_permissions(const std::string& path, std::uint32_t permissions);
   [[nodiscard]] bool exists(const std::string& path) const;
   /// Every regular file under a directory, sorted.
@@ -148,6 +150,9 @@ class MemoryFileSystem final : public VaultFileSystem {
     /// flushes.
     std::size_t durable_bytes = 0;
     std::uint32_t durable_permissions = 0;
+    /// The value of changes_ when the data or the permissions last changed: what status() gives as
+    /// both times. Never the same for two states of one file.
+    std::int64_t changed = 0;
     std::map<std::string, std::size_t> entries;
     std::map<std::string, std::size_t> durable_entries;
   };
@@ -167,6 +172,7 @@ class MemoryFileSystem final : public VaultFileSystem {
   std::vector<Node> nodes_;
   std::vector<Operation> operations_;
   std::size_t next_operation_ = 0;
+  std::int64_t changes_ = 0;
   FaultPlan plan_;
   std::shared_ptr<Shared> shared_;
   VolumeInfo volume_;
