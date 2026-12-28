@@ -115,6 +115,13 @@ async function workspace(f: Setup, v: FakeVault, source_ids: readonly string[]) 
   const tenant = internal("tnt", made.tenant_id as string)!;
   return desk(f, v, { url, tenant }, who, opened.json.id as string);
 }
+// One more case of the same person. In a workspace nobody can change the scope of one.
+async function another(f: Setup, v: FakeVault, q: Office, source_ids: readonly string[]) {
+  const body = { title: "Another", scope: { ...scope, source_ids } },
+    { status, json } = await q.lead.as("POST", q.org.url + "/cases", { body });
+  assert.equal(status, 201, JSON.stringify(json));
+  return desk(f, v, q.org, q.lead, json.id as string);
+}
 async function desk(
   f: Setup,
   v: FakeVault,
@@ -603,15 +610,20 @@ test("the evidence store hears of every scope", async (t) => {
   await t.test("both sides are compared at the start and once a day", async () => {
     const q = await office(f, v);
     await one.settle();
-    const [{ n }] = (await f.beyond(
-      "SELECT count(*)::int AS n FROM control.vault_cases WHERE stopped_at IS NULL",
-    )) as [{ n: number }];
+    const [{ n, missing }] = (await f.beyond(
+      `SELECT count(*)::int AS n,count(*) FILTER (WHERE c.sources_verified_revision IS NULL)::int
+ AS missing FROM control.vault_cases v JOIN control.cases c ON c.id=v.case_id
+ WHERE v.stopped_at IS NULL`,
+    )) as [{ n: number; missing: number }];
     const next = await relay(),
       before = v.received().length,
       told = (await q.told()).length;
     assert.equal(await next.settle(), n);
     const asked = v.received().slice(before);
-    assert.deepEqual([...new Set(asked.map((r) => r.request.operation))], [get]);
+    // Two cases from before have a source that is missing. There the question about the sources takes the
+    // place of the comparison, because it compares as well.
+    const many = (operation: string) => asked.filter((r) => of(r) === operation).length;
+    assert.deepEqual([missing, many(sources), many(get)], [2, 2, n - 2]);
     assert.equal(new Set(asked.map((r) => r.request.case_id)).size, n);
     const nothing = { confirmed: 0, sourced: 0, stopped: 0, failed: 0, late: 0 };
     assert.deepEqual(next.r.metrics, { ...nothing, compared: n });
@@ -789,18 +801,29 @@ test("the evidence store hears of every scope", async (t) => {
     assert.equal(await q.confirmed(), true);
     const a = await q.read();
     assert.deepEqual([a.status, a.json.data[0]?.evidence_id], [200, q.evidence_id]);
-    // The answer was about one revision. The next one has to be asked about anew.
-    await q.see([source]);
-    assert.deepEqual([said(await q.read()), await q.confirmed()], [silent, false]);
-    v.behave({ about: sources, refuses: "lock_timeout" });
-    assert.equal(await one.settle(), 2);
-    assert.equal((await q.row()).registered_revision, 2);
-    assert.deepEqual([said(await q.read()), await q.confirmed()], [silent, false]);
-    v.behave();
-    await q.due();
-    assert.equal(await one.settle(), 1);
-    assert.deepEqual([(await q.read()).status, await q.confirmed()], [200, true]);
   });
+  await t.test(
+    "an answer is about one revision, and the next one is asked about anew",
+    async () => {
+      // In a workspace nobody can change a scope, so this is a managed organization.
+      const q = await office(f, v),
+        row = async () => {
+          const { registered_revision, sources_verified_revision } = await q.row();
+          return [registered_revision, sources_verified_revision];
+        };
+      await one.settle();
+      assert.deepEqual(await row(), [1, 1]);
+      await q.see([source, "second"]);
+      assert.deepEqual(await row(), [1, 1]);
+      v.behave({ about: sources, refuses: "lock_timeout" });
+      assert.equal(await one.settle(), 2);
+      assert.deepEqual(await row(), [2, 1]);
+      v.behave();
+      await q.due();
+      assert.equal(await one.settle(), 1);
+      assert.deepEqual(await row(), [2, 2]);
+    },
+  );
   await t.test("in a managed organization a missing source changes nothing", async () => {
     const all: Office[] = [],
       { failed } = one.r.metrics;
@@ -944,23 +967,24 @@ test("the evidence store hears of every scope", async (t) => {
       q = await workspace(f, v, [source, own]),
       p = await office(f, v);
     v.enroll(p.tenant_id, []);
-    await one.settle();
-    for (const o of [p, q]) await o.see([source, own, "third"]);
-    // The third one was never there, which is nothing special.
     v.enroll(q.tenant_id, [source, own]);
+    await one.settle();
+    // The third one was never there, which is nothing special.
+    await p.see([source, own, "third"]);
+    const next = await another(f, v, q, [source, own, "third"]);
     await one.settle();
     assert.deepEqual(lost(one.lines.slice(from)), []);
     v.enroll(q.tenant_id, [source]);
-    await q.due();
+    await next.due();
     assert.equal(await one.settle(), 1);
-    const { request_id } = (await q.told()).at(-1)!;
+    const { request_id } = (await next.told()).at(-1)!;
     assert.deepEqual(
       lost(one.lines.slice(from)).map((l) => [l.case_id, l.request_id]),
-      [[q.case_id, external("acc", request_id)]],
+      [[next.case_id, external("acc", request_id)]],
     );
     // A person has to look at it. The case itself does not stop, and shows nothing.
-    assert.equal((await q.row()).stopped_code, null);
-    assert.deepEqual(said(await q.read()), silent);
+    assert.equal((await next.row()).stopped_code, null);
+    assert.deepEqual(said(await next.read()), silent);
   });
   await t.test("also when it was another case for which the store had confirmed it", async () => {
     const from = one.lines.length,
@@ -968,11 +992,7 @@ test("the evidence store hears of every scope", async (t) => {
     v.enroll(q.tenant_id, [source, own]);
     await one.settle();
     v.enroll(q.tenant_id, [source]);
-    const { status, json } = await q.lead.as("POST", q.org.url + "/cases", {
-      body: { title: "Another", scope: { ...scope, source_ids: [own] } },
-    });
-    assert.equal(status, 201, JSON.stringify(json));
-    const second = await desk(f, v, q.org, q.lead, json.id as string),
+    const second = await another(f, v, q, [own]),
       // Never there, although another organization has one of the same name.
       other = await workspace(f, v, [own]);
     v.enroll(other.tenant_id, []);
