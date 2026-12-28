@@ -1,15 +1,18 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
-import { FLOWS } from "../src/components/auth/flows";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { FLOWS, LIVE_FLOWS } from "../src/components/auth/flows";
 import { PANELS } from "../src/domain/panels";
 import { fixtureValues } from "../tests/fixture-values";
+import { ALL_STAFF_ROLES, answerStaffSession, documentOverflow, PREFS_KEY, watch } from "./support";
 
 /**
  * The integrated build (AF_E2E_TARGET=integrated, `pnpm build`): no fixture data, no persona
- * selector, no preview tools and no silent fallback. Until 3C exists every route says staff sign-in
- * is not available.
+ * selector, no preview tools and no silent fallback. Build it with the two API origins of README.md
+ * ("Checks"), where nothing listens: these tests prove what the console does with an answer or
+ * without one. They prove nothing about the administration API.
  */
 const APP = fileURLToPath(new URL("..", import.meta.url));
 
@@ -60,33 +63,128 @@ test("the strings checked above do exist in the fixture-preview bundle (the chec
   expect(hits(join(preview, "static")).length).toBeGreaterThan(0);
 });
 
-const ROUTES = [
-  ...PANELS.map((p) => p.href),
-  "/approvals/APR-1051",
-  "/configuration/security.policy.egress.default",
-  "/security/events/SEC-5521",
-  ...FLOWS.map((f) => `/auth/${f}`),
-];
+/** No preview control, no preview state and no synthetic value on the page as it stands. */
+async function holdsNothingOfThePreview(page: Page) {
+  await expect(page.getByRole("button", { name: /Preview tools/ })).toHaveCount(0);
+  await expect(page.getByRole("menuitemradio")).toHaveCount(0);
+  const body = await page.locator("body").innerText();
+  for (const s of FIXTURE_ONLY) expect(body, s).not.toContain(s);
+  expect(await page.evaluate(() => window.localStorage.getItem("af-admin-preview"))).toBeNull();
+}
 
-for (const path of ROUTES) {
-  test(`${path} shows the unavailable state and no preview controls`, async ({ page }) => {
-    const errors: string[] = [];
-    page.on("pageerror", (e) => errors.push(e.message));
-    page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-    const response = await page.goto(path);
-    expect(response?.status()).toBeLessThan(500);
+const heading = (page: Page) => page.getByRole("heading", { level: 1 });
+
+const LIVE_PANELS = PANELS.filter((p) => p.id !== "walkthroughs");
+
+for (const panel of LIVE_PANELS) {
+  test(`${panel.href} says that its data is not there, and shows none`, async ({ page }) => {
+    const w = watch(page);
+    await answerStaffSession(page, ALL_STAFF_ROLES);
+    const response = await page.goto(panel.href);
+    expect(response?.status()).toBe(200);
     expect(response?.headers()["x-robots-tag"]).toContain("noindex");
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Staff sign-in is not available yet" }),
-    ).toBeVisible();
-    await expect(page.getByRole("button", { name: /Preview tools/ })).toHaveCount(0);
-    await expect(page.getByRole("menuitemradio")).toHaveCount(0);
-    await expect(page.getByText(/Isolated fixture preview|Synthetic preview data/)).toHaveCount(0);
-    const body = await page.locator("body").innerText();
-    for (const s of FIXTURE_ONLY) expect(body, s).not.toContain(s);
-    expect(await page.evaluate(() => window.localStorage.getItem("af-admin-preview"))).toBeNull();
-    expect(errors).toEqual([]);
+    await expect(heading(page)).toHaveText(panel.label);
+    const main = page.getByRole("main");
+    await expect(main.getByRole("heading", { level: 2 })).toHaveText(
+      panel.serviceState === "not_built" ? "Not available yet" : "Not connected yet",
+    );
+    await expect(main.getByRole("button")).toHaveCount(0);
+    await holdsNothingOfThePreview(page);
+    w.assertClean();
   });
+}
+
+for (const path of ["/", "/approvals/APR-1051", "/security/events/SEC-5521"]) {
+  test(`${path} asks for a sign-in when nobody is signed in`, async ({ page }) => {
+    await answerStaffSession(page);
+    await page.goto(path);
+    await expect(heading(page)).toHaveText("Sign in to the staff console");
+    await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      `/admin/v1/auth/login?return=${encodeURIComponent(path)}`,
+    );
+    await expect(page.getByRole("navigation")).toHaveCount(0);
+    await holdsNothingOfThePreview(page);
+  });
+}
+
+test("a silent API is not called signed out, and the console opens nothing", async ({ page }) => {
+  // No answer is prepared here: the build forwards to an origin where nothing listens.
+  await page.goto("/");
+  await expect(heading(page)).toHaveText("The console cannot be reached");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+});
+
+test("the server forwards the administration API and no other address", async ({ request }) => {
+  // Forwarded: nothing listens at the other end, so the console's server answers 500 itself.
+  expect((await request.get("/admin/v1/auth/session")).status()).toBe(500);
+  // Not forwarded: the console has no such page.
+  for (const path of ["/api/v1/auth/session", "/admin/v2/me", "/admin", "/support/v1/access"])
+    expect((await request.get(path)).status(), path).toBe(404);
+});
+
+test("the sign-in pages work without a session and send no request to the API", async ({
+  page,
+}) => {
+  const w = watch(page);
+  const asked: string[] = [];
+  page.on("request", (r) => /\/(admin|support)\/v1/.test(r.url()) && asked.push(r.url()));
+  await page.goto("/auth/sign-in?return=%2Fstaff&error=expired");
+  await expect(heading(page)).toHaveText("Sign in to the staff console");
+  await expect(page.getByText("The sign-in took too long")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    "href",
+    "/admin/v1/auth/login?return=%2Fstaff",
+  );
+  await page.goto("/auth/signed-out");
+  await expect(heading(page)).toHaveText("You are signed out");
+  await holdsNothingOfThePreview(page);
+  expect(asked).toEqual([]);
+  w.assertClean();
+});
+
+test("the preview's other walkthroughs have no page here", async ({ page, request }) => {
+  const live: readonly string[] = LIVE_FLOWS;
+  for (const flow of FLOWS.filter((f) => !live.includes(f)))
+    expect((await request.get(`/auth/${flow}`)).status(), flow).toBe(404);
+  await answerStaffSession(page, ALL_STAFF_ROLES);
+  await page.goto("/walkthroughs");
+  await expect(heading(page)).toHaveText("Page not found");
+});
+
+for (const theme of ["dark", "light"] as const) {
+  for (const width of [1440, 390]) {
+    test(`${theme}, ${width} px: no axe violation and no sideways scrolling`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.addInitScript(
+        ([key, value]) => window.localStorage.setItem(key!, value!),
+        [PREFS_KEY, JSON.stringify({ "ui.theme": theme })],
+      );
+      const check = async (path: string) => {
+        await page.goto(path);
+        await expect(heading(page)).not.toHaveText("Checking your sign-in");
+        await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+        const results = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .analyze();
+        expect(
+          results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" "))}`),
+          path,
+        ).toEqual([]);
+        expect(await documentOverflow(page), path).toBe(0);
+      };
+      await check("/auth/sign-in?error=unavailable");
+      await check("/auth/signed-out");
+      await check("/");
+      await answerStaffSession(page, ALL_STAFF_ROLES);
+      await check("/");
+      await check("/finance");
+      await page.getByRole("button", { name: /^Account: Test Person/ }).click();
+      await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+      expect(await documentOverflow(page), "with the account menu open").toBe(0);
+    });
+  }
 }
 
 test("no source map is in the client output, and no server source map is reachable", async ({

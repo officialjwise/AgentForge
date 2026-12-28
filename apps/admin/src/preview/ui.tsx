@@ -183,7 +183,10 @@ export function SourceChip({ panelId }: { panelId: PanelId }) {
             <dt>Owning phase</dt>
             <dd className="mono">{p.owningPhase}</dd>
             <dt>Status</dt>
-            <dd>Not built: the integrated build shows this page as unavailable</dd>
+            <dd>
+              {p.serviceState === "not_built" ? "Not built" : "Built, not connected"}: the
+              integrated build shows this page as unavailable
+            </dd>
             <dt>Matrix rows</dt>
             <dd className="mono">{p.rows.join(", ")}</dd>
             <dt>Covered by</dt>
@@ -202,7 +205,7 @@ export function ServiceNotice({ panelId, children }: { panelId: PanelId; childre
     <p className="notice-line" role="note">
       <FlaskConical size={14} aria-hidden="true" />
       <span>
-        <strong>Synthetic preview data.</strong> {p.service} ({p.owningPhase}) is not built: no
+        <strong>Synthetic preview data.</strong> {p.service} ({p.owningPhase}) is not connected: no
         value here is measured and no action reaches a system.{children ? <> {children}</> : null}
       </span>
     </p>

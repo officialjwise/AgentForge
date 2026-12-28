@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-/** The staff authentication walkthroughs (fixture preview only). */
+/** The staff authentication walkthroughs of the fixture preview. */
 export const FLOWS = [
   "sign-in",
   "step-up",
@@ -23,11 +23,18 @@ export const FLOWS = [
 ] as const;
 export type FlowId = (typeof FLOWS)[number];
 
+/**
+ * The pages the integrated build has. The administration API and the hosted sign-in pages lead to
+ * both, so their addresses do not change. The other flows happen at the identity provider or in a
+ * terminal, and have no page of their own here.
+ */
+export const LIVE_FLOWS = ["sign-in", "signed-out"] as const satisfies readonly FlowId[];
+
 export const FLOW_META: Record<FlowId, { title: string; summary: string; icon: LucideIcon }> = {
   "sign-in": {
     title: "Sign in",
     summary:
-      "Staff realm sign-in through the identity provider, with a passkey. No credential field exists in the console.",
+      "Staff realm sign-in through the identity provider, with a second factor. No credential field exists in the console.",
     icon: LogIn,
   },
   "step-up": {

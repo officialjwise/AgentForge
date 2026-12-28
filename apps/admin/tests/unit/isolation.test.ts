@@ -83,13 +83,34 @@ describe("fixture isolation", () => {
     ).toThrow(/not part of the integrated build/);
   });
 
-  it("renders the unavailable state before any screen when the build is not the fixture preview", () => {
-    for (const file of ["components/shell/ConsoleRoot.tsx", "components/auth/AuthGate.tsx"]) {
+  it("renders the live console before any preview screen when the build is not the fixture preview", () => {
+    for (const [file, live] of [
+      ["components/shell/ConsoleRoot.tsx", "LiveConsole"],
+      ["components/auth/AuthGate.tsx", "LiveAuth"],
+    ] as const) {
       const text = sources.find((f) => f.path === file)!.text;
-      expect(text, file).toMatch(
-        /if \(ADMIN_MODE !== "fixture-preview" \|\| !PREVIEW_ENABLED\) return <IntegratedUnavailable \/>/,
+      const gate = text.search(
+        new RegExp(
+          `if \\(ADMIN_MODE !== "fixture-preview" \\|\\| !PREVIEW_ENABLED\\)\\s*return <${live}[ >]`,
+        ),
       );
+      expect(gate, file).toBeGreaterThan(-1);
+      expect(text.search(/return <(PreviewConsole|AuthFlow)\b/), file).toBeGreaterThan(gate);
     }
+  });
+
+  it("keeps the live console free of the preview, the screens and the simulated decisions", () => {
+    const live = sources.filter(
+      (f) =>
+        f.path.startsWith("components/live/") ||
+        f.path.startsWith("api/") ||
+        f.path === "components/shell/Frame.tsx",
+    );
+    expect(live.length).toBeGreaterThan(8);
+    for (const f of live)
+      expect(f.text, f.path).not.toMatch(
+        /from\s+["'][^"']*(preview|screens|domain\/decide|shell\/Shell)["'/]/,
+      );
   });
 
   it("keeps the persona selector and the preview's labels in src/preview, out of the integrated build", () => {
