@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { ALL_STAFF_ROLES, answerStaffSession } from "./support";
 
 /**
  * The per-request script nonce (DEC-1D-161, recorded in coordination records not yet published; src/proxy.ts, src/lib/csp.ts), checked in both builds:
@@ -8,6 +9,11 @@ import { expect, test, type Page } from "@playwright/test";
  * error, which is how a policy violation reports itself.
  */
 const ROUTES = ["/", "/configuration", "/auth/sign-in", "/no-such-route"];
+
+// The integrated build asks the API who is signed in. A browser logs every refused or failed
+// request as an error, which these tests treat as a policy violation, so the session is answered.
+// The preview never asks.
+test.beforeEach(({ page }) => answerStaffSession(page, ALL_STAFF_ROLES));
 
 const NONCE_SOURCE = /'nonce-([A-Za-z0-9+/]{22}==)'/;
 

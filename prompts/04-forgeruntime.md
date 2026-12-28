@@ -87,6 +87,8 @@ Outstanding Phase 3 items when this exception was published (2026-12-23, main `6
 | Real e-mail delivery | Not authorized | No | No |
 | 3A and 3B requirements marked Implemented | Implemented, not formally accepted (3B acceptance follows the readiness and reuse tests) | Gate items pass or fail on the gate run, not on this table | Yes: 4A builds on the 3B token format and JWKS, and the 3A migration runner |
 
+**Added 2026-12-28:** the table is about the entry of 4A, and several rows still give the state of that day. 3A, 3B, 3C and 4A have since been [accepted for development only](../docs/planning/current.md#accepted-for-development-only).
+
 Risks accepted by entering 4A early, each to be named in the gate report:
 
 - **Contract drift.** 4A builds on 3B's service-token format, audience and JWKS, and on 3A's migration and outbox conventions, before 3B is formally accepted. A later change to them means rework in 4A. Mitigation: 4A pins the versions it consumes and its contract tests fail on drift.

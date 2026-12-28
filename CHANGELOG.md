@@ -6,6 +6,37 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Status pages: what is accepted for development only (2026-12-28)
+
+- [One table](docs/planning/current.md#accepted-for-development-only) says for 2A, 2B, 3A, 3B, 3C and 4A
+  when each was accepted, for which commit, and what is missing. The other status pages point to it.
+  Several of them still said that 2A, 2B, 3A, 3B and 4A were not accepted.
+- The acceptance is for development with made-up data. It covers neither staging nor production, and it
+  does not pass the gate of Phase 2 or of Phase 3.
+
+### Phase 3D-4: the customer app passes on plain addresses only
+
+- The server of `apps/web` passes on a path under `/api` only when each part of it is plain: letters,
+  digits, `_`, `-`, `~` and single dots inside. An encoded slash, an encoded dot or a backslash is not
+  found here and reaches no API. Every address of the customer contract still passes.
+
+### Phase 3E-4, first slice: staff sign-in in the staff console
+
+- The integrated build of `apps/admin` asks the administration API who is signed in. Without a
+  session it offers the staff sign-in and leads back to the same page. Without an answer it says that
+  the console cannot be reached, and does not call the person signed out.
+- With a session it draws the console with the person's name, roles and the pages those roles list.
+  No page reads its data yet. Each says whether its service is not connected or not built, and shows
+  no figure and no control.
+- Signing out ends the session with one request, then opens the identity provider's page when the API
+  names one. If nothing confirms it, the console says that the person may still be signed in.
+- `/auth/sign-in` explains why a sign-in failed, and `/auth/signed-out` works without a session.
+- The console's server passes on `/admin/v1` and nothing else, and only paths of plain segments: no
+  encoded slash or dot reaches the API. `pnpm build` stops without `AF_ADMIN_API_ORIGIN`. The
+  fixture preview passes on nothing.
+- The sign-in pages no longer promise a passkey at every sign-in: the staff realm also accepts a code
+  from an authenticator app.
+
 ### The limits of Phases 3A and 3B, measured on main (2026-12-28)
 
 - Speed, start and memory of the customer API are within their limits, also for a list of evidence from the
