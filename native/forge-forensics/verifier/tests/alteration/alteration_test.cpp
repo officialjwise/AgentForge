@@ -787,6 +787,39 @@ TEST_F(AlterationTest, ACopyOfACheckpointWithAnotherSignatureFails) {
   }
 }
 
+/// The export key alone can write any time into a receipt. That must not make what a key signed
+/// older than the end of the key.
+TEST_F(AlterationTest, ABackdatedReceiptDoesNotSaveAnEndedKey) {
+  const auto honest = honest_bundle();
+  BundleEditor editor(honest, vault_->keys());
+  editor.edit("anchor-receipts.jsonl", [](Lines& lines) {
+    for (auto& line : lines) {
+      ASSERT_TRUE(line.set("anchored_utc", "2026-03-01T12:00:00Z"));
+    }
+  });
+  editor.sign();
+  auto options = lenient();
+  options.policy.allow_non_independent_anchors = true;
+  EXPECT_EQ(verify(editor.bundle(), trust(), options).verdict, testing::Verdict::pass);
+
+  const auto june = utc("2026-06-01T00:00:00Z");
+  const auto end = utc("2026-03-01T12:00:01Z");  // Before every checkpoint.
+  auto all_keys = keys();
+  const auto now = key_for(all_keys, evidence::KeyPurpose::batch_signing, "col-1");
+  for (const auto& ended : {evidence::revoke_key(now, june, end, "stolen").value(),
+                            evidence::retire_key(now, end, 0).value()}) {
+    SCOPED_TRACE(to_string(ended.status));
+    auto known = keys();
+    key_for(known, evidence::KeyPurpose::batch_signing, "col-1") = ended;
+    const auto wanted = verify(honest, trust_in(known), options);
+    EXPECT_NE(wanted.verdict, testing::Verdict::pass) << problems(wanted);
+    const auto report = verify(editor.bundle(), trust_in(known), options);
+    EXPECT_EQ(report.verdict, wanted.verdict) << problems(report);
+    EXPECT_TRUE(with(report, ReasonCode::key_revoked_later).empty()) << problems(report);
+    EXPECT_TRUE(with(report, ReasonCode::key_retired_proven_before).empty()) << problems(report);
+  }
+}
+
 /// The vault refuses to open with two arrival records for one commit. The reader does the same.
 TEST_F(AlterationTest, ASecondArrivalOfOneCommitFails) {
   BundleEditor editor(honest_bundle(), vault_->keys());

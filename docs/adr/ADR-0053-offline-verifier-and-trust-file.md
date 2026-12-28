@@ -106,7 +106,7 @@ A statement that an entry was left out is not a missing record in the sense of A
 - After a key was retired, or when its record has an end, its signatures are `key_validity_unproven`, and the bundle is `incomplete`. That is so after every rotation.
 - After a key was revoked, everything it ever signed fails, honest evidence from long before included. `fail` therefore also means "not allowed", and not only "changed". The reason code tells them apart (`key_revoked`).
 
-`--allow-local-anchors` lets the receipts of the vault's own anchor show when something existed. Evidence from before the end of a key then verifies, or gives a warning for a revoked key. It is the vault's word about time, so it is off unless the reader asks for it. `--verification-time` states the present time, for keys whose end lies in the future.
+`--allow-local-anchors` lets the receipts of the vault's own anchor show when something existed. Evidence from before the end of a key then verifies, or gives a warning for a revoked key. It is the vault's word about time, so it is off unless the reader asks for it. A receipt is not signed by itself, so the export key alone could write an earlier time into it. The time that counts is therefore the later of the receipt's and the one in the signed checkpoint, which cannot have been anchored before it was made. **Whoever holds the checkpoint key can still backdate both.** A receipt that is earlier than its checkpoint is no failure: the clock of an honest vault may have been set back. `--verification-time` states the present time, for keys whose end lies in the future.
 
 A redacted bundle never passes. That the originals were in signed batches can be proven. What the redacted records say cannot.
 

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -60,6 +61,18 @@ using Copies = std::map<Sha256Digest, std::vector<evidence::SignedCheckpoint>>;
   return anchored;
 }
 
+/// Since when a checkpoint is known to exist. The receipt is the word of whoever signed the export,
+/// and the time in the checkpoint that of the checkpoint key. No copy was made before the original,
+/// so the later of the two counts. Without a time of its own, the receipt alone shows nothing.
+[[nodiscard]] std::optional<evidence::UtcTime> known_since(const evidence::Checkpoint& checkpoint,
+                                                           const evidence::UtcTime& anchored) {
+  if (!checkpoint.created_utc_claimed.has_value()) {
+    return std::nullopt;
+  }
+  const auto created = evidence::parse_utc(*checkpoint.created_utc_claimed);
+  return created ? std::optional(std::max(created.value(), anchored)) : std::nullopt;
+}
+
 }  // namespace
 
 Checkpoints Checkpoints::check(const Examination& examination, const EvidenceLog& log,
@@ -93,21 +106,22 @@ void Checkpoints::add_signatures(const Examination& examination) {
                       "one checkpoint is in the bundle more than once");
     }
     const auto receipt = anchored.find(hash);
-    Held held{
-        .position = checkpoint.checkpoint.position,
-        .hash = hash,
-        .head_hash = checkpoint.checkpoint.head_hash,
-        .previous = checkpoint.checkpoint.prev_checkpoint_hash,
-        .usable = false,
-        .contradicted = false,
-        .anchored_at = receipt == anchored.end() ? std::nullopt : std::optional(receipt->second)};
-    if (!held.anchored_at.has_value()) {
+    Held held{.position = checkpoint.checkpoint.position,
+              .hash = hash,
+              .head_hash = checkpoint.checkpoint.head_hash,
+              .previous = checkpoint.checkpoint.prev_checkpoint_hash,
+              .usable = false,
+              .contradicted = false,
+              .known_since = receipt == anchored.end()
+                                 ? std::nullopt
+                                 : known_since(checkpoint.checkpoint, receipt->second)};
+    if (receipt == anchored.end()) {
       findings.unverifiable(subject, "anchor", ReasonCode::anchor_missing,
                             "no receipt: nothing shows that a copy exists elsewhere");
     }
-    const auto existence = held.anchored_at.has_value()
+    const auto existence = held.known_since.has_value()
                                ? std::optional(evidence::ExistenceProof{
-                                     .anchored_utc = *held.anchored_at, .independent = false})
+                                     .anchored_utc = *held.known_since, .independent = false})
                                : std::nullopt;
     auto items =
         evidence::verify_checkpoints(copies, examination.options->policy, examination.trust->keys,
@@ -293,9 +307,9 @@ void Checkpoints::compare_with_pins(const Examination& examination, const Eviden
 std::optional<evidence::ExistenceProof> Checkpoints::existence(std::uint64_t position) const {
   std::optional<evidence::UtcTime> oldest;
   for (const auto& held : held_) {
-    if (held.usable && held.position >= position && held.anchored_at.has_value() &&
-        (!oldest.has_value() || *held.anchored_at < *oldest)) {
-      oldest = held.anchored_at;
+    if (held.usable && held.position >= position && held.known_since.has_value() &&
+        (!oldest.has_value() || *held.known_since < *oldest)) {
+      oldest = held.known_since;
     }
   }
   return oldest.has_value() ? std::optional(evidence::ExistenceProof{.anchored_utc = *oldest,
