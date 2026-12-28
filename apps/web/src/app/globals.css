@@ -1588,6 +1588,15 @@ html[data-theme="light"] .palette::backdrop {
 .list-row > .min-w-0 {
   flex: 1;
 }
+/* A question about the row takes a line of its own, under the name and the controls. */
+.list-row:has(> .inline-confirm) {
+  flex-wrap: wrap;
+}
+.list-row > .inline-confirm {
+  flex: 1 0 100%;
+  min-width: 0;
+  margin: 0;
+}
 .list-title {
   color: var(--af-color-text);
   font-weight: var(--af-weight-medium);
