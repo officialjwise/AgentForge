@@ -14,15 +14,15 @@ export function signInError(value: string | undefined): SignInError | null {
   return (SIGN_IN_ERRORS as readonly string[]).includes(value) ? (value as SignInError) : "failed";
 }
 
-/** Addresses that are no page to come back to: the sign-in pages and the forwarded APIs. */
-const NO_RETURN = /^\/(auth|admin\/v1|support\/v1)(\/|$)/;
+/** Addresses that are no page to come back to: the sign-in pages and what the API refuses itself. */
+const NO_RETURN = /^\/(\/|(auth|api|admin\/v1|support\/v1)(\/|$))/i;
 
 /**
  * The page to come back to after signing in: a path on this console, or "/" for anything else. The
  * API checks the same value again; this keeps a wrong one out of the link in the first place.
  */
 export function returnPath(value: string | undefined): string {
-  if (!value || value.length > 1024 || !value.startsWith("/")) return "/";
+  if (!value?.startsWith("/")) return "/";
   // Resolved as a browser would, so "//host", "/\host" and encoded dots show what they lead to.
   const base = "http://console.invalid";
   let url: URL;
@@ -32,9 +32,10 @@ export function returnPath(value: string | undefined): string {
     return "/";
   }
   // "/a/..//host" resolves to the path "//host", which a browser would open as another host.
-  if (url.origin !== base || url.pathname.startsWith("//")) return "/";
-  if (NO_RETURN.test(url.pathname)) return "/";
-  return `${url.pathname}${url.search}`;
+  if (url.origin !== base || NO_RETURN.test(url.pathname)) return "/";
+  const path = `${url.pathname}${url.search}`;
+  // The API refuses a longer address, and one with a backslash.
+  return path.length > 1024 || path.includes("\\") ? "/" : path;
 }
 
 /** The address that starts a staff sign-in. Open it as a page, never with fetch. */

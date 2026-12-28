@@ -104,15 +104,21 @@ describe("roles", () => {
 
 describe("signOut", () => {
   it("leads to the identity provider's page when there is one, and to the signed-out page if not", async () => {
-    const end = "https://sign-in.example/end?x=1";
-    expect(await signOut(api(json({ end_session_url: end })).client)).toEqual({ next: end });
+    for (const end of ["https://sign-in.example/end?x=1", "http://127.0.0.1:8080/end"])
+      expect(await signOut(api(json({ end_session_url: end })).client)).toEqual({ next: end });
     expect(await signOut(api(json({ end_session_url: null })).client)).toEqual({
       next: "/auth/signed-out",
     });
   });
 
-  it("never opens an address that is not a web page", async () => {
-    for (const address of ["javascript:alert(1)", "data:text/html,x", "not an address"])
+  it("never opens an address that is not a safe web page", async () => {
+    for (const address of [
+      "javascript:alert(1)",
+      "data:text/html,x",
+      "http://sign-in.example/end",
+      "http://localhost.evil.test/end",
+      "not an address",
+    ])
       expect(await signOut(api(json({ end_session_url: address })).client)).toEqual({
         next: "/auth/signed-out",
       });
@@ -163,7 +169,13 @@ describe("the way back after signing in", () => {
       "/auth/sign-in",
       "/x/../auth/signed-out",
       "/admin/v1/auth/login",
+      "/Admin/V1/me",
       "/support/v1/tickets",
+      "/AUTH/sign-in",
+      "/api",
+      "/API/v1/me",
+      "/staff?x=\\",
+      `/staff?x=${" ".repeat(400)}y`,
       `/${"a".repeat(1024)}`,
     ])
       expect(returnPath(value), String(value)).toBe("/");

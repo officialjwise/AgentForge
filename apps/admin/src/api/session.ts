@@ -74,10 +74,13 @@ export function useSession(): SessionState {
 /** Where the browser goes once the console's own session is over. */
 export const SIGNED_OUT_PATH = "/auth/signed-out";
 
+/** The identity provider's page: https, or plain http on this computer. */
 function endSessionPage(value: string | null): string {
   if (value === null) return SIGNED_OUT_PATH;
   try {
-    return /^https?:$/.test(new URL(value).protocol) ? value : SIGNED_OUT_PATH;
+    const { protocol, hostname } = new URL(value);
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+    return protocol === "https:" || (protocol === "http:" && local) ? value : SIGNED_OUT_PATH;
   } catch {
     return SIGNED_OUT_PATH;
   }
