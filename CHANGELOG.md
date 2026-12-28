@@ -17,6 +17,12 @@ releasable artifacts exist; until then entries are grouped by phase.
 - An approved request is called done only when the API says that it was carried out.
 - `src/lib/admin-mutation.ts`, which nothing used, is gone: it repeated a request by itself.
 
+### Phase 3D-4: the customer app passes on plain addresses only
+
+- The server of `apps/web` passes on a path under `/api` only when each part of it is plain: letters,
+  digits, `_`, `-`, `~` and single dots inside. An encoded slash, an encoded dot or a backslash is not
+  found here and reaches no API. Every address of the customer contract still passes.
+
 ### Phase 3E-4, first slice: staff sign-in in the staff console
 
 - The integrated build of `apps/admin` asks the administration API who is signed in. Without a

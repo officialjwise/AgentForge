@@ -1,6 +1,8 @@
 /**
  * The same-origin `/api` proxy (Phase 3D-4). The browser talks only to this application; its server
- * passes every request under `/api` on to the control-plane API unchanged (docs/api/customer-api.md).
+ * passes requests under `/api` on to the control-plane API unchanged (docs/api/customer-api.md).
+ * Browsers tidy a path before they send it, an attacker does not, so only plain segments are passed
+ * on (`SEGMENT`); any other path is not found here.
  *
  * The API's origin comes from one server-side variable, AF_WEB_API_ORIGIN, read when the
  * configuration loads. It is never inlined into client code and has no NEXT_PUBLIC_ form. A preview
@@ -14,8 +16,15 @@
 
 export const API_ORIGIN_VARIABLE = "AF_WEB_API_ORIGIN";
 
+/**
+ * One path segment as the API uses it: letters, digits, `_`, `-` and `~`, with single dots between
+ * them. No percent-encoding, backslash or `..`, so nothing is left for the API to decode or resolve
+ * into an address outside the prefix.
+ */
+const SEGMENT = String.raw`[\w~-]+(?:\.[\w~-]+)*`;
+
 /** The only prefix the proxy covers. Administration addresses never pass through this app. */
-export const API_PROXY_SOURCE = "/api/:path*";
+export const API_PROXY_SOURCE = `/api/:path(${SEGMENT})*`;
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
