@@ -10531,7 +10531,7 @@
         "operationId": "getEvidenceHealth",
         "tags": ["Overview"],
         "summary": "See whether evidence is kept",
-        "description": "About the working of the evidence store, never about its content. No store is connected yet, so everything that it would have to say is null. Until then the platform's own records wait here.",
+        "description": "About the working of the evidence store, never about its content or about who asked for it. Everything that is not known is null, and without a store that is all of it. The platform's own records wait here until a store takes them.",
         "x-agentforge-duty": { "evidence.health.read": "read" },
         "security": [{ "session": [] }],
         "parameters": [],
@@ -14452,6 +14452,18 @@
               },
               "coverage": {
                 "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 100 }, { "type": "null" }]
+              },
+              "unverified": {
+                "anyOf": [
+                  { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                  { "type": "null" }
+                ]
+              },
+              "unanswered_last_day": {
+                "anyOf": [
+                  { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                  { "type": "null" }
+                ]
               }
             }
           },

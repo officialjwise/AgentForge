@@ -7,12 +7,14 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { external, internal } from "../../src/common/ids";
 import { scoped } from "../../src/db/transaction";
 import { Accesses } from "../../src/modules/evidence/accesses";
 import { Statements } from "../../src/modules/evidence/statements";
 import { EvidenceVault } from "../../src/vault/client";
 import { scopeDigest, type Json } from "../../src/vault/document";
+import { Watch } from "../../src/vault/watch";
 import { fakeVault, type Behaviour, type FakeVault, type Recorded } from "../vault";
 import type { Reading } from "./reading-process";
 import { cfg, quiet, setup, waitFor, type Answer, type Setup } from "./setup";
@@ -563,6 +565,145 @@ test("reading evidence through a vault", async (t) => {
     ])
       assert.ok(!log.includes(text), text.slice(0, 8));
   });
+});
+
+test("how the vault is, noted for the staff without the name of anybody", async (t) => {
+  const { v, f } = await started(t, { look: 300, stale: 1500 }),
+    watch = f.app.get(Watch);
+  const noted = async () => {
+    const [{ row }] = (await f.beyond(
+      "SELECT (SELECT to_jsonb(s) FROM control.evidence_store_state s) AS row",
+    )) as [{ row: Record<string, unknown> | null }];
+    return row;
+  };
+  // The next look comes by itself.
+  const becomes = async (expected: object) => {
+    let row: Record<string, unknown> | null = null;
+    await waitFor(async () => {
+      row = await noted();
+      return Object.entries(expected).every(([k, value]) => row?.[k] === value);
+    }, 10_000).catch(() => undefined);
+    for (const [k, value] of Object.entries(expected)) assert.equal(row?.[k], value, k);
+    return row!;
+  };
+  const p = await place(f, v),
+    q = await place(f, v),
+    hour = 3600_000,
+    recently = Math.floor(Date.now() / 1000) * 1000,
+    earlier = recently - hour;
+  const moment = (row: Record<string, unknown>) => Date.parse(row.verified_at as string);
+  // There is one row for everybody, and a test before this one may have left it.
+  await f.db.query("DELETE FROM control.evidence_store_state WHERE one");
+  await delay(400);
+  try {
+    assert.equal(await noted(), null, "Nobody looks before the program says so");
+    v.change({ verified: { [p.tenant_id]: recently, [q.tenant_id]: earlier } });
+    await watch.start();
+    const well = { usable: true, listens: true, unverified: 0 };
+    const first = await becomes({ ...well, vault_id: v.connection.vault });
+    assert.equal(moment(first), earlier);
+    for (const secret of [
+      p.tenant_id,
+      p.tenant,
+      p.ids.case_id!,
+      p.evidence_id,
+      v.connection.socket,
+    ])
+      assert.ok(!JSON.stringify(first).includes(secret));
+    v.change({ verified: { [p.tenant_id]: recently, [q.tenant_id]: recently - 27 * hour } });
+    assert.equal(moment(await becomes({ unverified: 1 })), recently - 27 * hour);
+    v.change({ verified: { [p.tenant_id]: null, [q.tenant_id]: null } });
+    await becomes({ unverified: 2, verified_at: null });
+    v.change({ verified: { [p.tenant_id]: recently }, serves: "reads" });
+    await becomes({ usable: true, listens: false, unverified: 0 });
+    const gone = { usable: false, listens: false, unverified: null, verified_at: null };
+    v.change({ serves: undefined, absent: true });
+    const before = await becomes(gone);
+    // It goes on looking, and what it then finds is a store with another name.
+    v.change({ absent: false, vault_id: "vault-test-0002" });
+    // Another test may start the program without a store at the same time, which takes the row away.
+    await waitFor(async () => {
+      const row = await noted();
+      return !!row && row.looked_at !== before.looked_at;
+    }, 10_000);
+    await becomes({ ...gone, vault_id: v.connection.vault });
+    v.change({ vault_id: v.connection.vault });
+    await becomes(well);
+  } finally {
+    await watch.stop();
+    // A service that has no store to ask takes back what was said about the one before.
+    await new Watch(f.db, undefined, quiet).start();
+  }
+  assert.equal(await noted(), null);
+});
+
+test("how many questions the vault left without an answer", async (t) => {
+  const { v, f, look } = await started(t),
+    p = await place(f, v);
+  await look();
+  // The number is about everybody. Other tests ask at the same time, so what is theirs is taken off.
+  const unanswered = async () => {
+    const [{ n }] = (await f.beyond(
+      `SELECT control.unanswered_evidence_questions()-count(*)::int AS n
+ FROM control.evidence_access_outcomes WHERE tenant_id<>$1 AND finished_at>now()-interval '1 day'
+ AND (outcome='unknown' OR code='vault_busy' OR (outcome='failed' AND process_end IS NOT NULL))`,
+      [p.tenant],
+    )) as [{ n: number }];
+    return n;
+  };
+  assert.equal(await unanswered(), 0);
+  // An answer and a refusal are both answers.
+  assert.equal((await list(p)).status, 200);
+  v.behave({ refuses: "not_found" });
+  assert.notEqual((await list(p)).status, 200);
+  assert.equal((await last(f, p)).outcome, "refused");
+  assert.equal(await unanswered(), 0);
+  v.behave({ exits: 1 });
+  saysNothing(p, await list(p));
+  assert.equal((await last(f, p)).outcome, "unknown");
+  assert.equal(await unanswered(), 1);
+  v.behave();
+  v.change({ absent: true });
+  await look();
+  saysNothing(p, await list(p));
+  assert.equal((await last(f, p)).outcome, "failed");
+  assert.equal(await unanswered(), 2);
+  // One question at a time for each organization. The second one is refused here, and nobody answered it.
+  v.change({ absent: false });
+  await look();
+  v.behave({ waits: 1000 });
+  const asked = async () => {
+    const n = v.received().length,
+      answer = list(p);
+    await waitFor(async () => v.received().length > n, 5000);
+    // In an object, or this would wait for the answer.
+    return { answer };
+  };
+  const first = await asked();
+  saysNothing(p, await list(p));
+  assert.equal(ending(await last(f, p)), "refused vault_busy not_started null");
+  assert.equal((await first.answer).status, 200);
+  assert.equal(await unanswered(), 3);
+  // The API was gone before the end of a call. The job that finds the attempt knows nothing about the call.
+  const { answer: pending } = await asked();
+  await f.beyond(
+    "UPDATE control.evidence_access_open SET since=since-interval '6 minutes' WHERE tenant_id=$1 RETURNING 1",
+    [p.tenant],
+  );
+  await f.app.get(Accesses).closeInterrupted();
+  saysNothing(p, await pending);
+  const interrupted = await last(f, p);
+  assert.deepEqual(
+    [interrupted.outcome, interrupted.code, interrupted.process_end],
+    ["unknown", "interrupted", null],
+  );
+  assert.equal(await unanswered(), 4);
+  // Tomorrow it is a matter of yesterday.
+  await f.beyond(
+    "UPDATE control.evidence_access_outcomes SET finished_at=finished_at-interval '25 hours' WHERE tenant_id=$1 RETURNING 1",
+    [p.tenant],
+  );
+  assert.equal(await unanswered(), 0);
 });
 
 test("telling the vault what nobody knows", async (t) => {

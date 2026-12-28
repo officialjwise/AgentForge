@@ -60,6 +60,9 @@ async function complete(f: Setup, tenant: string) {
     `INSERT INTO control.vault_statements (tenant_id,access_id,attempt,try,statement_id,vault_id,
  result,code,process_end,duration_ms)
  ${record},1,gen_random_uuid(),'vault-drill','failed','drill','not_started',0 ${records} RETURNING 1`,
+    // It names no organization, so it takes none here either.
+    `INSERT INTO control.evidence_store_state (vault_id,usable,listens,unverified)
+ SELECT 'vault-drill',true,true,0 WHERE $1::uuid IS NOT NULL RETURNING 1`,
   ])
     await f.beyond(statement, [tenant]);
   const tables = await f.beyond(
