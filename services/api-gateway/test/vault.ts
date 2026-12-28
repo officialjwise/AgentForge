@@ -92,6 +92,7 @@ export function fakeVault() {
   });
   const [api, relay] = speakers as [Signer, Signer];
   const verified: Record<string, number | null> = {};
+  const words: Record<string, string | null> = {};
   const name = "vault-test-" + uuid();
   let vault: Record<string, unknown> = {
     vault_id: name,
@@ -125,6 +126,12 @@ export function fakeVault() {
     verify(tenant_id: string, when: number | null = Date.now()) {
       verified[tenant_id] = when;
       change({ verified });
+    },
+    // Its word for one organization, whatever time it gives for the last verification. Null: it has
+    // no word for it.
+    word(tenant_id: string, word: string | null) {
+      words[tenant_id] = word;
+      change({ words });
     },
     restart() {
       for (const name of readdirSync(home)) if (name.startsWith("closed-")) rmSync(at(name));
