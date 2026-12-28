@@ -6,6 +6,17 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Every question to the vault is on record before it is asked (2026-12-28)
+
+- The relay writes down each question about the scope of a case before the vault hears of it, and the answer
+  afterwards, also when a comparison finds nothing new. The customer API does the same when it tells the vault
+  that nobody knows how a release ended. Before, a try was lost when the process was stopped, or its database
+  was away, before the answer was written down.
+- A try without an end says that nobody knows how it ended. One that never reached the vault says so, with the
+  reason. What cannot be written down is not asked.
+- Migration 0028 adds two tables and gives every older try its row. Stop the customer API and the relay before
+  it runs: those of the former release cannot write down an answer afterwards. **No real vault is connected.**
+
 ### The vault hears what each case may look at (2026-12-26)
 
 - The relay tells the evidence vault every revision of the scope of a case, in order, with a key of its own.

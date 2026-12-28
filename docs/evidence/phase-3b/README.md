@@ -120,7 +120,7 @@ The integration tests note every statement that the API and the relay send. Afte
 | The roles of a caller, once per request | `grants_of_principal` (person, organization) |
 | The role of one person in one organization, project or case | `one_active_role` (kind, place, person) |
 | A case | `cases_by_organization` (organization, case) |
-| The newest scope of a case | `case_scopes_pkey` (case, revision) |
+| The newest scope of a case | `scope_of_an_organization` (organization, case, revision), since migration 0027. Before, `case_scopes_pkey` (case, revision) |
 | An access to evidence, when it ends | The key of `evidence_access_records` (tenant, access, attempt) |
 | The checks of a case | `verifications_by_case` (case, access) |
 | Accesses that were left open | `interrupted_accesses` (start) |

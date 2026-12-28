@@ -267,10 +267,11 @@ The vault keeps its own copy of what each case may look at, and the relay compar
 
 ```sql
 SELECT v.tenant_id, v.case_id, v.vault_id, v.stopped_at, v.stopped_code, a.request_id,
-       a.revision, a.digest, a.held_version, a.held_digest, a.conflict_id, a.custody_id
+       r.revision, r.digest, a.held_version, a.held_digest, a.conflict_id, a.custody_id
   FROM control.vault_cases v
   LEFT JOIN LATERAL (SELECT * FROM control.vault_case_answers
         WHERE case_id=v.case_id AND result='differs' ORDER BY answered_at DESC LIMIT 1) a ON true
+  LEFT JOIN control.vault_case_requests r USING (request_id)
  WHERE v.stopped_at IS NOT NULL ORDER BY v.stopped_at;
 ```
 
@@ -293,15 +294,27 @@ UPDATE control.vault_cases SET stopped_at=NULL, stopped_code=NULL, tries=0, due_
 
 Write down who let which case go on, when and why: this statement leaves no entry in an audit trail.
 
-**A case that has not stopped and still shows no evidence.** Its newest scope is not confirmed yet, and the relay goes on trying. Each try that failed is on record with its code, also when the vault was too busy to keep a record of its refusal itself:
+**A case that has not stopped and still shows no evidence.** Its newest scope is not confirmed yet, and the relay goes on trying. Each try is on record before the vault is asked, and its answer afterwards. This shows the tries that brought no confirmation, also those that the vault was too busy to record itself:
 
 ```sql
-SELECT answered_at, request_id, operation, try, revision, code, custody_id
-  FROM control.vault_case_answers WHERE case_id='<ID>' AND result='failed'
- ORDER BY answered_at DESC LIMIT 20;
+SELECT r.asked_at, a.answered_at, request_id, r.operation, r.try, r.revision, a.result, a.code, a.custody_id
+  FROM control.vault_case_requests r LEFT JOIN control.vault_case_answers a USING (request_id)
+ WHERE r.case_id='<ID>' AND a.result IS DISTINCT FROM 'confirmed'
+ ORDER BY r.asked_at DESC LIMIT 20;
 ```
 
-`lock_timeout` means that the vault was busy or is still verifying itself, `vault_unverified` that it cannot show that its records are intact and serves this organization nothing. With `call_ended`, `call_stopped` and `answer_unusable` nobody knows how far the vault came. The next try finds out. A number that is missing under `try` belongs to a try during which the relay was stopped, to one whose end it could not write down because the database was away, or to one that it could not prepare. For the last kind it logs `evidence.scope_not_prepared` with the case and the place in the program. That is a mistake in the program or in the database, not at the vault. The case waits longer each time, and the others go on. A daily comparison that worked leaves no row, so a stop just before one does not show here. While the vault does not listen at all, nothing is tried and nothing is written.
+`lock_timeout` means that the vault was busy or is still verifying itself, `vault_unverified` that it cannot show that its records are intact and serves this organization nothing. With `call_ended`, `call_stopped` and `answer_unusable` nobody knows how far the vault came. The next try finds out. A try without a result is one during which the relay was stopped, one whose answer it could not write down because the database was away, or one that is still under way. The log line `evidence.vault_call` of that try may still have the code. A number that is missing under `try` belongs to a try that the relay could not prepare: nothing was asked, and it logs `evidence.scope_not_prepared` with the case and the place in the program. That is a mistake in the program or in the database, not at the vault. The case waits longer each time, and the others go on. While the vault does not listen at all, nothing is tried and nothing is written.
+
+**Releases whose end nobody knows.** The customer API tells the vault about each of them, in at most three tries. This shows the tries that did not reach their goal:
+
+```sql
+SELECT r.asked_at, r.access_id, r.attempt, r.try, r.statement_id, r.vault_id, s.result, s.code
+  FROM control.vault_statement_requests r LEFT JOIN control.vault_statements s USING (request_id)
+ WHERE s.request_id IS NULL OR s.code IS NOT NULL
+ ORDER BY r.asked_at DESC LIMIT 20;
+```
+
+`unsent` means that the vault certainly heard nothing, and the code says why. With `vault_unreachable` and `vault_busy` the number of the try comes again. Without a result nobody knows how the try ended. After the third try the API gives up, and the vault closes the release in its own ledger.
 
 ## Addresses that AgentForge uses itself
 
