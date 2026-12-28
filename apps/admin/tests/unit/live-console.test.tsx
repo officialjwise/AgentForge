@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetSession } from "@/api/session";
 import { LiveAuth } from "@/components/live/LiveAuth";
 import { LiveConsole } from "@/components/live/LiveConsole";
@@ -42,7 +42,29 @@ async function open(pathname: string) {
   await act(async () => {
     render(<LiveConsole />);
   });
+  await answered();
 }
+
+/** The console has its answer. Until then it shows the check, which is a page with a `main` too. */
+const answered = () =>
+  waitFor(() =>
+    expect(screen.getByRole("heading", { level: 1 }).textContent).not.toBe("Checking your sign-in"),
+  );
+
+/** A computer's width. The setup's window is a phone, where the menu is in the closed drawer. */
+const phone = window.matchMedia;
+function onAComputer() {
+  window.matchMedia = (query) =>
+    ({
+      matches: query.includes("min-width"),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    }) as unknown as MediaQueryList;
+}
+afterEach(() => {
+  window.matchMedia = phone;
+});
 
 beforeEach(() => {
   resetSession();
@@ -103,15 +125,22 @@ describe("without a confirmed session", () => {
 
 describe("with a session", () => {
   it("lists the pages of the person's roles, without the preview's walkthroughs", async () => {
-    serve(signedIn("platform_auditor"));
-    await open("/audit");
+    onAComputer();
+    serve(signedIn("finance_administrator"));
+    await open("/finance");
     const nav = screen.getByRole("navigation", { name: "Console" });
     const links = within(nav)
       .getAllByRole("link")
       .map((a) => a.textContent);
-    expect(links).toContain("Audit trail");
-    expect(links).not.toContain("Session walkthroughs");
-    expect(links.length).toBeLessThan(PANELS.length - 1);
+    expect(links.sort()).toEqual([
+      "Approvals",
+      "Audit trail",
+      "Configuration",
+      "Finance",
+      "Infrastructure",
+      "Organizations",
+      "Overview",
+    ]);
   });
 
   it("says on every page why it is empty, and shows no figure and no control", async () => {
@@ -131,10 +160,9 @@ describe("with a session", () => {
       );
       at.pathname = panel.href;
       const view = render(<LiveConsole />);
-      const main = await screen.findByRole("main");
-      await waitFor(() =>
-        expect(within(main).getByRole("heading", { level: 1 }).textContent).toBe(panel.label),
-      );
+      await answered();
+      const main = screen.getByRole("main");
+      expect(within(main).getByRole("heading", { level: 1 }).textContent).toBe(panel.label);
       expect(within(main).getByRole("heading", { level: 2 }).textContent, panel.id).toBe(
         panel.serviceState === "not_built" ? "Not available yet" : "Not connected yet",
       );
@@ -146,7 +174,7 @@ describe("with a session", () => {
 
   it("refuses a page outside the person's roles", async () => {
     serve(signedIn("customer_support_agent"));
-    await open("/finance");
+    await open("/releases");
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
       "Your roles do not include this page",
     );
