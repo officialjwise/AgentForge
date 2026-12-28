@@ -82,6 +82,28 @@ class MemoryFileSystem::File final : public WritableFile {
   bool closed_{false};
 };
 
+class MemoryFileSystem::Lock final : public FileLock {
+ public:
+  Lock(MemoryFileSystem& owner, std::size_t inode, std::size_t number)
+      : owner_(owner), inode_(inode), number_(number) {}
+  Lock(const Lock&) = delete;
+  Lock& operator=(const Lock&) = delete;
+  Lock(Lock&&) = delete;
+  Lock& operator=(Lock&&) = delete;
+  ~Lock() override {
+    const std::lock_guard lock(owner_.mutex_);
+    const auto held = owner_.locks_.find(inode_);
+    if (held != owner_.locks_.end() && held->second == number_) {
+      owner_.locks_.erase(held);
+    }
+  }
+
+ private:
+  MemoryFileSystem& owner_;
+  std::size_t inode_;
+  std::size_t number_;
+};
+
 MemoryFileSystem::MemoryFileSystem() = default;
 MemoryFileSystem::~MemoryFileSystem() = default;
 
@@ -273,6 +295,29 @@ Result<void> MemoryFileSystem::sync_directory(const std::string& path) {
   return Result<void>::success();
 }
 
+Result<std::unique_ptr<FileLock>> MemoryFileSystem::try_lock(const std::string& path) {
+  using Locked = Result<std::unique_ptr<FileLock>>;
+  const std::lock_guard lock(mutex_);
+  const Inode* parent = find(parent_of(path));
+  if (parent == nullptr || !parent->directory) {
+    return Locked::failure(io_error("no parent directory for", path));
+  }
+  if (!names_.contains(path)) {
+    const std::size_t id = next_inode_++;
+    Inode inode;
+    inode.permissions = kPrivateFile;
+    inodes_.emplace(id, std::move(inode));
+    names_[path] = id;
+  }
+  const auto id = names_.at(path);
+  const auto number = next_lock_++;
+  if (!locks_.emplace(id, number).second) {
+    return fail<std::unique_ptr<FileLock>>(ErrorCode::invalid_state,
+                                           "'" + path + "' is locked by somebody else");
+  }
+  return Locked::success(std::make_unique<Lock>(*this, id, number));
+}
+
 void MemoryFileSystem::fail_from(std::size_t operation, bool torn_append) {
   const std::lock_guard lock(mutex_);
   fail_from_ = operation;
@@ -295,6 +340,7 @@ void MemoryFileSystem::stop_failing() {
 void MemoryFileSystem::crash(CrashMode mode) {
   const std::lock_guard lock(mutex_);
   ++generation_;
+  locks_.clear();
   fail_from_.reset();
   operations_ = 0;
   log_.clear();

@@ -34,16 +34,25 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => nav.search,
 }));
 
-import { answerInvitation, endMySession, listMySessions, updateMe, type Me } from "@/api/account";
+import {
+  answerInvitation,
+  endMySession,
+  listMySessions,
+  updateMe,
+  type Me,
+  type Membership,
+} from "@/api/account";
 import { createApiClient } from "@/api/client";
 import { setCsrfToken } from "@/api/csrf";
 import type { Session } from "@/api/auth";
 import {
+  AFTER_LEAVING_CURRENT,
   LiveAccountPanel,
   profileChange,
   validateProfile,
 } from "@/components/live/settings/account";
 import { LiveLoginPanel } from "@/components/live/settings/login";
+import { LiveOrganizationProvider } from "@/components/live/settings/organization";
 import { LiveSessionProvider } from "@/components/live/settings/shared";
 import {
   SettingsNavProvider,
@@ -107,6 +116,22 @@ const page = (data: unknown[], next: string | null = null) =>
   json(200, { data, page: { next_cursor: next, has_more: next !== null } });
 
 const path = (r: Request) => new URL(r.url).pathname;
+const membership = (n: number, over: Partial<Membership> = {}): Membership => ({
+  id: id("org", n),
+  tenant_id: id("tnt", n),
+  slug: `team-${n}`,
+  name: `Team ${n}`,
+  status: "active",
+  governance: "managed",
+  revision: 1,
+  created_at: "2026-12-02T10:00:00Z",
+  updated_at: "2026-12-02T10:00:00Z",
+  role: "member",
+  permissions: ["member.read", "member.leave"],
+  policy_version: "1",
+  joined_at: "2026-12-02T10:00:00Z",
+  ...over,
+});
 
 describe("the account API", () => {
   const client = createApiClient({ baseUrl: ORIGIN });
@@ -330,6 +355,134 @@ describe("the live account panels", () => {
     expect(again.getAttribute("href")).toBe(
       "/api/v1/auth/login?return=%2F%3Fsettings%3Dlogin&prompt=login",
     );
+  });
+});
+
+describe("leaving an organization", () => {
+  let root: Root | null = null;
+  let host: HTMLDivElement;
+  beforeEach(() => {
+    net.seen = [];
+    net.bodies = [];
+    nav.replaced = [];
+    nav.search = new URLSearchParams("settings=account");
+    setCsrfToken("tok_test");
+    host = document.createElement("div");
+    document.body.append(host);
+  });
+  afterEach(() => {
+    act(() => root?.unmount());
+    root = null;
+    host.remove();
+  });
+  const settle = () =>
+    act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  async function render(current: Membership | null) {
+    const panel = <LiveAccountPanel />;
+    await act(async () => {
+      root = createRoot(host);
+      root.render(
+        <LiveSessionProvider session={SESSION}>
+          <SettingsNavProvider linkLocation={sameScreenSettingsLocation}>
+            {current ? (
+              <LiveOrganizationProvider membership={current}>{panel}</LiveOrganizationProvider>
+            ) : (
+              panel
+            )}
+          </SettingsNavProvider>
+        </LiveSessionProvider>,
+      );
+    });
+    await settle();
+  }
+  /** The organizations the server lists, and what it answers to a leave. */
+  function serve(orgs: Membership[], leave: () => Response) {
+    let list = orgs;
+    net.route = (r) => {
+      if (path(r) === "/api/v1/me") return json(200, ME);
+      if (path(r) === "/api/v1/me/organizations") return page(list);
+      const m = /^\/api\/v1\/orgs\/([^/]+)\/leave$/.exec(path(r));
+      if (m && r.method === "POST") {
+        const answer = leave();
+        if (answer.ok) list = list.filter((o) => o.id !== m[1]);
+        return answer;
+      }
+      return page([]);
+    };
+  }
+  const button = (name: RegExp) =>
+    [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+      name.test((b.textContent ?? "").trim()),
+    );
+  async function leave(name: string) {
+    const open = button(new RegExp(`^Leave ${name}$`));
+    expect(open, `Leave ${name}`).toBeDefined();
+    await act(async () => open!.click());
+    // Nothing is sent before the question is answered.
+    expect(net.seen.some((r) => r.method === "POST")).toBe(false);
+    expect(host.textContent).toContain(`Leave ${name}?`);
+    const confirm = [...host.querySelectorAll<HTMLButtonElement>("button")].filter(
+      (b) => b.textContent?.trim() === "Leave",
+    );
+    expect(confirm).toHaveLength(1);
+    await act(async () => confirm[0]!.click());
+    await settle();
+  }
+
+  it("asks first, then leaves with the CSRF token and says so", async () => {
+    serve([membership(1), membership(2)], () => json(204, null));
+    await render(null);
+    await leave("Team 2");
+    const sent = net.seen.filter((r) => r.method === "POST");
+    expect(sent.map(path)).toEqual([`/api/v1/orgs/${id("org", 2)}/leave`]);
+    expect(sent[0]!.headers.get("X-CSRF-Token")).toBe("tok_test");
+    expect(host.textContent).toContain("You left Team 2");
+    expect(host.textContent).toContain("An owner has to invite you again to return.");
+    // The list is read again, and the organization is gone from it.
+    expect(button(/^Leave Team 2$/)).toBeUndefined();
+    expect(button(/^Leave Team 1$/)).toBeDefined();
+    expect(nav.replaced).toEqual([]);
+  });
+
+  it("says why when the last owner may not leave, and keeps the organization", async () => {
+    serve([membership(1, { role: "org_owner" })], () =>
+      problem(403, "policy.denied", "last_owner"),
+    );
+    await render(null);
+    await leave("Team 1");
+    expect(host.textContent).toContain(
+      "An organization needs at least one owner. Make someone else owner first.",
+    );
+    expect(host.textContent).not.toContain("You left");
+    expect(button(/^Leave Team 1$/)).toBeDefined();
+    expect(nav.replaced).toEqual([]);
+  });
+
+  it("goes to the organization choice after leaving the organization that is open", async () => {
+    const open = membership(1);
+    serve([open, membership(2)], () => json(204, null));
+    await render(open);
+    await leave("Team 1");
+    expect(nav.replaced).toEqual([AFTER_LEAVING_CURRENT]);
+    expect(AFTER_LEAVING_CURRENT).toBe("/auth/select-organization");
+  });
+
+  it("stays on the page after leaving another organization than the open one", async () => {
+    const open = membership(1);
+    serve([open, membership(2)], () => json(204, null));
+    await render(open);
+    await leave("Team 2");
+    expect(nav.replaced).toEqual([]);
+    expect(host.textContent).toContain("You left Team 2");
+  });
+
+  it("offers no Leave for the personal workspace", async () => {
+    serve([membership(3, { governance: "personal", role: "org_owner" })], () => json(204, null));
+    await render(null);
+    expect(host.textContent).toContain("Stays with your account");
+    expect(button(/^Leave/)).toBeUndefined();
   });
 });
 

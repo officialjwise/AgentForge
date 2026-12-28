@@ -47,6 +47,19 @@ class WritableFile {
   WritableFile() = default;
 };
 
+/// Held until it is destroyed or its process ends, whatever ends it.
+class FileLock {
+ public:
+  virtual ~FileLock() = default;
+  FileLock(const FileLock&) = delete;
+  FileLock& operator=(const FileLock&) = delete;
+  FileLock(FileLock&&) = delete;
+  FileLock& operator=(FileLock&&) = delete;
+
+ protected:
+  FileLock() = default;
+};
+
 enum class CreateMode : std::uint8_t {
   /// Fails if the file exists.
   exclusive,
@@ -82,6 +95,9 @@ class SpoolFileSystem {
   [[nodiscard]] virtual Result<void> remove(const std::string& path) = 0;
   /// Makes the directory's entries (creations, renames, removals) durable.
   [[nodiscard]] virtual Result<void> sync_directory(const std::string& path) = 0;
+  /// Takes the only lock on a file, and makes the file when there is none. Never waits:
+  /// invalid_state when somebody has it, this process included. It binds only those that ask.
+  [[nodiscard]] virtual Result<std::unique_ptr<FileLock>> try_lock(const std::string& path) = 0;
 
  protected:
   SpoolFileSystem() = default;

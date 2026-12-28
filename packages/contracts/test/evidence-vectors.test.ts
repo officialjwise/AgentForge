@@ -521,6 +521,7 @@ const EVIDENCE_SCHEMAS = [
   "retention-policy",
   "service-key-record",
   "source-record",
+  "trust",
   "verification-report",
 ] as const;
 type EvidenceSchema = (typeof EVIDENCE_SCHEMAS)[number];

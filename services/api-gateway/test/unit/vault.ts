@@ -38,6 +38,7 @@ import { run } from "../../src/vault/program";
 import { signed, utc, type Question } from "../../src/vault/request";
 import { caseScope } from "../../src/vault/scope";
 import { stateOf } from "../../src/vault/state";
+import { Watch } from "../../src/vault/watch";
 import { fixture, sink } from "../fixtures";
 import { fakeVault, type Behaviour, type FakeVault } from "../vault";
 const fixtures = "../../packages/contracts/fixtures/";
@@ -652,6 +653,75 @@ test("before anything is asked, the store has to be there, the right one and ver
   await reads.look();
   assert.equal(reads.listens, false);
   assert.ok((await reads.ask(question({ tenant_id, case_id }))).served);
+});
+
+test("what it says about itself for the staff is numbers and moments", async () => {
+  const v = fake();
+  v.change({ limit: 3 });
+  let clock = Date.now();
+  const hour = 3600_000,
+    second = Math.floor(clock / 1000) * 1000,
+    [one, two] = [external("tnt"), external("tnt")];
+  const { vault } = client(v, { stale: 1000 }, () => clock);
+  const nothing = { usable: false, listens: false, unverified: null, verified_at: null };
+  assert.deepEqual(vault.report(), nothing, "Nobody has looked yet");
+  const cases: [string, Record<string, unknown>, object][] = [
+    ["it holds nothing", { verified: {} }, { unverified: 0, verified_at: null }],
+    [
+      "all verified, and the oldest counts",
+      { verified: { [one]: second, [two]: second - 25 * hour } },
+      { unverified: 0, verified_at: new Date(second - 25 * hour) },
+    ],
+    [
+      "one too long ago",
+      { verified: { [one]: second, [two]: second - 27 * hour } },
+      { unverified: 1, verified_at: new Date(second - 27 * hour) },
+    ],
+    [
+      "one never since it was started",
+      { verified: { [one]: second, [two]: null } },
+      { unverified: 1, verified_at: null },
+    ],
+    ["one in the future", { verified: { [one]: second + hour } }, { unverified: 1 }],
+    ["it only reads", { verified: { [one]: second }, serves: "reads" }, { listens: false }],
+    ["another one", { vault_id: "vault-test-0002" }, nothing],
+  ];
+  for (const [name, change, expected] of cases) {
+    v.change(change);
+    await vault.look();
+    const report = vault.report();
+    assert.deepEqual({ ...report, ...expected }, report, name);
+    assert.ok(!JSON.stringify(report).includes("tnt_"), name);
+    assert.deepEqual(Object.keys(report).sort(), Object.keys(nothing).sort(), name);
+  }
+  // When it stops answering, its last word counts for as long as it is fresh, as it does for a read.
+  v.change({ vault_id: v.connection.vault });
+  await vault.look();
+  v.change({ absent: true });
+  await vault.look();
+  assert.ok(vault.report().usable);
+  clock += 1001;
+  await vault.look();
+  assert.deepEqual(vault.report(), nothing);
+});
+
+test("a state that cannot be written down stops nothing", async () => {
+  const v = fake();
+  v.change({ limit: 3 });
+  const { tenant_id, case_id } = place(v),
+    { vault, lines } = client(v);
+  const log = sink((l) => lines.push(l)),
+    // The database is away.
+    db = { query: () => Promise.reject(Error("secret of the database")) } as never;
+  const watch = new Watch(db, vault, log);
+  await watch.start();
+  assert.match(lines.at(-1)!, /evidence\.state_not_noted/);
+  assert.doesNotMatch(lines.at(-1)!, /secret/);
+  assert.ok((await vault.ask(question({ tenant_id, case_id }))).served);
+  await watch.stop();
+  const n = lines.length;
+  await new Watch(db, undefined, log).start();
+  assert.match(lines[n]!, /evidence\.state_not_noted/);
 });
 
 test("after a refusal it looks again, and finds a store that came back", async () => {

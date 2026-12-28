@@ -387,6 +387,23 @@ describe("the live Projects pages", () => {
     expect(host.textContent).not.toMatch(/Sample|simulat|Preview|fixture|synthetic/i);
   });
 
+  it("links Investigations for those who may read or open a case, or read an old one", async () => {
+    const link = () =>
+      host.querySelector('nav[aria-label="Primary"] a[href="/team-1/investigations"]');
+    for (const [permissions, shown] of [
+      [["member.read"], false],
+      [["case.read"], true],
+      [["case.create"], true],
+      [["case.handover.read"], true],
+    ] as const) {
+      serve({}, { ...ORG, permissions: [...permissions] });
+      await render("/team-1/projects", <LiveProjects />);
+      expect(link() !== null, permissions[0]).toBe(shown);
+      act(() => root?.unmount());
+      root = null;
+    }
+  });
+
   it("links Recent activity in the sidebar only for a role that may read the audit trail", async () => {
     serve();
     await render("/team-1/projects", <LiveProjects />);

@@ -33,9 +33,24 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${export_redacti
 configure_file(cmake/embedded_schemas.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/embedded_schemas.cpp"
                @ONLY)
 
+# The contracts alone: whether an event or an envelope fits its schema. No storage and no part of the
+# vault, so the offline verifier (Phase 2C) uses the same rules without linking the vault.
+add_library(
+  agentforge_forge_forensics_contracts STATIC
+  "${CMAKE_CURRENT_BINARY_DIR}/embedded_schemas.cpp"
+  src/event_validator.cpp
+  src/json_schema.cpp)
+add_library(agentforge::forge_forensics_contracts ALIAS agentforge_forge_forensics_contracts)
+target_include_directories(agentforge_forge_forensics_contracts
+                           PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+                           PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(
+  agentforge_forge_forensics_contracts
+  PUBLIC agentforge::evidence_integrity
+  PRIVATE agentforge::warnings agentforge::sanitizers)
+
 add_library(
   agentforge_forge_forensics STATIC
-  "${CMAKE_CURRENT_BINARY_DIR}/embedded_schemas.cpp"
   src/access.cpp
   src/access_door.cpp
   src/access_reads.cpp
@@ -49,7 +64,6 @@ add_library(
   src/enrolling.cpp
   src/enrollment.cpp
   src/envelope_builder.cpp
-  src/event_validator.cpp
   src/evidence_ledger.cpp
   src/export.cpp
   src/export_files.cpp
@@ -59,7 +73,6 @@ add_library(
   src/ids.cpp
   src/ingestor.cpp
   src/ingestor_upkeep.cpp
-  src/json_schema.cpp
   src/keystore.cpp
   src/layout.cpp
   src/ledger_anchor.cpp
@@ -89,7 +102,8 @@ target_include_directories(agentforge_forge_forensics
                            PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(
   agentforge_forge_forensics
-  PUBLIC agentforge::evidence_access agentforge::evidence_export agentforge::evidence_ledger agentforge::evidence_integrity
+  PUBLIC agentforge::forge_forensics_contracts
+         agentforge::evidence_access agentforge::evidence_export agentforge::evidence_ledger agentforge::evidence_integrity
          agentforge::event_processing
   PRIVATE OpenSSL::Crypto agentforge::warnings agentforge::sanitizers)
 
@@ -169,6 +183,8 @@ gtest_discover_tests(
   DISCOVERY_TIMEOUT 60
   PROPERTIES LABELS crash-matrix TIMEOUT 600)
 
+add_subdirectory(bundle)
+add_subdirectory(verifier)
 add_subdirectory(tooling)
 add_subdirectory(server)
 add_subdirectory(cli)

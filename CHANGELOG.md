@@ -23,6 +23,86 @@ releasable artifacts exist; until then entries are grouped by phase.
   [evidence record](docs/evidence/phase-2b/README.md#18-the-vault-process-that-stays-open-forge-accessd)
   has every run, also the ones that failed and what has not run.
 
+### Phase 3D-4, nineteenth slice: opening, closing and changing a case
+
+- `/{org}/investigations/new` opens a case with a title, a purpose, its evidence sources and an
+  optional period. Opening one does not put a person in it, so somebody who cannot read the case
+  afterwards is told that it is open and who adds people. The menu links Investigations for those who
+  may open a case, too.
+- A case can be closed with a reason. Its scope can be changed with a reason, against the revision
+  that was read; after somebody else's change the page reads the newer scope and keeps the person's
+  own edits. A limit to single records is kept and said, since the page cannot change it yet.
+- People can be added to a case, given another role and removed. Nobody can add themselves or change
+  their own role. Removing the last lead says what follows.
+- Each control appears only when the case's own permissions allow it. Changing the scope or the
+  people asks for a second factor before anything is typed, unless one is recent.
+- Not in the app yet: choosing sources from a list, limiting a case to single records, renaming a
+  case and the history of its scope.
+
+### Phase 3D-4, eighteenth slice: old cases from a personal workspace
+
+- Investigations also lists the cases that reach back into the time when the organization was
+  somebody's personal workspace, for those the API lets read them. They are closed to everybody.
+- The person whose workspace it was can ask to open one, with a lead and a reason. An owner can ask
+  once that person has left; before, the refusal says why.
+- A security administrator who neither asked nor would lead the case can approve or reject.
+- A title is shown only when the API gives it. The page says when nobody can approve.
+
+### Phase 2C, first parts: the offline verifier, the alteration suite and signing in the collector (2026-12-26)
+
+- `forge-evidence-verify` reads one export bundle and one trust file and says `pass`, `fail` or
+  `incomplete`. It opens no connection, reads no clock, uses no model and does not link the vault
+  ([ADR-0053](docs/adr/ADR-0053-offline-verifier-and-trust-file.md)). On an untouched export of the
+  development vault it passes only with `--allow-warnings`.
+- The trust file (`trust.v1`) says which keys the reader trusts, the expected tenant, any pinned
+  checkpoints and, where the reader knows it, the hash of the expected export. The registry of reason
+  codes has 17 more codes at its end, 66 in all; ADR-0025 gives the new number.
+- A suite of 55 cases, with the expected verdict and reasons of each. Three cases are listed as not
+  detected: a vault that signs changed statements of its own in both of its ledgers, and two ways in
+  which the holder of the export key alone leaves the newest records off. These two are found when the
+  trust file names the expected export.
+- The collector can sign evidence batches with a key of its own and write them as files. Sending them
+  signed over the network is blocked until a transport version carries a signature.
+- Tested on macOS arm64, and on Linux x86-64 in the hosted jobs. The provenance graph, the timeline and the end-to-end run in the lab are not
+  part of this. What ran and what did not: [the evidence record](docs/evidence/phase-2c/README.md).
+
+### Phase 3D-4, seventeenth slice: Investigations in the live app
+
+- `/{org}/investigations` lists the cases a person may read, from the API, with their own role in
+  each. It was "Not available yet" before. The sidebar links it for people who may read a case.
+- A case shows its scope (purpose, evidence sources, period, records) and the people in it. A case
+  that does not exist and one the person may not read give the same answer.
+- A closed case can be reopened by those the API allows, with a reason. A second factor and a plan
+  without room are explained.
+- Evidence, the timeline and custody still wait for the evidence vault. The page says so, says that
+  this does not mean there is none, and sends no request for them.
+- Opening, renaming and closing a case, changing its scope and its people are not in the app yet.
+
+### Phase 3D-4, sixteenth slice: leaving an organization in the live app
+
+- Settings → Account's Leave now says "You left <name>" once the server has agreed. Before, the row
+  only disappeared. An owner has to invite the person again for them to return.
+- Leaving the organization whose page is open behind the Settings dialog goes to the organization
+  choice, because that page can no longer be read.
+- The leave action is now tested: the question before anything is sent, the request, the last
+  owner's refusal and the personal workspace, which has no Leave.
+
+### The file of an approved export belongs to the Phase 2C gate
+
+- Prompts 03, 04 and 02c and the register (DC-EVD-035) say that the file of an approved evidence
+  export is checked at the Phase 2C gate, because it needs that phase's export primitive and offline
+  verifier. Asking for an export and the approval by a different person stay in the Phase 3 gate.
+- Nothing changes in the API: it makes no export file, and a test shows it. Documents only.
+
+### The staff can see how the evidence vault is (2026-12-26)
+
+- `getEvidenceHealth` and the list of services now say whether the evidence vault is `working`,
+  `degraded` or `down`, instead of `not_connected` in every case. Two new members in the answer:
+  how many organizations nobody has verified lately, and how many questions about evidence got no
+  answer in the last 24 hours. No organization, case or person is named.
+- **No real vault is connected**, and without one the answer is `not_connected` as before. Tested with
+  a made-up vault. Migration 0026.
+
 ### Phase 3D-4, fifteenth slice: pages that are not available yet, in the live app
 
 - The preview has workspace pages at seventeen addresses that no service provides yet: tasks,

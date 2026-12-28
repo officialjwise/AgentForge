@@ -246,6 +246,9 @@ class NonceRecorder final : public SpoolFileSystem {
   Result<void> sync_directory(const std::string& path) override {
     return inner_.sync_directory(path);
   }
+  Result<std::unique_ptr<FileLock>> try_lock(const std::string& path) override {
+    return inner_.try_lock(path);
+  }
 
   [[nodiscard]] std::size_t segments() const { return segments_; }
   [[nodiscard]] std::size_t records() const { return records_; }
