@@ -380,6 +380,37 @@ TEST_F(ProvenanceInputTest, AChangedReceiptGivesNothingBack) {
   EXPECT_EQ(count(input_of(editor.bundle(), known, with_anchors()), Standing::verified), 0U);
 }
 
+/// The same with the export key. The files are then the ones the manifest names, so only the time
+/// in the signed checkpoint is left to say that the receipt cannot be right.
+TEST_F(ProvenanceInputTest, AReceiptSignedAgainGivesNothingBack) {
+  fill();
+  const auto known = revoked_from("2026-02-01T00:00:00Z");
+  BundleEditor editor(exported(), vault_->keys());
+  editor.edit(kReceipts, [](Lines& lines) { date_all(lines, "2026-01-15T00:00:00Z"); });
+  editor.sign();
+  const auto report = verify(editor.bundle(), known, with_anchors());
+  EXPECT_EQ(report.verdict, Verdict::fail);
+  EXPECT_TRUE(reaches_a_batch(report, ReasonCode::key_revoked)) << problems(report);
+  EXPECT_FALSE(reaches_a_batch(report, ReasonCode::key_revoked_later)) << problems(report);
+  EXPECT_EQ(count(input_of(editor.bundle(), known, with_anchors()), Standing::verified), 0U);
+}
+
+/// The oldest receipt counts. A later one beside it takes the proof from no record.
+TEST_F(ProvenanceInputTest, ALaterReceiptTakesNoProofAway) {
+  fill();
+  const auto ended = revoked_from("2026-05-01T00:00:00Z");
+  BundleEditor editor(exported(), vault_->keys());
+  editor.edit(kReceipts, [](Lines& lines) {
+    auto added = lines;
+    date_all(added, "2026-05-15T00:00:00Z");
+    lines.insert(lines.end(), added.begin(), added.end());
+  });
+  editor.sign();
+  const auto report = verify(editor.bundle(), ended, with_anchors());
+  EXPECT_TRUE(reaches_a_batch(report, ReasonCode::key_revoked_later)) << problems(report);
+  EXPECT_EQ(count(input_of(editor.bundle(), ended, with_anchors()), Standing::verified), 10U);
+}
+
 /// The time of a key that ended is proven through the ledger. A break in it takes only that away.
 TEST_F(ProvenanceInputTest, ABrokenLedgerProvesNoTime) {
   fill();
