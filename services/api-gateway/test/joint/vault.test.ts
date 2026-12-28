@@ -2,12 +2,13 @@
 // shown without the vault's record of its release and ours of the outcome, to nobody without the right,
 // and whatever happens to the vault, the answer is evidence or a clear refusal.
 import assert from "node:assert/strict";
-import { fork } from "node:child_process";
+import { execFile, fork } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
 import { once } from "node:events";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
 import { external, internal } from "../../src/common/ids";
 import { scoped } from "../../src/db/transaction";
 import { Statements } from "../../src/modules/evidence/statements";
@@ -17,8 +18,11 @@ import { signer } from "../../src/vault/keys";
 import { run } from "../../src/vault/program";
 import { lifetime, signed, type Question } from "../../src/vault/request";
 import type { Terms } from "../../src/vault/scope";
-import type { Registering } from "../integration/registering-process";
-import { cfg, quiet, waitFor, worker, type Answer, type Asker } from "../integration/setup";
+import type { Telling } from "../integration/telling-process";
+import { Browser } from "../integration/browser";
+import { cfg, parties, quiet, setup, waitFor, worker } from "../integration/setup";
+import type { Answer, Asker, Person } from "../integration/setup";
+import { account, issuer } from "../issuer";
 import {
   about,
   accesses,
@@ -156,7 +160,9 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
       ["1", "2", "3", "4", "5"],
     );
     // Each answer that the relay wrote down names the record that the vault made of it.
-    const answers = (await told(f, p)).filter((a) => a.case_id === q.case_id);
+    const answers = (await told(f, p)).filter(
+      (a) => a.case_id === q.case_id && a.operation === "case_scope.register",
+    );
     assert.deepEqual(
       answers.map((a) => [a.result, a.custody_id]),
       entries.map((e) => ["confirmed", e.custody_id]),
@@ -179,9 +185,11 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
       assert.deepEqual([mine.operation, ending(mine)], [operation, "completed null exited 0"]);
       assert.deepEqual(phases(p, mine), ["release_attempted", "release_completed"]);
     }
-    // The history of a record names the access that read it a moment ago.
+    // The history of a record in a case names the access that read it there a moment ago.
     const history = await get(p, "/custody?limit=100&evidence_id=" + id);
-    const reads = (await accesses(f, p)).filter((a) => a.evidence_ids?.includes(id));
+    const reads = (await accesses(f, p)).filter(
+      (a) => external("case", a.case_id) === p.case_id && a.evidence_ids?.includes(id),
+    );
     assert.ok(reads.length >= 2);
     for (const { access_id } of reads)
       assert.ok(history.json.data.some((e: { access_id: string }) => e.access_id === access_id));
@@ -374,12 +382,47 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
         assert.ok(!JSON.stringify(a.json).includes(p.held.an_evidence_id));
         assert.equal(ending(lost), "refused access_ended exited 0");
         assert.deepEqual(phases(q, lost), ["release_attempted", "release_completed"]);
-        // The next request does not reach the vault.
+        // The next request does not reach the vault. That a disabled account stops there too is up to the
+        // sign-in, which these callers have not passed. The next test has it.
+        if (table !== "role") return;
         const n = ledger(p.tenant_id).length;
-        if (!back) assert.notEqual((await get(q, url, who.as)).status, 200);
+        assert.deepEqual(said(await get(q, url, who.as)), missing);
         assert.equal(ledger(p.tenant_id).length, n);
       });
   });
+  await t.test(
+    "with the real sign-in, a disabled account does not get as far as the vault",
+    async () => {
+      const q = await inquiry(p),
+        url = q.home + "/evidence/" + p.held.an_evidence_id,
+        idp = await issuer(parties),
+        real = await setup({ issuer: idp, evidence: api });
+      try {
+        await real.app.get(EvidenceVault).look();
+        const b = new Browser(real, idp),
+          { page } = await b.signIn(account(), {}, { second: true }),
+          who = { id: internal("usr", page.json.user.id as string)! } as Person;
+        await f.join(p, who, "member");
+        await role(p, q.case_id, who, "case_viewer");
+        const shown = await b.ask("GET", url);
+        assert.equal(shown.status, 200, JSON.stringify(shown.json));
+        const mine = await last(q);
+        assert.deepEqual([mine.actor_id, ending(mine)], [who.id, "completed null exited 0"]);
+        const n = ledger(p.tenant_id).length,
+          asked = (await accesses(f, p)).length;
+        await f.beyond("UPDATE control.users SET status='disabled' WHERE id=$1", [who.id]);
+        const a = await b.ask("GET", url);
+        assert.deepEqual(
+          [...said(a), a.json.reason],
+          [401, "auth.session_revoked", "account_disabled"],
+        );
+        // It is not even an access. Neither side has a new record.
+        assert.deepEqual([ledger(p.tenant_id).length, (await accesses(f, p)).length], [n, asked]);
+      } finally {
+        await real.close();
+      }
+    },
+  );
 
   await t.test("nobody but the two services is heard, and nobody twice", async () => {
     const scope = await terms(p.case_id),
@@ -486,21 +529,21 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
   });
   await t.test("the relay is killed while the vault has its request", async (t) => {
     const q = await inquiry(p, {}, false),
-      child = fork(join(__dirname, "../integration/registering-process.js"), { stdio: "inherit" });
+      child = fork(join(__dirname, "../integration/telling-process.js"), { stdio: "inherit" });
     t.after(() => void child.kill("SIGKILL"));
     const done: unknown[] = [];
     child.on("message", (m) => done.push(m));
     const { signer: by, ...rest } = relay,
       key = by.key.export({ format: "pem", type: "pkcs8" }) as string,
       database = worker.db.database!;
-    const registering: Registering = { ...rest, database, service: by.service, key };
+    const telling: Telling = { what: "scopes", ...rest, database, service: by.service, key };
     // It looks at the vault before it sends anything, so the vault may only stand still after that. A lock
     // on the case holds it back meanwhile.
     try {
       await scoped(f.db, cfg, { tenant: p.tenant }, async (tx) => {
         const id = internal("case", q.case_id);
         await tx.query("SELECT 1 FROM control.cases WHERE id=$1 FOR NO KEY UPDATE", [id]);
-        child.send(registering);
+        child.send(telling);
         await waitFor(async () => {
           const { rows } = await tx.query("SELECT 1 FROM pg_locks WHERE NOT granted");
           return rows.length > 0;
@@ -528,7 +571,11 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     const answers = (await told(f, p)).filter((a) => a.case_id === q.case_id);
     assert.deepEqual(
       answers.map((a) => [a.try, a.result, a.held_version, a.custody_id]),
-      [[2, "confirmed", "1", null]],
+      // The first question stays on record without an answer.
+      [
+        [1, null, null, null],
+        [2, "confirmed", "1", null],
+      ],
     );
     assert.equal(registrations(p.tenant_id, q.case_id).length, 1);
     assert.equal((await get(q, "/evidence")).status, 200);
@@ -597,7 +644,7 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     await see(changed, { source_ids: [other.held.collector_id, "second"] });
     const q = await inquiry(p);
     assert.equal((await get(q, "/evidence")).status, 200);
-    const failed = (await told(f, other)).at(-1)!;
+    const failed = (await told(f, other)).filter((a) => a.case_id === changed.case_id).at(-1)!;
     assert.deepEqual(
       [failed.case_id, failed.result, failed.code, failed.custody_id],
       [changed.case_id, "failed", "vault_unverified", null],
@@ -610,7 +657,7 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
       await vault.look();
       assert.equal(vault.report().unverified, 1);
       saysNothing(await get(other, "/evidence"));
-      assert.equal(ending(await last(other)), "failed vault_verification_missing not_started null");
+      assert.equal(ending(await last(other)), "failed vault_refuses_organization not_started null");
     };
     await closed();
     // The old content is back. That is for a person to look at, and nothing opens by itself.
@@ -626,14 +673,62 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     assert.equal((await get(changed, one)).status, 200);
   });
 
+  // When people read and it is killed at random, nobody can say what it was doing. These two are certain.
+  await t.test("killed before it hears a question, and in the middle of a release", async () => {
+    // The answer has to be longer than what fits between the two programs.
+    const path = "/evidence?limit=100",
+      from = (await accesses(f, p)).length;
+    const mine = async () => (await accesses(f, p)).slice(from);
+    async function killed(before: () => Promise<unknown>, phase: readonly string[]) {
+      const n = (await mine()).length;
+      await control("freeze");
+      const pending = get(p, path);
+      await waitFor(async () => (await mine()).length > n, 3000);
+      // The client program has to start and to send the question.
+      await delay(1000);
+      await before();
+      await control("crash");
+      return { pending, n, phase };
+    }
+    const over = async ({ pending, n, phase }: Awaited<ReturnType<typeof killed>>) => {
+      saysNothing(await pending);
+      const a = (await mine())[n]!;
+      assert.equal(ending(a), "unknown call_ended exited 1");
+      assert.deepEqual([a.custody_id, a.due, phases(p, a)], [null, true, phase]);
+      await control("start");
+      await ready();
+      assert.equal((await get(p, path)).status, 200);
+    };
+    await over(await killed(() => Promise.resolve(), []));
+    // Now it has written down that it releases something, and cannot get rid of all of it, because the client
+    // program does not take it. So there is no end of the release, and we get a part of the answer.
+    let client = 0;
+    try {
+      const second = await killed(async () => {
+        const args = ["-f", "call --socket " + api.socket];
+        client = Number((await promisify(execFile)("pgrep", args)).stdout);
+        assert.ok(client > 1, "One client program");
+        process.kill(client, "SIGSTOP");
+        await control("thaw");
+        const { access_id } = (await mine()).at(-1)!;
+        await waitFor(async () => about(ledger(p.tenant_id), access_id).length > 0, 3000);
+      }, ["release_attempted"]);
+      process.kill(client, "SIGCONT");
+      client = 0;
+      await over(second);
+    } finally {
+      if (client) process.kill(client, "SIGKILL");
+    }
+  });
   await t.test(`killed ${rounds} times while people read`, async (t) => {
+    const from = await Promise.all(places.map(async (w) => (await accesses(f, w)).length));
     const ways = ["/evidence", "/evidence?limit=100", "/custody"];
     const seen: Record<string, number> = {};
     for (let round = 0; round < rounds; round++) {
       const pending: Promise<Answer>[] = [];
       let gone = false;
       // Both organizations ask without a pause until it is gone.
-      const crash = delay(round * 7).then(() => control("crash"));
+      const crash = delay(20 + round * 9).then(() => control("crash"));
       void crash.then(() => (gone = true));
       for (let i = 0; !gone && i < 200; i++) {
         pending.push(get(places[i % 2]!, ways[i % ways.length]!));
@@ -648,14 +743,13 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
       await ready();
       assert.equal((await get(p, "/evidence")).status, 200);
     }
-    for (const w of places)
-      for (const a of await accesses(f, w)) {
+    for (const [i, w] of places.entries())
+      for (const a of (await accesses(f, w)).slice(from[i])) {
         const how = ending(a);
         seen[how] = (seen[how] ?? 0) + 1;
       }
+    // How often it was in the middle of a call is chance. What each record says is compared at the end.
     t.diagnostic("how the calls ended: " + JSON.stringify(seen));
-    // Otherwise it was never killed in the middle of a call, and this test says nothing.
-    assert.ok(Object.keys(seen).some((how) => /^unknown call_ended/.test(how)));
   });
 
   await t.test(`killed ${rounds} times while the relay tells it something`, async (t) => {

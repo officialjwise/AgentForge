@@ -27,7 +27,12 @@ test("a vault that was tampered with", { skip: !facts.damaged_tenant }, async (t
     bad = places.find((w) => w.tenant_id === facts.damaged_tenant)!,
     good = places.find((w) => w !== bad)!;
   await t.test("it says so, and this service knows", async () => {
-    assert.equal(await status(), 4);
+    // The vault as a whole is ready, and names this one.
+    const said = await status();
+    assert.deepEqual([said.exit, said.state], [0, "ready"]);
+    assert.equal(said.tenant(bad.tenant_id)!.state, "refusing");
+    assert.match(String(said.tenant(bad.tenant_id)!.problem), /^log_/);
+    assert.equal(said.tenant(good.tenant_id)!.state, "ready");
     await vault.look();
     const { usable, unverified, verified_at } = vault.report();
     assert.deepEqual([usable, unverified, verified_at], [true, 1, null]);
@@ -39,7 +44,7 @@ test("a vault that was tampered with", { skip: !facts.damaged_tenant }, async (t
       assert.deepEqual([a.status, a.code], [503, "evidence.store_unavailable"]);
       assert.ok(!("data" in a.json) && !JSON.stringify(a.json).includes(id));
       const mine = (await accesses(f, bad)).at(-1)!;
-      assert.equal(ending(mine), "failed vault_verification_missing not_started null");
+      assert.equal(ending(mine), "failed vault_refuses_organization not_started null");
     }
   });
   await t.test("the vault refuses by itself, too", async () => {

@@ -10,8 +10,8 @@ import type { TestContext } from "node:test";
 import { promisify } from "node:util";
 import { external, internal, uuid } from "../../src/common/ids";
 import { pool, scoped } from "../../src/db/transaction";
-import { EvidenceVault, type Connection } from "../../src/vault/client";
-import { scopeDigest } from "../../src/vault/document";
+import { EvidenceVault, own, type Connection } from "../../src/vault/client";
+import { read, scopeDigest, type Json } from "../../src/vault/document";
 import { openKey } from "../../src/vault/keys";
 import { run } from "../../src/vault/program";
 import { Registrations } from "../../src/vault/registrations";
@@ -65,9 +65,20 @@ type Control =
   | readonly ["crash" | "stop" | "freeze" | "thaw" | "start"]
   | readonly ["damage" | "mend" | "lock" | "unlock", string];
 export const control = (...what: Control) => execute(controller, what);
-// What it says about itself. 0: ready. 4: it still verifies, or refuses an organization.
-export const status = () =>
-  run(api.program, ["status", "--socket", api.socket], undefined, 5000).then((r) => r.exit);
+// What it says about itself. The exit code speaks about the vault as a whole: 0 when it is ready, also while
+// it refuses one organization, and 4 while it verifies or refuses all of them. So what counts for one
+// organization stands in the document only.
+export async function status() {
+  const { exit, output } = await run(
+    api.program,
+    ["status", "--socket", api.socket],
+    undefined,
+    5000,
+  );
+  const about = exit === 0 || exit === 4 ? (read(output) as { readonly [name: string]: Json }) : {},
+    all = (about.tenants ?? []) as readonly { readonly [name: string]: Json }[];
+  return { exit, state: about.state, tenant: (id: string) => all.find((t) => t.tenant_id === id) };
+}
 
 // One line of the custody ledger of an organization.
 export interface Recorded {
@@ -203,9 +214,10 @@ export async function started(t: TestContext) {
   await vault.look();
   // Until every organization is verified and this service knows it.
   const ready = async () => {
-    await waitFor(async () => (await status()) === 0);
+    await waitFor(async () => (await status()).exit === 0);
     await vault.look();
-    assert.equal(vault.report().unverified, 0);
+    const { usable, unverified } = vault.report();
+    assert.deepEqual([usable, unverified], [true, 0]);
   };
   return {
     ...{ f, vault, places, inquiry, role, ready },
@@ -302,6 +314,66 @@ function fitting({ outcome, custody_id }: Ours): readonly string[] {
   // Shown without a record, or never ended.
   return [];
 }
+// Each try to tell the vault that nobody knows how an access ended. Without a result nobody knows what came
+// of the try either.
+interface Stated {
+  readonly access_id: string;
+  readonly attempt: number;
+  readonly try: number;
+  readonly statement_id: string;
+  readonly result: "recorded" | "stood" | "absent" | "failed" | "unsent" | null;
+  readonly code: string | null;
+  readonly custody_id: string | null;
+}
+async function stated(f: Setup, { tenant }: Pick<World, "tenant">) {
+  const [row] = await f.beyond(
+    `SELECT coalesce(json_agg(t),'[]') AS all FROM (
+ SELECT r.access_id,r.attempt,r.try,r.statement_id,s.result,s.code,s.custody_id
+ FROM control.vault_statement_requests r LEFT JOIN control.vault_statements s USING (request_id)
+ WHERE r.tenant_id=$1) t`,
+    [tenant],
+  );
+  return (row!.all as Stated[]).map((s) => ({
+    ...s,
+    access_id: external("acc", s.access_id),
+    statement_id: external("acc", s.statement_id),
+  }));
+}
+// Compares the statements, one to one. The vault knows a try by the ID of the statement and its number, and
+// a refused one names no access.
+function statementsFit(theirs: readonly Recorded[], ours: readonly Stated[]) {
+  const entries = theirs.filter((e) => e.access!.operation === "custody.record_outcome"),
+    name = (id: string, n: number) => `${id} ${n}`,
+    found = new Map(entries.map((e) => [name(e.access!.access_id, e.access!.attempt), e]));
+  assert.equal(found.size, entries.length, "The vault has recorded one try twice");
+  // One that was never sent gives its number to the next try.
+  const sent = ours.filter((s) => s.result !== "unsent"),
+    tries = new Map(sent.map((s) => [name(s.statement_id, s.try), s]));
+  assert.equal(tries.size, sent.length);
+  for (const [key, { phase, outcome_code: code, custody_id, details: d }] of found) {
+    const mine = tries.get(key);
+    assert.ok(mine, "not on record here: statement " + key);
+    // Nobody here knows what came of it, so whatever the vault has is right.
+    const { result } = mine,
+      unheard = result === null || (result === "failed" && lost.includes(mine.code!));
+    if (phase === "release_refused") {
+      assert.equal(d.target_access_id, null, key);
+      const expected = code === "not_found" ? ["absent", null] : ["failed", code];
+      if (!unheard) assert.deepEqual([result, mine.code], expected, key);
+    } else {
+      assert.deepEqual(
+        [phase, d.target_access_id, d.target_attempt],
+        ["outcome_indeterminate", mine.access_id, mine.attempt],
+      );
+      if (!unheard) assert.deepEqual([result, mine.custody_id], ["recorded", custody_id], key);
+    }
+  }
+  // And the other way round.
+  for (const [key, { result }] of tries)
+    if (result === "absent" || result === "recorded")
+      assert.ok(found.has(key), "only here: " + key);
+}
+const lost: readonly string[] = [own.ended, own.stopped, own.unusable];
 // Questions that a test asked without the API. They have no record on our side.
 export const tried = new Set<string>();
 // Compares the two histories of an organization, record by record and in both directions. Returns how often
@@ -312,12 +384,10 @@ export async function compared(f: Setup, w: Place) {
     known = new Map(ours.map((a) => [a.access_id, a])),
     pairs: Record<string, number> = {};
   // Nothing was released, refused or stated for this service that it does not know of.
-  for (const { access, details } of theirs) {
-    if (access!.operation === "custody.record_outcome")
-      assert.ok(known.has(details.target_access_id!), "stated " + access!.access_id);
-    else if (!tried.has(access!.access_id))
-      assert.ok(known.has(access!.access_id), "unknown here " + access!.access_id);
-  }
+  for (const { access: a } of theirs)
+    if (a!.operation !== "custody.record_outcome" && !tried.has(a!.access_id))
+      assert.ok(known.has(a!.access_id), "unknown here " + a!.access_id);
+  statementsFit(theirs, await stated(f, w));
   for (const a of ours) {
     const entries = about(theirs, a.access_id),
       phases = entries.map((e) => e.phase).join(" "),
@@ -340,7 +410,7 @@ export async function compared(f: Setup, w: Place) {
   return pairs;
 }
 
-// What the relay wrote down about the scopes of an organization.
+// What the relay asked about the scopes of an organization, and what came back. Without a result nobody knows.
 interface Told {
   readonly request_id: string;
   readonly case_id: string;
@@ -348,7 +418,7 @@ interface Told {
   readonly try: number;
   readonly revision: number;
   readonly digest: string;
-  readonly result: "confirmed" | "differs" | "failed";
+  readonly result: "confirmed" | "differs" | "failed" | null;
   readonly code: string | null;
   readonly held_version: string | null;
   readonly held_digest: string | null;
@@ -356,8 +426,11 @@ interface Told {
 }
 export async function told(f: Setup, { tenant }: Pick<World, "tenant">) {
   const [row] = await f.beyond(
-    `SELECT coalesce(json_agg(a ORDER BY a.answered_at),'[]') AS all
- FROM control.vault_case_answers a WHERE a.tenant_id=$1`,
+    `SELECT coalesce(json_agg(t ORDER BY t.asked_at),'[]') AS all FROM (
+ SELECT r.request_id,r.case_id,r.operation,r.try,r.revision,r.digest,r.asked_at,
+ a.result,a.code,a.held_version,a.held_digest,a.custody_id
+ FROM control.vault_case_requests r LEFT JOIN control.vault_case_answers a USING (request_id)
+ WHERE r.tenant_id=$1) t`,
     [tenant],
   );
   return (row!.all as Told[]).map((a) => ({
@@ -392,6 +465,9 @@ export async function scopesCompared(f: Setup, w: Place) {
     ),
   );
   assert.deepEqual([...found].sort(), expected.sort());
+  // Whatever the vault registered was on our record before, also when the relay was killed meanwhile.
+  const asked = new Set(answers.map((a) => a.request_id));
+  for (const { access } of theirs) assert.ok(asked.has(access!.access_id), access!.access_id);
   // In order within each case.
   const last = new Map<string, number>();
   for (const { case_id, details, access, actor } of theirs) {
@@ -410,5 +486,6 @@ export async function scopesCompared(f: Setup, w: Place) {
     // Without a new record the vault had that revision already.
     if (a.result === "confirmed" && !a.custody_id) again++;
   }
-  return { registered: theirs.length, answers: answers.length, again };
+  const unanswered = answers.filter((a) => a.result === null).length;
+  return { registered: theirs.length, requests: answers.length, unanswered, again };
 }
