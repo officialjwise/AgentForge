@@ -417,6 +417,37 @@ TEST_F(SegmentedLogTest, ALineThatIsNoLongerTheVerifiedOneIsFoundWhenItIsReadAga
   EXPECT_TRUE(log->found_changed()) << "it was changed once, and that stays said";
 }
 
+// What another program added since the last refresh was never verified here. It is consistent in
+// itself, and it is refused until the next refresh has verified it.
+TEST_F(SegmentedLogTest, ALineThatWasNeverVerifiedIsNotTakenForAVerifiedOne) {
+  fill(3);
+  const auto writer = open_ok(*files_);
+  options_.remember_lines = true;
+  const auto log = open_ok(*files_);
+  std::vector<EntryLocation> added;
+  for (std::uint64_t number = 4; number <= 12; ++number) {
+    const auto appended = writer->append(bodies(number, 1));
+    ASSERT_TRUE(appended) << why(appended);
+    added.push_back(appended.value().front().location);
+  }
+  ASSERT_TRUE(writer->sync());
+  ASSERT_GT(added.back().segment, seen_.back().location.segment) << "a segment that is new to it";
+  for (const auto& location : added) {
+    SCOPED_TRACE(location.segment);
+    SCOPED_TRACE(location.offset);
+    EXPECT_TRUE(writer->read(location)) << "consistent in itself";
+    const auto early = log->read(location);
+    ASSERT_FALSE(early);
+    EXPECT_EQ(early.error().code, VaultErrorCode::log_changed) << early.error().detail;
+  }
+  EXPECT_TRUE(log->found_changed());
+
+  ASSERT_TRUE(log->refresh([](const StoredEntry&) { return VaultResult<void>::success(); }));
+  for (const auto& location : added) {
+    EXPECT_TRUE(log->read(location));
+  }
+}
+
 TEST_F(SegmentedLogTest, WhatWasAppendedOrReadLaterIsRememberedToo) {
   options_.remember_lines = true;
   const auto log = open_ok(*files_);

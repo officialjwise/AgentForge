@@ -37,6 +37,7 @@ using testing::SimulatedSource;
 using testing::why;
 
 constexpr std::string_view kTenantC = "tnt_01j0000000e008000000000003";
+constexpr std::string_view kAcquisition = R"("action":"acquisition")";
 
 /// One answer of the service: the document and the status that follows it.
 struct Reply {
@@ -82,6 +83,12 @@ class AccessServiceTest : public testing::AccessFixture {
  protected:
   void SetUp() override {
     AccessFixture::SetUp();
+    first_.produce(40);
+    other_.produce(5);
+    fill_and_open();
+  }
+  /// What the vault holds before a test, on the vault as it was built, and the service on it.
+  void fill_and_open() {
     const auto enrolled = enroll_service(*vault_,
                                          {.service_id = service_id(),
                                           .signing_keys = {service_key(false).public_key().value()},
@@ -89,8 +96,6 @@ class AccessServiceTest : public testing::AccessFixture {
                                           .test_keys = true},
                                          actor(), because("a test"));
     ASSERT_TRUE(enrolled) << why(enrolled);
-    first_.produce(40);
-    other_.produce(5);
     expect_accepted(first_, first_.batch(1, 3, 1));
     expect_accepted(first_, first_.batch(4, 5, 2));
     expect_accepted(other_, other_.batch(1, 3, 3));
@@ -100,6 +105,15 @@ class AccessServiceTest : public testing::AccessFixture {
     ASSERT_TRUE(opened) << why(opened);
     service_vault_ = std::move(opened.value().vault);
     make_service({});
+  }
+  /// The same on a new vault whose logs begin a new file as often as the configuration allows.
+  void begin_again_with_small_files() {
+    service_.reset();
+    service_vault_.reset();
+    auto request = testing::init_request();
+    request.config.segment_bytes = 4'096;
+    ASSERT_NO_FATAL_FAILURE(build(std::move(request)));
+    ASSERT_NO_FATAL_FAILURE(fill_and_open());
   }
   void TearDown() override {
     service_.reset();
@@ -344,6 +358,63 @@ class AccessServiceTest : public testing::AccessFixture {
       service_->upkeep();
     }
   }
+  /// An entry is forged while a verification is due. No look sees it, and the verification finds it
+  /// before it puts on record that everything is in order.
+  void expect_the_verification_finds(LogKind kind, const std::string& path,
+                                     std::string_view entry) {
+    start_with_one_step_at_a_time();
+    forge(kind, path, entry, "recorded_at_utc");
+    service_->upkeep();
+    EXPECT_NE(state_of(kTenantA), "refusing") << "the test wants a change that no look can see";
+
+    upkeep_until_refused(kTenantA);
+
+    EXPECT_NE(text(tenant_entry(kTenantA), "problem").find("log_changed"), std::string::npos)
+        << text(tenant_entry(kTenantA), "problem");
+    EXPECT_EQ(custody("verification").size(), 1U) << "a verification that passed is on record";
+    EXPECT_EQ(list().code(), "vault_unverified");
+  }
+  /// The custody of the first record of batch 1. Among it is how the batch was acquired.
+  [[nodiscard]] Reply history_of_the_first_record() {
+    return give(document(
+        {.operation = "custody.history", .query = testing::history_query(ids_of(1).front())}));
+  }
+  /// The custody file that holds how batch 1 was acquired: the first acquisition of the tenant.
+  [[nodiscard]] std::string file_of_the_first_acquisition() const {
+    for (const auto& path : files_->files_under(layout().custody)) {
+      if (files_->content(path).find(kAcquisition) != std::string::npos) {
+        return path;
+      }
+    }
+    ADD_FAILURE() << "no acquisition is on record";
+    return "";
+  }
+  /// The record of that acquisition is forged, and no look at the files sees it. The call that
+  /// reads it finds it: the call ends with a refusal on record and never begins a release. When
+  /// only a look before the release stopped it, an attempt would be on record.
+  void expect_the_read_finds_the_forged_acquisition(const std::string& path) {
+    const auto whole = history_of_the_first_record();
+    ASSERT_EQ(whole.status, ToolStatus::ok) << whole.out;
+    ASSERT_NE(whole.out.find(kAcquisition), std::string::npos) << "the call reads the record";
+    service_->upkeep();  // The service has seen the files as they are now.
+    forge(LogKind::custody, path, kAcquisition, "recorded_at_utc");
+    service_->upkeep();
+    ASSERT_EQ(state_of(kTenantA), "ready") << "the test wants a change that no look can see";
+    const auto before = custody("access").size();
+
+    const auto refused = history_of_the_first_record();
+
+    EXPECT_EQ(refused.code(), "vault_unverified") << refused.out;
+    EXPECT_TRUE(refused.document().find("result")->is_null());
+    const auto records = custody("access");
+    ASSERT_EQ(records.size(), before + 1);
+    EXPECT_EQ(text(records.back(), "phase"), "release_refused");
+    EXPECT_EQ(text(records.back(), "outcome_code"), "vault_unverified");
+    EXPECT_EQ(state_of(kTenantA), "refusing");
+    EXPECT_EQ(state_of(kTenantB), "ready");
+    EXPECT_EQ(history_of_the_first_record().code(), "vault_unverified");
+    files_->overwrite_unseen(path, saved_);
+  }
   [[nodiscard]] std::string first_ledger_segment(std::string_view tenant = kTenantA) const {
     return files_->files_under(layout(tenant).ledger).front();
   }
@@ -542,20 +613,50 @@ TEST_F(AccessServiceTest, AVerifiedEntryThatChangedStopsTheTenantUntilTheNextSta
 // record is not served, and the tenant is refused from then on.
 TEST_F(AccessServiceTest, AForgedCustodyRecordIsNotServedThoughTheFileLooksUntouched) {
   service_->start();
+
+  expect_the_read_finds_the_forged_acquisition(file_of_the_first_acquisition());
+}
+
+// The same in a file that is full. Every call adds to the newest custody file, and so the next
+// look reads that one again. Nothing is added to an older file, so no look ever does. Between two
+// full verifications the remembered hash is all that a call has against a record forged there.
+TEST_F(AccessServiceTest, AForgedCustodyRecordInAnOlderFileIsNotServedEither) {
+  ASSERT_NO_FATAL_FAILURE(begin_again_with_small_files());
+  service_->start();
+  const auto path = file_of_the_first_acquisition();
+  for (int calls = 0; files_->files_under(layout().custody).back() == path; ++calls) {
+    ASSERT_LT(calls, 20) << "the custody ledger began no new file";
+    ASSERT_EQ(list().status, ToolStatus::ok);
+  }
+
+  expect_the_read_finds_the_forged_acquisition(path);
+
+  EXPECT_NE(files_->files_under(layout().custody).back(), path);
+}
+
+// What the looks add: the end of a call is on record after its last look, so the newest custody
+// file is always read again before the next call reads anything. A record forged there stops that
+// call although it asks for something else and never reads the record.
+TEST_F(AccessServiceTest, AForgedRecordInTheNewestCustodyFileStopsACallThatDoesNotReadIt) {
+  service_->start();
   const auto history = [this] {
     return give(document({.operation = "custody.history", .query = testing::history_query()}));
   };
-  ASSERT_EQ(history().status, ToolStatus::ok);
-  const auto path = files_->files_under(layout().custody).front();
-  forge(LogKind::custody, path, R"("action":"acquisition")", "recorded_at_utc");
+  const auto whole = history();
+  ASSERT_EQ(whole.status, ToolStatus::ok) << whole.out;
+  ASSERT_EQ(whole.out.find(kAcquisition), std::string::npos) << "it does not read the record";
+  const auto path = file_of_the_first_acquisition();
+  ASSERT_EQ(files_->files_under(layout().custody).back(), path);
+  forge(LogKind::custody, path, kAcquisition, "recorded_at_utc");
+  const auto before = custody("access").size();
 
   const auto refused = history();
 
   EXPECT_EQ(refused.code(), "vault_unverified") << refused.out;
   EXPECT_TRUE(refused.document().find("result")->is_null());
+  EXPECT_EQ(custody("access").size(), before) << "nothing was begun";
   EXPECT_EQ(state_of(kTenantA), "refusing");
   EXPECT_EQ(state_of(kTenantB), "ready");
-  EXPECT_EQ(history().code(), "vault_unverified");
   files_->overwrite_unseen(path, saved_);
 }
 
@@ -1526,8 +1627,48 @@ TEST_F(AccessServiceTest, AScheduledVerificationFindsAForgedRecordThatNoCallRead
   upkeep_until_refused(kTenantA);
 
   EXPECT_NE(text(tenant_entry(kTenantA), "problem").find("log_changed"), std::string::npos);
+  EXPECT_EQ(custody("verification").size(), 1U) << "found before it is on record that all is well";
   EXPECT_EQ(custody("verification", kTenantB).size(), 1U);
   files_->overwrite_unseen(path, saved_);
+}
+
+// The custody log grows while the verification runs, by the verification's own record, and a look
+// at a file that grew reads all of it. The ledger does not grow, and no call and no other step
+// reads this entry: only reading the ledger again finds it.
+TEST_F(AccessServiceTest, AScheduledVerificationFindsAForgedLedgerEntryThatNothingElseReads) {
+  expect_the_verification_finds(LogKind::evidence, first_ledger_segment(),
+                                R"("entry_type":"batch_commit")");
+}
+
+// The same for the log of what was refused.
+TEST_F(AccessServiceTest, AScheduledVerificationFindsAForgedRefusalThatNothingElseReads) {
+  auto altered = first_.part(6, 8);
+  const auto manifest = first_.sign(altered, 4);
+  altered[1].event.set("monotonic_ns", "1999999999");
+  expect_refused(first_, first_.submit(manifest, altered), "merkle_mismatch");
+  expect_the_verification_finds(LogKind::rejections,
+                                files_->files_under(layout().rejections).front(),
+                                R"("reason":"merkle_mismatch")");
+}
+
+// Something may have changed right after the verification read it. So the state names the time when
+// the verification began, and not the one when it ended.
+TEST_F(AccessServiceTest, AScheduledVerificationCountsFromWhenItBegan) {
+  start_with_one_step_at_a_time();
+  sources_->advance(60);
+  service_->upkeep();
+  const auto began = text(tenant_entry(kTenantA), "verifying_again_since_utc");
+  ASSERT_EQ(began, evidence::format_utc(sources_->clock.now_utc()));
+
+  int slices = 1;
+  for (; custody("verification").size() < 2 && slices < 100; ++slices) {
+    sources_->advance(1);
+    service_->upkeep();
+  }
+
+  ASSERT_EQ(custody("verification").size(), 2U);
+  EXPECT_GT(slices, 2) << "time passed between its beginning and its end";
+  EXPECT_EQ(verified_at(kTenantA), began);
 }
 
 // The registry says which keys and policies every tenant has.

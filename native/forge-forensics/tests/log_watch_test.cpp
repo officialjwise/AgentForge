@@ -202,6 +202,63 @@ TEST_F(LogWatchTest, EveryRecordedPartIsReadAgainAndAReplacedOneIsFound) {
   EXPECT_TRUE(pass());
 }
 
+// The segments of a real log are larger than one part. A change behind the first part is found as
+// well, by reading the parts again and by a look at a file whose times changed.
+TEST_F(LogWatchTest, EveryPartOfALargeSegmentIsReadAgain) {
+  constexpr std::size_t kPart = std::size_t{1} << 20U;
+  options_.directory = "/lab/large";
+  options_.segment_bytes = 4 * kPart;
+  ASSERT_TRUE(files_->create_directory(options_.directory));
+  ASSERT_TRUE(files_->sync_directory("/lab"));
+  const auto log = open();
+  std::vector<JsonValue> entries;
+  for (std::uint64_t number = 1; number <= 80; ++number) {
+    entries.push_back(JsonValue::object(
+        {{"number", evidence::to_decimal(number)}, {"text", std::string(kPart / 32, 'x')}}));
+  }
+  ASSERT_TRUE(log->append(entries));
+  ASSERT_TRUE(log->sync());
+  const auto path = log->segment_path(1);
+  const auto content = files_->content(path);
+  ASSERT_GT(content.size(), 2 * kPart);
+  ASSERT_LT(content.size(), 3 * kPart);
+  LogWatch watch;
+  ASSERT_TRUE(watch.check(*files_, *log));
+  const auto pass = [&]() -> VaultResult<std::uint64_t> {
+    LogWatch::Place place;
+    for (std::uint64_t parts = 0;; ++parts) {
+      const auto more = watch.reread(*files_, *log, place);
+      if (!more) {
+        return VaultResult<std::uint64_t>::failure(more.error());
+      }
+      if (!more.value()) {
+        return VaultResult<std::uint64_t>::success(parts);
+      }
+    }
+  };
+  const auto whole = pass();
+  ASSERT_TRUE(whole) << why(whole);
+  EXPECT_EQ(whole.value(), 3U);
+
+  for (const auto offset :
+       {std::size_t{0}, kPart - 1, kPart, 2 * kPart - 1, 2 * kPart, content.size() - 1}) {
+    SCOPED_TRACE(offset);
+    auto other = content;
+    other[offset] = static_cast<char>(other[offset] ^ 0x01);
+    files_->overwrite_unseen(path, other);
+    const auto found = pass();
+    ASSERT_FALSE(found);
+    EXPECT_EQ(found.error().code, VaultErrorCode::log_changed);
+    files_->overwrite(path, other);
+    const auto seen = watch.check(*files_, *log);
+    ASSERT_FALSE(seen);
+    EXPECT_EQ(seen.error().code, VaultErrorCode::log_changed);
+    files_->overwrite(path, content);
+    EXPECT_TRUE(pass());
+  }
+  EXPECT_TRUE(watch.check(*files_, *log));
+}
+
 TEST_F(LogWatchTest, NothingIsReadAgainBeforeAnythingWasRecorded) {
   LogWatch::Place place;
   const auto more = watch_.reread(*files_, *kept_open_, place);

@@ -824,6 +824,35 @@ TEST_F(AccessdProgramTest, ASignedRequestOverTheSocketIsServedOnce) {
   ASSERT_TRUE(store) << why(store);
 }
 
+// How long a request is, its header says. One that is too long is refused by that alone: the
+// service neither waits for the rest nor makes room for it.
+TEST_F(AccessdProgramTest, ARequestThatIsTooLongIsRefusedByItsHeader) {
+  start();
+  ASSERT_TRUE(serves()) << complaints_.str();
+  const auto whole = encode_request(FrameKind::access, std::string(kMaxRequestBytes + 1, 'x'));
+  const auto connected = connect_local(options_.socket);
+  ASSERT_TRUE(connected) << why(connected);
+  auto& connection = *connected.value();
+
+  ASSERT_TRUE(connection.write_all(ByteView(whole).first(kRequestHeaderBytes), soon()));
+
+  Bytes head(kReplyHeaderBytes);
+  ASSERT_TRUE(connection.read_exact(head, soon())) << "it waited for a request it cannot take";
+  const auto length = decode_reply_header(head);
+  ASSERT_TRUE(length) << why(length);
+  ASSERT_GT(length.value(), 0U);
+  Bytes answer(length.value());
+  ASSERT_TRUE(connection.read_exact(answer, soon()));
+  const auto refusal = evidence::parse_json(text_of(answer).substr(0, answer.size() - 1));
+  ASSERT_TRUE(refusal) << text_of(answer);
+  EXPECT_EQ(text(refusal.value(), "error.code"), "request_invalid");
+  Bytes status(1);
+  ASSERT_TRUE(connection.read_exact(status, soon()));
+  EXPECT_EQ(status.front(), static_cast<std::uint8_t>(ToolStatus::refused));
+
+  EXPECT_EQ(call(options_.socket, FrameKind::access, listing()).status, ToolStatus::ok);
+}
+
 // The service and the command that opens the vault for one call answer alike: the same documents,
 // apart from what is new for every call, and the same exit status.
 TEST_F(AccessdProgramTest, TheServiceAnswersAsTheCommandForOneCallDoes) {
