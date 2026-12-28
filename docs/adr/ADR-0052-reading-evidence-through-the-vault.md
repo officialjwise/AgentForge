@@ -16,7 +16,7 @@ Three things make it harder than a call to another service:
 
 - An answer can be lost after the vault released it. Nobody may then claim that nothing was released, or that all went well.
 - The vault can be slow, busy or stopped, and the caller must be able to tell that from a case without evidence.
-- The command that the vault has today verifies every log of an organization for each request. The contract forbids that. A process that stays open and has verified before is being built. It is not on `main`.
+- The vault's command `forge-evidence access` verifies every log of an organization for each request. The contract forbids that. The process that stays open and has verified before is `forge-accessd` ([ADR-0040](ADR-0040-development-evidence-vault.md), section 12.7). It was built after the API's side, and the two have not been tried together yet.
 
 This record is about the client in the API and, from decision 13 on, about how the vault learns what each case may look at. Both were built and tested against a made-up vault. **No real vault is connected**, and the settings have none by default.
 
