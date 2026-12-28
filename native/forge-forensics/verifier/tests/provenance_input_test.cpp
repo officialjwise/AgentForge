@@ -138,8 +138,7 @@ class ProvenanceInputTest : public testing::VerifierFixture {
     options.policy.allow_non_independent_anchors = true;
     return options;
   }
-  /// A vault is usually older than its collectors. Here both begin at the same time, and then a
-  /// receipt from before it makes the checkpoint itself worthless.
+  /// A vault is usually older than its collectors. Here both begin at the same time.
   [[nodiscard]] std::vector<evidence::KeyRecord> with_older_vault() const {
     auto known = keys();
     for (auto& key : known) {
@@ -349,7 +348,8 @@ TEST_F(ProvenanceInputTest, TwoSignedBatchesForTheSameNumbersExcludeTheRecords) 
   }
 }
 
-/// A receipt from before the key began, for every checkpoint. Nobody signs a receipt.
+/// A receipt from before the key began, for every checkpoint. Nobody signs a receipt, so its time
+/// counts only from the time in the signed checkpoint on.
 TEST_F(ProvenanceInputTest, AnAddedReceiptTakesNothingAway) {
   fill();
   BundleEditor editor(exported(), vault_->keys());
@@ -361,12 +361,12 @@ TEST_F(ProvenanceInputTest, AnAddedReceiptTakesNothingAway) {
   const auto known = trust_in(with_older_vault());
   const auto report = verify(editor.bundle(), known, with_anchors());
   EXPECT_EQ(report.verdict, Verdict::fail);
-  EXPECT_TRUE(reaches_a_batch(report, ReasonCode::key_not_yet_valid)) << problems(report);
+  EXPECT_FALSE(reaches_a_batch(report, ReasonCode::key_not_yet_valid)) << problems(report);
   EXPECT_EQ(count(input_of(editor.bundle(), known, with_anchors()), Standing::verified), 10U);
 }
 
-/// A key that was revoked before the evidence was anchored. An older time in the receipts makes the
-/// signatures good in the report, and still no record is verified.
+/// A key that was revoked before the evidence was anchored. An older time in the receipts makes no
+/// signature good, neither in the report nor for the standing of a record.
 TEST_F(ProvenanceInputTest, AChangedReceiptGivesNothingBack) {
   fill();
   const auto known = revoked_from("2026-02-01T00:00:00Z");
@@ -375,7 +375,8 @@ TEST_F(ProvenanceInputTest, AChangedReceiptGivesNothingBack) {
   editor.edit(kReceipts, [](Lines& lines) { date_all(lines, "2026-01-15T00:00:00Z"); });
   const auto report = verify(editor.bundle(), known, with_anchors());
   EXPECT_EQ(report.verdict, Verdict::fail);
-  EXPECT_TRUE(reaches_a_batch(report, ReasonCode::key_revoked_later)) << problems(report);
+  EXPECT_TRUE(reaches_a_batch(report, ReasonCode::key_revoked)) << problems(report);
+  EXPECT_FALSE(reaches_a_batch(report, ReasonCode::key_revoked_later)) << problems(report);
   EXPECT_EQ(count(input_of(editor.bundle(), known, with_anchors()), Standing::verified), 0U);
 }
 
