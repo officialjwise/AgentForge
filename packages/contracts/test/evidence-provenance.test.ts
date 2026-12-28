@@ -165,6 +165,13 @@ describe("what the four bundles say compared with each other", () => {
       edge.unverified_evidence_ids.length === edge.supporting_evidence_ids.length;
     expect(edges.some(isUnverified)).toBe(true);
     expect(edges.every(isUnverified)).toBe(false);
+    // The interesting case: what nobody signed is said about something that signed records name.
+    const verified = new Set(nodes.filter((node) => node.is_verified).map((node) => node.id));
+    expect(
+      edges.some(
+        (edge) => isUnverified(edge) && (verified.has(edge.from) || verified.has(edge.to)),
+      ),
+    ).toBe(true);
     expect(read("fixtures/evidence-provenance/mixed.graph.mmd")).toContain(', not verified"|');
     expect(read("fixtures/evidence-provenance/untouched.graph.mmd")).not.toContain('not verified"');
   });

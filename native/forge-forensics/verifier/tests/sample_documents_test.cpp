@@ -25,6 +25,10 @@
 /// To make them again: run the tests SampleDocumentsTest.*. A document that differs from its sample
 /// or has none is left in agentforge-sample-documents/ in the temporary directory of GoogleTest
 /// (TEST_TMPDIR or TMPDIR, otherwise /tmp). Read the difference before you copy it.
+///
+/// The JSON documents name the version of the program (engine.version, the version of the CMake
+/// project). So a new version number makes all four tests fail, and the samples have to be made
+/// again. If nothing else differs in them, it is no fault in the graph or the timeline.
 namespace agentforge::forensics::verifier {
 namespace {
 
