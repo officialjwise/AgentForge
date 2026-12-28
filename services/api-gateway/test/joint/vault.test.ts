@@ -2,10 +2,14 @@
 // shown without the vault's record of its release and ours of the outcome, to nobody without the right,
 // and whatever happens to the vault, the answer is evidence or a clear refusal.
 import assert from "node:assert/strict";
+import { fork } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
+import { once } from "node:events";
+import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { external, internal } from "../../src/common/ids";
+import { scoped } from "../../src/db/transaction";
 import { Statements } from "../../src/modules/evidence/statements";
 import { EvidenceVault } from "../../src/vault/client";
 import { read, type Json } from "../../src/vault/document";
@@ -13,7 +17,8 @@ import { signer } from "../../src/vault/keys";
 import { run } from "../../src/vault/program";
 import { lifetime, signed, type Question } from "../../src/vault/request";
 import type { Terms } from "../../src/vault/scope";
-import { quiet, waitFor, type Answer, type Asker } from "../integration/setup";
+import type { Registering } from "../integration/registering-process";
+import { cfg, quiet, waitFor, worker, type Answer, type Asker } from "../integration/setup";
 import {
   about,
   accesses,
@@ -24,8 +29,11 @@ import {
   facts,
   ledger,
   question,
+  registrations,
   relay,
+  scopesCompared,
   started,
+  told,
   tried,
   type Ours,
   type Place,
@@ -41,7 +49,8 @@ function saysNothing(a: Answer) {
 }
 
 test("the API and the vault as two processes", { skip: !!facts.damaged_tenant }, async (t) => {
-  const { f, vault, places, register, inquiry, role, ready } = await started(t),
+  const { f, vault, places, inquiry, role, ready, ...tells } = await started(t),
+    { relayed, settle, standing, register, due } = tells,
     [p, other] = places as [Place, Place];
   assert.ok(other, "Two organizations are needed");
   // Whatever a test did to it, the next one finds it running.
@@ -79,6 +88,18 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     assert.equal(new Set(ids).size, ids.length);
     return ids;
   }
+  // Changes the scope of a case as people do. It gets the next revision.
+  async function see(w: Place, more: object) {
+    const { newest } = await standing(w.case_id),
+      body = {
+        purpose: "exercise",
+        source_ids: [w.held.collector_id],
+        reason: "Synthetic",
+        ...more,
+      },
+      a = await w.owner.as("PUT", w.home + "/scope", { body, revision: newest });
+    assert.equal(a.status, 200, JSON.stringify(a.json));
+  }
   // The vault stands still while somebody asks and something changes. Then it answers, to somebody who
   // may not have the right any more.
   async function meanwhile(w: Place, ask: () => Promise<Answer>, change: () => Promise<unknown>) {
@@ -106,8 +127,41 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     // Our side believes that it was registered.
     saysNothing(await get(p, "/evidence"));
     assert.equal(ending(await last(p)), "refused case_not_registered exited 3");
-    for (const w of places) await register(w, w.case_id);
+    for (const w of places) await register(w.case_id);
     assert.equal((await get(p, "/evidence")).status, 200);
+  });
+  await t.test("the vault hears of every change, and nobody reads before", async () => {
+    const q = await inquiry(p, {}, false);
+    const confirmed = async () => (await get(q, "")).json.scope_confirmed as boolean;
+    const move = async (to: "close" | "reopen") => {
+      const a = await p.owner.as("POST", `${q.home}/${to}`, { body: { reason: "Synthetic" } });
+      assert.equal(a.status, 200, JSON.stringify(a.json));
+    };
+    await see(q, { source_ids: [p.held.collector_id, "second"] });
+    await see(q, {});
+    await move("close");
+    await move("reopen");
+    const n = ledger(p.tenant_id).length;
+    for (const path of ["/evidence", "/custody"]) {
+      saysNothing(await get(q, path));
+      assert.equal(ending(await last(q)), "refused scope_unconfirmed null null");
+    }
+    assert.deepEqual([await confirmed(), ledger(p.tenant_id).length], [false, n]);
+    assert.equal(await settle(), 5);
+    assert.equal(await confirmed(), true);
+    assert.equal((await get(q, "/evidence")).status, 200);
+    const entries = registrations(p.tenant_id, q.case_id);
+    assert.deepEqual(
+      entries.map((e) => e.details.case_scope!.scope_version),
+      ["1", "2", "3", "4", "5"],
+    );
+    // Each answer that the relay wrote down names the record that the vault made of it.
+    const answers = (await told(f, p)).filter((a) => a.case_id === q.case_id);
+    assert.deepEqual(
+      answers.map((a) => [a.result, a.custody_id]),
+      entries.map((e) => ["confirmed", e.custody_id]),
+    );
+    assert.equal(await settle(), 0);
   });
 
   await t.test("every kind of read, with its records on both sides", async () => {
@@ -243,7 +297,7 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     // Until the vault knows the new scope, it is not asked. Afterwards the record is gone.
     saysNothing(await get(whole, "/evidence"));
     assert.equal(ending(await last(whole)), "refused scope_unconfirmed null null");
-    await register(whole, whole.case_id);
+    await register(whole.case_id);
     assert.deepEqual(said(await get(whole, "/evidence/" + late)), missing);
     assert.equal((await get(whole, "/evidence/" + p.held.an_evidence_id)).status, 200);
     // The vault refuses the old scope by itself.
@@ -271,7 +325,7 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
       assert.deepEqual(said(await get(q, path)), [409, "resource.conflict"]);
     // Who read what stays readable, as soon as the vault knows that the case is closed.
     saysNothing(await get(q, "/custody"));
-    await register(q, q.case_id);
+    await register(q.case_id);
     assert.equal((await get(q, "/custody")).status, 200);
     assert.deepEqual(said(await get(q, "/evidence")), [409, "resource.conflict"]);
   });
@@ -403,10 +457,87 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     assert.equal((await get(p, "/evidence")).status, 200);
   });
 
+  await t.test("the vault stands still while the relay tells it something", async () => {
+    const q = await inquiry(p),
+      { tries, confirmed } = await standing(q.case_id);
+    assert.deepEqual([tries, confirmed], [0, 1]);
+    await see(q, { source_ids: [p.held.collector_id, "second"] });
+    await tells.keeper.look();
+    await control("freeze");
+    try {
+      // One request, which does not come back in time.
+      assert.equal(await relayed().step(), true);
+    } finally {
+      await control("thaw");
+    }
+    const failed = (await told(f, p)).filter((a) => a.case_id === q.case_id).at(-1)!;
+    assert.deepEqual([failed.result, failed.revision], ["failed", 2]);
+    assert.match(failed.code!, /^call_(stopped|ended)$/);
+    assert.deepEqual(await standing(q.case_id), {
+      ...{ tries: 1, stopped_code: null, confirmed: 1, newest: 2 },
+    });
+    // The vault may have it or not. Nobody reads before the relay knows.
+    saysNothing(await get(q, "/evidence"));
+    await ready();
+    await due(q.case_id);
+    await register(q.case_id);
+    assert.equal(registrations(p.tenant_id, q.case_id).length, 2);
+    assert.equal((await get(q, "/evidence")).status, 200);
+  });
+  await t.test("the relay is killed while the vault has its request", async (t) => {
+    const q = await inquiry(p, {}, false),
+      child = fork(join(__dirname, "../integration/registering-process.js"), { stdio: "inherit" });
+    t.after(() => void child.kill("SIGKILL"));
+    const done: unknown[] = [];
+    child.on("message", (m) => done.push(m));
+    const { signer: by, ...rest } = relay,
+      key = by.key.export({ format: "pem", type: "pkcs8" }) as string,
+      database = worker.db.database!;
+    const registering: Registering = { ...rest, database, service: by.service, key };
+    // It looks at the vault before it sends anything, so the vault may only stand still after that. A lock
+    // on the case holds it back meanwhile.
+    try {
+      await scoped(f.db, cfg, { tenant: p.tenant }, async (tx) => {
+        const id = internal("case", q.case_id);
+        await tx.query("SELECT 1 FROM control.cases WHERE id=$1 FOR NO KEY UPDATE", [id]);
+        child.send(registering);
+        await waitFor(async () => {
+          const { rows } = await tx.query("SELECT 1 FROM pg_locks WHERE NOT granted");
+          return rows.length > 0;
+        }, 20000);
+        await control("freeze");
+      });
+      await waitFor(async () => (await standing(q.case_id)).tries === 1, 5000);
+      // Its client program still has to start and to send the request.
+      await delay(1000);
+      const end = once(child, "exit");
+      child.kill("SIGKILL");
+      assert.deepEqual(await end, [null, "SIGKILL"]);
+    } finally {
+      await control("thaw");
+    }
+    // The vault takes it, and nobody is left to hear that.
+    await waitFor(async () => registrations(p.tenant_id, q.case_id).length > 0, 10000);
+    const { tries, confirmed } = await standing(q.case_id);
+    assert.deepEqual([done, tries, confirmed], [[], 1, null]);
+    saysNothing(await get(q, "/evidence"));
+    // Another relay goes on when the first one has certainly given up. The vault knows what it has.
+    assert.equal(await settle(), 0);
+    await due(q.case_id);
+    await register(q.case_id);
+    const answers = (await told(f, p)).filter((a) => a.case_id === q.case_id);
+    assert.deepEqual(
+      answers.map((a) => [a.try, a.result, a.held_version, a.custody_id]),
+      [[2, "confirmed", "1", null]],
+    );
+    assert.equal(registrations(p.tenant_id, q.case_id).length, 1);
+    assert.equal((await get(q, "/evidence")).status, 200);
+  });
   await t.test("a log that changes after the vault has verified it", async () => {
     const one = "/evidence/" + other.held.an_evidence_id;
     await ready();
     assert.equal((await get(other, one)).status, 200);
+    const changed = await inquiry(other);
     await control("damage", other.tenant_id);
     // This service still relies on what the vault said last, so it asks. The vault writes nothing into a
     // log that may be damaged, and ours is the only record that somebody asked.
@@ -418,7 +549,20 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
       assert.deepEqual(about(ledger(other.tenant_id), mine.access_id), []);
       assert.equal((await get(p, "/evidence")).status, 200);
     }
-    // Now it hears of it, and does not ask any more.
+    // What the relay has to tell about this organization waits, and the other one's gets through, also about
+    // a new case.
+    await see(changed, { source_ids: [other.held.collector_id, "second"] });
+    const q = await inquiry(p);
+    assert.equal((await get(q, "/evidence")).status, 200);
+    const failed = (await told(f, other)).at(-1)!;
+    assert.deepEqual(
+      [failed.case_id, failed.result, failed.code, failed.custody_id],
+      [changed.case_id, "failed", "vault_unverified", null],
+    );
+    assert.equal(registrations(other.tenant_id, changed.case_id).length, 1);
+    saysNothing(await get(changed, "/evidence"));
+    assert.equal(ending(await last(changed)), "refused scope_unconfirmed null null");
+    // Now this service hears of it, and does not ask any more.
     const closed = async () => {
       await vault.look();
       assert.equal(vault.report().unverified, 1);
@@ -433,6 +577,10 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     await control("start");
     await ready();
     assert.equal((await get(other, one)).status, 200);
+    await due(changed.case_id);
+    await register(changed.case_id);
+    assert.equal(registrations(other.tenant_id, changed.case_id).length, 2);
+    assert.equal((await get(changed, one)).status, 200);
   });
 
   await t.test(`killed ${rounds} times while people read`, async (t) => {
@@ -465,6 +613,52 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     t.diagnostic("how the calls ended: " + JSON.stringify(seen));
     // Otherwise it was never killed in the middle of a call, and this test says nothing.
     assert.ok(Object.keys(seen).some((how) => /^unknown call_ended/.test(how)));
+  });
+
+  await t.test(`killed ${rounds} times while the relay tells it something`, async (t) => {
+    const cases = [await inquiry(p), await inquiry(other)];
+    for (let round = 0; round < rounds; round++) {
+      for (const q of cases) {
+        await see(q, { source_ids: [q.held.collector_id, "round-" + round] });
+        await see(q, {});
+      }
+      let gone = false;
+      // Without a pause until it is gone: four new revisions, and then comparisons.
+      const crash = delay(round * 20).then(() => control("crash"));
+      void crash.then(() => (gone = true));
+      while (!gone) {
+        await settle();
+        for (const q of cases) await due(q.case_id);
+      }
+      await crash;
+      await control("start");
+      await ready();
+      for (const q of cases) {
+        const { confirmed, newest, stopped_code } = await standing(q.case_id);
+        assert.equal(stopped_code, null);
+        const a = await get(q, "/evidence");
+        if (confirmed === newest) assert.equal(a.status, 200, JSON.stringify(a.json));
+        else saysNothing(a);
+        await due(q.case_id);
+      }
+      for (const q of cases) {
+        await register(q.case_id);
+        assert.equal((await get(q, "/evidence")).status, 200);
+        // One record for each revision, however often it was sent.
+        const { newest } = await standing(q.case_id);
+        assert.equal(registrations(q.tenant_id, q.case_id).length, newest);
+      }
+    }
+    const seen: Record<string, number> = {};
+    for (const q of cases)
+      for (const { case_id, operation, result, code } of await told(f, q))
+        if (case_id === q.case_id) {
+          const how = [operation, result, code].join(" ");
+          seen[how] = (seen[how] ?? 0) + 1;
+        }
+    t.diagnostic("how the requests ended: " + JSON.stringify(seen));
+    // Otherwise it was never killed in the middle of one, and this test says nothing.
+    assert.ok(Object.keys(seen).some((how) => how.endsWith("failed call_ended")));
   });
 
   await t.test("how long a read takes here, as measured", async (t) => {
@@ -504,6 +698,28 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     await ready();
     for (const w of places) await compared(f, w);
   });
+  await t.test("both sides have the same scopes, revision by revision", async (t) => {
+    await f.beyond("UPDATE control.vault_cases SET due_at=now()");
+    await settle();
+    const [all] = await f.beyond(
+      "SELECT count(*)::int AS n,count(stopped_at)::int AS stopped FROM control.vault_cases",
+    );
+    assert.equal(all!.stopped, 0);
+    for (const w of places) {
+      const sum = await scopesCompared(f, w);
+      t.diagnostic(`${w === p ? "first" : "second"} organization: ${JSON.stringify(sum)}`);
+    }
+    // So the relay finds nothing to say when it starts again and asks about every case.
+    const next = relayed();
+    assert.equal(await settle(next), all!.n);
+    assert.deepEqual(next.metrics, {
+      confirmed: 0,
+      compared: all!.n,
+      stopped: 0,
+      failed: 0,
+      late: 0,
+    });
+  });
   await t.test("the log names no evidence, no key and no session", () => {
     const log = f.lines.join("");
     assert.match(log, /evidence\.vault_call/);
@@ -511,6 +727,7 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
       p.held.an_evidence_id,
       p.owner.principal.sessionRef!,
       api.signer.key.export({ format: "jwk" }).d!,
+      relay.signer.key.export({ format: "jwk" }).d!,
       api.socket,
     ])
       assert.ok(!log.includes(text), text.slice(0, 8));

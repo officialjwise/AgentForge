@@ -372,7 +372,8 @@ export const groups = [
         ...test,
         value: "3",
         default: "10",
-        about: "For `joint`: how often the vault's process is killed while people read.",
+        about:
+          "For `joint`: how often the vault's process is killed while people read, and again while the relay tells it about scopes.",
       },
       VAULT_SOCKET: {
         ...test,

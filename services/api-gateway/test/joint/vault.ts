@@ -1,7 +1,7 @@
 // The evidence vault itself, for tests that ask it and not a made-up one. Whoever starts these tests starts
 // the vault as well, with made-up evidence only, and removes it afterwards. The environment says where
-// it is. Nothing here reaches the vault in another way than the product, apart from two things: a second
-// service registers the scopes of the cases, and the custody records are read from its files.
+// it is. Nothing here reaches the vault in another way than the product, apart from one thing: the custody
+// records are read from its files.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
@@ -9,14 +9,15 @@ import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { promisify } from "node:util";
 import { external, internal, uuid } from "../../src/common/ids";
-import { scoped } from "../../src/db/transaction";
+import { pool, scoped } from "../../src/db/transaction";
 import { EvidenceVault, type Connection } from "../../src/vault/client";
 import { scopeDigest } from "../../src/vault/document";
 import { openKey } from "../../src/vault/keys";
 import { run } from "../../src/vault/program";
+import { Registrations } from "../../src/vault/registrations";
 import type { Question } from "../../src/vault/request";
 import { caseScope, type Terms } from "../../src/vault/scope";
-import { cfg, quiet, setup, waitFor, type Person, type Setup } from "../integration/setup";
+import { cfg, quiet, setup, waitFor, worker, type Person, type Setup } from "../integration/setup";
 import { world, type World } from "../integration/world";
 const need = (value: string | undefined) => {
   if (!value) throw Error("docs/setup/local-development.md says what this suite needs");
@@ -86,6 +87,9 @@ export interface Recorded {
     readonly target_attempt?: number | null;
     readonly stated_by?: string;
     readonly evidence_ids?: readonly string[] | null;
+    // The scope of a case, as it was registered.
+    readonly scope_digest?: string;
+    readonly case_scope?: { readonly scope_version: string };
   };
 }
 export function ledger(tenant_id: string): Recorded[] {
@@ -117,37 +121,50 @@ export type Place = World & {
   readonly home: string;
 };
 export async function started(t: TestContext) {
-  const f = await setup({ evidence: api });
-  t.after(() => f.close());
+  const f = await setup({ evidence: api }),
+    db = pool(worker);
+  t.after(async () => {
+    await db.end();
+    await f.close();
+  });
   const vault = f.app.get(EvidenceVault),
-    // The process that will do this in the product does not exist yet.
-    second = new EvidenceVault(relay, quiet);
-  const told = new Map<string, number>();
-  // Tells the vault every revision of the scope of a case that it does not know, and confirms the last.
-  async function register(w: World, case_id: string) {
-    const { rows } = await scoped(f.db, cfg, { tenant: w.tenant }, (tx) =>
-      tx.query<Terms & { readonly decision_id: string; readonly policy_version: string }>(
-        `SELECT revision,status,purpose,source_ids,ingested_from,ingested_until,evidence_ranges,
- decision_id,policy_version FROM control.case_scopes WHERE case_id=$1 AND revision>$2 ORDER BY revision`,
-        [internal("case", case_id), told.get(case_id) ?? 0],
-      ),
-    );
-    await second.look();
-    for (const scope of rows) {
-      const document = caseScope(w.tenant_id, case_id, scope);
-      const { decision_id, policy_version } = scope;
-      const answer = await second.ask({
-        ...question(w, case_id, scope, relay.signer.service),
-        operation: "case_scope.register",
-        // The decision that allowed the change.
-        decision: { decision_id, policy_version, approval_id: null },
-        query: { case_scope: document, resolution: null },
-      });
-      assert.ok(answer.served, JSON.stringify(answer));
-      told.set(case_id, scope.revision);
-    }
-    await f.confirm(case_id);
+    keeper = new EvidenceVault(relay, quiet);
+  // The part of the relay process that tells the vault about the cases, with its own key and its own
+  // rights in the database. A new one is what a restart of that process gives.
+  const relayed = () => new Registrations(db, worker, keeper, relay.signer.service, quiet);
+  const telling = relayed();
+  // Everything that is due now. Gives the number of requests.
+  async function settle(r = telling) {
+    await keeper.look();
+    let n = 0;
+    while (await r.step()) assert.ok(++n < 200, "It does not come to an end");
+    return n;
   }
+  // How a case stands with the vault.
+  async function standing(case_id: string) {
+    const [row] = await f.beyond(
+      `SELECT v.tries,v.stopped_code,c.registered_revision AS confirmed,c.scope_revision AS newest
+ FROM control.vault_cases v JOIN control.cases c ON c.id=v.case_id WHERE c.id=$1`,
+      [internal("case", case_id)],
+    );
+    return row as {
+      readonly tries: number;
+      readonly stopped_code: string | null;
+      readonly confirmed: number | null;
+      readonly newest: number;
+    };
+  }
+  // Tells the vault every revision of the scope that it does not know, until it has confirmed the last one.
+  async function register(case_id: string) {
+    await settle();
+    const { confirmed, newest, stopped_code } = await standing(case_id);
+    assert.deepEqual([confirmed, stopped_code], [newest, null], case_id);
+  }
+  // Ends the pause after a try that failed.
+  const due = (case_id: string) =>
+    f.beyond("UPDATE control.vault_cases SET due_at=now()-interval '1 second' WHERE case_id=$1", [
+      internal("case", case_id),
+    ]);
   // Opens another case as people do, puts the owner into it and tells the vault.
   async function inquiry(w: Place, more: object = {}, tell = true) {
     const scope = { purpose: "exercise", source_ids: [w.held.collector_id], ...more },
@@ -155,7 +172,7 @@ export async function started(t: TestContext) {
     assert.equal(made.status, 201, JSON.stringify(made.json));
     const case_id = made.json.id as string;
     await role(w, case_id, w.owner, "case_lead");
-    if (tell) await register(w, case_id);
+    if (tell) await register(case_id);
     return { ...w, case_id, home: `${w.url}/cases/${case_id}` };
   }
   const role = (w: World, case_id: string, who: Person, name: string) =>
@@ -176,6 +193,11 @@ export async function started(t: TestContext) {
       case_id = w.ids.case_id!;
     places.push({ ...w, held, case_id, home: `${w.url}/cases/${case_id}` });
   }
+  // These two were not opened by the application, so nothing says yet that the vault has to hear of them.
+  await f.beyond(
+    `INSERT INTO control.vault_cases (case_id,tenant_id) SELECT id,tenant_id FROM control.cases
+ ON CONFLICT DO NOTHING`,
+  );
   await vault.look();
   // Until every organization is verified and this service knows it.
   const ready = async () => {
@@ -183,7 +205,10 @@ export async function started(t: TestContext) {
     await vault.look();
     assert.equal(vault.report().unverified, 0);
   };
-  return { f, vault, places, register, inquiry, role, ready };
+  return {
+    ...{ f, vault, places, inquiry, role, ready },
+    ...{ keeper, relayed, settle, standing, register, due },
+  };
 }
 // A question of this service for itself, so that a test can change one thing about it.
 export function question(
@@ -311,4 +336,77 @@ export async function compared(f: Setup, w: Place) {
       assert.deepEqual(first.details.evidence_ids, [...a.evidence_ids!].sort());
   }
   return pairs;
+}
+
+// What the relay wrote down about the scopes of an organization.
+interface Told {
+  readonly request_id: string;
+  readonly case_id: string;
+  readonly operation: string;
+  readonly try: number;
+  readonly revision: number;
+  readonly digest: string;
+  readonly result: "confirmed" | "differs" | "failed";
+  readonly code: string | null;
+  readonly held_version: string | null;
+  readonly held_digest: string | null;
+  readonly custody_id: string | null;
+}
+export async function told(f: Setup, { tenant }: Pick<World, "tenant">) {
+  const [row] = await f.beyond(
+    `SELECT coalesce(json_agg(a ORDER BY a.answered_at),'[]') AS all
+ FROM control.vault_case_answers a WHERE a.tenant_id=$1`,
+    [tenant],
+  );
+  return (row!.all as Told[]).map((a) => ({
+    ...a,
+    request_id: external("acc", a.request_id),
+    case_id: external("case", a.case_id),
+  }));
+}
+// The vault's records of the scopes that it registered for a case.
+export const registrations = (tenant_id: string, case_id?: string) =>
+  ledger(tenant_id).filter(
+    (e) => e.action === "case_scope_registered" && (!case_id || e.case_id === case_id),
+  );
+// Compares what both sides know about the scopes: every revision of every case is there once, in order,
+// with the same content and the decision that had allowed it, and the relay registered it.
+export async function scopesCompared(f: Setup, w: Place) {
+  const ours = await f.beyond("SELECT * FROM control.case_scopes WHERE tenant_id=$1", [w.tenant]),
+    theirs = registrations(w.tenant_id),
+    answers = await told(f, w),
+    line = (case_id: string, ...rest: unknown[]) => [case_id, ...rest].join(" ");
+  const expected = ours.map((row) => {
+    const case_id = external("case", row.case_id),
+      digest = scopeDigest(caseScope(w.tenant_id, case_id, row as Terms));
+    return line(case_id, row.revision, digest, row.decision_id);
+  });
+  const found = theirs.map((e) =>
+    line(
+      e.case_id!,
+      e.details.case_scope!.scope_version,
+      e.details.scope_digest,
+      e.access!.decision_id,
+    ),
+  );
+  assert.deepEqual([...found].sort(), expected.sort());
+  // In order within each case.
+  const last = new Map<string, number>();
+  for (const { case_id, details, access, actor } of theirs) {
+    const version = Number(details.case_scope!.scope_version);
+    assert.equal(version, (last.get(case_id!) ?? 0) + 1, case_id!);
+    last.set(case_id!, version);
+    const by = relay.signer.service;
+    assert.deepEqual([access!.service_id, actor.type, actor.id], [by, "service", by]);
+  }
+  const known = new Map(ledger(w.tenant_id).map((e) => [e.custody_id, e]));
+  let again = 0;
+  for (const a of answers) {
+    assert.notEqual(a.result, "differs", JSON.stringify(a));
+    // The record that an answer names is there, about the same request.
+    if (a.custody_id) assert.equal(known.get(a.custody_id)?.access?.access_id, a.request_id);
+    // Without a new record the vault had that revision already.
+    if (a.result === "confirmed" && !a.custody_id) again++;
+  }
+  return { registered: theirs.length, answers: answers.length, again };
 }

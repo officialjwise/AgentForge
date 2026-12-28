@@ -15,8 +15,10 @@ import {
   facts,
   ledger,
   question,
+  registrations,
   started,
   status,
+  told,
   tried,
 } from "./vault";
 
@@ -55,7 +57,14 @@ test("a vault that was tampered with", { skip: !facts.damaged_tenant }, async (t
     assert.equal(ledger(bad.tenant_id).filter((e) => e.phase === "release_attempted").length, n);
   });
   await t.test("the other organization reads on", async () => {
-    await register(good, good.case_id);
+    // The relay asks for both. Nothing about the first one is written down by the vault.
+    await register(good.case_id);
+    const [answer, ...more] = await told(f, bad);
+    assert.deepEqual(
+      [answer!.result, answer!.code, answer!.custody_id, more],
+      ["failed", "vault_unverified", null, []],
+    );
+    assert.deepEqual(registrations(bad.tenant_id), []);
     const a = await good.owner.as("GET", good.home + "/evidence/" + good.held.an_evidence_id);
     assert.equal(a.status, 200, JSON.stringify(a.json));
     await compared(f, good);
