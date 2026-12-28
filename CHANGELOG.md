@@ -6,6 +6,17 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3E-4, second slice: approvals in the staff console
+
+- `/approvals` lists the requests that the API shows to this person: to decide, their own, or all. A
+  failed read is never shown as an empty list, and more rows are read only when somebody asks.
+- `/approvals/{id}` shows what would change, who asked and why. Approve, Reject and Withdraw appear
+  exactly as the API allows them for this person.
+- One press sends one decision, and nothing is repeated by itself. Without a confirmation the console
+  says that it cannot tell whether the decision counts; sending the same one again counts once.
+- An approved request is called done only when the API says that it was carried out.
+- `src/lib/admin-mutation.ts`, which nothing used, is gone: it repeated a request by itself.
+
 ### Phase 3E-4, first slice: staff sign-in in the staff console
 
 - The integrated build of `apps/admin` asks the administration API who is signed in. Without a

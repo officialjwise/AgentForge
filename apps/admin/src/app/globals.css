@@ -1545,6 +1545,26 @@ a.row-link:hover {
   align-items: center;
   gap: var(--af-space-2);
 }
+/* The badges go below the text when both do not fit. */
+.row-wrap {
+  flex-wrap: wrap;
+}
+.row-wrap .row-main {
+  flex: 1 1 16rem;
+}
+
+/* Pages of the integrated console */
+.live-pad {
+  padding: var(--af-panel-padding);
+}
+.live-reference {
+  margin-top: 0.375rem;
+  font-size: var(--af-text-xs);
+}
+.live-dialog {
+  gap: var(--af-space-4);
+}
+
 .prio {
   flex: none;
   width: 3px;

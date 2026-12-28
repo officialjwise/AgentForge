@@ -1,0 +1,361 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Approval } from "@/api/approvals";
+import { resetSession } from "@/api/session";
+import { LiveConsole } from "@/components/live/LiveConsole";
+import { outcome, refusal, textError } from "@/lib/approval-words";
+import { approval, json, problem, SESSION, staffMe } from "./live-answers";
+
+const at = vi.hoisted(() => ({ pathname: "/approvals", search: "", replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => at.pathname,
+  useRouter: () => ({ replace: at.replace }),
+  useSearchParams: () => new URLSearchParams(at.search),
+}));
+// The client keeps the fetch it was made with, so every test shares this one.
+const answers = vi.hoisted(() => ({
+  next: (() => {
+    throw new Error("no answer");
+  }) as (request: Request) => Response | Promise<Response>,
+}));
+vi.hoisted(() => {
+  globalThis.fetch = (async (input: Request) => answers.next(input)) as typeof fetch;
+});
+
+interface Sent {
+  call: string;
+  key: string | null;
+  csrf: string | null;
+  body: unknown;
+}
+/** What reached the API besides the two reads about the session. */
+const sent: Sent[] = [];
+type Route = () => Response | Promise<Response>;
+
+function serve(routes: Record<string, Route>) {
+  const all: Record<string, Route> = {
+    "GET /admin/v1/auth/session": () => json(SESSION),
+    "GET /admin/v1/me": () => json(staffMe("platform_owner")),
+    ...routes,
+  };
+  answers.next = async (request) => {
+    const { pathname, search } = new URL(request.url);
+    const call = `${request.method} ${pathname}`;
+    if (!/\/(session|me)$/.test(pathname))
+      sent.push({
+        call: call + search,
+        key: request.headers.get("Idempotency-Key"),
+        csrf: request.headers.get("X-CSRF-Token"),
+        body: request.method === "POST" ? await request.json() : null,
+      });
+    const route = all[call];
+    if (!route) throw new Error(`Unexpected request: ${call}`);
+    return route();
+  };
+}
+
+const ONE = approval();
+const PATH = `/admin/v1/approvals/${ONE.id}`;
+const page = (data: Approval[], next_cursor: string | null = null) =>
+  json({ data, page: { next_cursor, has_more: next_cursor !== null } });
+const posts = () => sent.filter((s) => s.call.startsWith("POST"));
+const press = (name: string, where: HTMLElement = document.body) =>
+  act(async () => {
+    fireEvent.click(within(where).getByRole("button", { name }));
+  });
+const dialog = () => screen.getByRole("dialog");
+const write = (text: string) =>
+  fireEvent.change(within(dialog()).getByRole("textbox"), { target: { value: text } });
+
+async function open(pathname: string, search = "") {
+  at.pathname = pathname;
+  at.search = search;
+  await act(async () => {
+    render(<LiveConsole />);
+  });
+  await waitFor(() => expect(screen.queryByText(/^(Checking…|Loading )/)).toBeNull());
+}
+const openRequest = () => open(`/approvals/${ONE.id}`);
+
+beforeEach(() => {
+  resetSession();
+  sent.length = 0;
+  at.replace.mockClear();
+});
+
+describe("the list", () => {
+  it("asks once for what the person can decide, and leads to each request", async () => {
+    serve({ "GET /admin/v1/approvals": () => page([ONE]) });
+    await open("/approvals");
+    expect(sent.map((s) => s.call)).toEqual(["GET /admin/v1/approvals?view=to_decide&limit=25"]);
+    const row = screen.getByRole("link", { name: /Give a member of staff a role/ });
+    expect(row.getAttribute("href")).toBe(`/approvals/${ONE.id}`);
+    for (const text of ["Second Person", "Third Person", "Waiting for a decision", "Class C"])
+      expect(row.textContent).toContain(text);
+    expect(row.textContent).toContain("Can be decided until 2026-12-30 09:00 UTC");
+  });
+
+  it("opens the view of the address, and an unknown one as the first", async () => {
+    serve({ "GET /admin/v1/approvals": () => page([]) });
+    await open("/approvals", "view=mine");
+    expect(sent[0]!.call).toContain("view=mine");
+    expect(screen.getByText("You have not asked for anything that needs a decision.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "All" }));
+    expect(at.replace).toHaveBeenCalledExactlyOnceWith("/approvals?view=all", { scroll: false });
+  });
+
+  it("never shows a failed read as an empty list, and reads again only when asked", async () => {
+    serve({ "GET /admin/v1/approvals": () => problem(502, "dependency.unavailable") });
+    await open("/approvals");
+    expect(screen.getByRole("alert").textContent).toContain("cannot read the requests now");
+    expect(screen.queryByText("Nothing here")).toBeNull();
+    expect(sent).toHaveLength(1);
+    serve({ "GET /admin/v1/approvals": () => page([]) });
+    await press("Try again");
+    expect(await screen.findByText("Nothing here")).toBeTruthy();
+    expect(sent).toHaveLength(2);
+  });
+
+  it("reads the next part when asked, and keeps the first when that fails", async () => {
+    serve({ "GET /admin/v1/approvals": () => page([ONE], "next-1") });
+    await open("/approvals");
+    serve({ "GET /admin/v1/approvals": () => problem(500, "internal.error") });
+    await press("Show more");
+    expect(screen.getByRole("alert").textContent).toContain("cannot read the next requests now");
+    expect(screen.getAllByRole("link", { name: /Give a member/ })).toHaveLength(1);
+    const second = approval({ id: `apr_${"3".repeat(26)}`, title: "Stop a recovery" });
+    serve({ "GET /admin/v1/approvals": () => page([second]) });
+    await press("Try again");
+    expect(await screen.findByRole("link", { name: /Stop a recovery/ })).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /Give a member/ })).toHaveLength(1);
+    expect(sent.slice(1).every((s) => s.call.includes("cursor=next-1"))).toBe(true);
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+});
+
+describe("one request", () => {
+  it("offers exactly what the API allows", async () => {
+    for (const can of [["approve", "reject"], ["cancel"], []] as Approval["can"][]) {
+      resetSession();
+      serve({ [`GET ${PATH}`]: () => json(approval({ can })) });
+      at.pathname = `/approvals/${ONE.id}`;
+      const view = render(<LiveConsole />);
+      await screen.findByRole("heading", { level: 1, name: ONE.title });
+      const names = within(screen.getByRole("main"))
+        .queryAllByRole("button")
+        .map((b) => b.textContent);
+      const words = { approve: "Approve", reject: "Reject", cancel: "Withdraw" };
+      expect(names).toEqual(can.map((c) => words[c]));
+      view.unmount();
+    }
+  });
+
+  it("asks nothing for an address that no request can have", async () => {
+    serve({});
+    await open("/approvals/APR-1051");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("No request to show");
+    expect(sent).toEqual([]);
+  });
+
+  it("says the same for a request that does not exist and one that is hidden", async () => {
+    serve({ [`GET ${PATH}`]: () => problem(404, "resource.not_found") });
+    await openRequest();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("No request to show");
+  });
+
+  it("names why it was closed and shows no control", async () => {
+    serve({
+      [`GET ${PATH}`]: () =>
+        json(approval({ state: "cancelled", close_reason: "target_changed", can: [] })),
+    });
+    await openRequest();
+    expect(screen.getByText("What it is about has changed since somebody asked.")).toBeTruthy();
+    expect(within(screen.getByRole("main")).queryAllByRole("button")).toEqual([]);
+  });
+});
+
+describe("deciding", () => {
+  it("sends one approval with its key and token, and says what the API said", async () => {
+    serve({
+      [`GET ${PATH}`]: () => json(ONE),
+      [`POST ${PATH}/approve`]: () => json(approval({ state: "executed", can: [] })),
+    });
+    await openRequest();
+    await press("Approve");
+    expect(posts()).toEqual([]);
+    write("  Agreed\nfor   January ");
+    await press("Approve", dialog());
+    expect(posts()).toEqual([
+      {
+        call: `POST ${PATH}/approve`,
+        key: expect.stringMatching(/^[0-9a-f-]{36}$/) as string,
+        csrf: SESSION.csrf_token,
+        body: { comment: "Agreed for January" },
+      },
+    ]);
+    const answer = screen.getByText("The change has been made.");
+    expect(document.activeElement?.contains(answer)).toBe(true);
+    expect(within(screen.getByRole("main")).queryAllByRole("button")).toEqual([]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("does not call an approved request done", async () => {
+    serve({
+      [`GET ${PATH}`]: () => json(ONE),
+      [`POST ${PATH}/approve`]: () => json(approval({ state: "approved", can: [] })),
+    });
+    await openRequest();
+    await press("Approve");
+    await press("Approve", dialog());
+    expect(posts()[0]!.body).toEqual({});
+    expect(screen.getByText("Approved, but not finished")).toBeTruthy();
+    expect(screen.queryByText("The change has been made.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Read it again" })).toBeTruthy();
+  });
+
+  it("sends no rejection without a reason of 12 characters", async () => {
+    serve({
+      [`GET ${PATH}`]: () => json(ONE),
+      [`POST ${PATH}/reject`]: () => json(approval({ state: "rejected", can: [] })),
+    });
+    await openRequest();
+    await press("Reject");
+    write("too     short");
+    await press("Reject", dialog());
+    expect(within(dialog()).getByText(/^Write at least 12 characters/)).toBeTruthy();
+    expect(posts()).toEqual([]);
+    write("Not before the audit.");
+    await press("Reject", dialog());
+    expect(posts().map((p) => p.body)).toEqual([{ reason: "Not before the audit." }]);
+    expect(screen.getByText("Nothing was changed.")).toBeTruthy();
+  });
+
+  it("asks for the second factor with a way back to this page, and repeats nothing", async () => {
+    serve({
+      [`GET ${PATH}`]: () => json(ONE),
+      [`POST ${PATH}/approve`]: () => problem(401, "auth.step_up_required"),
+    });
+    await openRequest();
+    await press("Approve");
+    const link = () => within(dialog()).getByRole("link", { name: "Confirm it is you" });
+    const back = `/admin/v1/auth/login?return=${encodeURIComponent(`/approvals/${ONE.id}`)}`;
+    // Said before anything is typed, because the session names no recent second factor.
+    expect(link().getAttribute("href")).toBe(back);
+    await press("Approve", dialog());
+    expect(posts()).toHaveLength(1);
+    expect(within(dialog()).getByRole("alert").textContent).toContain("Nothing has changed.");
+    expect(link().getAttribute("href")).toBe(back);
+  });
+
+  it("does not ask for a second factor that is recent", async () => {
+    const fresh_until = new Date(Date.now() + 60_000).toISOString();
+    serve({
+      "GET /admin/v1/auth/session": () =>
+        json({ ...SESSION, step_up: { ...SESSION.step_up, fresh_until } }),
+      [`GET ${PATH}`]: () => json(ONE),
+    });
+    await openRequest();
+    await press("Approve");
+    expect(within(dialog()).queryByRole("link")).toBeNull();
+  });
+
+  it("claims nothing without an answer, and sends the same decision with the same key", async () => {
+    serve({
+      [`GET ${PATH}`]: () => json(ONE),
+      [`POST ${PATH}/approve`]: () => problem(502, "dependency.unavailable"),
+    });
+    await openRequest();
+    await press("Approve");
+    await press("Approve", dialog());
+    expect(within(dialog()).getByText("No confirmation arrived")).toBeTruthy();
+    expect(dialog().textContent).not.toContain("Nothing has changed");
+    await press("Send it again", dialog());
+    write("Another text");
+    await press("Send it again", dialog());
+    const [first, second, third] = posts().map((p) => p.key);
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
+  });
+
+  it("reads the request again after somebody else decided it", async () => {
+    let state: Approval["state"] = "proposed";
+    serve({
+      [`GET ${PATH}`]: () =>
+        json(approval(state === "proposed" ? {} : { state, can: [], decision_reason: "Too late" })),
+      [`POST ${PATH}/approve`]: () => {
+        state = "rejected";
+        return problem(409, "resource.conflict", { reason: "already_decided" });
+      },
+    });
+    await openRequest();
+    await press("Approve");
+    await press("Approve", dialog());
+    expect(within(dialog()).getByText("It has already been decided")).toBeTruthy();
+    expect(within(dialog()).queryByRole("button", { name: "Approve" })).toBeNull();
+    await press("Read it again", dialog());
+    expect(await screen.findByText("Too late")).toBeTruthy();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("asks for a sign-in when the session is over", async () => {
+    serve({
+      [`GET ${PATH}`]: () => json(ONE),
+      [`POST ${PATH}/approve`]: () => problem(401, "auth.session_revoked"),
+    });
+    await openRequest();
+    await press("Approve");
+    await press("Approve", dialog());
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Your session has ended");
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("brings a hidden dialog back when the decision was refused", async () => {
+    let answer: (r: Response) => void = () => {};
+    serve({
+      [`GET ${PATH}`]: () => json(ONE),
+      [`POST ${PATH}/approve`]: () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    await openRequest();
+    await press("Approve");
+    await press("Approve", dialog());
+    // What Escape does in a browser.
+    act(() => (dialog() as HTMLDialogElement).close());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => answer(problem(403, "policy.separation_of_duties")));
+    expect((await screen.findByRole("dialog")).textContent).toContain(
+      "Somebody else has to decide",
+    );
+  });
+});
+
+describe("the words", () => {
+  it("say that nothing has changed only when the API refused", () => {
+    const words = (status: number, code: string) =>
+      refusal({ status, code, retryable: false, reference: "" });
+    for (const [status, code] of [
+      [0, ""],
+      [500, "internal.error"],
+      [502, "dependency.unavailable"],
+      [409, "idempotency.in_progress"],
+    ] as const) {
+      expect(words(status, code).body, code).not.toContain("Nothing has changed");
+      expect(words(status, code).next, code).toBe("send");
+    }
+    expect(words(403, "policy.denied").body).toContain("Nothing has changed");
+    expect(words(401, "auth.step_up_required").next).toBe("confirm");
+  });
+
+  it("call a change made only when it was carried out", () => {
+    const states = ["proposed", "cooling_off", "approved", "rejected", "cancelled", "expired"];
+    for (const state of states)
+      expect(outcome({ state } as Approval).body, state).not.toContain("has been made");
+    expect(outcome({ state: "executed" }).body).toContain("has been made");
+  });
+
+  it("count a text as the API does", () => {
+    expect(textError("reject", "x".repeat(12))).toBeUndefined();
+    expect(textError("approve", "")).toBeUndefined();
+    expect(textError("approve", "x".repeat(501))).toBeTruthy();
+    expect(textError("approve", "\u{1F512}".repeat(500))).toBeUndefined();
+  });
+});

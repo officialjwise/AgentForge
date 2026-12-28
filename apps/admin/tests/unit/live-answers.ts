@@ -1,3 +1,4 @@
+import type { Approval } from "@/api/approvals";
 import type { StaffMe } from "@/api/roles";
 import type { StaffSession } from "@/api/session";
 
@@ -48,4 +49,36 @@ export function staffMe(...roles: string[]): StaffMe {
     policy_version: "test",
     created_at: "2026-12-01T10:00:00Z",
   } as StaffMe;
+}
+
+/** Somebody else's open request, which this person may decide. */
+export function approval(more: Partial<Approval> = {}): Approval {
+  return {
+    id: `apr_${ID}`,
+    kind: "test",
+    title: "Give a member of staff a role",
+    action: "staff.elevate",
+    class: "C",
+    mode: "dual",
+    state: "proposed",
+    target: { type: "staff", id: `stf_${"1".repeat(26)}`, label: "Second Person" },
+    tenant_id: null,
+    subject: null,
+    changes: [{ field: "role", from: null, to: "Release Manager" }],
+    reason: "Takes over the releases next week.",
+    requested_by: { staff_id: `stf_${"2".repeat(26)}`, name: "Third Person" },
+    requested_role: "super_administrator",
+    requested_at: "2026-12-27T09:00:00Z",
+    expires_at: "2026-12-30T09:00:00Z",
+    held_until: null,
+    decided_by: null,
+    decided_role: null,
+    decided_at: null,
+    decision_reason: null,
+    closed_at: null,
+    close_reason: null,
+    executed_at: null,
+    can: ["approve", "reject"],
+    ...more,
+  };
 }

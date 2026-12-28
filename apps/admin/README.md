@@ -1,6 +1,6 @@
 # @agentforge/admin
 
-The AgentForge Platform Administration Console (Phase 3E foundation; 11C completes it). **Status: isolated fixture preview, and an integrated console with staff sign-in and no page data yet; local only.** It is a staff-only surface on its own origin. It is not the customer workspace (`apps/web`), the customer portal or the public website (`apps/website`).
+The AgentForge Platform Administration Console (Phase 3E foundation; 11C completes it). **Status: isolated fixture preview, and an integrated console with staff sign-in and approvals, and no other page data yet; local only.** It is a staff-only surface on its own origin. It is not the customer workspace (`apps/web`), the customer portal or the public website (`apps/website`).
 
 The fixture preview runs every screen on typed synthetic data and simulated decisions, and labels itself "Isolated fixture preview" and "Synthetic". Nothing in it signs anyone in, reaches a backend, or counts as evidence of server enforcement: the administration API (3C) decides every request. Integration (staff sign-in, a real approved action, self-approval rejected through the API, wrong-realm access rejected, audit records verified) is 3E-4 and needs 3C.
 
@@ -13,7 +13,7 @@ The fixture preview runs every screen on typed synthetic data and simulated deci
 
 Synthetic infrastructure, finance, AI usage, worker and operational metrics appear only in the fixture preview, each panel tagged "Synthetic" (DEC-1D-140, recorded in coordination records not yet published). Design and rationale: [ADR-0036](../../docs/adr/ADR-0036-staff-console-foundation-and-preview-isolation.md). Integrated builds show no figure.
 
-The integrated build is **not a working administration console** yet. Staff can sign in, see which pages their roles list, and sign out. No page reads or changes anything. Its two stand-ins are temporary:
+The integrated build is **not a working administration console** yet. Staff can sign in, see which pages their roles list, decide about requests, and sign out. No other page reads or changes anything. Its two stand-ins are temporary:
 - `src/screens-disabled.ts` replaces every preview screen;
 - `src/preview/disabled.ts` replaces the preview runtime.
 
@@ -62,7 +62,7 @@ AF_ADMIN_API_ORIGIN=http://127.0.0.1:3002 \
 | `src/proxy.ts`, `src/lib/csp.ts` | The Content Security Policy, with a fresh script nonce for every request (ADR-0036 section 8) |
 | `config/api-forwarding.ts` | The one prefix the integrated console's server passes on, and the check of the API's origin |
 | `src/api` | The staff client, the session, problems and role identifiers of the administration API |
-| `src/components/live` | The integrated console: sign-in pages, shell and the pages without data |
+| `src/components/live` | The integrated console: sign-in pages, shell, approvals and the pages without data |
 | `src/components/shell/Frame.tsx` | The console's frame, used by the preview's shell and the live one |
 | `src/domain` | Roles, the permission matrix (a transcription of `docs/security/platform-administration.md` section 6, checked cell by cell by `tests/unit/matrix.test.ts`), simulated decision rules, panels, configuration rules |
 | `src/screens.ts` | The only import path for screens, the shell and the walkthroughs; `src/screens-disabled.ts` replaces it in integrated builds |
@@ -125,7 +125,7 @@ The staff realm, the client and its secret, the callback, the session store and 
 
 ## Known limitations
 
-- In the preview, every decision is simulated in the browser. In the integrated build, no page is connected yet: only sign-in, session and sign-out reach the administration API.
+- In the preview, every decision is simulated in the browser. In the integrated build, only sign-in, session, sign-out and approvals reach the administration API.
 - The integrated build has been checked against prepared answers, not against a running administration API.
 - Durations for cooling-off (OD-17), recovery waiting (OD-18) and the break-glass maximum (OD-19), and adjustment thresholds (OD-21), have no value; the console holds or refuses the affected flows instead of assuming one.
 - Styles keep `'unsafe-inline'` in the CSP (React style attributes cannot carry a nonce). Scripts run only with a per-request nonce, so every route is dynamically rendered (ADR-0036 section 8).
