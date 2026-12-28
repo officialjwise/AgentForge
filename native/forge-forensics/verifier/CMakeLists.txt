@@ -73,6 +73,7 @@ add_executable(
   tests/alteration/edit_script.cpp
   tests/bundle_test.cpp
   tests/provenance_input_test.cpp
+  tests/sample_documents_test.cpp
   tests/sensor_to_verdict_test.cpp
   tests/trust_file_test.cpp
   tests/verifier_test.cpp

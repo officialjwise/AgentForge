@@ -125,7 +125,7 @@ The finished program contains socket functions of the cryptographic library, whi
 | First build and test run, on `c251d3ae` | **FAIL**, see below |
 | Contract tests with the two contracts, in the same run | PASS, 786 tests |
 | Second run, on the corrected `87a635fd` | **FAIL** by one contract test; all native tests passed, see below |
-| Golden documents for the contracts | Not made yet: they come from the first run without a failure |
+| Samples for the contracts: graph, drawing and timeline of four bundles in `packages/contracts/fixtures/evidence-provenance/` | Made by `SampleDocumentsTest` with the program's own code, from made-up events and a vault whose clock, keys and numbers are always the same. The test compares them byte for byte, so every platform that runs it has to write the same. It says in its first lines how to make them again |
 
 **First run: FAIL.** 2026-12-28 from 10:10Z to 10:21Z, on the committed code, `c251d3ae`, on the Mac of section 1, which did not sleep. The build passed. Of 1,852 native tests 1,846 passed, 4 failed and 2 were skipped, which need records of earlier lab runs. `clang-tidy` 18 had 23 findings in the 19 source files that differ from main.
 
