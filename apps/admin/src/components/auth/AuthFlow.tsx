@@ -163,7 +163,7 @@ export function AuthFlow({ flow }: { flow: FlowId }) {
           <>
             <Heading icon={LogIn} title="Sign in to the staff console">
               Staff accounts only. You continue at the staff identity provider and confirm with a
-              passkey; the console never sees a password or code.
+              second factor; the console never sees a password or code.
             </Heading>
             {h.phase === "idle" ? (
               <div className="auth-actions">

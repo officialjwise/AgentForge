@@ -4,6 +4,7 @@ export const messages = {
   env: {
     label: "Staff environment",
     integrated: "Integrated build",
+    local: "Local development",
   },
   nav: {
     label: "Console",

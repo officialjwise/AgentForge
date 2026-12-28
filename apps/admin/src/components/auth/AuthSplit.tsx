@@ -9,7 +9,7 @@ const POINTS = [
   },
   {
     icon: Fingerprint,
-    text: "Phishing-resistant MFA for every staff role, and step-up before every sensitive action.",
+    text: "A second factor at every sign-in, and a fresh one before every change. Passkeys are supported.",
   },
   {
     icon: KeyRound,

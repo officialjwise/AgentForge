@@ -146,3 +146,69 @@ export function overflowCulprits(page: Page) {
 }
 
 export const REASON = "Synthetic end-to-end check with a readable reason.";
+
+/**
+ * Answers the administration API's two session reads in the browser, so a page of the integrated
+ * build can be checked without a server behind it. It proves what the console draws for an answer,
+ * never that the API gives it. Without `roles` nobody is signed in.
+ */
+export async function answerStaffSession(page: Page, roles?: readonly string[]) {
+  const id = "0".repeat(26);
+  const staff = { id: `stf_${id}`, name: "Test Person", email: "person@staff.example" };
+  const at = "2026-12-01T10:00:00Z";
+  await page.route("**/admin/v1/auth/session", (route) =>
+    roles
+      ? route.fulfill({
+          json: {
+            staff,
+            csrf_token: "browser-test",
+            signed_in_at: at,
+            acr: "mfa",
+            step_up: { acr: "mfa", window_seconds: 300, fresh_until: null },
+            expires_at: at,
+            idle_timeout_seconds: 900,
+          },
+        })
+      : route.fulfill({
+          status: 401,
+          contentType: "application/problem+json",
+          body: JSON.stringify({
+            type: "about:blank",
+            title: "Nobody is signed in",
+            status: 401,
+            code: "auth.unauthenticated",
+            retryable: false,
+            correlation_id: "browser-test",
+          }),
+        }),
+  );
+  await page.route("**/admin/v1/me", (route) =>
+    route.fulfill({
+      json: {
+        ...staff,
+        roles: (roles ?? []).map((role) => ({
+          id: `sga_${id}`,
+          role,
+          origin: "api",
+          granted_at: at,
+          expires_at: null,
+        })),
+        abilities: [],
+        policy_version: "browser-test",
+        created_at: at,
+      },
+    }),
+  );
+}
+
+/** Every role except the Auditor, which excludes the others: together they list every panel. */
+export const ALL_STAFF_ROLES = [
+  "platform_owner",
+  "super_administrator",
+  "infrastructure_administrator",
+  "security_administrator",
+  "finance_administrator",
+  "ai_operations_administrator",
+  "release_manager",
+  "customer_support_agent",
+] as const;

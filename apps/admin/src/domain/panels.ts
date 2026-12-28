@@ -4,9 +4,9 @@ import type { RoleId } from "./roles";
 /**
  * The panel registry: the single source for navigation, direct-URL access checks and the build
  * report (prompt 11C section 9). Each panel names the matrix rows that make it visible, the service
- * (operator port) that must supply its data, the phase that owns that service and whether that
- * service exists. In this foundation no service exists: every panel runs on fixtures in the preview
- * build and shows "not yet available" in the integrated build.
+ * (operator port) that must supply its data, the phase that owns that service and how far it is.
+ * Every panel runs on fixtures in the preview build. In the integrated build a panel without a
+ * connected service says so and shows no data.
  */
 export type PanelId =
   | "overview"
@@ -25,7 +25,11 @@ export type PanelId =
   | "support"
   | "walkthroughs";
 
-export type ServiceState = "not_built";
+/**
+ * - `not_connected`: the service is built, and this console does not read it yet;
+ * - `not_built`: the service belongs to a later phase.
+ */
+export type ServiceState = "not_connected" | "not_built";
 
 export interface Panel {
   id: PanelId;
@@ -50,7 +54,7 @@ export const PANELS: readonly Panel[] = [
     rows: [1],
     service: "Governance views and platform aggregates",
     owningPhase: "3C (aggregates from real monitoring: 10A)",
-    serviceState: "not_built",
+    serviceState: "not_connected",
     test: "e2e/roles.spec.ts",
   },
   {
@@ -61,7 +65,7 @@ export const PANELS: readonly Panel[] = [
     rows: [4, 6, 7, 8, 10, 11, 13, 15, 16, 20, 23, 26, 28, 31, 32, 33, 36, 37, 40, 44, 48, 50],
     service: "Approval engine and approvals inbox",
     owningPhase: "3C",
-    serviceState: "not_built",
+    serviceState: "not_connected",
     test: "e2e/journeys.spec.ts",
   },
   {
@@ -72,7 +76,7 @@ export const PANELS: readonly Panel[] = [
     rows: [7, 8],
     service: "Staff realm, platform grants",
     owningPhase: "3C",
-    serviceState: "not_built",
+    serviceState: "not_connected",
     test: "e2e/journeys.spec.ts",
   },
   {
@@ -83,7 +87,7 @@ export const PANELS: readonly Panel[] = [
     rows: [2, 3, 4],
     service: "Tenant administration (operational metadata)",
     owningPhase: "3C",
-    serviceState: "not_built",
+    serviceState: "not_connected",
     test: "e2e/roles.spec.ts",
   },
   {
@@ -94,7 +98,7 @@ export const PANELS: readonly Panel[] = [
     rows: [19, 20, 35, 36, 43, 44, 45, 46],
     service: "Versioned configuration and flags over the settings registry",
     owningPhase: "3A registry contract, 3C",
-    serviceState: "not_built",
+    serviceState: "not_connected",
     test: "e2e/configuration.spec.ts",
   },
   {
@@ -105,7 +109,7 @@ export const PANELS: readonly Panel[] = [
     rows: [49, 50],
     service: "Platform audit trail, chain and anchor status",
     owningPhase: "3C",
-    serviceState: "not_built",
+    serviceState: "not_connected",
     test: "e2e/journeys.spec.ts",
   },
   {
@@ -116,7 +120,7 @@ export const PANELS: readonly Panel[] = [
     rows: [27, 28],
     service: "Delegated-access and break-glass grants",
     owningPhase: "3C",
-    serviceState: "not_built",
+    serviceState: "not_connected",
     test: "e2e/journeys.spec.ts",
   },
   {
@@ -127,7 +131,7 @@ export const PANELS: readonly Panel[] = [
     rows: [51],
     service: "Bootstrap ceremony and governed recovery (outside the console)",
     owningPhase: "3C",
-    serviceState: "not_built",
+    serviceState: "not_connected",
     test: "e2e/roles.spec.ts",
   },
   {
@@ -149,7 +153,7 @@ export const PANELS: readonly Panel[] = [
     rows: [35, 36, 37, 38],
     service: "Policy defaults, tool registry, abuse and incident queues",
     owningPhase: "5A, 8A",
-    serviceState: "not_built",
+    serviceState: "not_connected",
     test: "e2e/roles.spec.ts",
   },
   {
@@ -182,7 +186,7 @@ export const PANELS: readonly Panel[] = [
     rows: [27, 47],
     service: "Support tickets and redacted diagnostics",
     owningPhase: "14B (tickets), 3C (consent grants)",
-    serviceState: "not_built",
+    serviceState: "not_connected",
     test: "e2e/journeys.spec.ts",
   },
   {

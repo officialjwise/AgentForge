@@ -36,14 +36,14 @@ export default defineConfig({
     ? [
         {
           name: "integrated",
-          testMatch: /(integrated|csp)\.spec\.ts/,
+          testMatch: /(integrated|forwarding|csp)\.spec\.ts/,
           use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
         },
       ]
     : [
         {
           name: "desktop",
-          testIgnore: /(gallery|integrated)\.spec\.ts/,
+          testIgnore: /(gallery|integrated|forwarding)\.spec\.ts/,
           use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
         },
         {

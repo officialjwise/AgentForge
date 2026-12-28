@@ -6,6 +6,23 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3E-4, first slice: staff sign-in in the staff console
+
+- The integrated build of `apps/admin` asks the administration API who is signed in. Without a
+  session it offers the staff sign-in and leads back to the same page. Without an answer it says that
+  the console cannot be reached, and does not call the person signed out.
+- With a session it draws the console with the person's name, roles and the pages those roles list.
+  No page reads its data yet. Each says whether its service is not connected or not built, and shows
+  no figure and no control.
+- Signing out ends the session with one request, then opens the identity provider's page when the API
+  names one. If nothing confirms it, the console says that the person may still be signed in.
+- `/auth/sign-in` explains why a sign-in failed, and `/auth/signed-out` works without a session.
+- The console's server passes on `/admin/v1` and nothing else, and only paths of plain segments: no
+  encoded slash or dot reaches the API. `pnpm build` stops without `AF_ADMIN_API_ORIGIN`. The
+  fixture preview passes on nothing.
+- The sign-in pages no longer promise a passkey at every sign-in: the staff realm also accepts a code
+  from an authenticator app.
+
 ### The limits of Phases 3A and 3B, measured on main (2026-12-28)
 
 - Speed, start and memory of the customer API are within their limits, also for a list of evidence from the
