@@ -6,7 +6,7 @@
 
 ## On main, 2026-12-26
 
-Added after an independent check of `main` on 2026-12-25, and brought up to date after a second one on 2026-12-26. **Where this section and a later one differ, this one counts.** The later ones stay as they were written on 2026-12-21 and 2026-12-22. The service has grown from 3 migrations to 25 since then, and Phases 3B and 3C changed most of its code.
+Added after an independent check of `main` on 2026-12-25, and brought up to date after a second one on 2026-12-26. **Where this section and a later one differ, this one counts.** The later ones stay as they were written on 2026-12-21 and 2026-12-22. The service has grown from 3 migrations to 28 since then, and Phases 3B and 3C changed most of its code. The measurements were repeated on 2026-12-28 and stand [below the table](#measured-on-main-2026-12-28).
 
 Each test below passed in the hosted run [51899050826](https://github.com/officialjwise/AgentForge/actions/runs/51899050826) on `af60870b002e210566a98475fa732c284aa63727`, first attempt, with nothing skipped: 150 unit, 352 integration and 189 administration tests. Files are in `services/api-gateway/test`; the names of tests stand in quotes.
 
@@ -25,19 +25,40 @@ Each test below passed in the hosted run [51899050826](https://github.com/offici
 | 3A-F11 | Pass | `unit/foundation.ts`: "per-tenant audit chain rejects reorder, deletion and mutation"; `integration/control.test.ts`: "RLS without owner privileges and append-only audit", "application role cannot bypass policies or truncate audit" |
 | 3A-F12 | Pass | `unit/http.ts`: "bad config fails closed without values, production excludes test auth"; `unit/settings.ts`: "a server needs its own settings, and says at once which ones are missing", "what is wrong is named, whatever it is, and its value never is" |
 | 3A-F13 | Pass. A request that takes longer than the limit is covered now | `unit/shutdown.ts`: "closing the HTTP listener drains a held request within the shutdown budget", "relay stops on SIGTERM even while waiting after a database error"; `integration/stop.test.ts`: "a request that outlives the grace period" |
-| 3A-N01 | **NOT RUN on main** | Last measured in Phase 3B at `f37b015`, see [its page](../phase-3b/README.md#measurements) |
+| 3A-N01 | Within both limits in both runs | [Measured](#measured-on-main-2026-12-28) |
 | 3A-N02 | Pass | `unit/http.ts`: "HTTP boundary, …" |
-| 3A-N03 | **NOT RUN on main** | As N01. One of six runs then came to 1.9 s of the 2 s allowed |
+| 3A-N03 | Within the limit in both runs. One of six runs at `f37b015` came to 1.9 s of the 2 s allowed, and two more runs do not show how often that happens | [Measured](#measured-on-main-2026-12-28) |
 | 3A-N04 | Pass | The suite `crash`: 1,000 events, 0 missing, 0 duplicate IDs, 1,000 effects |
-| 3A-N05 | **NOT RUN on main as a timed run.** The history of 25 migrations is applied to an empty database and clean in every hosted run | `integration/migrations.test.ts` |
-| 3A-N06 | **NOT RUN on main** | As N01 |
+| 3A-N05 | Within the limit in all four runs, and the history is clean. The headers of 19 files do not name all their locks, or are wrong about them. A migration on `main` never changes, so [the page about migrations](../../../services/api-gateway/migrations/README.md#which-older-tables-a-migration-locks) names them | [Measured](#measured-on-main-2026-12-28); `integration/migrations.test.ts` |
+| 3A-N06 | The API is within the limit in both runs. The containers were watched only while the speed was measured. While all tests run is open | [Measured](#measured-on-main-2026-12-28) |
 | 3A-N07 | Pass | `unit/http.ts`: "HTTP boundary, …"; `integration/signin.test.ts`: "nothing secret is logged" |
-| 3A-N08 | **NOT RUN on main** | As N01 |
+| 3A-N08 | Within the limit in both runs | [Measured](#measured-on-main-2026-12-28) |
 | 3A-N09 | Pass for each area. One file of the outbox is below the target on its own | See below |
 
 **N09, lines covered by unit tests in that run:** errors 94.42 %, correlation 100 %, idempotency 100 %. In the outbox: `events`, `housekeeping`, `inbox` and `relay` 100 % each, `relay.main` 94.44 %, `writer` 71.32 %, which is about 90 % of the outbox as a whole. The uncovered lines of `writer` check and store the events that Phase 3B added. Every integration test that expects an event runs them, and the unit coverage does not count those.
 
-The header of migration `0022` does not name its locks, as 3A-N05 asks. A migration on `main` never changes, so [the page about migrations](../../../services/api-gateway/migrations/README.md) names them.
+### Measured on main, 2026-12-28
+
+On `84d45dfc603ac2ed4ea31c744bfb00f33c9bb732`, with an Apple M2 with 8 GiB, macOS 26.5.1, Node 22.23.5, and PostgreSQL 17.12 and NATS 2.12.15 in Docker on new, empty volumes. Every run that gave a result is here, not only the best one. Three numbers are p50 / p95 / p99.
+
+| ID | What | Limit | First run | Second run |
+| --- | --- | --- | --- | --- |
+| 3A-N01 | `GET /healthz`, 1,000 requests | p95 below 20 ms | 0.263 / 0.747 / 1.656 ms | 0.279 / 0.728 / 1.860 ms |
+| 3A-N01 | `GET /api/v1/tenants/{id}`, 1,000 requests | p95 below 50 ms | 1.823 / 3.045 / 3.998 ms | 1.963 / 3.273 / 4.926 ms |
+| 3A-N03 | From writing an event to its arrival, 1,000 events at 100 a second | p95 below 2 s | 131.0 / 244.6 / 254.1 ms | 129.8 / 242.9 / 252.1 ms |
+| 3A-N06 | Memory of the API at rest, by `ps` | below 250 MiB | 147,584 KiB (144.1 MiB) | 151,072 KiB (147.5 MiB) |
+| 3A-N08 | From the start of the process until it is ready | below 10 s | 745 ms | 468 ms |
+
+**3A-N05**, 28 migrations on an empty database, limit 10 s: 0.758, 0.628, 0.603 and 0.733 s. `migrate status` said "Migration history clean 28" each time.
+
+**Containers (3A-N06)** while the speed was measured: at most 191.5 of 256 MiB for PostgreSQL and 19.6 of 128 MiB for NATS, by `memory.peak`, and `memory.events` counted neither a process that was stopped nor a limit that was reached.
+
+- **Commands**, in `services/api-gateway` with the settings of the disposable test services: `node dist/db/migrate.js up` and `node coverage/test/integration/bench.js` (as `pnpm bench`), then `node scripts/idle.mjs` (as `pnpm bench:idle`).
+- **Power.** The Mac was on AC for 47 to 60 minutes without a break and fully charged, with Low Power Mode off, both before and after each part. Before each part macOS had recorded no thermal warning, and it reported memory pressure level 2, a warning. Neither was read again afterwards. The first part ran from 08:41:00 to 08:43:25 UTC, the second one, for N06 and N08 and one more N05, from 08:53:34 to 08:54:19 UTC.
+- **Two tries before that gave no result.** N06 and N08 were first tried twice in the first part, and both ended with "Shutdown failed" and exit code 1. The script around them had set `TEST_AUTH`, which the speed tests need and with which the real API refuses to start. That refusal is right. The API was not changed; the script now leaves the variable out for these two.
+- **Memory at rest is about 40 % higher** than the 105 MiB of 2026-12-21, and still within the limit. Most of that had come by the end of Phase 3B, which measured 139 MiB. What takes it was not examined.
+- **What the numbers do not show.** "At rest" is one second after the API is ready, without a connection to an evidence vault. The requests of N01 come one after the other and use the synthetic sign-in of the tests. All of it is one machine and two short runs.
+- **Later commits.** `src`, the migrations, the packages and the lockfile are the same up to `6387fd5ccec3c61e824546f3ac0ed9d6b7ec7802`, so the numbers hold there as well.
 
 ## Evidence key
 

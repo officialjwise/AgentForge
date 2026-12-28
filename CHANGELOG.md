@@ -6,6 +6,16 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### The limits of Phases 3A and 3B, measured on main (2026-12-28)
+
+- Speed, start and memory of the customer API are within their limits, also for a list of evidence from the
+  real vault process, which only a test reads so far. At rest the API needs about 40 % more memory than on
+  2026-12-21. The results and what they do not show are on the pages of
+  [3A](docs/evidence/phase-3a/acceptance.md#measured-on-main-2026-12-28) and
+  [3B](docs/evidence/phase-3b/README.md#measurements).
+- [A table](services/api-gateway/migrations/README.md#which-older-tables-a-migration-locks) names the older
+  tables that each migration locks. The headers of 19 files do not name all of them, or are wrong about them.
+
 ### Phase 3D-4, twentieth slice: clearer questions about cases
 
 - Changing somebody's role to lead, or from lead to another role, is asked first. On some systems one

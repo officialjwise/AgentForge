@@ -69,7 +69,7 @@ When this was written, the vault was not on `main`. Phase 3B therefore built eve
 
 ### Negative and risks
 
-- **Not connected yet.** All tests use a synthetic store or a made-up vault. Reading from the real vault process and comparing both records of an access are open ([ADR-0052](ADR-0052-reading-evidence-through-the-vault.md), follow-ups).
+- **Not connected yet.** Hosted CI uses a synthetic store and a made-up vault. Reading from the real vault process, and comparing both records of each access, was done in one test only: made-up data, a throwaway vault, one Mac, no network and no loss of power. It compares IDs, numbers and sources, and not the whole content of a record ([Phase 3B evidence](../evidence/phase-3b/README.md#with-the-real-vault-2026-12-28)).
 - In a managed organization with one member nobody can read evidence, because nobody can add them to a case. An owner who opens a case cannot see it either until they are let in. Somebody who works alone uses a personal workspace ([ADR-0048](ADR-0048-personal-workspaces.md)).
 - A scope cannot name a workload or a run, and it cannot be "this source, or that period". A case that needs that takes wider conditions than necessary.
 - The API cannot offer a list of sources. People type the identifier, and a mistyped one simply finds nothing.
@@ -79,7 +79,7 @@ When this was written, the vault was not on `main`. Phase 3B therefore built eve
 
 | Item | Where |
 |---|---|
-| Connect the vault. Signed requests, the records around them and confirming scopes are built ([ADR-0052](ADR-0052-reading-evidence-through-the-vault.md)); comparing the records of accesses and reading from the real process are open | Joint slice of Phases 2B and 3B |
+| Connect the vault. Signed requests, the records around them and confirming scopes are built ([ADR-0052](ADR-0052-reading-evidence-through-the-vault.md)); reading from the real process and comparing the records of accesses were done in [one test](../evidence/phase-3b/README.md#with-the-real-vault-2026-12-28). A vault that stays connected is open | Joint slice of Phases 2B and 3B |
 | Export bundles, and what the redaction profile `standard` removes from them | Phase 2B; verified in Phase 2C |
 | Timeline and verification with real evidence. The vault's interface has neither yet | Phase 2C |
 | Full case management: findings, notes, assignments, legal hold requests | Phase 8B, on top of this case |
