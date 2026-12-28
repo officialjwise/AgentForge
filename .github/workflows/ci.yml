@@ -399,7 +399,7 @@ jobs:
   native-fuzz-smoke:
     name: Native fuzz smoke (libFuzzer, 60 s per harness)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       CC: clang-18
       CXX: clang++-18
@@ -428,28 +428,48 @@ jobs:
       # Corpus replay under the sanitizers, then a bounded libFuzzer run per harness. New inputs go
       # to a scratch directory, never into the checked-in corpus. setarch -R as for the sanitizers.
       # The vault's crash matrix runs with the same sanitizers in native-crash-matrix. One test
-      # after another, it alone would take half of this job's time limit.
+      # after another, it alone would take about 15 minutes.
       - name: Replay the corpus and fuzz each harness for 60 seconds
         run: |
           setarch "$(uname -m)" -R ctest --preset fuzz -LE '^crash-matrix$' --no-tests=error \
             --output-junit "$PWD/ctest-junit.xml"
           python3 -I scripts/testing/check-ctest-skips.py ctest-junit.xml
-          for harness in raw_event_parser config_loader fixture_loader frame_decoder \
-            protocol_message spool_segment; do
-            case "$harness" in
-              raw_event_parser) corpus=corpus/raw_event ;;
-              config_loader) corpus=corpus/config ;;
-              fixture_loader) corpus=corpus/fixture ;;
-              frame_decoder) corpus=corpus/frame ;;
-              protocol_message) corpus=corpus/protocol_message ;;
-              spool_segment) corpus=corpus-spool/segment ;;
-            esac
-            scratch="$RUNNER_TEMP/fuzz-$harness"
-            mkdir -p "$scratch"
-            setarch "$(uname -m)" -R "build/fuzz/native/forge-sensor/fuzz/fuzz_$harness" \
+          # Three at a time, each for its own 60 seconds: one after another they brought this job to
+          # its limit. What a program prints appears in one piece after it has ended. The step fails
+          # when any of the six failed, whichever ended first.
+          fuzz() {
+            mkdir -p "$RUNNER_TEMP/fuzz-$1"
+            setarch "$(uname -m)" -R "build/fuzz/native/forge-sensor/fuzz/fuzz_$1" \
               -max_total_time=60 -rss_limit_mb=1024 -timeout=10 -print_final_stats=1 \
-              "$scratch" "native/forge-sensor/fuzz/$corpus"
+              "$RUNNER_TEMP/fuzz-$1" "native/forge-sensor/fuzz/$2" > "$RUNNER_TEMP/fuzz-$1.log" 2>&1
+          }
+          harnesses=(raw_event_parser:corpus/raw_event config_loader:corpus/config
+            fixture_loader:corpus/fixture frame_decoder:corpus/frame
+            protocol_message:corpus/protocol_message spool_segment:corpus-spool/segment)
+          failed=()
+          for ((first = 0; first < ${#harnesses[@]}; first += 3)); do
+            group=("${harnesses[@]:first:3}")
+            pids=()
+            for entry in "${group[@]}"; do
+              fuzz "${entry%%:*}" "${entry#*:}" &
+              pids+=("$!")
+            done
+            for n in "${!group[@]}"; do
+              harness="${group[n]%%:*}"
+              status=0
+              wait "${pids[n]}" || status=$?
+              echo "::group::fuzz_$harness"
+              cat "$RUNNER_TEMP/fuzz-$harness.log"
+              echo "::endgroup::"
+              units="$(grep -F 'stat::number_of_executed_units' "$RUNNER_TEMP/fuzz-$harness.log" || true)"
+              echo "fuzz_$harness: exit $status, ${units:-no final count}"
+              if [ "$status" != 0 ]; then failed+=("$harness"); fi
+            done
           done
+          if [ "${#failed[@]}" != 0 ]; then
+            echo "::error::These fuzz programs failed: ${failed[*]}"
+            exit 1
+          fi
 
   # Phase 2A evidence integrity harnesses (native/evidence-integrity/fuzz) and the batch decoder of
   # the Phase 2B vault (native/forge-forensics/fuzz), and the two of the Phase 2C verifier. The unit,

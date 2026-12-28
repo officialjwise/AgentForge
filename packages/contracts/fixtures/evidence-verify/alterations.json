@@ -265,6 +265,47 @@
       "detected": true
     },
     {
+      "name": "checkpoint-repeated-with-another-signature",
+      "attacker": "export_key",
+      "description": "A second copy of a checkpoint whose signature is wrong, which the hash of a checkpoint does not cover",
+      "verdict": "fail",
+      "reasons": [
+        "replay_detected",
+        "signature_invalid"
+      ],
+      "detected": true
+    },
+    {
+      "name": "checkpoint-repeated",
+      "attacker": "export_key",
+      "description": "The same checkpoint twice",
+      "verdict": "fail",
+      "reasons": [
+        "replay_detected"
+      ],
+      "detected": true
+    },
+    {
+      "name": "receipt-repeated",
+      "attacker": "export_key",
+      "description": "The same anchor receipt twice",
+      "verdict": "fail",
+      "reasons": [
+        "replay_detected"
+      ],
+      "detected": true
+    },
+    {
+      "name": "key-record-repeated",
+      "attacker": "export_key",
+      "description": "Two records for one key",
+      "verdict": "fail",
+      "reasons": [
+        "replay_detected"
+      ],
+      "detected": true
+    },
+    {
       "name": "ledger-entry-altered",
       "attacker": "export_key",
       "description": "A ledger entry says something else",

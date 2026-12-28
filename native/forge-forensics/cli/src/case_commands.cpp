@@ -184,6 +184,12 @@ constexpr std::string_view kNoBound = "none";
   }
   const auto opened = open_tenant(run);
   if (!opened) {
+    if (opened.error().code == VaultErrorCode::lock_timeout) {
+      // Another program holds a lock of the vault. The answer is a refusal document, as a service
+      // gets it, and not only a line for a person.
+      return Outcome::success({.status = refuse_to(refusal_of(opened.error()), *run.out, *run.err),
+                               .document = std::nullopt});
+    }
     return fail(opened);
   }
   auto& store = *opened.value().store;

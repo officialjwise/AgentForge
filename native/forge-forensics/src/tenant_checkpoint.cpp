@@ -109,9 +109,13 @@ VaultResult<void> TenantStore::adopt_checkpoint(const evidence::UtcTime& now) {
 
 VaultResult<void> TenantStore::offer_and_record(const evidence::SignedCheckpoint& checkpoint,
                                                 const evidence::UtcTime& now) {
-  const auto receipt = anchor_->anchor(checkpoint);
+  const auto receipt = anchor_->store(checkpoint);
   if (!receipt) {
-    anchor_problem_ = anchor_error(receipt.error());
+    // Time that ran out is not the anchor's trouble, so it is not noted as such.
+    if (receipt.error().code == VaultErrorCode::lock_timeout) {
+      return VaultResult<void>::failure(receipt.error());
+    }
+    anchor_problem_ = anchor_error(LedgerAnchor::error_of_anchor(receipt.error()));
     anchor_failed_at_ = now;
     return VaultResult<void>::failure(*anchor_problem_);
   }
