@@ -619,6 +619,9 @@ describe("the people in a case", () => {
     await fill(roleOf("Person 3")!, "case_lead");
     expect(host.textContent).toContain("Make Person 3 a lead of this case?");
     expect(roleOf("Person 3")!.value).toBe("case_investigator");
+    // The question has a line of its own in the row; beside the controls it is too narrow on a phone.
+    const question = host.querySelector('[aria-label="Make Person 3 a lead of this case?"]')!;
+    expect(question.parentElement!.className).toBe("list-row");
     await click("Cancel", "Make Person 3 a lead of this case?");
     expect(host.textContent).not.toContain("Make Person 3 a lead of this case?");
     expect(document.activeElement).toBe(roleOf("Person 3"));
