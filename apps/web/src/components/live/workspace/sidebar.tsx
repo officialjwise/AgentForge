@@ -7,6 +7,7 @@ import {
   FolderKanban,
   LogOut,
   Plus,
+  SearchCheck,
   Settings,
 } from "lucide-react";
 import Link from "next/link";
@@ -27,8 +28,9 @@ import { useLiveSession, useRead } from "../settings/shared";
 import { signedInName } from "../signed-in";
 
 /**
- * The live workspace's sidebar: Projects, Recent activity for those who may read the audit trail,
- * the organization's active projects, and the account menu.
+ * The live workspace's sidebar: Projects, Investigations for those who may read a case, Recent
+ * activity for those who may read the audit trail, the organization's active projects, and the
+ * account menu.
  * Pages that no service provides yet (tasks, agents, plugins and the rest) are not linked here; they
  * arrive with their phases. Search is not drawn until there is something to search.
  */
@@ -55,6 +57,7 @@ export function LiveSidebar({
   const home = `/${m.slug}`;
   const projects = `${home}/projects`;
   const activity = `${home}/activity`;
+  const cases = `${home}/investigations`;
   const suffix = placement.drawer ? "drawer" : "side";
   return (
     <>
@@ -78,6 +81,15 @@ export function LiveSidebar({
             current={pathname === projects || pathname.startsWith(`${projects}/`)}
             onNavigate={placement.onNavigate}
           />
+          {allows(m, "case.read") ? (
+            <NavItem
+              href={cases}
+              label="Investigations"
+              icon={<SearchCheck size={20} aria-hidden="true" className="flex-none" />}
+              current={pathname === cases || pathname.startsWith(`${cases}/`)}
+              onNavigate={placement.onNavigate}
+            />
+          ) : null}
           {allows(m, "audit.read") ? (
             <NavItem
               href={activity}

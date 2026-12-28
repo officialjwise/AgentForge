@@ -13,8 +13,8 @@ import { AUTH_PATHS, DETAIL_PATHS, ORG, PAGE_ENTRIES, entryUrl, watchPage } from
  *
  * The live app has its own pages at seven of the preview's auth addresses (`*.live.tsx`), the
  * invitation page at `/auth/invitation`, an organization's start page at `/{org}`, its project
- * pages under `/{org}/projects`, its Recent activity at `/{org}/activity`, and a "Not available yet"
- * page at each workspace address no service provides yet (`src/lib/planned-sections.ts`). They must
+ * pages under `/{org}/projects`, its Recent activity at `/{org}/activity`, its cases at
+ * `/{org}/investigations`, and a "Not available yet" page at each workspace address no service provides yet (`src/lib/planned-sections.ts`). They must
  * answer, and must hold no sample text either; every other preview address stays not found.
  */
 /** In the order of the preview's steps (`AUTH_STEPS`), which the test below compares with. */
@@ -32,15 +32,19 @@ const SAMPLE_TEXT = /Northwind|example\.test|Preview · Sample data|Sample data|
  * The live app answers any address an organization could have (one path segment, the contract's
  * pattern, not a route of its own) with its organization page, and the same organization's
  * `/projects`, `/projects/new` and `/projects/{project}` with its project pages and `/activity` with
- * its Recent activity, and a planned address such as `/tasks` with its "Not available yet" page.
- * Each asks the API in the browser whether the person may open it. Other deeper preview addresses,
- * such as a task's, have no live page.
+ * its Recent activity, `/investigations` and `/investigations/{case}` with its cases, and a planned
+ * address such as `/tasks` with its "Not available yet" page. Each asks the API in the browser
+ * whether the person may open it. The server answers 200 even for an address no case can have, such
+ * as the preview's `inv-4`: only a signed-in person is then told that it is not found. Other deeper
+ * preview addresses, such as a task's, have no live page.
  */
 const PLANNED = PLANNED_SECTIONS.map((s) => s.slug).join("|");
 const isLiveOrgPage = (url: string) => {
   const path = new URL(url, "http://localhost").pathname;
   const segment = "[a-z0-9][a-z0-9-]+";
-  const live = new RegExp(`^/${segment}(/projects(/${segment})?|/activity|/(${PLANNED}))?$`);
+  const live = new RegExp(
+    `^/${segment}(/projects(/${segment})?|/activity|/investigations(/${segment})?|/(${PLANNED}))?$`,
+  );
   const first = path.split("/")[1] ?? "";
   return live.test(path) && !["auth", "api", "account"].includes(first);
 };
@@ -82,6 +86,8 @@ test("a preview organization address opens the live organization page, which hol
       `/${ORG}/projects/new`,
       `/${ORG}/projects/inventory-sync`,
       `/${ORG}/activity`,
+      `/${ORG}/investigations`,
+      `/${ORG}/investigations/inv-4`,
       `/${ORG}/tasks`,
       `/${ORG}/repositories`,
       `/${ORG}/evidence`,
@@ -109,6 +115,107 @@ test("a preview organization address opens the live organization page, which hol
   // The session read goes through the /api proxy to an address where nothing listens.
   await expect(page.getByRole("heading", { name: "Something went wrong" })).toBeVisible();
   await expect(page.getByText(/Sample data|Northwind|Preview controls/)).toHaveCount(0);
+  expect(watch.external).toEqual([]);
+});
+
+/**
+ * The server answers 200 for a case address no case can have, so the status proves nothing there.
+ * This checks what a person sees and what is asked. The API's answers are given here, in the
+ * browser; nothing reaches a backend.
+ */
+test("an address no case can have shows nothing and asks for no case, signed in or not", async ({
+  page,
+  baseURL,
+}) => {
+  const id = (prefix: string, end: string) => `${prefix}_0${end.padStart(25, "a")}`;
+  const now = Date.now();
+  const at = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
+  let signedIn = false;
+  let asked: string[] = [];
+  await page.route("**/api/**", (route) => {
+    const { pathname } = new URL(route.request().url());
+    asked.push(pathname);
+    const problem = (status: number, code: string) =>
+      route.fulfill({
+        status,
+        contentType: "application/problem+json",
+        body: JSON.stringify({
+          type: "about:blank",
+          title: "Refused",
+          status,
+          code,
+          retryable: false,
+          correlation_id: "req_isolation01",
+        }),
+      });
+    if (!signedIn) return problem(401, "auth.unauthenticated");
+    if (pathname === "/api/v1/auth/session")
+      return route.fulfill({
+        json: {
+          user: {
+            id: id("usr", "1"),
+            name: "Ada Lovelace",
+            display_name: "Ada",
+            email: "ada@acme.example",
+            email_verified: true,
+          },
+          csrf_token: "tok_isolation",
+          signed_in_at: at(-1),
+          second_factor_at: null,
+          expires_at: at(8),
+          idle_timeout_seconds: 3600,
+        },
+      });
+    if (pathname === "/api/v1/me/organizations")
+      return route.fulfill({
+        json: {
+          data: [
+            {
+              id: id("org", "1"),
+              tenant_id: id("tnt", "1"),
+              slug: ORG,
+              name: "Acme Robotics",
+              status: "active",
+              governance: "managed",
+              revision: 1,
+              role: "member",
+              permissions: ["case.read"],
+              policy_version: "1",
+              joined_at: at(-48),
+            },
+          ],
+          page: { next_cursor: null, has_more: false },
+        },
+      });
+    return problem(404, "resource.not_found");
+  });
+  const watch = watchPage(page, baseURL!);
+  const caseRequests = () => asked.filter((path) => /\/cases(\/|$)/.test(path));
+  const bad = `/${ORG}/investigations/inv-4`;
+
+  // Signed out: the sign-in page, as for every page of an organization.
+  await page.goto(bad);
+  await expect(page).toHaveURL(/\/auth\/sign-in\?/);
+  await expect(page.getByRole("heading", { name: "Sign in to AgentForge" })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(SAMPLE_TEXT);
+  expect(asked).toContain("/api/v1/auth/session");
+  expect(caseRequests()).toEqual([]);
+
+  // Signed in, with a role that may read cases.
+  signedIn = true;
+  asked = [];
+  await page.goto(bad);
+  await expect(page.getByRole("heading", { name: "This page doesn't exist" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect(page.locator("body")).not.toContainText(SAMPLE_TEXT);
+  expect(asked).toContain("/api/v1/me/organizations");
+  expect(caseRequests()).toEqual([]);
+
+  // The same answers do lead to a case request at an address a case can have, so the empty lists
+  // above mean something.
+  asked = [];
+  await page.goto(`/${ORG}/investigations/${id("case", "1")}`);
+  await expect.poll(() => caseRequests().length).toBeGreaterThan(0);
   expect(watch.external).toEqual([]);
 });
 
