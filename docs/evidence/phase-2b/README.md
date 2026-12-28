@@ -690,7 +690,7 @@ On `9f0b8eda` all 47 mistakes are noticed, the first one by all four tests that 
 | `kill_reads.py`, both self-tests and short seed 901 | `ee0a6625` | **PASS**: the self-tests as before; the seed is complete, with 10 kills, 76 requests and 117 batches stored meanwhile. A completed release without a status did not occur in it either |
 | `kill_reads.py`, both self-tests and short seed 901 | `35d42692` | **PASS**: the self-tests as before; the seed is complete |
 | The same | `4b9e34a8` | **PASS**: the self-tests as before; the seed is complete, with 10 kills, 68 requests and 119 batches stored meanwhile. A completed release without a status did not occur in it. The commit after it changes one test file, which this script does not use |
-| `kill_reads.py`, six full seeds | `9f0b8eda` | **NOT RUN** when this was written |
+| `kill_reads.py`, six full seeds | `9f0b8eda` | **PASS**: six complete seeds, 600 kills in 24 vaults, 3,374 requests, 3,385 batches stored meanwhile, no breach and no stop |
 | Crash matrix, its first run on this code | `e50c1688` | **FAIL**: 37 of 45 passed. The eight are the eight parts of one test, `AStoppedRecoveryAtTheTimeLimitOfACallIsContinued`. The cause is the last fault above |
 | The same, with a first correction of three of the four places | `e50c1688` with changes that were not committed | **FAIL**: 38 of 45 passed. The fourth place, the anchor, was found by this run |
 | The same, with all four | `b3156975` | **PASS**: 45 of 45. It ran just before the commit, on the same content |
@@ -702,7 +702,7 @@ On `9f0b8eda` all 47 mistakes are noticed, the first one by all four tests that 
 | All 42 of the author, the first run in which they were planted | `35d42692` | **FAIL**: 38 noticed, four noticed by no test (above) |
 | All 45, with the corrected one, three more and the six new tests | `4b9e34a8` | **FAIL**: each was noticed by a test, but the first mistake of the table above by only two of the three tests that have to notice it |
 | All 47, with two more, the corrected test and the two new ones | `9f0b8eda` | **PASS**: 47 of 47 noticed, the first mistake of the table above by all four of its tests |
-| The reviewer's own check of this code | `9f0b8eda` | **NOT RUN** when this was written |
+| The reviewer's own check of this code | `9f0b8eda` | **PASS**: 224 of 224 tests, 17 of them the reviewer's own, which also pass with Guard Malloc; 32 of 32 planted mistakes noticed, one of them by a crash of the test program and 31 by failed tests. An earlier attempt of the same check stopped at a fault in one of the reviewer's own tests and does not count |
 | `clang-tidy` 18, two files at a time | `81a8eee6` | **STOPPED** after 9 of 36 files, because the Mac ran short of memory. The findings in these files are corrected in `9cbb7eb5` |
 | `clang-tidy` 18, the 36 changed source files, one at a time | `a09bab07` | **FAIL**: 7 findings in 4 files, about style and the length of a function. The other 32 files have none. Corrected in `ee0a6625` |
 | `clang-tidy` 18, the 4 corrected files | `ee0a6625` | **PASS**: no finding. The other 32 files and all headers are those of `a09bab07` |
@@ -713,7 +713,7 @@ On `9f0b8eda` all 47 mistakes are noticed, the first one by all four tests that 
 | `clang-format` 18; native portability script | `ee0a6625`, `e50c1688`, `b3156975`, `4b9e34a8`, `9f0b8eda` | **PASS** |
 | Hosted jobs with Linux, AddressSanitizer and ThreadSanitizer. The two sanitizers do not work on this Mac (REC-0B-08), so only these jobs show them | `a917d155` of the pull request, with the code of `e50c1688` | **FAIL**: run 52178393508. Four jobs failed, each on the same eight tests as the crash matrix above and on no other: Linux with gcc-13 and with clang-18 (8 of 1,684), the eBPF compile job (8 of 1,694), and the crash matrix under AddressSanitizer (8 of 45). Sixteen jobs passed, among them the other tests under AddressSanitizer and under ThreadSanitizer. The native fuzz job was **CANCELLED** at its limit of 30 minutes, which is not a pass: all its tests had passed and five of its six fuzz programs had finished without a finding. The sixth, `spool_segment`, was stopped after 25 seconds, so it is not measured on this commit |
 | The same | `58ee8ff7` of the pull request, with the code of `b3156975` | **PASS**: run 52190029074, all 21 jobs. Linux with gcc-13 and with clang-18: 1,685 passed, 0 failed, 2 skipped by design, on each. The eBPF compile job: 1,695 passed, 0 failed, 2 skipped. The crash matrix under AddressSanitizer: 45 of 45. The native fuzz job took 18 minutes and 39 seconds, with three of its six programs at a time and 60 seconds for each; all six ended without a finding |
-| The same | the pull request with the code of `9f0b8eda` | **NOT RUN** when this was written; the pull request itself shows them |
+| The same | `d87e4cdf` and `c229f4ec` of the pull request, both with the code of `9f0b8eda`. `c229f4ec` only gives four jobs 45 minutes instead of 30 | **PASS**: runs 52210418026 and 52216604422, all 21 jobs in each, with the same counts. Linux with gcc-13 and with clang-18: 1,818 passed, 0 failed, 2 skipped by design, on each. The eBPF compile job: 1,828 passed, 0 failed, 2 skipped. The tests under AddressSanitizer: 1,771 passed, 0 failed, 2 skipped. Under ThreadSanitizer: 1,769 passed, 0 failed, 2 skipped. The crash matrix under AddressSanitizer: 45 of 45. All six native fuzz programs ended without a finding |
 
 ### The kill test with reads under way
 
@@ -730,7 +730,16 @@ Two limits of the script:
 - An answer that did not arrive whole counts as served when it announced more than 4,096 bytes. No refusal is that long and no list of evidence that short, and every whole answer is held against this.
 - The two self-tests plant one fault each, for the first and the third check. For the other seven there is no planted fault.
 
-**The six full seeds are NOT RUN** when this was written. Until they have run, this test shows short seeds of 10 kills and nothing more.
+**The six full seeds passed on `9f0b8eda`.** Every seed is complete, and both cases that have to occur did: an answer that arrived in part (105 times) and a completed release without a status (8 times).
+
+| Seed | Kills | Requests | Answers that arrived whole | in part | Completed without a status | Batches stored meanwhile | Batches turned away and sent again | Longest time until a batch was taken |
+|---|---|---|---|---|---|---|---|---|
+| 20261223 | 100 | 560 | 234 | 13 | 2 | 600 | 3 | 8.59 s |
+| 1701 | 100 | 572 | 227 | 15 | 1 | 560 | 5 | 7.155 s |
+| 424242 | 100 | 571 | 208 | 16 | 0 | 557 | 7 | 6.022 s |
+| 7 | 100 | 554 | 217 | 19 | 1 | 554 | 7 | 6.369 s |
+| 31337 | 100 | 579 | 215 | 20 | 3 | 556 | 8 | 4.849 s |
+| 99 | 100 | 538 | 211 | 22 | 1 | 558 | 7 | 6.048 s |
 
 ### How fast it is
 
@@ -738,7 +747,7 @@ Two limits of the script:
 
 ### Not run, and not covered
 
-- The times, and the runs marked NOT RUN above.
+- The times.
 - A real loss of power.
 - More than one machine; Linux only in the hosted jobs.
 - A vault process under a user of its own. The process and its caller run as the same user.
