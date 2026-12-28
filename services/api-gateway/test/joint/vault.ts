@@ -4,7 +4,7 @@
 // records are read from its files.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
 import { promisify } from "node:util";
@@ -105,13 +105,19 @@ export interface Recorded {
     readonly case_scope?: { readonly scope_version: string };
   };
 }
-export function ledger(tenant_id: string): Recorded[] {
+const files = (tenant_id: string) => {
   const folder = join(facts.root, "tenants", tenant_id, "custody");
   return readdirSync(folder)
     .filter((name) => /^segment-\d+\.jsonl$/.test(name))
     .sort()
-    .flatMap((name) => {
-      const text = readFileSync(join(folder, name), "utf8");
+    .map((name) => join(folder, name));
+};
+// The size of the newest file of that ledger, in bytes.
+export const logSize = (tenant_id: string) => statSync(files(tenant_id).at(-1)!).size;
+export function ledger(tenant_id: string): Recorded[] {
+  return files(tenant_id)
+    .flatMap((file) => {
+      const text = readFileSync(file, "utf8");
       // The vault may be writing the last line just now.
       return text.slice(0, text.lastIndexOf("\n") + 1).split("\n");
     })
