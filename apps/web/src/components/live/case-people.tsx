@@ -163,46 +163,6 @@ export function CasePeople({ value: c }: { value: Case }) {
                       added <Time iso={p.granted_at} now={now} />
                     </span>
                   </div>
-                  {what === "remove" ? (
-                    <InlineConfirm
-                      key={what}
-                      title={`Remove ${memberName(p)} from this case?`}
-                      confirmLabel={busy ? "Removing…" : "Remove"}
-                      danger
-                      onConfirm={() => {
-                        if (!busy)
-                          void run(
-                            removeCaseMember(apiClient(), m.id, c.id, p.user_id),
-                            `${memberName(p)} is no longer in the case.`,
-                          );
-                      }}
-                      onCancel={cancel}
-                    >
-                      They can’t read the case or its evidence any more, unless they are a security
-                      administrator. What they did here stays on record.
-                      {lastLead}
-                    </InlineConfirm>
-                  ) : what ? (
-                    <InlineConfirm
-                      key={what}
-                      title={
-                        what === "case_lead"
-                          ? `Make ${memberName(p)} a lead of this case?`
-                          : `Change ${memberName(p)} from lead to ${CASE_ROLES[what].toLowerCase()}?`
-                      }
-                      confirmLabel={
-                        busy ? "Saving…" : what === "case_lead" ? "Make lead" : "Change role"
-                      }
-                      onConfirm={() => {
-                        if (!busy) giveRole(p, what);
-                      }}
-                      onCancel={cancel}
-                    >
-                      {what === "case_lead"
-                        ? "A lead changes the case, its scope and its people, and approves others’ exports."
-                        : `They can’t change the case, its scope or its people any more, unless they are a security administrator.${lastLead}`}
-                    </InlineConfirm>
-                  ) : null}
                 </div>
                 <div className="list-aside">
                   {manage && !mine && p.role !== "case_personal" ? (
@@ -220,6 +180,46 @@ export function CasePeople({ value: c }: { value: Case }) {
                     CASE_ROLES[p.role]
                   )}
                 </div>
+                {what === "remove" ? (
+                  <InlineConfirm
+                    key={what}
+                    title={`Remove ${memberName(p)} from this case?`}
+                    confirmLabel={busy ? "Removing…" : "Remove"}
+                    danger
+                    onConfirm={() => {
+                      if (!busy)
+                        void run(
+                          removeCaseMember(apiClient(), m.id, c.id, p.user_id),
+                          `${memberName(p)} is no longer in the case.`,
+                        );
+                    }}
+                    onCancel={cancel}
+                  >
+                    They can’t read the case or its evidence any more, unless they are a security
+                    administrator. What they did here stays on record.
+                    {lastLead}
+                  </InlineConfirm>
+                ) : what ? (
+                  <InlineConfirm
+                    key={what}
+                    title={
+                      what === "case_lead"
+                        ? `Make ${memberName(p)} a lead of this case?`
+                        : `Change ${memberName(p)} from lead to ${CASE_ROLES[what].toLowerCase()}?`
+                    }
+                    confirmLabel={
+                      busy ? "Saving…" : what === "case_lead" ? "Make lead" : "Change role"
+                    }
+                    onConfirm={() => {
+                      if (!busy) giveRole(p, what);
+                    }}
+                    onCancel={cancel}
+                  >
+                    {what === "case_lead"
+                      ? "A lead changes the case, its scope and its people, and approves others’ exports."
+                      : `They can’t change the case, its scope or its people any more, unless they are a security administrator.${lastLead}`}
+                  </InlineConfirm>
+                ) : null}
               </li>
             );
           })}
