@@ -42,6 +42,21 @@ class PosixFileSystemTest : public ::testing::Test {
   std::unique_ptr<SpoolFileSystem> file_system_;
 };
 
+TEST_F(PosixFileSystemTest, AFileIsLockedOnlyOnce) {
+  auto& files = posix();
+  EXPECT_FALSE(files.try_lock(path("nowhere/lock")));
+  auto first = files.try_lock(path("lock"));
+  ASSERT_TRUE(first);
+  EXPECT_EQ(files.status(path("lock")).value().permissions, 0600U);
+  const auto second = files.try_lock(path("lock"));
+  ASSERT_FALSE(second);
+  EXPECT_EQ(second.error().code, ErrorCode::invalid_state);
+  first.value().reset();
+  EXPECT_TRUE(files.try_lock(path("lock")));
+  fs::create_symlink(path("lock"), path("link"));
+  EXPECT_FALSE(files.try_lock(path("link")));
+}
+
 TEST_F(PosixFileSystemTest, CreatesPrivateFilesAndDirectories) {
   auto& files = posix();
   ASSERT_TRUE(files.create_private_directory(path("state")));
