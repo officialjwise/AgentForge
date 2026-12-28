@@ -680,6 +680,28 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     }
   });
 
+  await t.test("how long the relay needs for one scope here, as measured", async (t) => {
+    const one = await inquiry(p),
+      telling = relayed();
+    for (const [what, change] of [
+      ["the first scope of a case", () => inquiry(p, {}, false)],
+      ["a later scope", (i: number) => see(one, { source_ids: [p.held.collector_id, "n-" + i] })],
+    ] as const) {
+      const taken: number[] = [];
+      for (let i = 0; i < 20; i++) {
+        await change(i);
+        await tells.keeper.look();
+        const from = performance.now();
+        assert.equal(await telling.step(), true);
+        taken.push(Math.round(performance.now() - from));
+      }
+      taken.sort((a, b) => a - b);
+      t.diagnostic(`${what}: median ${taken[10]} ms, longest ${taken[19]} ms, 20 times`);
+    }
+    // Each step was one of these, and none failed.
+    assert.deepEqual([telling.metrics.confirmed, telling.metrics.failed], [40, 0]);
+  });
+
   await t.test("the two histories fit, record by record", async (t) => {
     // What nobody knows is told to the vault, at the time when the product does it.
     const telling = f.app.get(Statements);
