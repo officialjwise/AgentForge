@@ -96,14 +96,25 @@ class RecordCheck {
   }
   void index_sources() {
     const auto add = [this](const SourceRecord& record) {
-      if (const auto hash = evidence::source_record_hash(record); hash) {
-        sources_.emplace(hash.value(), &record);
-      }
+      const auto hash = evidence::source_record_hash(record);
+      return !hash || sources_.emplace(hash.value(), &record).second;
     };
-    std::ranges::for_each(contents_->source_records, add);
-    for (const auto& [batch_id, view] : *batches_) {
-      std::ranges::for_each(view.records, add);
+    for (const auto& record : contents_->source_records) {
+      if (!add(record)) {
+        findings_->failed(source_subject(record), "record_in_export", ReasonCode::replay_detected,
+                          "one source record is in the bundle more than once");
+      }
     }
+    for (const auto& [batch_id, view] : *batches_) {
+      for (const auto& record : view.records) {
+        static_cast<void>(add(record));  // Its batch is checked as a whole.
+      }
+    }
+  }
+  [[nodiscard]] static std::string source_subject(const SourceRecord& record) {
+    return "record:" + record.ordering.source_id + "/" +
+           evidence::to_decimal(record.ordering.stream_epoch) + "/" +
+           evidence::to_decimal(record.ordering.source_sequence);
   }
 
   // ---- One envelope ----------------------------------------------------------------------------
@@ -392,10 +403,7 @@ class RecordCheck {
     for (const auto& record : contents_->source_records) {
       const auto hash = evidence::source_record_hash(record);
       if (!hash || !used_sources_.contains(hash.value())) {
-        findings_->failed("record:" + record.ordering.source_id + "/" +
-                              evidence::to_decimal(record.ordering.stream_epoch) + "/" +
-                              evidence::to_decimal(record.ordering.source_sequence),
-                          "record_in_export", ReasonCode::field_mismatch,
+        findings_->failed(source_subject(record), "record_in_export", ReasonCode::field_mismatch,
                           "a source record that no envelope of the export belongs to");
       }
     }

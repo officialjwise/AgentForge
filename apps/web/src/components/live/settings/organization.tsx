@@ -16,6 +16,11 @@ export function LiveOrganizationProvider({
   return <OrganizationContext.Provider value={membership}>{children}</OrganizationContext.Provider>;
 }
 
+/** The organization whose page the Settings dialog is open over, or null outside one. */
+export function useCurrentLiveOrganization(): Membership | null {
+  return useContext(OrganizationContext);
+}
+
 /** The membership of an organization panel. Only rendered inside an organization. */
 export function useLiveOrganization(): Membership {
   const membership = useContext(OrganizationContext);

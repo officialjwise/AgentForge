@@ -93,6 +93,8 @@ The rule is the one of ADR-0025, section 5: any failure gives `fail`; otherwise 
 | A gap, a missing checkpoint, a batch that nobody signed, an original that was disposed of, redacted content, a pin that was not compared, a trust file without a tenant or with an outdated key | unverifiable, or a gap that never passes | `incomplete`, whatever is allowed |
 | An anchor of the vault itself, a stream without a stated end, entries that were left out, records outside the export, the end of the custody ledger, times that do not fit, what the vault noticed | warning | `incomplete`; `pass` with `--allow-warnings` |
 
+**Every copy counts.** A checkpoint is known by its hash, and that hash does not cover the signature. So the signature of every copy is checked, and a second copy fails even when it is the same: no honest export has one. The same holds for a repeated receipt, key record, source record and arrival of a commit.
+
 **What may be a warning.** Only a caveat that honest bundles have and that the reader cannot remove. With `--allow-warnings` a warning no longer shows in the exit status, so whatever the reader can put right is unverifiable instead.
 
 **Under the present contracts a strict run never passes.** Every development anchor is local, and no collector can state the end of a stream yet. FR-FOR-009 asks that the verifier passes on untouched exports. **It does so only with `--allow-warnings`.** That option is the reader's own statement that the caveats are acceptable. The report records it, and the warnings stay in it.
@@ -104,7 +106,7 @@ A statement that an entry was left out is not a missing record in the sense of A
 - After a key was retired, or when its record has an end, its signatures are `key_validity_unproven`, and the bundle is `incomplete`. That is so after every rotation.
 - After a key was revoked, everything it ever signed fails, honest evidence from long before included. `fail` therefore also means "not allowed", and not only "changed". The reason code tells them apart (`key_revoked`).
 
-`--allow-local-anchors` lets the receipts of the vault's own anchor show when something existed. Evidence from before the end of a key then verifies, or gives a warning for a revoked key. It is the vault's word about time, so it is off unless the reader asks for it. `--verification-time` states the present time, for keys whose end lies in the future.
+`--allow-local-anchors` lets the receipts of the vault's own anchor show when something existed. Evidence from before the end of a key then verifies, or gives a warning for a revoked key. It is the vault's word about time, so it is off unless the reader asks for it. A receipt is not signed by itself, so the export key alone could write an earlier time into it. The time that counts is therefore the later of the receipt's and the one in the signed checkpoint, which cannot have been anchored before it was made. **Whoever holds the checkpoint key can still backdate both.** A receipt that is earlier than its checkpoint is no failure: the clock of an honest vault may have been set back. `--verification-time` states the present time, for keys whose end lies in the future.
 
 A redacted bundle never passes. That the originals were in signed batches can be proven. What the redacted records say cannot.
 
@@ -114,7 +116,7 @@ Seventeen reason codes were added at the end of the registry (`reason-codes.json
 |---|---|---|
 | `tenant_mismatch` | failed | Something names another tenant than the export or the trust file |
 | `record_missing_in_scope` | failed | The ledger or a batch shows that a record belongs to the export, and it is not there |
-| `replay_detected` | failed | One source record is there under two evidence IDs |
+| `replay_detected` | failed | One source record is there under two evidence IDs, or something that a vault writes once is there twice: a record, a source record, a checkpoint, a receipt, a key record or the arrival of a commit |
 | `pinned_checkpoint_mismatch` | failed | The bundle contradicts a pinned checkpoint |
 | `checkpoint_missing` | unverifiable | A checkpoint that is named, pinned or needed is not in the bundle. **A warning** for the end of the custody ledger, which is always newer than the last checkpoint |
 | `anchor_missing` | unverifiable | A checkpoint without a receipt |

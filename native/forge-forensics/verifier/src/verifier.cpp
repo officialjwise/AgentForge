@@ -237,7 +237,12 @@ void check_missing_key_records(const Examination& examination, const CustodyLog&
 /// The key records of a bundle never make a key trusted. But when they tell another story about it
 /// than the trust file, the reader has to know: one of the two is old.
 void compare_key_records(const Examination& examination) {
+  std::set<std::string_view> seen;
   for (const auto& record : examination.contents->key_records) {
+    if (!seen.insert(record.key_id).second) {
+      examination.findings->failed("key:" + record.key_id, "key_record",
+                                   ReasonCode::replay_detected, "two records for one key");
+    }
     const auto* trusted = examination.trust->keys.find(record.key_id);
     if (trusted == nullptr) {
       continue;

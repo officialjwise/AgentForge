@@ -9,6 +9,7 @@ import { findMembership } from "@/api/organizations";
 import { findProject, type Project } from "@/api/projects";
 import { ShellFrame, type Crumb } from "@/components/shell/ShellFrame";
 import { SettingsNavProvider } from "@/components/settings/settings-context";
+import { plannedSection } from "@/lib/planned-sections";
 import { isProjectSlug } from "@/lib/project-address";
 import { sameScreenSettingsLocation } from "@/lib/settings-sections";
 import { OrganizationClosed, OrganizationNotFound } from "../organizations";
@@ -170,6 +171,11 @@ export function liveCrumbs(
 ): Crumb[] {
   if (path === "/projects") return [{ label: "Projects" }];
   if (path === "/activity") return [{ label: "Recent activity" }];
+  if (path === "/investigations") return [{ label: "Investigations" }];
+  if (/^\/investigations\/[^/]+$/.test(path))
+    return [{ label: "Investigations", href: `${orgHref}/investigations` }, { label: "Case" }];
+  const planned = /^\/[^/]+$/.test(path) ? plannedSection(path.slice(1)) : null;
+  if (planned) return [{ label: planned.title }];
   if (path === "/projects/new")
     return [{ label: "Projects", href: `${orgHref}/projects` }, { label: "New project" }];
   if (project) {

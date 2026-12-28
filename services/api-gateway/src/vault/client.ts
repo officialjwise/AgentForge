@@ -41,6 +41,16 @@ export type Outcome =
       readonly custody_id: string | null;
       readonly trace: Trace;
     };
+// What the staff may know about the store: numbers and moments, and the name of nobody.
+export interface Report {
+  // It answers, it is the one that the settings name, and it leaves this service enough time.
+  readonly usable: boolean;
+  readonly listens: boolean;
+  // How many organizations it holds of which nothing is read, because nobody has verified them lately.
+  readonly unverified: number | null;
+  // When the one that waits longest had its last full verification.
+  readonly verified_at: Date | null;
+}
 const never: Trace = { end: "not_started", exit: null, duration_ms: 0 };
 // Codes of this service. The contract has none of these, which a test compares.
 export const own = {
@@ -64,6 +74,7 @@ export class EvidenceVault {
   private seen = 0;
   private asked = 0;
   private looking: Promise<void> | undefined;
+  private watching: Promise<void> | undefined;
   private timer: NodeJS.Timeout | undefined;
   constructor(
     private readonly to: Connection,
@@ -78,13 +89,14 @@ export class EvidenceVault {
     return this.to.vault;
   }
   // The service starts without the store, because everything else has to go on working.
-  start() {
-    this.timer = setInterval(() => void this.look(), this.limits.look).unref();
-    return this.look();
+  start(after?: () => Promise<void>) {
+    const look = () => (this.watching = this.look().then(after));
+    this.timer = setInterval(() => void look(), this.limits.look).unref();
+    return look();
   }
   async stop() {
     clearInterval(this.timer);
-    await this.looking;
+    await Promise.all([this.looking, this.watching]);
   }
   look() {
     return (this.looking ??= this.inquire().finally(() => (this.looking = undefined)));
@@ -118,15 +130,27 @@ export class EvidenceVault {
   get listens() {
     return !!this.current()?.listens;
   }
+  report(): Report {
+    const state = this.current();
+    if (!state) return { usable: false, listens: false, unverified: null, verified_at: null };
+    const all = [...state.verified.values()],
+      unverified = all.filter((at) => this.unverified(at)).length,
+      since = all.length && all.every((at) => at !== null) ? Math.min(...(all as number[])) : null;
+    const verified_at = since === null ? null : new Date(since);
+    return { usable: true, listens: state.listens, unverified, verified_at };
+  }
+  // Too long ago, never since it was started, or at a time that has not come yet.
+  private unverified(at: number | null) {
+    const now = this.now();
+    return at === null || now - at > this.limits.verified || at - now > 60_000;
+  }
   // Why nothing is asked at all.
   private reason({ operation, tenant_id }: Question) {
     const state = this.current();
     if (!state) return own.unreachable;
     // Telling the store something releases nothing, so that needs no verification.
     if (!described(operation).read) return;
-    const now = this.now(),
-      at = state.verified.get(tenant_id) ?? null;
-    if (at === null || now - at > this.limits.verified || at - now > 60_000) return own.stale;
+    if (this.unverified(state.verified.get(tenant_id) ?? null)) return own.stale;
     return;
   }
   async ask(question: Question): Promise<Outcome> {

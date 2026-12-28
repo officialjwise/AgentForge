@@ -509,10 +509,15 @@ jobs:
               bundle_edits | trust_file)
                 module=forge-forensics/verifier corpus="fuzz/corpus/$harness" ;;
             esac
+            # Each input of bundle_edits verifies a whole bundle, so a minute has few of them. From
+            # the start they may be as long as sixteen edits; libFuzzer would begin with one.
+            options=()
+            if [[ "$harness" == bundle_edits ]]; then options=(-len_control=0 -max_len=97); fi
             scratch="$RUNNER_TEMP/evidence-fuzz-$harness"
             mkdir -p "$scratch"
             setarch "$(uname -m)" -R "build/fuzz/native/$module/fuzz/fuzz_$harness" \
               -max_total_time=60 -rss_limit_mb=1024 -timeout=10 -print_final_stats=1 \
+              "${options[@]}" \
               "$scratch" "native/$module/$corpus"
           done
 

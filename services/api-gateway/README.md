@@ -152,6 +152,7 @@ One JSON object per line, without tokens, addresses, names or request bodies. Ev
 | `evidence.not_released` | A question about evidence got no answer; `reason` says why |
 | `evidence.vault_call` | A call to the vault gave nothing: `ending` and `code` say how, `custody_id` names the vault's record of its refusal |
 | `evidence.vault_unfit` | The vault does not answer, is another one, or allows itself more time than the API gives it. No evidence is read until that is over |
+| `evidence.state_not_noted` | The staff cannot see how the vault is, because that could not be written down. Reading evidence goes on |
 | `evidence.statement`, `evidence.statement_open` | The vault was told that nobody knows how a release ended, or could not be told |
 | `mail.failed`, `relay.dead_lettered` | A message or event was given up |
 | `platform.finding` | The administration's audit trail, its anchors, a copy or an account does not fit. [What to do](../../docs/operations/control-plane-operations.md#findings) |
