@@ -124,8 +124,7 @@ The finished program contains socket functions of the cryptographic library, whi
 | The two contracts compile in strict mode | PASS on the Mac |
 | First build and test run, on `c251d3ae` | **FAIL**, see below |
 | Contract tests with the two contracts, in the same run | PASS, 786 tests |
-| The corrections after that run | NOT RUN: only the syntax was checked |
-| The reviewer's three points on the corrected code: the drawing did not mark a relation that rests only on unverified records, two types had one name, and the kinds of source were counted without the standing. All three are corrected, the first with a test that compares drawing and document | NOT RUN |
+| Second run, on the corrected `87a635fd` | **FAIL** by one contract test; all native tests passed, see below |
 | Golden documents for the contracts | Not made yet: they come from the first run without a failure |
 
 **First run: FAIL.** 2026-12-28 from 10:10Z to 10:21Z, on the committed code, `c251d3ae`, on the Mac of section 1, which did not sleep. The build passed. Of 1,852 native tests 1,846 passed, 4 failed and 2 were skipped, which need records of earlier lab runs. `clang-tidy` 18 had 23 findings in the 19 source files that differ from main.
@@ -136,6 +135,19 @@ The finished program contains socket functions of the cryptographic library, whi
 | `ProvenanceInputTest.AMissingOriginalDoesNotSpeakAgainstItsRecords` | The test expected too much. In an export of whole batches only the original has what the source signed, so without it the four records of the batch cannot be proven. The code excluded them, and ADR-0055 now says so. The test is split in two: `WithoutTheirOriginalRecordsAreNotProven` and `AWrongWordAboutAnOriginalDoesNotSpeakAgainstItsRecords` |
 | `ProvenanceInputTest.ARemovedRecordIsNotOutsideTheExport` | A mistake in the test: it signed the changed bundle with a wrong count of batches |
 | `ProvenanceInputTest.AnExcludedStatementOfALossExplainsNothing` | A mistake in the test: its made-up event had another number than its record, and the vault refused it |
+
+**Review by reading.** The reviewer found three more points in the correction, before it ran: the drawing did not mark a relation that rests only on unverified records, two types had one name, about which GCC warns, and the kinds of source were counted without the standing. All three were corrected before the second run.
+
+**Second run: FAIL.** 2026-12-28 from 10:44Z to 10:56Z, on the committed code, `87a635fd`, on the same Mac, which did not sleep.
+
+| Check | Result |
+|---|---|
+| Build with 2 jobs | PASS |
+| All native tests | PASS: 1,855 of 1,857, 2 skipped as before |
+| `clang-tidy` 18 on the 19 source files that differ from main | No finding |
+| Control: the correction of the workload undone | Exactly the two tests that are meant for it failed, for the expected reason |
+| Control: the mark of unverified relations in the drawing undone | Exactly the two tests that are meant for it failed, for the expected reason |
+| Contract tests | **FAIL:** 785 passed, 1 failed. The two new contracts had been changed, and the test still held the checksums of their earlier text. Neither contract is on `main` yet |
 
 ## 6. Blocked and not run
 
