@@ -86,29 +86,29 @@ test("an ordinary address arrives unchanged, and only /api is passed on", async 
 });
 
 test("no written path leaves the prefix", async ({ baseURL }) => {
-  // /livez is a real address of the API outside the prefix.
+  // Outside the prefix, and not the address of a page of this app, which would rightly answer 200.
   const paths = [
-    `${PREFIX}/../livez`,
-    `${PREFIX}/%2e%2e/livez`,
-    `${PREFIX}/..%2flivez`,
-    `${PREFIX}/%2e%2e%2flivez`,
-    `${PREFIX}/%252e%252e%252flivez`,
-    `${PREFIX}/x/..%2f..%2flivez`,
-    `${PREFIX}/v1/..%2f..%2f..%2flivez`,
-    `${PREFIX}/..%5clivez`,
-    `${PREFIX}\\..\\livez`,
-    `${PREFIX}/..\\livez`,
-    `${PREFIX}/..;/livez`,
+    `${PREFIX}/../other/v1/me`,
+    `${PREFIX}/%2e%2e/other/v1/me`,
+    `${PREFIX}/..%2fother/v1/me`,
+    `${PREFIX}/%2e%2e%2fother/v1/me`,
+    `${PREFIX}/%252e%252e%252fother/v1/me`,
+    `${PREFIX}/x/..%2f..%2fother/v1/me`,
+    `${PREFIX}/v1/..%2f..%2f..%2fother/v1/me`,
+    `${PREFIX}/..%5cother/v1/me`,
+    `${PREFIX}\\..\\other\\v1\\me`,
+    `${PREFIX}/..\\other\\v1\\me`,
+    `${PREFIX}/..;/other/v1/me`,
     `/${PREFIX}/x`,
-    `/${PREFIX}/../livez`,
-    `http://127.0.0.1${PREFIX}/../livez`,
+    `/${PREFIX}/../other/v1/me`,
+    `http://127.0.0.1${PREFIX}/../other/v1/me`,
   ];
   for (const path of paths) {
     const status = await raw(baseURL!, path);
+    expect(arrived, `${path} reached the API`).toEqual([]);
     // The server answered itself: a page that does not exist, a redirect or a refusal.
     expect(status, path).toBeGreaterThanOrEqual(300);
     expect(status, path).toBeLessThan(500);
-    expect(arrived, path).toEqual([]);
   }
   // Written in another way, but still the prefix: it may arrive, and only as the prefix.
   for (const path of [`${PREFIX.toUpperCase()}/x`, `${PREFIX}/./x`, `/a/..${PREFIX}/x`]) {
