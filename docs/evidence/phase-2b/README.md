@@ -1,6 +1,6 @@
 # Phase 2B evidence: the development evidence vault
 
-What was run for Phase 2B, where, and with which result. Last updated 2026-12-26.
+What was run for Phase 2B, where, and with which result. Last updated 2026-12-28.
 
 **The vault is implemented for development. The phase is not complete and not accepted.** An independent review of commit `18409103` found nothing critical or high; what was changed after it, and what was run on the changed commit, is in section 15. The same reviewer then checked these changes and found the vault ready to merge for development (section 16). What was done with its nine low findings is in section 17. Pull request #39 was merged on 2026-12-25. Sections 2 to 9 ran on one Mac, with synthetic data and test keys. The hosted jobs of the pull request ran the same tests on Linux x86-64 with GCC 13 and Clang 18, under AddressSanitizer and ThreadSanitizer, and passed (section 2). Nothing here shows what a real loss of power does to a real disk.
 
@@ -753,3 +753,38 @@ Two limits of the script:
 - A vault process under a user of its own. The process and its caller run as the same user.
 - What ADR-0040 lists in section 12.7 under "What is not covered" and "Limits of this version".
 - Refusals that leave no record in the vault: [DC-EVD-018](../../planning/deferred-capabilities.md) and [DC-EVD-032](../../planning/deferred-capabilities.md).
+
+## 19. Confirming the sources of a case
+
+This section belongs to the pull request that adds `case_scope.confirm_sources` ([ADR-0057](../../adr/ADR-0057-confirming-the-sources-of-a-case.md), access contract 1.1). It is for development with made-up data. The code was written with Claude Opus 5.6 by the author's session. Another session reviews it before the merge.
+
+| What has to hold | Shown by |
+|---|---|
+| True for a source of this organization, false for any other name, for exactly the sources of the newest scope version | `TheVaultSaysWhichSourcesOfTheCaseBelongToTheTenant` |
+| A source of another organization is answered like one that nobody has, in the answer and in the records | `ASourceOfAnotherTenantIsAnsweredLikeOneThatNobodyHas` |
+| Two organizations can have a source of the same name | `TwoTenantsCanHaveASourceOfTheSameName` |
+| Suspended, replaced and revoked enrollments count, also after a restart with a simulated loss of power | `ASourceThatWasEnrolledOnceStaysWithTheTenant`, `ASourceStaysWithTheTenantThatEnrolledIt` |
+| A refused enrollment and a service add no source | `AnEnrollmentThatIsRefusedAddsNoSource`, `AServiceBringsNoSource` |
+| Another version, an unknown version, another purpose, an unknown case and a revoked scope are refused and recorded | `TheSourcesAreConfirmedForTheRegisteredScopeAlone` |
+| Another digest for the registered version stops the case | `AQuestionWithAnotherDigestStopsTheCase` |
+| The open vault process sees an enrollment made by another process at the next call, and after a restart | `TheSourcesOfACaseAreConfirmedAndANewEnrollmentCountsAtTheNextCall` |
+| The vault's own tool gets no answer without a case | `TheDevelopmentToolAsksAboutTheSourcesOfACaseOnly` |
+
+### What ran
+
+Run on the Mac of section 1, Debug build, on 2026-12-28 from 23:04Z to 23:11Z, before the commit was made; the commit holds the same code and the same vectors.
+
+| Check | Result |
+|---|---|
+| All native tests except the crash matrix | **PASS**: 1,772 passed, 0 failed, 2 skipped by design (they need logs of the Linux lab). Eleven tests are new |
+| The vectors that the built tool writes agree with those in the repository, and those that existed did not change | **PASS** |
+| Contract tests (TypeScript) | **PASS**: 793 of 793 |
+
+**Not run yet on this change:** `clang-tidy`, the portability script, deliberate mistakes, the crash matrix and the kill test. Their results are added here before the merge.
+
+### Not run, and not covered
+
+- The operation with the control plane and a real vault process. That is part of the next change.
+- Benchmarks on this code. The set of sources is held in memory and grows with every source that was ever enrolled.
+- A real loss of power.
+- A registry log that was replaced by an older copy. No test does that here. The contract tells the caller to treat a true that became false as an alarm.

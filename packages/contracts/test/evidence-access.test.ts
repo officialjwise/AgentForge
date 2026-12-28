@@ -12,6 +12,7 @@ import {
   canonicalize,
   caseScopeRulesHold,
   checkReadScope,
+  confirmationIsAbout,
   decideRegistration,
   instant,
   queryHash,
@@ -327,6 +328,27 @@ describe("access response vectors", () => {
     expect(Object.keys(errorCodes)).not.toContain("a_later_code");
     for (const exitCode of [3, 4, 5]) expect(usable(later, exitCode, response)).toBe(true);
     for (const exitCode of [0, 1, 2]) expect(usable(later, exitCode, response)).toBe(false);
+  });
+
+  it("a confirmation counts only for exactly the scope that was asked about", () => {
+    const register = vectors("access-request", "valid").find(
+      ([name]) => name === "case-scope-register",
+    );
+    const query = asObject(asObject(asObject(register?.[1].document).request).query);
+    const scope = asObject(query.case_scope);
+    const result = asObject(validResponse("case-scope-confirm-sources").result);
+    const sources = asArray(result.sources);
+    const registered = asObject(result.registered);
+    expect(confirmationIsAbout(scope, result)).toBe(true);
+    for (const change of [
+      { registered: { ...registered, scope_version: "2" } },
+      { registered: { ...registered, scope_digest: `sha256:${"0".repeat(64)}` } },
+      { sources: sources.slice(1) },
+      { sources: [...sources].reverse() },
+      { sources: [...sources, { source_id: "sensor-golden-3", enrolled: true }] },
+    ]) {
+      expect(confirmationIsAbout(scope, { ...result, ...change })).toBe(false);
+    }
   });
 
   it("cover every operation of the registry", () => {

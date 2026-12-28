@@ -424,6 +424,163 @@ TEST_F(AccessTest, ARevokedCaseIsClosedForReadsAndOpenForFacts) {
   EXPECT_EQ(stated.code(), "");
 }
 
+// ---- The sources of a case -------------------------------------------------------------------
+
+using Names = std::vector<std::string>;
+
+TEST_F(AccessTest, TheVaultSaysWhichSourcesOfTheCaseBelongToTheTenant) {
+  EXPECT_EQ(confirmed(ask(confirmation()).answer.result), Names{"src-a+"});
+  // From the next version on it is about the sources of that version, all of them and no others.
+  const auto scope = scope_of(kCaseA, 2, {"col-1", "src-b", "src-nobody"});
+  register_scope(scope);
+  const auto custody_before = custody().size();
+  const auto rejected_before = rejected("access").size();
+  files_->clear_operations();
+
+  const auto served = ask(confirmation());
+
+  ASSERT_EQ(served.code(), "");
+  EXPECT_EQ(confirmed(served.answer.result), (Names{"col-1+", "src-b+", "src-nobody-"}));
+  const auto& registered = *served.answer.result.find("registered");
+  EXPECT_EQ(text(registered, "scope_version"), "2");
+  EXPECT_EQ(text(registered, "scope_digest"), access::case_scope_digest(scope).value().to_string());
+  EXPECT_EQ(text(registered, "status"), "open");
+  // It is no release, and the question changed nothing.
+  EXPECT_TRUE(served.answer.custody_id.empty());
+  EXPECT_FALSE(served.answer.release_until.has_value());
+  EXPECT_EQ(custody().size(), custody_before);
+  EXPECT_EQ(rejected("access").size(), rejected_before);
+  EXPECT_TRUE(std::ranges::none_of(files_->operations(), [](const Operation& operation) {
+    return operation.kind == OperationKind::append;
+  }));
+  // It reads, so an entry for reads serves it too.
+  options_.reads_only = true;
+  EXPECT_EQ(confirmed(ask(confirmation()).answer.result),
+            (Names{"col-1+", "src-b+", "src-nobody-"}));
+}
+
+TEST_F(AccessTest, ASourceOfAnotherTenantIsAnsweredLikeOneThatNobodyHas) {
+  enroll_with(kTenantB, "col-3", {"src-only-b"});
+  register_scope(scope_of(kCaseA, 2, {"src-only-b"}));
+  register_scope(scope_of(kCaseB, 1, {"src-only-x"}));
+  const auto custody_before = custody().size();
+  const auto custody_of_b = custody({}, kTenantB).size();
+
+  const auto foreign = ask(confirmation(kCaseA));
+  const auto unknown = ask(confirmation(kCaseB));
+
+  EXPECT_EQ(confirmed(foreign.answer.result), Names{"src-only-b-"});
+  EXPECT_EQ(confirmed(unknown.answer.result), Names{"src-only-x-"});
+  // Apart from the name that the question was about, the two answers have the same bytes.
+  auto same = evidence::canonicalize(*foreign.answer.result.find("sources")).value();
+  same.replace(same.find("src-only-b"), 10, "src-only-x");
+  EXPECT_EQ(same, evidence::canonicalize(*unknown.answer.result.find("sources")).value());
+  EXPECT_EQ(foreign.answer.custody_id, unknown.answer.custody_id);
+  EXPECT_FALSE(foreign.answer.operator_alert || unknown.answer.operator_alert);
+  // And no record says that the names differ, here or there.
+  EXPECT_EQ(custody().size(), custody_before);
+  EXPECT_EQ(custody({}, kTenantB).size(), custody_of_b);
+  EXPECT_TRUE(rejected("access").empty());
+  EXPECT_TRUE(rejected("access", kTenantB).empty());
+}
+
+TEST_F(AccessTest, TwoTenantsCanHaveASourceOfTheSameName) {
+  // Both have enrolled "src-a". Each is told that it has it, and not that the other one does.
+  register_scope(scope_of(kCaseB, 1, {"src-a", "src-b"}, kTenantB));
+  EXPECT_EQ(confirmed(ask(confirmation()).answer.result), Names{"src-a+"});
+  EXPECT_EQ(confirmed(ask(confirmation(kCaseB, kTenantB)).answer.result),
+            (Names{"src-a+", "src-b+"}));
+}
+
+TEST_F(AccessTest, ASourceThatWasEnrolledOnceStaysWithTheTenant) {
+  register_scope(scope_of(kCaseA, 2, {"src-c"}));
+  const auto answer = [this] { return confirmed(ask(confirmation()).answer.result); };
+  const auto set = [this](EnrollmentStatus status) {
+    const auto changed = set_enrollment_status(*vault_, SubmitterType::collector, "col-3", status,
+                                               actor(), testing::because("a test"));
+    ASSERT_TRUE(changed) << why(changed);
+  };
+  EXPECT_EQ(answer(), Names{"src-c-"});
+  enroll_with(kTenantA, "col-3", {"src-c"});
+  EXPECT_EQ(answer(), Names{"src-c+"});
+  set(EnrollmentStatus::suspended);
+  EXPECT_EQ(answer(), Names{"src-c+"});
+  set(EnrollmentStatus::active);
+  enroll_with(kTenantA, "col-3", {"src-d"});
+  ASSERT_EQ(vault_->registry().state().enrollment(SubmitterType::collector, "col-3")->source_ids,
+            Names{"src-d"});
+  EXPECT_EQ(answer(), Names{"src-c+"}) << "the newest enrollment no longer names it";
+  set(EnrollmentStatus::revoked);
+  EXPECT_EQ(answer(), Names{"src-c+"});
+  // A new process reads the same from the registry's log.
+  restart_on(files_->after_power_loss());
+  EXPECT_EQ(answer(), Names{"src-c+"});
+}
+
+TEST_F(AccessTest, TheSourcesAreConfirmedForTheRegisteredScopeAlone) {
+  const auto first = scope_of(kCaseA, 1);
+  const auto second = scope_of(kCaseA, 2, {"src-a", "src-b"});
+  register_scope(second);
+  const auto expect_refused_on_record = [this](const Ask& question, std::string_view code) {
+    const auto before = custody().size();
+    expect_refused_with(question, code);
+    ASSERT_EQ(custody().size(), before + 1);
+    const auto record = custody().back();
+    EXPECT_EQ(text(record, "phase"), "release_refused");
+    EXPECT_EQ(text(record, "outcome_code"), code);
+    EXPECT_EQ(text(*record.find("access"), "operation"), "case_scope.confirm_sources");
+    EXPECT_EQ(evidence::canonicalize(record).value().find("src-"), std::string::npos)
+        << "the refusal names no source";
+  };
+  auto question = confirmation();
+  question.scope = first;  // The scope changed after the control plane asked.
+  expect_refused_on_record(question, "scope_stale");
+  question.scope = scope_of(kCaseA, 3, {"src-a"});
+  expect_refused_on_record(question, "scope_version_unregistered");
+  question = confirmation();
+  question.purpose = "scope_reconciliation";
+  expect_refused_on_record(question, "scope_outside_case");
+  // A case that this tenant does not have: in the log of refusals, as for a read.
+  const auto rejected_before = rejected("access").size();
+  expect_refused_with(confirmation(kCaseB), "case_not_registered");
+  EXPECT_EQ(rejected("access").size(), rejected_before + 1);
+
+  auto closed = scope_of(kCaseA, 3, {"src-a"});
+  closed.status = access::CaseStatus::closed;
+  register_scope(closed);
+  const auto served = ask(confirmation());
+  EXPECT_EQ(confirmed(served.answer.result), Names{"src-a+"});
+  EXPECT_EQ(text(*served.answer.result.find("registered"), "status"), "closed");
+  auto revoked = scope_of(kCaseA, 4, {"src-a"});
+  revoked.status = access::CaseStatus::revoked;
+  register_scope(revoked);
+  expect_refused_on_record(confirmation(), "scope_revoked");
+}
+
+TEST_F(AccessTest, AQuestionWithAnotherDigestStopsTheCase) {
+  auto question = confirmation();
+  question.scope = scope_of(kCaseA, 1, {"src-a", "src-b"});
+  expect_refused_with(question, "scope_conflict");
+  ASSERT_EQ(custody("case_scope_conflict").size(), 1U);
+  // From now on nothing is confirmed and nothing is read, also with the right digest.
+  expect_refused_with(confirmation(), "scope_conflict");
+  expect_refused_with(list(), "scope_conflict");
+  EXPECT_EQ(custody("case_scope_conflict").size(), 1U);
+}
+
+TEST_F(AccessTest, TheDevelopmentToolAsksAboutTheSourcesOfACaseOnly) {
+  DevelopmentRequest request{.operation = "case_scope.confirm_sources",
+                             .case_id = std::string(kCaseA),
+                             .reason = {},
+                             .query = JsonValue::object({})};
+  EXPECT_EQ(confirmed(ask_as_developer(request).answer.result), Names{"src-a+"});
+  // Without a case it may list everything, but there is no scope whose sources to confirm.
+  request.case_id.clear();
+  EXPECT_EQ(ask_as_developer(request).code(), "case_not_registered");
+  request.reason = "looking at a test vault";
+  EXPECT_EQ(ask_as_developer(request).code(), "case_not_registered");
+}
+
 // ---- Attempts --------------------------------------------------------------------------------
 
 TEST_F(AccessTest, AnAttemptCountsOnce) {

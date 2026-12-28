@@ -110,6 +110,66 @@ TEST_F(RegistryStateTest, EnrollmentsGoUpOneVersionAtATimeAndStayInTheirTenant) 
   refuse(enrolled(collector(3)));
 }
 
+TEST_F(RegistryStateTest, ASourceStaysWithTheTenantThatEnrolledIt) {
+  EXPECT_FALSE(state_.ever_enrolled(kTenantA, "src-a"));
+  accept(enrolled(collector()));
+  auto replaced = collector(2);
+  replaced.source_ids = {"src-c"};
+  accept(enrolled(replaced));
+  auto revoked = replaced;
+  revoked.version = 3;
+  revoked.status = EnrollmentStatus::revoked;
+  accept(enrolled(revoked));
+  for (const std::string_view source : {"src-a", "src-b", "src-c"}) {
+    EXPECT_TRUE(state_.ever_enrolled(kTenantA, source)) << source;
+    EXPECT_FALSE(state_.ever_enrolled(kTenantB, source)) << source;
+  }
+  EXPECT_FALSE(state_.ever_enrolled(kTenantA, "src-d"));
+  EXPECT_FALSE(state_.ever_enrolled(kTenantA, "src"));
+  EXPECT_FALSE(state_.ever_enrolled("", "src-a"));
+}
+
+TEST_F(RegistryStateTest, AnEnrollmentThatIsRefusedAddsNoSource) {
+  accept(enrolled(collector()));
+  auto moved = collector(2);
+  moved.tenant_id = kTenantB;
+  moved.source_ids = {"src-x"};
+  refuse(enrolled(moved));
+  auto foreign_key = collector(2);
+  foreign_key.signing_key_ids = {collector_key("k2", "collector-1").key_id};
+  foreign_key.source_ids = {"src-x"};
+  refuse(enrolled(foreign_key));
+  auto skipped = collector(3);
+  skipped.source_ids = {"src-x"};
+  refuse(enrolled(skipped));
+  EXPECT_FALSE(state_.ever_enrolled(kTenantA, "src-x"));
+  EXPECT_FALSE(state_.ever_enrolled(kTenantB, "src-x"));
+  EXPECT_TRUE(state_.ever_enrolled(kTenantA, "src-a"));
+}
+
+TEST_F(RegistryStateTest, AServiceBringsNoSource) {
+  const std::string service_id = "svc_01j0000000e008000000000005";
+  const auto key =
+      make_service_key(test_key("svc").public_key().value(), service_id, kNow, std::nullopt, true)
+          .value();
+  accept(service_key_registered_event(key));
+  EnrollmentRecord service;
+  service.submitter_type = SubmitterType::service;
+  service.submitter_id = service_id;
+  service.version = 1;
+  service.signing_key_ids = {key.key_id};
+  service.enrolled_at_utc = kNow;
+  auto with_source = service;
+  with_source.source_ids = {"src-x"};
+  refuse(enrolled(with_source));
+  auto with_tenant = with_source;
+  with_tenant.tenant_id = kTenantA;
+  refuse(enrolled(with_tenant));
+  accept(enrolled(service));
+  EXPECT_FALSE(state_.ever_enrolled(kTenantA, "src-x"));
+  EXPECT_FALSE(state_.ever_enrolled("", "src-x"));
+}
+
 TEST_F(RegistryStateTest, AnotherCollectorsKeyIsRefused) {
   accept(key_registered_event(collector_key("k2", "collector-2")));
   auto record = collector();

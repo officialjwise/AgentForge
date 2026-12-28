@@ -1,0 +1,27 @@
+{
+  "vector_version": "1",
+  "violation": "A source for which nothing is said.",
+  "schema_rejects": false,
+  "response": {
+    "access_response_version": "1",
+    "access_id": "acc_01j0000000e008000000000001",
+    "attempt": 1,
+    "operation": "case_scope.confirm_sources",
+    "status": "served",
+    "custody_id": null,
+    "error": null,
+    "result": {
+      "registered": {
+        "scope_version": "1",
+        "scope_digest": "sha256:9e46005ecaf0ed8af80df736e98642a74318f40242b150ad8e7ba0bef157cd3c",
+        "status": "open",
+        "registered_at_utc": "2026-03-01T11:00:00Z"
+      },
+      "sources": [
+        {
+          "source_id": "sensor-golden-1"
+        }
+      ]
+    }
+  }
+}
