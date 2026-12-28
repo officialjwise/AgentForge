@@ -221,12 +221,14 @@ CI runs `pnpm env:templates --check`. It fails when one of these files is out of
 
 | Variable | What it is for | Value | Default | Read by | Needed | From |
 |---|---|---|---|---|---|---|
-| `EVIDENCE_STORE` | Where evidence is read from. none: nowhere, and every request for evidence is refused. command: through the client program of a vault on this machine. Local development only, with made-up data. The five values below are needed then. | none, command | `none` | API | No | Built in |
-| `EVIDENCE_COMMAND` | The client program of the vault. | Absolute path of a file |  | API | No | You, for each server |
-| `EVIDENCE_SOCKET` | The local socket on which the vault listens. | Absolute path of a file |  | API | No | You, for each server |
-| `EVIDENCE_VAULT_ID` | The name of the vault. A request for one vault is worthless for another. | 1 to 128 letters, digits, `.`, `_`, `:` or `-` |  | API | No | You, for each server |
+| `EVIDENCE_STORE` | Where evidence is read from. none: nowhere, and every request for evidence is refused. command: through the client program of a vault on this machine. Local development only, with made-up data. The values below are needed then. | none, command | `none` | API, Relay | No | Built in |
+| `EVIDENCE_COMMAND` | The client program of the vault. | Absolute path of a file |  | API, Relay | No | You, for each server |
+| `EVIDENCE_SOCKET` | The local socket on which the vault listens. | Absolute path of a file |  | API, Relay | No | You, for each server |
+| `EVIDENCE_VAULT_ID` | The name of the vault. A request for one vault is worthless for another. | 1 to 128 letters, digits, `.`, `_`, `:` or `-` |  | API, Relay | No | You, for each server |
 | `EVIDENCE_SERVICE_ID` | As which service the vault knows the customer API (svc_...). | 1 to 128 letters, digits, `.`, `_`, `:` or `-` |  | API | No | You, for each server |
 | `EVIDENCE_KEY_FILE` | The private key that signs requests to the vault. A file that only the user of the process can read. `pnpm evidence:keys` makes one. | Absolute path of a file |  | API | No | You, for each server |
+| `EVIDENCE_RELAY_SERVICE_ID` | As which service the vault knows the relay process, which tells it what each case may look at (svc_...). | 1 to 128 letters, digits, `.`, `_`, `:` or `-` |  | Relay | No | You, for each server |
+| `EVIDENCE_RELAY_KEY_FILE` | The private key of the relay process for its requests to the vault. Never the one of the customer API. | Absolute path of a file |  | Relay | No | You, for each server |
 
 ### Local services
 

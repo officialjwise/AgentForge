@@ -39,14 +39,17 @@ export type Outcome =
       readonly code: string;
       // The store's record of its refusal.
       readonly custody_id: string | null;
+      // Which scope of the case the store holds, if its refusal says so.
+      readonly registered: string | null;
       readonly trace: Trace;
     };
 // What the staff may know about the store: numbers and moments, and the name of nobody.
 export interface Report {
-  // It answers, it is the one that the settings name, and it leaves this service enough time.
+  // It answers, it is the one that the settings name, it leaves this service enough time, and it serves.
   readonly usable: boolean;
   readonly listens: boolean;
-  // How many organizations it holds of which nothing is read, because nobody has verified them lately.
+  // How many organizations it holds of which nothing is read, because nobody has verified them lately or
+  // the store refuses them.
   readonly unverified: number | null;
   // When the one that waits longest had its last full verification.
   readonly verified_at: Date | null;
@@ -54,10 +57,12 @@ export interface Report {
 const never: Trace = { end: "not_started", exit: null, duration_ms: 0 };
 // Codes of this service. The contract has none of these, which a test compares.
 export const own = {
-  // Nothing was asked: no place, nobody there, or nobody has verified the store lately.
+  // Nothing was asked: no place, nobody there, nobody has verified the organization lately, or the
+  // store itself says that it refuses to serve this one.
   busy: "vault_busy",
   unreachable: "vault_unreachable",
   stale: "vault_verification_missing",
+  closed: "vault_refuses_organization",
   // This service could not put the request into words of the contract. Nothing was sent.
   unsigned: "request_not_signed",
   // Something was asked, and what came back says nothing for certain.
@@ -113,14 +118,19 @@ export class EvidenceVault {
     const state = exit === 0 || exit === 4 ? stateOf(output) : undefined,
       problem = state ? this.unfit(state) : "no_answer";
     if (problem) this.log.error({ event: "evidence.vault_unfit", problem, end, exit });
+    // This may not go away by itself, so somebody has to hear of it. Its own state says which they are.
+    else if (state?.refused.size)
+      this.log.error({ event: "evidence.vault_refuses", organizations: state.refused.size });
     // An answer that does not come leaves the last one in place until that is too old.
     if (state) this.seen = this.now();
     if (state) this.state = problem ? undefined : state;
   }
-  private unfit({ vault, limit }: State) {
+  private unfit({ vault, limit, word }: State) {
     if (vault !== this.to.vault) return "another_vault";
     // Otherwise a slow call would always end here, and never as something that the store recorded.
     if (limit >= this.limits.call) return "its_limit_is_not_shorter";
+    if (word === "verifying") return "it_is_verifying";
+    if (word !== "ready") return "it_serves_nobody";
     return;
   }
   private current() {
@@ -150,6 +160,7 @@ export class EvidenceVault {
     if (!state) return own.unreachable;
     // Telling the store something releases nothing, so that needs no verification.
     if (!described(operation).read) return;
+    if (state.refused.has(tenant_id)) return own.closed;
     if (this.unverified(state.verified.get(tenant_id) ?? null)) return own.stale;
     return;
   }
@@ -196,15 +207,11 @@ export class EvidenceVault {
       return { served: true, custody_id: answer.custody_id, result: answer.result, trace };
     if (answer.kind === "unusable")
       return this.not("unknown", own.unusable, trace, question, { why: answer.why });
-    const { code, known, custody_id } = answer;
-    return this.not(
-      exit === 3 ? "refused" : "failed",
-      known ? code : own.other,
-      trace,
-      question,
-      known ? {} : { said: code },
-      custody_id,
-    );
+    const { code, known, custody_id, registered } = answer;
+    const more = known ? {} : { said: code },
+      ending = exit === 3 ? "refused" : "failed";
+    const refusal = this.not(ending, known ? code : own.other, trace, question, more, custody_id);
+    return { ...refusal, registered };
   }
   // What an operator needs to find the call in the store's own log. Nothing here is about evidence.
   private not(
@@ -214,10 +221,10 @@ export class EvidenceVault {
     { operation, access_id, attempt, correlation_id: request_id }: Question,
     more: { readonly why?: string; readonly said?: string } = {},
     custody_id: string | null = null,
-  ): Outcome {
+  ) {
     const entry = { event: "evidence.vault_call", request_id, access_id, attempt, operation };
     const level = ending === "refused" || code === "lock_timeout" ? "warn" : "error";
     this.log[level]({ ...entry, ending, code, custody_id, ...trace, ...more });
-    return { served: false, ending, code, custody_id, trace };
+    return { served: false, ending, code, custody_id, registered: null, trace } as const;
   }
 }

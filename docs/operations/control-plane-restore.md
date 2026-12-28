@@ -53,7 +53,7 @@ Everything since the backup is gone from the database. Other systems still know 
 | Requests sent again with the same `Idempotency-Key` | A request from after the backup runs again | Nothing. Its effects are gone as well |
 | The audit trails | They verify, but the entries after the backup are missing. For the platform's own trail the file with the anchors shows it. For the trails of customers nothing outside does | Write down who restored what, when and why. Put the file with the anchors aside before the relay starts, see [After a restore](control-plane-operations.md#after-a-restore) |
 | Staff | Roles, suspensions and removed ways to sign in are as they were at the time of the backup, and so is support access | Suspend again whom it concerns before the administration API starts to serve anybody. See the same section |
-| Evidence | The vault's own custody records still hold every release. The records of access in this database are older | Compare both once the vault is connected. Until then no evidence is released |
+| Evidence | The vault's own custody records still hold every release. The records of access in this database are older | Compare both once the vault is connected. Until then no evidence is released. Cases whose scope changed after the backup [stop](control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees) by themselves |
 
 ## What is tested
 

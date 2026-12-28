@@ -43,12 +43,12 @@ function standing(
   if (!store.usable)
     return {
       state: "down",
-      note: "It does not answer, it is not the one that was set up, or it gives itself more time than the customer API waits.",
+      note: "It does not answer, it is not the one that was set up, it gives itself more time than the customer API waits, or it serves nobody.",
     };
   if (store.unverified)
     return {
       state: "degraded",
-      note: "It has not verified every organization lately. Nothing is read for those that are not verified.",
+      note: "It has not verified every organization lately, or it refuses one. Nothing is read for those.",
     };
   if (!store.listens)
     return { state: "degraded", note: "It does not take what the customer API has to tell it." };

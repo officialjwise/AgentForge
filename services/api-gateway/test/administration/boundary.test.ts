@@ -28,6 +28,10 @@ const customers: Readonly<Record<string, Rights>> = {
   project_environments: nothing,
   projects: nothing,
   setting_revisions: nothing,
+  vault_case_answers: nothing,
+  vault_case_requests: nothing,
+  vault_cases: nothing,
+  vault_statement_requests: nothing,
   vault_statements: nothing,
   vault_statements_due: nothing,
   team_members: nothing,
@@ -126,6 +130,17 @@ const written = [
   "teams",
   "tenant_entitlements",
 ];
+// What the relay process may see of that all the same. It tells the evidence store which evidence belongs to
+// a case, and writes down that the store has confirmed it. No title, no description, and nobody's name.
+const relayed: Readonly<Record<string, Rights>> = {
+  cases: {
+    sees: "id tenant_id scope_revision registered_revision",
+    changes: "registered_revision",
+  },
+  case_scopes: {
+    sees: "tenant_id case_id revision status purpose source_ids ingested_from ingested_until evidence_ranges decision_id policy_version",
+  },
+};
 // Tables of the platform to which the administration adds, and in which it never changes anything.
 const final = [
   "audit_anchors",
@@ -221,13 +236,20 @@ test("the customers' process sees nothing of the platform's tables", async (t) =
   for (const [table, all] of tables)
     assert.deepEqual(await rightsOf(app, "platform." + table, all), none, table);
 });
-test("the relay process sees nothing that customers write", async (t) => {
+test("the relay process sees of what customers write the scopes of their cases, and nothing else", async (t) => {
   const { root, columns } = await open(t);
   const relay = uncounted(pool(worker));
   t.after(() => relay.end());
   const tables = await columns("control");
-  for (const table of written)
-    assert.deepEqual(await rightsOf(relay, "control." + table, tables.get(table)!), none, table);
+  for (const table of written) {
+    const { sees, changes } = relayed[table] ?? nothing;
+    const found = await rightsOf(relay, "control." + table, tables.get(table)!);
+    assert.deepEqual(
+      { ...found, sees: found.sees.sort(), changes: found.changes.sort() },
+      { ...none, sees: words(sees).sort(), changes: words(changes).sort() },
+      table,
+    );
+  }
   // And no process can empty a table, or tie something of its own to one.
   const { rows } = await root.query<{ found: string }>(
     `SELECT r.rolname||' '||c.relname||' '||p AS found FROM pg_roles r,pg_class c,

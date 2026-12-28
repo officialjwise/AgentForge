@@ -6,6 +6,38 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Every question to the vault is on record before it is asked (2026-12-28)
+
+- The relay writes down each question about the scope of a case before the vault hears of it, and the answer
+  afterwards, also when a comparison finds nothing new. The customer API does the same when it tells the vault
+  that nobody knows how a release ended. Before, a try was lost when the process was stopped, or its database
+  was away, before the answer was written down.
+- A try without an end says that nobody knows how it ended. One that never reached the vault says so, with the
+  reason. What cannot be written down is not asked.
+- Migration 0028 adds two tables and gives every older try its row. Stop the customer API and the relay before
+  it runs: those of the former release cannot write down an answer afterwards. **No real vault is connected.**
+- Corrected: when the vault refused an organization, the API went on asking for it and the staff console showed
+  the vault as working. Only the time of the last verification counted, and the vault keeps giving that. The API
+  now reads only for organizations that the vault calls ready. The vault refused every such request, so nothing
+  was released.
+
+### The vault hears what each case may look at (2026-12-26)
+
+- The relay tells the evidence vault every revision of the scope of a case, in order, with a key of its own.
+  Until the vault has confirmed the newest one, no evidence is read for the case. **No real vault is
+  connected**; this is tested against a made-up one.
+- Both sides are compared once a day and when the relay starts. When they disagree, the case stops and the
+  log has `security.evidence_scope_differs`. Nothing is repaired by itself: the
+  [operations page](docs/operations/control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees)
+  says how a person goes on.
+- Each try that the vault refused, or whose end nobody knows, stays on record with its number and its code,
+  also when the vault has no record of it. A try is lost when the relay is stopped, or its database is away,
+  before that is written down. Until that is closed, only a throwaway vault of a test may be connected.
+- A case for which the relay cannot prepare a request waits, longer each time, and holds up no other one. The
+  log has `evidence.scope_not_prepared`.
+- Two new settings, `EVIDENCE_RELAY_SERVICE_ID` and `EVIDENCE_RELAY_KEY_FILE`; the relay now reads the
+  other `EVIDENCE_*` settings of the vault too. Migration 0027.
+
 ### Phase 2B: a vault process that stays open
 
 - `forge-accessd` opens a development vault once, verifies it in full and then answers signed

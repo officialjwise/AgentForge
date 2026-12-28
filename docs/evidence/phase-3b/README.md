@@ -120,7 +120,7 @@ The integration tests note every statement that the API and the relay send. Afte
 | The roles of a caller, once per request | `grants_of_principal` (person, organization) |
 | The role of one person in one organization, project or case | `one_active_role` (kind, place, person) |
 | A case | `cases_by_organization` (organization, case) |
-| The newest scope of a case | `case_scopes_pkey` (case, revision) |
+| The newest scope of a case | `scope_of_an_organization` (organization, case, revision), since migration 0027. Before, `case_scopes_pkey` (case, revision) |
 | An access to evidence, when it ends | The key of `evidence_access_records` (tenant, access, attempt) |
 | The checks of a case | `verifications_by_case` (case, access) |
 | Accesses that were left open | `interrupted_accesses` (start) |
@@ -159,7 +159,7 @@ The complete run for Phase 3C found a mistake in the code of this phase on 2026-
 |---|---|---|
 | Google and GitHub themselves | Partly | The steps marked NOT RUN [below](#trying-google-and-github-for-real) |
 | Email to a real mailbox | NOT RUN | A mail provider and a staging server, see [Email](../../setup/email-configuration.md) |
-| Reading evidence from the real vault (F16, F17), and how long that takes (N06) | BLOCKED | The vault is on `main` since 2026-12-25 and the API's side of the connection since 2026-12-26, but no vault is connected. The process that stays open between two requests, which the contract asks for, is not on `main` yet, and no case is registered with a vault. The API is tested with a synthetic store and a made-up vault |
+| Reading evidence from the real vault (F16, F17), and how long that takes (N06) | BLOCKED | The vault is on `main` since 2026-12-25 and the API's side of the connection since 2026-12-26, but no vault is connected. The process that stays open between two requests, which the contract asks for, is built (`forge-accessd`, Phase 2B). Nothing has been read through it yet, and no case is registered with a real vault. The API is tested with a synthetic store and a made-up vault |
 | Whether a source belongs to the organization whose case names it | BLOCKED | The same, and the contract with the vault has no question for it yet. Until the vault confirms it, a personal workspace shows no evidence |
 | Timelines (F16) and verification reports (F18) | For the gate of Phase 2C | Phase 2C. The API answers that the store is unavailable |
 | The file of an approved export (F19) | For the gate of Phase 2C | Phase 2C. An approved export stays without a file, and "exports" in `evidence.test.ts` shows it |

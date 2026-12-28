@@ -15,7 +15,8 @@ For whoever runs the customer API, the administration API and the relay. It says
 
 - `pnpm backend:dev` starts the first three on a developer's machine.
 - Each program gets only its own settings and refuses to start when one is missing. [The list of settings](../setup/environment-variables.md) says which program reads what. The password of `af_owner` and the recovery settings belong to no program that keeps running.
-- The relay does everything that can wait: events, emails, copies into the customers' audit trails, the anchors, the comparisons and the work at the identity provider. It needs the event stream, the mail server and the administration address of Keycloak. Several can run at the same time.
+- The relay does everything that can wait: events, emails, copies into the customers' audit trails, the anchors, the comparisons, the work at the identity provider and, where a vault is connected, telling it what each case may look at. It needs the event stream, the mail server and the administration address of Keycloak. Several can run at the same time.
+- **Stop every customer API and every relay before migration 0028.** Those of the release before it would go on asking the evidence vault and could not write down its answers any more. When the migration has run, start those of the new release. This matters only where a vault is connected, and none is yet.
 - Each program says twice a minute that it runs. The console lists the programs and their queues ("See what runs"). One that was not heard of for 90 seconds is shown as down.
 
 ## The first owner
@@ -229,9 +230,9 @@ The customer API asks the vault once a minute how it is and writes down what it 
 | State | Note | What to do |
 |---|---|---|
 | Working | | |
-| Degraded | It has not verified every organization lately | Nothing is read for these organizations until the vault has verified them, and nobody has to do anything if it was only just started. The vault's own state names them, on the machine where it runs. The program that will show it is not on `main` yet |
+| Degraded | It has not verified every organization lately, or it refuses one | Nothing is read for these organizations. **If the log of the customer API has `evidence.vault_refuses`, somebody has to look now**: [see below](#an-organization-that-the-vault-refuses). Without that line the vault still has to verify them, and nobody has to do anything if it was only just started. The vault's own state names them: `forge-accessd status --socket PATH`, on the machine where the vault runs |
 | Degraded | It does not take what the customer API has to tell it | The vault was started for reads only. Evidence is read. Start it with statements as well, or releases whose end nobody knows stay open in its ledger |
-| Down | It does not answer, it is not the one that was set up, or it gives itself more time than the customer API waits | Look at the log of the customer API: `evidence.vault_unfit` says which of the three. `no_answer`: look whether the vault runs. `another_vault`: compare its name with `EVIDENCE_VAULT_ID`. `its_limit_is_not_shorter`: start the vault with a time limit below 8 seconds, and do not make the API wait longer |
+| Down | It does not answer, it is not the one that was set up, it gives itself more time than the customer API waits, or it serves nobody | Look at the log of the customer API: `evidence.vault_unfit` says which of these. `no_answer`: look whether the vault runs. `it_is_verifying`: it was started a short time ago and serves nobody until it has verified everything, so wait. If this stays, it could not begin: look at `problem` in its own state. `it_serves_nobody`: it refuses every organization, and its own state says why. Do what is said [below](#an-organization-that-the-vault-refuses). `another_vault`: compare its name with `EVIDENCE_VAULT_ID`. `its_limit_is_not_shorter`: start the vault with a time limit below 8 seconds, and do not make the API wait longer |
 | Down | Nobody has looked at it in the last two and a half minutes, or the customer API is down | The customer API is what has to be looked at |
 | Down | Nobody can tell. The tables do not fit this release | The console runs before its migration, and "Database" says so too. Apply the migrations |
 
@@ -239,6 +240,18 @@ The customer API asks the vault once a minute how it is and writes down what it 
 - `unanswered_last_day` counts the questions about evidence that failed at the vault, that found it too busy, or whose end nobody knows. It goes on counting while the vault is down. A refusal by the vault is an answer and does not count.
 - The vault takes one question of an organization at a time, and another one waits for a second at most. So a customer who asks many things at once makes the number grow as well, although the vault is well.
 - When several customer APIs run, each writes into the same row, and the last one counts. They have to use the same vault.
+
+### An organization that the vault refuses
+
+The vault looks after what it holds while it runs. When it finds something wrong with one organization, it serves this one nothing more and goes on serving the others. The customer API then sends no read for it, notes each request as failed with `vault_refuses_organization`, and logs `evidence.vault_refuses` each time it looks, which is at least once a minute. `forge-accessd status --socket PATH` names the organization with the state `refusing`, and the reason under `problem`:
+
+- **`lock_timeout`**: another program holds the files of this organization. The vault tries again by itself every few seconds. Look for that program only if this stays.
+- **`io_error`**: something could not be read, or a stored file is missing. The vault verifies the organization again by itself after a minute, and serves it if that passes. Look at the disk and at the reason if this stays longer than a few minutes.
+- **Anything else, for example `log_changed`**: the files are not what the vault has verified. Treat it like a changed audit trail until you know the cause: save the files of the vault as they are, and compare them with an earlier backup. **Restarting the vault is not the answer.** It then verifies everything again, but it cannot tell you what was changed, or by whom. The restart comes last. The vault never serves this organization again by itself, so restart it when the cause is known and the files are right. It serves the organization only if the full verification passes.
+
+Once the vault says `ready` for the organization again, reads go on within about a minute. The customer API does not have to be started again.
+
+Before 28 December 2026 the customer API looked only at the time of the last verification, and the vault goes on giving that time for an organization that it refuses. So the API went on asking for it, and the console said "Working". The vault refused each of these requests, so nothing was released.
 
 ## Events and emails that were given up
 
@@ -258,6 +271,63 @@ An event that went out in the meantime is not released again. Write down who rel
 **Emails.** An email is tried up to 100 times until it is too late for it. Then it is marked as failed and its content is deleted, so nobody can send it later. The log line `mail.failed` names the kind of message and the reason. Repeat what caused it, for example send the invitation again.
 
 `mail.staff_limit` says that a member of staff already got 30 messages of the same kind within an hour, so another one was not sent. Messages about requests that wait for their own requester, about roles and ways to sign in, and about recoveries are always sent.
+
+## Cases on which the evidence vault disagrees
+
+No real vault is connected to the control plane yet, so this happens only in tests and on a developer's machine.
+
+The vault keeps its own copy of what each case may look at, and the relay compares both sides once a day and when it starts. When they disagree, the case stops: nobody sees evidence for it, nothing more is sent to the vault, and the relay logs `security.evidence_scope_differs`. Treat it like a changed audit trail until you know the cause. This shows the stopped cases with what the vault last said about them:
+
+```sql
+SELECT v.tenant_id, v.case_id, v.vault_id, v.stopped_at, v.stopped_code, a.request_id,
+       r.revision, r.digest, a.held_version, a.held_digest, a.conflict_id, a.custody_id
+  FROM control.vault_cases v
+  LEFT JOIN LATERAL (SELECT * FROM control.vault_case_answers
+        WHERE case_id=v.case_id AND result='differs' ORDER BY answered_at DESC LIMIT 1) a ON true
+  LEFT JOIN control.vault_case_requests r USING (request_id)
+ WHERE v.stopped_at IS NOT NULL ORDER BY v.stopped_at;
+```
+
+`revision` and `digest` are what the control plane had, `held_version` and `held_digest` what the vault has. The vault's ledger has the same request under `request_id`.
+
+| Code | What it means | What to look at |
+|---|---|---|
+| `vault_ahead`, `scope_stale` | The vault knows a revision that does not exist here | Was the control plane restored from a backup? Then its newest changes are missing here |
+| `vault_behind`, `case_not_registered`, `scope_version_unregistered` | The vault no longer has what it had confirmed | Was the vault restored or made anew under the same name? |
+| `scope_digest_differs`, `scope_conflict` | Both sides have the same revision with different content | Somebody changed one of them outside the application |
+| `scope_revoked` | The vault has revoked the case for good | The control plane never does that. Find out who did. The case stays closed |
+| `not_found` | The vault has this case for another organization | This cannot happen by itself. Do not let it go on |
+
+When the cause is clear and one side was put right, the administrator of the database lets the case go on. The relay then sends every revision again, beginning with the first. The vault confirms those that it has, and refuses again whatever contradicts it, so this cannot overwrite anything there:
+
+```sql
+UPDATE control.vault_cases SET stopped_at=NULL, stopped_code=NULL, tries=0, due_at=now()
+ WHERE case_id='<ID>' AND stopped_at IS NOT NULL;
+```
+
+Write down who let which case go on, when and why: this statement leaves no entry in an audit trail.
+
+**A case that has not stopped and still shows no evidence.** Its newest scope is not confirmed yet, and the relay goes on trying. Each try is on record before the vault is asked, and its answer afterwards. This shows the tries that brought no confirmation, also those that the vault was too busy to record itself:
+
+```sql
+SELECT r.asked_at, a.answered_at, request_id, r.operation, r.try, r.revision, a.result, a.code, a.custody_id
+  FROM control.vault_case_requests r LEFT JOIN control.vault_case_answers a USING (request_id)
+ WHERE r.case_id='<ID>' AND a.result IS DISTINCT FROM 'confirmed'
+ ORDER BY r.asked_at DESC LIMIT 20;
+```
+
+`lock_timeout` means that the vault was busy or is still verifying itself, `vault_unverified` that it cannot show that its records are intact and serves this organization nothing. With `call_ended`, `call_stopped` and `answer_unusable` nobody knows how far the vault came. The next try finds out. A try without a result is one during which the relay was stopped, one whose answer it could not write down because the database was away, or one that is still under way. The log line `evidence.vault_call` of that try may still have the code. A number that is missing under `try` belongs to a try that the relay could not prepare: nothing was asked, and it logs `evidence.scope_not_prepared` with the case and the place in the program. That is a mistake in the program or in the database, not at the vault. The case waits longer each time, and the others go on. While the vault does not listen at all, nothing is tried and nothing is written.
+
+**Releases whose end nobody knows.** The customer API tells the vault about each of them, in at most three tries. This shows the tries that did not reach their goal:
+
+```sql
+SELECT r.asked_at, r.access_id, r.attempt, r.try, r.statement_id, r.vault_id, s.result, s.code
+  FROM control.vault_statement_requests r LEFT JOIN control.vault_statements s USING (request_id)
+ WHERE s.request_id IS NULL OR s.code IS NOT NULL
+ ORDER BY r.asked_at DESC LIMIT 20;
+```
+
+`unsent` means that the vault certainly heard nothing, and the code says why. With `vault_unreachable` and `vault_busy` the number of the try comes again. Without a result nobody knows how the try ended. After the third try the API gives up, and the vault closes the release in its own ledger.
 
 ## Addresses that AgentForge uses itself
 
@@ -281,7 +351,8 @@ The page about [restoring](control-plane-restore.md#after-restoring-an-older-sta
 1. Before the relay starts, move the file with the anchors to a safe place and keep it. It is the only proof of the entries that are missing now. The relay begins a new file and reports `anchor_differs` with `lines_lost` once. With the former file in place it would report `entry_gone` and anchor nothing.
 2. Look at the staff: roles, suspensions and removed ways to sign in from after the backup are gone. Do again what is missing, starting with suspensions.
 3. Look at open support access, and end what should have ended.
-4. Write down who restored what, when and why, and close the finding with that note.
+4. Where a vault is connected, expect cases that [stop](#cases-on-which-the-evidence-vault-disagrees) with `vault_ahead`: the vault still has the scopes from after the backup. First make the same changes here again, in the same order, then let the cases go on. Where the content differs, the vault answers `scope_conflict`.
+5. Write down who restored what, when and why, and close the finding with that note.
 
 ## What is tested
 
@@ -293,7 +364,8 @@ The page about [restoring](control-plane-restore.md#after-restoring-an-older-sta
 - An emergency access of which nobody could be told, and the message that follows later (`support.test.ts`).
 - Changed, removed and cut entries, a file that was changed, shortened or cannot be written, and a crash at every step of copying a record (`worker.test.ts`).
 - Verification of an export without the database (`programs.test.ts`).
-- What the console says about the evidence vault in each state, with a made-up vault (`test/integration/vault.test.ts`, `test/administration/overview.test.ts`).
+- What the console says about the evidence vault in each state, and that nothing is read for an organization that it refuses, with a made-up vault (`test/integration/vault.test.ts`, `test/administration/overview.test.ts`).
 - An event that is set aside while the event stream is stopped, and released with the statement above (`test/integration/failure.ts`).
+- Every kind of disagreement with a made-up evidence vault, and going on after it (`test/integration/scopes.test.ts`).
 
 Not tested: more than one machine, a file for the anchors on another system, and a recovery by real people with a real key.

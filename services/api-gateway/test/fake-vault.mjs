@@ -9,6 +9,8 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
+  rmdirSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
@@ -63,6 +65,14 @@ const id = (prefix) => {
 };
 const utc = (at = Date.now()) => new Date(at).toISOString().replace(/\.?0+Z$/, "Z");
 
+// Its word for one organization. A test can name another one, or null for none. Like the real one it
+// keeps the time of the last verification when it has closed an organization.
+const word = (tenant_id, at) => {
+  const wanted = vault.words?.[tenant_id];
+  if (wanted !== undefined) return wanted;
+  if (existsSync(file("closed-" + tenant_id))) return "refusing";
+  return at === null ? "verifying" : "ready";
+};
 if (command === "status") {
   if (vault.status === "hangs") await delay(60_000);
   if (vault.status === "nonsense") print('{"state":"verifying"}\n');
@@ -83,10 +93,10 @@ if (command === "status") {
         turned_away: "0",
         tenants: Object.entries(vault.verified).map(([tenant_id, at]) => ({
           tenant_id,
-          state: at === null ? "verifying" : "ready",
+          ...(word(tenant_id, at) === null ? {} : { state: word(tenant_id, at) }),
           verified_at_utc: at === null ? null : utc(at),
           verification_custody_id: null,
-          verifying_again_since_utc: null,
+          verifying_again_since_utc: vault.again?.[tenant_id] ? utc(vault.again[tenant_id]) : null,
           ledger_entries: null,
           ledger_entries_since_verification: null,
           problem: null,
@@ -210,42 +220,83 @@ try {
   refuse("request_replayed", r);
 }
 if (existsSync(file("closed-" + r.tenant_id))) refuse("vault_unverified", r);
-if (behaviour.refuses) refuse(behaviour.refuses, r);
 if (behaviour.waits) await delay(behaviour.waits);
+if (behaviour.refuses) refuse(behaviour.refuses, r);
 
+// Whoever registers a scope is alone with them, as under the lock of the real one.
+const unlock = () => rmdirSync(file("lock"));
+for (let i = 0; r.operation === "case_scope.register"; i++)
+  try {
+    mkdirSync(file("lock"));
+    process.on("exit", unlock);
+    break;
+  } catch {
+    if (i === 200) refuse("lock_timeout", r);
+    await delay(10);
+  }
 const scopes = held("scopes.json", {});
+// All of it or nothing, also for somebody who reads at the same time.
+function keep() {
+  const text = JSON.stringify(scopes, (_, v) => (typeof v === "bigint" ? String(v) : v));
+  writeFileSync(file("scopes.new"), text);
+  renameSync(file("scopes.new"), file("scopes.json"));
+}
+function conflict(version, offered) {
+  const known = scopes[r.case_id];
+  known.conflict = id("cfl");
+  known.about = {
+    conflict_id: known.conflict,
+    scope_version: String(version),
+    registered_digest: known.versions.at(-1).digest,
+    offered_digest: offered,
+    recorded_at_utc: utc(),
+  };
+  keep();
+}
+const registered = (last) => ({
+  scope_version: String(last.version),
+  scope_digest: last.digest,
+  status: last.status,
+  registered_at_utc: utc(),
+});
 if (r.operation === "case_scope.register") {
   const said = decideRegistration(
     revive(scopes[r.case_id]),
     r.query.case_scope,
     r.query.resolution,
   );
+  if (said.action === "record_conflict") conflict(r.scope_version, r.scope_digest);
   if (said.action === "refuse" || said.action === "record_conflict")
     refuse(said.code, r, said.registered);
-  if (said.action === "append")
+  if (said.action === "append") {
     scopes[r.case_id] = {
       ...afterAppend(revive(scopes[r.case_id]), r.query.case_scope, r.query.resolution),
       terms: r.query.case_scope.scope,
     };
-  writeFileSync(
-    file("scopes.json"),
-    JSON.stringify(scopes, (_, v) => (typeof v === "bigint" ? String(v) : v)),
-  );
-  const last = scopes[r.case_id].versions.at(-1);
+    keep();
+  }
   print(
     answer(r, {
-      custody_id: record("scope_registered", r),
+      custody_id: said.action === "append" ? record("scope_registered", r) : null,
       result: {
         appended: said.action === "append",
-        registered: {
-          scope_version: String(last.version),
-          scope_digest: last.digest,
-          status: last.status,
-          registered_at_utc: utc(),
-        },
+        registered: registered(scopes[r.case_id].versions.at(-1)),
       },
+      ...behaviour.instead,
     }),
   );
+  if (behaviour.breaks === "dies") {
+    unlock();
+    process.kill(process.pid, "SIGKILL");
+  }
+  process.exit(behaviour.ends ?? 0);
+}
+if (r.operation === "case_scope.get") {
+  const known = scopes[r.case_id];
+  if (!known || known.tenant !== r.tenant_id) refuse("case_not_registered", r);
+  const open_conflict = known.conflict === null ? null : known.about,
+    last = registered(known.versions.at(-1));
+  print(answer(r, { result: { registered: last, superseded: [], open_conflict } }));
   process.exit(0);
 }
 function revive(state) {
@@ -285,6 +336,7 @@ const scope = checkReadScope(
   r.scope_digest,
   r.purpose,
 );
+if (scope.recordConflict) conflict(r.scope_version, r.scope_digest);
 if (scope.code) refuse(scope.code, r, scope.registered);
 if (ledger().some((e) => e.access_id === r.access_id && e.attempt === r.attempt))
   refuse("request_replayed", r);

@@ -1,0 +1,797 @@
+// The evidence store hears of every scope of every case, in order, and only what it has confirmed counts.
+// The vault is made up (test/fake-vault.mjs) and compares scopes with the reference rules of the contract.
+// The relay looks at the cases of everybody, so this has a database to itself.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test, { type TestContext } from "node:test";
+import { external, internal, uuid } from "../../src/common/ids";
+import { migrate } from "../../src/db/migrate";
+import { pool, scoped } from "../../src/db/transaction";
+import { EvidenceVault } from "../../src/vault/client";
+import type { Json } from "../../src/vault/document";
+import { Registrations } from "../../src/vault/registrations";
+import { fakeVault, type Behaviour, type FakeVault, type HeldCase } from "../vault";
+import { sink } from "../fixtures";
+import { database, move } from "./database";
+import { killed, leaving } from "./lost";
+import { uncounted } from "./plans";
+import { cfg, owner, setup, waitFor, worker, type Answer, type Setup } from "./setup";
+import { source } from "./synthetic-evidence";
+const said = (a: Answer) => [a.status, a.code];
+const silent = [503, "evidence.store_unavailable"];
+const scope = { purpose: "exercise", source_ids: [source] };
+const other = "sha256:" + "1".repeat(64);
+const example = JSON.parse(
+  readFileSync(
+    "../../packages/contracts/fixtures/evidence/envelope/valid/process.envelope.json",
+    "utf8",
+  ),
+) as { [member: string]: Json };
+const limits = { call: 2000, place: 500 };
+interface Row {
+  readonly vault_id: string | null;
+  readonly compared: boolean;
+  readonly due: boolean;
+  readonly tries: number;
+  readonly stopped_code: string | null;
+  readonly registered_revision: number | null;
+  readonly scope_revision: number;
+}
+// A question to the store, and its answer. No result: nobody could write down what came back.
+interface Told {
+  readonly request_id: string;
+  readonly operation: string;
+  readonly try: number;
+  readonly revision: number;
+  readonly result: string | null;
+  readonly code: string | null;
+  readonly held_version: string | null;
+  readonly conflict_id: string | null;
+  readonly custody_id: string | null;
+}
+async function started(t: TestContext) {
+  const { name, drop } = await database();
+  move(name);
+  const admin = pool(owner);
+  await migrate(admin);
+  await admin.end();
+  const v = fakeVault();
+  v.change({ limit: 1 });
+  const f = await setup({ evidence: v.connection, evidenceLimits: limits });
+  const ends: (() => Promise<unknown>)[] = [];
+  t.after(async () => {
+    await Promise.all(ends.map((end) => end()));
+    await f.close();
+    v.end();
+    await drop();
+  });
+  t.afterEach(() => v.behave());
+  // One relay process, as far as this is concerned. Its statements are looked at like those of the API.
+  async function relay(at: FakeVault = v, db = pool(worker)) {
+    const lines: string[] = [],
+      log = sink((line) => void lines.push(line)),
+      store = new EvidenceVault(at.relay, log, limits);
+    ends.push(() => db.end());
+    await store.look();
+    const r = new Registrations(db, worker, store, at.relay.signer.service, log);
+    async function settle() {
+      let n = 0;
+      while (await r.step()) assert.ok(++n < 200, "It does not come to an end");
+      return n;
+    }
+    return { r, store, lines, settle };
+  }
+  return { v, f, relay, name };
+}
+// An organization with a case, opened and changed through the API as people do it.
+async function office(f: Setup, v: FakeVault) {
+  const owner = await f.person("Ama Mensah"),
+    org = await f.seeded(owner),
+    admin = await f.join(org, await f.person("Yaw Darko"), "security_admin"),
+    lead = await f.join(org, await f.person("Efua Owusu"), "member"),
+    body = { title: "Unexpected sign-ins", scope };
+  const made = await admin.as("POST", org.url + "/cases", { body });
+  assert.equal(made.status, 201, JSON.stringify(made.json));
+  const case_id = made.json.id as string,
+    url = `${org.url}/cases/${case_id}`,
+    tenant_id = external("tnt", org.tenant),
+    evidence_id = external("evd"),
+    id = internal("case", case_id)!;
+  const role = { body: { role: "case_lead" } };
+  assert.equal((await admin.as("PUT", `${url}/members/${lead.wire}`, role)).status, 200);
+  v.hold(tenant_id, { ...example, tenant_id, evidence_id });
+  v.verify(tenant_id);
+  await f.app.get(EvidenceVault).look();
+  let revision = 1;
+  const ok = async (answer: Promise<Answer>) => {
+    const a = await answer;
+    assert.equal(a.status, 200, JSON.stringify(a.json));
+    revision++;
+  };
+  const move = (to: "close" | "reopen") => () =>
+    ok(lead.as("POST", url + "/" + to, { body: { reason: "Synthetic" } }));
+  return {
+    ...{ org, lead, url, case_id, id, tenant_id, evidence_id },
+    see: (source_ids: string[]) =>
+      ok(
+        lead.as("PUT", url + "/scope", {
+          body: { ...scope, source_ids, reason: "Synthetic" },
+          revision,
+        }),
+      ),
+    close: move("close"),
+    reopen: move("reopen"),
+    read: () => lead.as("GET", url + "/evidence"),
+    confirmed: async () => (await lead.as("GET", url)).json.scope_confirmed as boolean,
+    async row() {
+      const [row] = await f.beyond(
+        `SELECT v.vault_id,v.compared_at IS NOT NULL AS compared,v.due_at<=now() AS due,v.tries,
+ v.stopped_code,c.registered_revision,c.scope_revision FROM control.vault_cases v
+ JOIN control.cases c ON c.id=v.case_id WHERE c.id=$1`,
+        [id],
+      );
+      return row as Row;
+    },
+    async told() {
+      const [row] = await f.beyond(
+        `SELECT coalesce(json_agg(told ORDER BY asked_at),'[]') AS all FROM (
+ SELECT r.request_id,r.operation,r.try,r.revision,r.asked_at,a.result,a.code,a.held_version,
+ a.conflict_id,a.custody_id FROM control.vault_case_requests r
+ LEFT JOIN control.vault_case_answers a USING (request_id) WHERE r.case_id=$1) told`,
+        [id],
+      );
+      return row!.all as Told[];
+    },
+    due: () =>
+      f.beyond("UPDATE control.vault_cases SET due_at=now()-interval '1 second' WHERE case_id=$1", [
+        id,
+      ]),
+    held: () => v.scopes()[case_id],
+    // What the vault holds, one word for each revision.
+    versions: () => (v.scopes()[case_id]?.versions ?? []).map((e) => e.version + " " + e.status),
+    registrations: () =>
+      v.ledger().filter((e) => e.phase === "scope_registered" && e.case_id === case_id),
+    asked: () => v.received().filter((r) => r.request.case_id === case_id),
+  };
+}
+type Office = Awaited<ReturnType<typeof office>>;
+const tried = (told: readonly Told[]) => told.map((r) => [r.try, r.result, r.code, r.custody_id]);
+const accesses = (f: Setup, q: Office) =>
+  scoped(f.db, cfg, { tenant: q.org.tenant }, async (tx) => {
+    const { rows } = await tx.query<{ outcome: string; code: string | null }>(
+      `SELECT o.outcome,o.code FROM control.evidence_access_outcomes o
+ JOIN control.evidence_access_records r USING (access_id,attempt) ORDER BY r.requested_at`,
+    );
+    return rows.map((r) => `${r.outcome} ${r.code}`);
+  });
+
+test("the evidence store hears of every scope", async (t) => {
+  const { v, f, relay, name } = await started(t);
+  const one = await relay();
+
+  await t.test("a case shows nothing until the store has confirmed its scope", async () => {
+    const q = await office(f, v);
+    assert.deepEqual(said(await q.read()), silent);
+    assert.deepEqual(await accesses(f, q), ["refused scope_unconfirmed"]);
+    assert.deepEqual([q.asked().length, await q.confirmed()], [0, false]);
+    assert.equal(await one.settle(), 1);
+    assert.deepEqual([q.versions(), await q.confirmed()], [["1 open"], true]);
+    const a = await q.read();
+    assert.deepEqual([a.status, a.json.data[0].evidence_id], [200, q.evidence_id]);
+    // The relay speaks for itself, and names the decision that had allowed the change.
+    const [entry, ...more] = q.registrations();
+    assert.deepEqual(more, []);
+    assert.deepEqual(
+      [entry!.service_id, entry!.principal],
+      [
+        v.relay.signer.service,
+        { ...entry!.principal, type: "service", id: v.relay.signer.service },
+      ],
+    );
+    const created = (await f.trail(q.org)).find((e) => e.action === "case.created")!;
+    assert.equal(entry!.decision_id, created.decision_id);
+    assert.deepEqual(
+      (await q.told()).map((r) => [
+        r.operation,
+        r.revision,
+        r.result,
+        r.held_version,
+        r.custody_id,
+      ]),
+      [["case_scope.register", 1, "confirmed", "1", entry!.custody_id]],
+    );
+    // Then there is nothing to do.
+    assert.equal(await one.settle(), 0);
+  });
+  await t.test("every change arrives, in order, also when the store was away", async () => {
+    const q = await office(f, v);
+    await one.settle();
+    v.change({ serves: "reads" });
+    await one.store.look();
+    await q.see([source, "second"]);
+    await q.see([source]);
+    await q.close();
+    await q.reopen();
+    await q.close();
+    // No try is used up while nobody listens.
+    assert.equal(await one.settle(), 0);
+    assert.deepEqual([(await q.row()).tries, q.versions().length], [0, 1]);
+    // One's own record of who saw what stays closed as well, until both sides agree again.
+    assert.deepEqual(said(await q.lead.as("GET", q.url + "/custody")), silent);
+    v.change({ serves: "reads_and_statements" });
+    await one.store.look();
+    assert.equal(await one.settle(), 5);
+    // Closed, never revoked: nothing could follow that.
+    assert.deepEqual(q.versions(), [
+      "1 open",
+      "2 open",
+      "3 open",
+      "4 closed",
+      "5 open",
+      "6 closed",
+    ]);
+    assert.equal(await q.confirmed(), true);
+    assert.equal((await q.lead.as("GET", q.url + "/custody")).status, 200);
+    assert.deepEqual(said(await q.read()), [409, "resource.conflict"]);
+    assert.deepEqual(
+      (await q.told()).map((r) => r.held_version),
+      ["1", "2", "3", "4", "5", "6"],
+    );
+  });
+  await t.test("the scope becomes narrower while somebody reads", async () => {
+    const q = await office(f, v);
+    await q.see([source, "second"]);
+    await one.settle();
+    v.behave({ about: '"evidence.list"', waits: 1000 });
+    const n = q.asked().length,
+      pending = q.read();
+    await waitFor(async () => q.asked().length > n, 5000);
+    await q.see(["second"]);
+    await one.settle();
+    assert.equal(await q.confirmed(), true);
+    // The store may have released it under either scope. It is not shown.
+    const a = await pending;
+    assert.deepEqual(said(a), silent);
+    assert.ok(!JSON.stringify(a.json).includes(q.evidence_id));
+    assert.match((await accesses(f, q)).at(-1)!, /^refused (scope_changed|scope_stale)$/);
+    v.behave();
+    // What is no longer in the scope is not there.
+    const now = await q.read();
+    assert.deepEqual([now.status, now.json.data], [200, []]);
+  });
+
+  await t.test("the store said yes and nobody heard it", async () => {
+    const q = await office(f, v);
+    v.behave({ breaks: "dies" });
+    assert.equal(await one.settle(), 1);
+    v.behave();
+    assert.deepEqual([q.versions(), await q.confirmed()], [["1 open"], false]);
+    const { tries, due, stopped_code } = await q.row();
+    assert.deepEqual([tries, due, stopped_code], [1, false, null]);
+    const lost = [1, "failed", "call_ended", null];
+    assert.deepEqual(tried(await q.told()), [lost]);
+    // Not at once again. Then the store recognizes what it has.
+    assert.equal(await one.settle(), 0);
+    await q.due();
+    assert.equal(await one.settle(), 1);
+    assert.deepEqual([q.versions(), q.registrations().length], [["1 open"], 1]);
+    assert.equal(await q.confirmed(), true);
+    assert.deepEqual(tried(await q.told()), [lost, [2, "confirmed", null, null]]);
+    assert.equal((await q.row()).tries, 0);
+  });
+  await t.test("the relay is killed between the yes of the store and its own record", async (t) => {
+    const q = await office(f, v);
+    v.behave({ about: q.tenant_id, waits: 1000 });
+    await killed(t, "scopes", name, v.relay, () => q.asked().length > 0);
+    // The client of the store may go on by itself. Nobody is left to hear its answer.
+    await waitFor(async () => q.versions().length > 0, 10000);
+    assert.equal(await q.confirmed(), false);
+    v.behave();
+    // Another relay waits until the first one has certainly given up, and then goes on.
+    assert.equal(await one.settle(), 0);
+    await q.due();
+    assert.equal(await one.settle(), 1);
+    assert.deepEqual([q.versions(), await q.confirmed()], [["1 open"], true]);
+    assert.equal(q.registrations().length, 1);
+    // Nobody could write down how the first try ended.
+    assert.deepEqual(tried(await q.told()), [
+      [1, null, null, null],
+      [2, "confirmed", null, null],
+    ]);
+  });
+  await t.test("a question stays on record when nobody can write its answer down", async (t) => {
+    const remote = leaving(worker, f.beyond),
+      two = await relay(v, remote.db);
+    for (const operation of ["case_scope.register", "case_scope.get"])
+      for (const lost of ["relay", "database"]) {
+        const q = await office(f, v),
+          what = `${operation}, the ${lost} is gone`,
+          compares = operation === "case_scope.get";
+        if (compares) {
+          await one.settle();
+          await q.due();
+        }
+        const before = (await q.told()).length,
+          asked = q.asked().length,
+          arrived = () => q.asked().length > asked;
+        // The store keeps no record of this refusal, so the question here is all that is left of it.
+        v.behave({ about: q.tenant_id, waits: 1000, refuses: "lock_timeout" });
+        if (lost === "relay") await killed(t, "scopes", name, v.relay, arrived);
+        else {
+          const step = assert.rejects(two.r.step(), { code: "dependency.unavailable" }, what);
+          await waitFor(async () => arrived(), 5000);
+          await remote.away();
+          await step;
+          remote.back();
+        }
+        v.behave();
+        const [question, ...more] = (await q.told()).slice(before);
+        assert.deepEqual(more, [], what);
+        assert.deepEqual(
+          [question!.operation, question!.try, question!.revision, question!.result],
+          [operation, 1, 1, null],
+          what,
+        );
+        const { access_id } = q.asked().at(-1)!.request;
+        assert.equal(external("acc", question!.request_id), access_id, what);
+        assert.ok(!v.ledger().some((e) => e.access_id === access_id), what);
+        assert.equal(await q.confirmed(), compares, what);
+        // The next try works, and says nothing about the one before.
+        await q.due();
+        assert.equal(await one.settle(), 1, what);
+        assert.equal(await q.confirmed(), true, what);
+        const custody_id = compares ? null : q.registrations()[0]!.custody_id;
+        assert.deepEqual(
+          tried((await q.told()).slice(before)),
+          [
+            [1, null, null, null],
+            [2, "confirmed", null, custody_id],
+          ],
+          what,
+        );
+      }
+  });
+  await t.test("nothing is asked that cannot be written down first", async (t) => {
+    const q = await office(f, v),
+      root = uncounted(pool(owner)),
+      lines = one.lines.length;
+    t.after(() => root.end());
+    const rule = "ALTER POLICY asking ON control.vault_case_requests WITH CHECK ";
+    await root.query(rule + "(false)");
+    try {
+      assert.equal(await one.settle(), 1);
+    } finally {
+      await root.query(rule + "(tenant_id=control.scope())");
+    }
+    assert.deepEqual([q.asked(), await q.told(), await q.confirmed()], [[], [], false]);
+    const [line] = one.lines.slice(lines).filter((l) => l.includes("evidence.scope_not_prepared"));
+    assert.equal(JSON.parse(line!).case_id, q.case_id);
+    await q.due();
+    assert.equal(await one.settle(), 1);
+    assert.deepEqual([(await q.told()).length, await q.confirmed()], [1, true]);
+  });
+  await t.test("two relays at once register everything once", async () => {
+    const two = await relay(),
+      cases: Office[] = [];
+    for (let i = 0; i < 4; i++) {
+      const q = await office(f, v);
+      await q.see([source, "second"]);
+      cases.push(q);
+    }
+    await two.settle();
+    for (const q of cases) await q.see([source]);
+    await Promise.all([one.settle(), two.settle()]);
+    // Each may have stopped looking while the other one was at work.
+    await one.settle();
+    for (const q of cases) {
+      assert.deepEqual(q.versions(), ["1 open", "2 open", "3 open"]);
+      assert.deepEqual([q.registrations().length, await q.confirmed()], [3, true]);
+      assert.equal((await q.row()).stopped_code, null);
+    }
+  });
+
+  await t.test("a try that failed is on record, and made again, later each time", async () => {
+    const q = await office(f, v);
+    let tries = 0;
+    const failures: [Behaviour, string][] = [
+      // The vault keeps no record of the first one.
+      [{ refuses: "lock_timeout" }, "lock_timeout"],
+      [{ refuses: "limit_exceeded" }, "limit_exceeded"],
+      [{ refuses: "request_invalid" }, "request_invalid"],
+      [{ refuses: "from_the_future" }, "unregistered_code"],
+      [{ instead: { access_id: external("acc") } }, "answer_unusable"],
+      [{ exits: 2 }, "vault_unreachable"],
+      [{ hangs: true }, "call_stopped"],
+    ];
+    for (const [behaviour, code] of failures) {
+      v.behave({ about: q.tenant_id, ...behaviour });
+      await q.due();
+      assert.equal(await one.settle(), 1, JSON.stringify(behaviour));
+      const row = await q.row();
+      assert.deepEqual(
+        [row.tries, row.due, row.stopped_code, row.registered_revision],
+        [++tries, false, null, null],
+        JSON.stringify(behaviour),
+      );
+      const last = (await q.told()).at(-1)!;
+      assert.deepEqual(
+        [last.operation, last.try, last.result, last.code, last.held_version],
+        ["case_scope.register", tries, "failed", code, null],
+      );
+      // Both sides know the request by the same name, and ours names the record that the vault made of
+      // its refusal.
+      const { access_id } = q.asked().at(-1)!.request,
+        theirs = v.ledger().find((e) => e.access_id === access_id && e.phase === "release_refused");
+      assert.equal(external("acc", last.request_id), access_id, code);
+      assert.equal(last.custody_id, theirs?.custody_id ?? null, code);
+    }
+    const all = await q.told();
+    assert.equal(all.length, failures.length);
+    assert.deepEqual([all[0]!.custody_id, typeof all[1]!.custody_id], [null, "string"]);
+    assert.deepEqual(said(await q.read()), silent);
+    v.behave();
+    // A change does not wait for the end of the pause.
+    await q.see([source, "second"]);
+    assert.equal(await one.settle(), 2);
+    assert.equal(await q.confirmed(), true);
+    assert.deepEqual(tried((await q.told()).slice(tries)), [
+      [tries + 1, "confirmed", null, null],
+      [1, "confirmed", null, q.registrations().at(-1)!.custody_id],
+    ]);
+    // So is a comparison that was refused. It takes nothing back.
+    v.behave({ about: q.tenant_id, refuses: "lock_timeout" });
+    await q.due();
+    assert.equal(await one.settle(), 1);
+    const last = (await q.told()).at(-1)!;
+    assert.deepEqual(
+      [last.operation, last.try, last.result, last.code],
+      ["case_scope.get", 1, "failed", "lock_timeout"],
+    );
+    assert.equal(await q.confirmed(), true);
+    // The next one works. That it found nothing new is on record as well.
+    v.behave();
+    await q.due();
+    const n = (await q.told()).length;
+    assert.equal(await one.settle(), 1);
+    assert.deepEqual(tried((await q.told()).slice(n)), [[2, "confirmed", null, null]]);
+    assert.equal((await q.row()).tries, 0);
+  });
+  await t.test("an answer is on record, also when the case was stopped meanwhile", async () => {
+    for (const refuses of ["lock_timeout", undefined]) {
+      const q = await office(f, v),
+        { late } = one.r.metrics;
+      v.behave({ about: q.tenant_id, waits: 1000, ...(refuses && { refuses }) });
+      const pending = one.settle();
+      await waitFor(async () => q.asked().length > 0, 5000);
+      await f.beyond(
+        "UPDATE control.vault_cases SET stopped_at=now(),stopped_code='drill' WHERE case_id=$1",
+        [q.id],
+      );
+      await pending;
+      assert.equal(one.r.metrics.late, late + 1);
+      const custody_id = q.registrations()[0]?.custody_id ?? null;
+      assert.deepEqual(tried(await q.told()), [
+        refuses ? [1, "failed", refuses, null] : [1, "confirmed", null, custody_id],
+      ]);
+      assert.equal(custody_id === null, !!refuses);
+      // It is on record, and changes nothing.
+      const { stopped_code, registered_revision } = await q.row();
+      assert.deepEqual([stopped_code, registered_revision], ["drill", null]);
+    }
+  });
+  await t.test("a case that cannot be prepared waits, and holds up nobody else's", async (t) => {
+    const bad = await office(f, v),
+      q = await office(f, v);
+    await one.settle();
+    // A test before this one makes the same relay log such a line as well.
+    const earlier = one.lines.length;
+    // Nothing that people can do leads here: the case names a revision of its scope that is not there.
+    const newest = (n: number) =>
+      f.beyond("UPDATE control.cases SET scope_revision=$2 WHERE id=$1", [bad.id, n]);
+    // Also when this test fails, so that the next one finds every case in order.
+    t.after(async () => {
+      await newest(1);
+      await bad.due();
+      await one.settle();
+    });
+    await newest(2);
+    const asked = [bad.asked().length, q.asked().length] as const;
+    // On a slow machine its next turn can come before the others are through. So this counts its tries
+    // and looks at how long it has to wait after the last one, by the clock of the database.
+    const clock = async () => (await f.beyond("SELECT now()::text AS at"))[0]!.at as string;
+    const waits = async (since: string) => {
+      const [row] = await f.beyond(
+        `SELECT v.tries,v.stopped_code,c.registered_revision AS confirmed,v.due_at BETWEEN
+ $2::timestamptz+0.75*least(power(2,tries),$3)*interval '1 second'
+ AND now()+least(power(2,tries),$3)*interval '1 second' AS fits
+ FROM control.vault_cases v JOIN control.cases c ON c.id=v.case_id WHERE c.id=$1`,
+        [bad.id, since, worker.retryCap],
+      );
+      const { tries, stopped_code, confirmed, fits } = row!;
+      assert.deepEqual([fits, stopped_code, confirmed], [true, null, 1], JSON.stringify(row));
+      return tries as number;
+    };
+    // Its turn comes before the other one's, first when a relay starts and compares everything.
+    const next = await relay();
+    let since = await clock();
+    await next.settle();
+    const tries = await waits(since);
+    assert.ok(tries >= 1);
+    assert.equal(next.r.metrics.failed, tries);
+    assert.deepEqual([bad.asked().length, q.asked().length], [asked[0], asked[1] + 1]);
+    // Then when both have something to do. One step for each: after its turn it is behind the other one.
+    const { failed } = one.r.metrics;
+    await bad.due();
+    await q.see([source, "second"]);
+    since = await clock();
+    assert.equal(await one.r.step(), true);
+    assert.deepEqual([one.r.metrics.failed, await q.confirmed()], [failed + 1, false]);
+    assert.equal(await waits(since), tries + 1);
+    assert.equal(await one.r.step(), true);
+    assert.deepEqual([q.versions(), await q.confirmed()], [["1 open", "2 open"], true]);
+    assert.deepEqual([one.r.metrics.failed, bad.asked().length], [failed + 1, asked[0]]);
+    // The log names it each time. The store was not asked, so there is no question on record.
+    const named = (lines: readonly string[]) =>
+      lines
+        .filter((l) => l.includes("evidence.scope_not_prepared"))
+        .map((l) => JSON.parse(l))
+        .map((l) => [l.case_id, l.error]);
+    assert.deepEqual(named(next.lines), Array(tries).fill([bad.case_id, "TypeError"]));
+    assert.deepEqual(named(one.lines.slice(earlier)), [[bad.case_id, "TypeError"]]);
+    assert.equal((await bad.told()).length, 1);
+    // Once it can be prepared again, everything goes on by itself.
+    await newest(1);
+    await bad.due();
+    assert.equal(await one.settle(), 1);
+    assert.deepEqual([await bad.confirmed(), (await bad.row()).tries], [true, 0]);
+  });
+  await t.test("both sides are compared at the start and once a day", async () => {
+    const q = await office(f, v);
+    await one.settle();
+    const [{ n }] = (await f.beyond(
+      "SELECT count(*)::int AS n FROM control.vault_cases WHERE stopped_at IS NULL",
+    )) as [{ n: number }];
+    const next = await relay(),
+      before = v.received().length,
+      told = (await q.told()).length;
+    assert.equal(await next.settle(), n);
+    const asked = v.received().slice(before);
+    assert.deepEqual([...new Set(asked.map((r) => r.request.operation))], ["case_scope.get"]);
+    assert.equal(new Set(asked.map((r) => r.request.case_id)).size, n);
+    assert.deepEqual(next.r.metrics, { confirmed: 0, compared: n, stopped: 0, failed: 0, late: 0 });
+    // Each question is on record, also when it brought nothing new. It is not asked again.
+    const [compared, ...more] = (await q.told()).slice(told);
+    assert.deepEqual([compared!.operation, compared!.result], ["case_scope.get", "confirmed"]);
+    assert.deepEqual([more, await next.settle()], [[], 0]);
+    const [{ hours }] = (await f.beyond(
+      `SELECT round(extract(epoch FROM due_at-compared_at)/3600)::int AS hours
+ FROM control.vault_cases WHERE case_id=$1`,
+      [q.id],
+    )) as [{ hours: number }];
+    assert.equal(hours, 24);
+    await q.due();
+    assert.equal(await next.settle(), 1);
+  });
+
+  await t.test("when the two sides disagree, the case stops until a person decides", async () => {
+    const version = (n: number, digest = other): HeldCase["versions"][number] => ({
+      ...{ version: String(n), digest, status: "open", purpose: "exercise", resolution: "null" },
+    });
+    const conflict_id = external("acc").replace("acc", "cfl");
+    const kinds: [string, (held: HeldCase) => HeldCase | undefined, string, boolean?][] = [
+      // The last column: whether the scope changes here before the relay asks.
+      ["ahead", (h) => ({ ...h, versions: [...h.versions, version(3)] }), "vault_ahead"],
+      ["behind", (h) => ({ ...h, versions: h.versions.slice(0, 1) }), "vault_behind"],
+      ["digest", (h) => ({ ...h, versions: [version(1), version(2)] }), "scope_digest_differs"],
+      ["forgotten", () => undefined, "case_not_registered"],
+      ["somebody else's", (h) => ({ ...h, tenant: external("tnt") }), "case_not_registered"],
+      ["somebody else's", (h) => ({ ...h, tenant: external("tnt") }), "not_found", true],
+      [
+        "gap",
+        (h) => ({ ...h, versions: h.versions.slice(0, 1) }),
+        "scope_version_unregistered",
+        true,
+      ],
+      ["skipped", (h) => ({ ...h, versions: [...h.versions, version(4)] }), "scope_stale", true],
+      [
+        "other next",
+        (h) => ({ ...h, versions: [...h.versions, version(3)] }),
+        "scope_conflict",
+        true,
+      ],
+      [
+        "revoked",
+        (h) => ({ ...h, versions: [h.versions[0]!, { ...h.versions[1]!, status: "revoked" }] }),
+        "scope_revoked",
+        true,
+      ],
+      [
+        "conflict",
+        (h) => ({
+          ...h,
+          conflict: conflict_id,
+          about: {
+            conflict_id,
+            scope_version: "2",
+            registered_digest: h.versions[1]!.digest,
+            offered_digest: other,
+            recorded_at_utc: "2026-01-01T00:00:00Z",
+          },
+        }),
+        "scope_conflict",
+      ],
+    ];
+    for (const [kind, change, code, changes] of kinds) {
+      const q = await office(f, v),
+        what = `${kind} ${code}`;
+      await q.see([source, "second"]);
+      await one.settle();
+      assert.equal((await q.read()).status, 200, what);
+      const before = q.held()!;
+      v.tamper((all) => {
+        const now = change(before);
+        if (now) all[q.case_id] = now;
+        else delete all[q.case_id];
+      });
+      if (changes) await q.see([source]);
+      else await q.due();
+      const lines = one.lines.length;
+      assert.equal(await one.settle(), 1, what);
+      const row = await q.row();
+      assert.deepEqual([row.stopped_code, row.registered_revision], [code, null], what);
+      const last = (await q.told()).at(-1)!;
+      assert.deepEqual([last.result, last.code], ["differs", code], what);
+      assert.equal(last.conflict_id, kind === "conflict" ? conflict_id : null);
+      const alert = one.lines.slice(lines).find((l) => /security\.evidence_scope_differs/.test(l));
+      assert.ok(alert && JSON.parse(alert).case_id === q.case_id, what);
+      // Nobody asks the store for this case any more, neither for evidence nor with another scope.
+      const n = q.asked().length;
+      assert.deepEqual(said(await q.read()), silent, what);
+      assert.equal(await q.confirmed(), false);
+      await q.close();
+      assert.equal(await one.settle(), 0, what);
+      // A relay that starts anew does not begin again by itself either.
+      assert.equal(q.asked().length, n, what);
+      // A person has put it right at the store and says so here. Then everything goes on from there.
+      v.tamper((all) => void (all[q.case_id] = before));
+      await f.beyond(
+        "UPDATE control.vault_cases SET stopped_at=NULL,stopped_code=NULL,tries=0,due_at=now() WHERE case_id=$1 AND stopped_at IS NOT NULL",
+        [q.id],
+      );
+      await one.settle();
+      assert.equal(await q.confirmed(), true, what);
+      assert.equal(q.versions().at(-1), `${changes ? 4 : 3} closed`, what);
+    }
+    const again = await relay();
+    await again.settle();
+    assert.equal(again.r.metrics.stopped, 0);
+  });
+  await t.test("a difference that is found while somebody reads", async () => {
+    const q = await office(f, v);
+    await one.settle();
+    v.behave({ about: '"evidence.list"', waits: 1000 });
+    const n = q.asked().length,
+      pending = q.read();
+    await waitFor(async () => q.asked().length > n, 5000);
+    const before = q.held()!;
+    // Somebody stops the case, and the store still answers under the scope that this read named.
+    await f.beyond(
+      "UPDATE control.vault_cases SET stopped_at=now(),stopped_code='drill' WHERE case_id=$1",
+      [q.id],
+    );
+    await f.beyond("UPDATE control.cases SET registered_revision=NULL WHERE id=$1", [q.id]);
+    const a = await pending;
+    assert.deepEqual(said(a), silent);
+    assert.ok(!JSON.stringify(a.json).includes(q.evidence_id));
+    assert.equal((await accesses(f, q)).at(-1), "refused scope_unconfirmed");
+    assert.deepEqual(q.held(), before);
+  });
+
+  await t.test("another store hears everything from the start", async (t) => {
+    const second = fakeVault();
+    t.after(() => second.end());
+    second.change({ limit: 1 });
+    const q = await office(f, v);
+    await q.see([source, "second"]);
+    await one.settle();
+    const moved = await relay(second);
+    await moved.settle();
+    const row = await q.row();
+    assert.deepEqual(
+      [row.vault_id, row.registered_revision, row.stopped_code],
+      [second.connection.vault, 2, null],
+    );
+    assert.deepEqual(
+      second.scopes()[q.case_id]!.versions.map((e) => e.version),
+      ["1", "2"],
+    );
+    // Whoever still talks to the first one does not undo that.
+    assert.equal(q.versions().length, 2);
+  });
+
+  await t.test("what the database refuses to the relay and to the API", async (t) => {
+    const q = await office(f, v),
+      p = await office(f, v);
+    // With the rights of the relay, but these statements are not its own: it never sends them.
+    const db = uncounted(pool(worker));
+    t.after(() => db.end());
+    const by =
+      (who: typeof db, tenant: string | undefined) =>
+      (text: string, values: unknown[] = []) =>
+        scoped(who, cfg, tenant ? { tenant } : {}, (tx) => tx.query(text, values));
+    const mine = by(db, q.org.tenant),
+      api = by(f.db, q.org.tenant);
+    const refused = (as: typeof mine, text: string, values: unknown[] = []) =>
+      assert.rejects(as(text, values), { code: "42501" }, text);
+    const confirm = "UPDATE control.cases SET registered_revision=1 WHERE id=$1";
+    // Without an answer of the store there is no confirmation, whatever the relay believes.
+    await refused(mine, confirm, [q.id]);
+    const question = `INSERT INTO control.vault_case_requests (request_id,tenant_id,case_id,vault_id,
+ operation,try,revision,digest) VALUES ($1,$2,$3,$4,'case_scope.register',1,1,$5)`;
+    const answer = `INSERT INTO control.vault_case_answers (request_id,tenant_id,case_id,vault_id,result,
+ held_version,held_digest) VALUES ($1,$2,$3,$4,'confirmed','1',$5)`;
+    const request = uuid(),
+      about = (o: Office, vault = "another") => [request, o.org.tenant, o.id, vault, other];
+    // An answer needs its question, asked about the same case at the same store.
+    const unasked = { code: "23503" };
+    await assert.rejects(mine(answer, about(q)), unasked);
+    await mine(question, about(q));
+    await assert.rejects(mine(answer, about(q, "third")), unasked);
+    await mine(answer, about(q));
+    await refused(mine, confirm, [q.id]);
+    for (const text of [question, answer]) await refused(mine, text, about(p));
+    // It sees one organization at a time, and of a case nothing that people wrote.
+    assert.equal((await mine("SELECT id FROM control.cases")).rowCount, 1);
+    assert.equal((await mine("SELECT revision FROM control.case_scopes")).rowCount, 1);
+    assert.equal((await mine("UPDATE control.vault_cases SET tries=0")).rowCount, 1);
+    const nobody = by(db, undefined);
+    for (const table of ["cases", "case_scopes", "vault_case_answers"])
+      assert.equal((await nobody("SELECT tenant_id FROM control." + table)).rowCount, 0, table);
+    for (const text of [
+      "SELECT title FROM control.cases",
+      "SELECT description FROM control.cases",
+      "SELECT reason FROM control.case_scopes",
+      "SELECT changed_by FROM control.case_scopes",
+      "UPDATE control.cases SET scope_revision=2",
+      "UPDATE control.case_scopes SET status='open'",
+      "INSERT INTO control.vault_cases (case_id,tenant_id) SELECT case_id,tenant_id FROM control.vault_cases",
+      "DELETE FROM control.vault_cases",
+      "UPDATE control.vault_case_answers SET result='confirmed'",
+      "DELETE FROM control.vault_case_answers",
+      // Not even what it has asked itself, nor when that was.
+      "SELECT 1 FROM control.vault_case_requests",
+      "UPDATE control.vault_case_requests SET try=2",
+      "DELETE FROM control.vault_case_requests",
+      "INSERT INTO control.vault_case_requests (asked_at) VALUES (now())",
+    ])
+      await refused(mine, text);
+    // The API says that there is something to do. How that went is not its business.
+    for (const text of [
+      confirm.replace("$1", "id"),
+      "SELECT stopped_code FROM control.vault_cases",
+      "UPDATE control.vault_cases SET tries=0",
+      "UPDATE control.vault_cases SET stopped_at=NULL,stopped_code=NULL",
+      "DELETE FROM control.vault_cases",
+      "SELECT 1 FROM control.vault_case_answers",
+      "INSERT INTO control.vault_case_answers (request_id) VALUES (gen_random_uuid())",
+      "SELECT 1 FROM control.vault_case_requests",
+      "INSERT INTO control.vault_case_requests (request_id) VALUES (gen_random_uuid())",
+    ])
+      await refused(api, text);
+    await one.settle();
+    assert.equal(await q.confirmed(), true);
+  });
+  await t.test("the log names no scope, no person and no key", () => {
+    const log = one.lines.join("");
+    assert.match(log, /evidence\.scope_confirmed/);
+    for (const text of [
+      source,
+      "exercise",
+      "Synthetic",
+      "sha256:",
+      v.relay.signer.key.export({ format: "jwk" }).d!,
+      v.relay.socket,
+    ])
+      assert.ok(!log.includes(text), text.slice(0, 12));
+  });
+});

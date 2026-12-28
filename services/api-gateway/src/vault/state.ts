@@ -7,8 +7,14 @@ export interface State {
   readonly limit: number;
   // Whether it also takes what this service has to tell it.
   readonly listens: boolean;
-  // When everything about an organization was last verified. Null: not since the store was started.
+  // Its word for itself as a whole. Only a store that says "ready" serves anybody.
+  readonly word: Json | undefined;
+  // When everything about an organization was last verified. Null: not since the store was started, or
+  // the store does not call the organization "ready". It goes on giving the old time when it has closed
+  // one, so the time alone says nothing.
   readonly verified: ReadonlyMap<string, number | null>;
+  // The organizations that it refuses to serve, for example because a log has changed.
+  readonly refused: ReadonlySet<string>;
 }
 const member = (value: Json, name: string): Json | undefined =>
   value !== null && typeof value === "object" && !Array.isArray(value)
@@ -26,19 +32,25 @@ export function stateOf(output: Uint8Array): State | undefined {
     seconds = member(said, "time_limit_seconds"),
     tenants = member(said, "tenants");
   if (typeof vault !== "string" || typeof seconds !== "number" || !Array.isArray(tenants)) return;
-  const verified = new Map<string, number | null>();
+  const verified = new Map<string, number | null>(),
+    refused = new Set<string>();
   for (const tenant of tenants as readonly Json[]) {
     const id = member(tenant, "tenant_id"),
+      word = member(tenant, "state"),
       at = member(tenant, "verified_at_utc");
     if (typeof id !== "string" || (at !== null && typeof at !== "string")) return;
     const time = at === null ? null : Date.parse(at);
     if (Number.isNaN(time)) return;
-    verified.set(id, time);
+    // A word that this version does not know, or none, is no "ready" either.
+    verified.set(id, word === "ready" ? time : null);
+    if (word === "refusing") refused.add(id);
   }
   return {
     vault,
     limit: seconds * 1000,
     listens: member(said, "serves") === "reads_and_statements",
+    word: member(said, "state"),
     verified,
+    refused,
   };
 }
