@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <iterator>
 #include <map>
-#include <span>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
+#include "agentforge/evidence/canonical.hpp"
 #include "agentforge/evidence/checkpoint.hpp"
 #include "agentforge/evidence/encoding.hpp"
 
@@ -21,14 +23,25 @@ using evidence::Sha256Digest;
   return "checkpoint:" + hash.to_string();
 }
 
+/// Every copy of each checkpoint. The hash does not cover the signature, so two copies with one
+/// hash can differ in it, and every one of them has to be checked.
+using Copies = std::map<Sha256Digest, std::vector<evidence::SignedCheckpoint>>;
+
 /// The time of the oldest receipt for each checkpoint. A receipt is no signed document: the vault
 /// wrote it into its own bundle. So whatever it says about itself, it is not independent.
 [[nodiscard]] std::map<Sha256Digest, evidence::UtcTime> check_receipts(
-    const Examination& examination, const std::map<Sha256Digest, std::size_t>& known) {
+    const Examination& examination, const Copies& known) {
   auto& findings = *examination.findings;
   std::map<Sha256Digest, evidence::UtcTime> anchored;
+  std::set<std::string> seen;
   for (const auto& receipt : examination.contents->receipts) {
     const auto subject = checkpoint_subject(receipt.checkpoint_hash);
+    const auto text = evidence::canonicalize(evidence::anchor_receipt_to_json(receipt));
+    if (text && !seen.insert(text.value()).second) {
+      findings.failed(subject, "anchor", ReasonCode::replay_detected,
+                      "one receipt is in the bundle more than once");
+      continue;
+    }
     if (!known.contains(receipt.checkpoint_hash)) {
       findings.failed(subject, "anchor", ReasonCode::anchor_mismatch,
                       "a receipt for a checkpoint that is not in the bundle");
@@ -63,18 +76,22 @@ Checkpoints Checkpoints::check(const Examination& examination, const EvidenceLog
 void Checkpoints::add_signatures(const Examination& examination) {
   auto& findings = *examination.findings;
   const auto& supplied = examination.contents->checkpoints;
-  std::map<Sha256Digest, std::size_t> known;
-  for (std::size_t index = 0; index < supplied.size(); ++index) {
+  Copies known;
+  for (const auto& checkpoint : supplied) {
     // Decoding made sure of its form, so only OpenSSL itself can fail here.
-    const auto hash = evidence::checkpoint_hash(supplied[index].checkpoint);
+    const auto hash = evidence::checkpoint_hash(checkpoint.checkpoint);
     if (hash) {
-      known.emplace(hash.value(), index);
+      known[hash.value()].push_back(checkpoint);
     }
   }
   const auto anchored = check_receipts(examination, known);
-  for (const auto& [hash, index] : known) {
-    const auto& checkpoint = supplied[index];
+  for (const auto& [hash, copies] : known) {
+    const auto& checkpoint = copies.front();  // The hash covers everything but the signature.
     const auto subject = checkpoint_subject(hash);
+    if (copies.size() > 1) {
+      findings.failed(subject, "checkpoint_chain", ReasonCode::replay_detected,
+                      "one checkpoint is in the bundle more than once");
+    }
     const auto receipt = anchored.find(hash);
     Held held{
         .position = checkpoint.checkpoint.position,
@@ -93,8 +110,8 @@ void Checkpoints::add_signatures(const Examination& examination) {
                                      .anchored_utc = *held.anchored_at, .independent = false})
                                : std::nullopt;
     auto items =
-        evidence::verify_checkpoints(std::span(&checkpoint, 1), examination.options->policy,
-                                     examination.trust->keys, examination.context(existence));
+        evidence::verify_checkpoints(copies, examination.options->policy, examination.trust->keys,
+                                     examination.context(existence));
     if (!items) {
       findings.failed(subject, "signature", ReasonCode::malformed,
                       std::string(to_string(items.error().code)));

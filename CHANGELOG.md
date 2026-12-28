@@ -15,7 +15,7 @@ releasable artifacts exist; until then entries are grouped by phase.
 - The trust file (`trust.v1`) says which keys the reader trusts, the expected tenant, any pinned
   checkpoints and, where the reader knows it, the hash of the expected export. The registry of reason
   codes has 17 more codes at its end, 66 in all; ADR-0025 gives the new number.
-- A suite of 51 cases, with the expected verdict and reasons of each. Three cases are listed as not
+- A suite of 55 cases, with the expected verdict and reasons of each. Three cases are listed as not
   detected: a vault that signs changed statements of its own in both of its ledgers, and two ways in
   which the holder of the export key alone leaves the newest records off. These two are found when the
   trust file names the expected export.

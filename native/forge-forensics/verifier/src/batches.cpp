@@ -56,11 +56,18 @@ class BatchCheck {
         contents_(examination.contents),
         log_(&log),
         checkpoints_(&checkpoints) {
+    std::set<std::uint64_t> commits;
     for (const auto& [custody_id, entry] : custody.entries) {
       if (entry.action == "acquisition") {
-        arrivals_.emplace(std::pair(text_of(entry.details, "batch_id"),
-                                    decimal_of(entry.details, "commit_position").value_or(0)),
-                          &entry);
+        const auto batch_id = text_of(entry.details, "batch_id");
+        const auto position = decimal_of(entry.details, "commit_position").value_or(0);
+        arrivals_.emplace(std::pair(batch_id, position), &entry);
+        // The vault writes one for each commit, and refuses to open with two.
+        if (!commits.insert(position).second) {
+          findings_->failed(
+              batch_subject(batch_id), "custody", ReasonCode::replay_detected,
+              "two custody records show the arrival at position " + evidence::to_decimal(position));
+        }
       }
     }
   }

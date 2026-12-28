@@ -38,7 +38,7 @@ An independent review by reading then found gaps in the verifier and in the sign
 
 The three tests were written after the first run and had never run: `ATimeChangedInOneLedgerIsReported`, `ASilentCollectorIsReported` and `AnOriginalIsNotWithheldForNothing`. By reading, the fault is in the tests: a change of 30 seconds where the verifier allows a minute, a collector that had never sent a heartbeat, and a wrong number of batches in a manifest that the test signs itself. The tests and the six findings were corrected in `2caed45a`.
 
-**Third run: PASS**, 2026-12-26 from 08:39Z to 08:47Z, on the committed code, `d507e95f`. Later commits of this branch change documents, five test files, the white space of two schemas and the options of one fuzz harness in `ci.yml`, all because of the hosted runs (section 6). The merges of main `a7f7df47` and of #95 (`48016caf`) brought no change under `native/`. The Mac was on mains power and did not sleep. The build continued from that of the second run, so only the changed files were compiled.
+**Third run: PASS**, 2026-12-26 from 08:39Z to 08:47Z, on the committed code, `d507e95f`. Later commits of this branch change documents, five test files, the white space of two schemas and the options of one fuzz harness in `ci.yml`, all because of the hosted runs (section 6). The correction after the review run below came later. The merges of main `a7f7df47` and of #95 (`48016caf`) brought no change under `native/`. The Mac was on mains power and did not sleep. The build continued from that of the second run, so only the changed files were compiled.
 
 | Check | Result |
 |---|---|
@@ -50,13 +50,24 @@ The three tests were written after the first run and had never run: `ATimeChange
 
 The two skipped tests belong to the sensor and read records of lab runs that are not in the repository. They were skipped in the second run too. The other 31 of the 37 changed source files had no `clang-tidy` finding in the second run and have not changed since. The hosted job checks all of them, and its first run found one thing that no run on the Mac had found (section 6).
 
+**Review run: FAIL.** 2026-12-28 from 00:05:04Z to 00:10:03Z, on the committed code, `4effb648`, by a separate review session on the same Mac, which did not sleep. The 90 tests of the verifier and of the reviewer passed. Then 1,866 rounds of random edits, up to 16 in one bundle, found a fault **in the verifier**:
+
+- **What passed.** A second copy of a checkpoint after the good one, with a changed `key_id`, `alg` or `value` in its signature, in a bundle signed again with the vault's export key. With `--allow-warnings` the verdict was `pass`, with the warning `duplicate`. With the changed copy before the good one it was `fail`.
+- **Cause.** The hash of a checkpoint does not cover its signature. The verifier looked checkpoints up by that hash and checked the signature of the first copy only.
+- **What it could hide.** No evidence. The good copy was checked, and the attacker needs the export key. But a bundle with a broken signature in it must not pass.
+- **How far it goes.** The reviewer changed every field of every kind of line, in place and in a copy before and after it: 1,362 bundles, one change in each. No other signed statement passed.
+- **Correction.** Every copy is checked, and a repeated checkpoint fails. By reading, the same was done for what a vault writes once and the verifier accepted twice without a failure: a receipt, a key record, a source record, and the arrival of a commit.
+- **Not run yet.** The corrected code has not been built or tested.
+
+The run stopped at this fault, so the reviewer's two planted faults do not count yet.
+
 ## 3. The alteration suite
 
-`packages/contracts/fixtures/evidence-verify/alterations.json` has 51 cases. The expected verdict is the one with warnings allowed, so what is found is found under every policy.
+`packages/contracts/fixtures/evidence-verify/alterations.json` has 55 cases. The expected verdict is the one with warnings allowed, so what is found is found under every policy.
 
 | Verdict | Cases |
 |---|---|
-| `fail` | 42 |
+| `fail` | 46 |
 | `incomplete` | 6: checkpoints removed; receipts removed; a batch whose entries were replaced by their hashes in both ledgers; a narrower scope whose registration was elided; a bundle that ends before a pinned checkpoint; a loss at the source, which is no alteration |
 | `pass` | 3: `newest-batch-elided-with-custody`, `ledger-cut-with-checkpoints`, `time-backdated-by-vault` |
 
