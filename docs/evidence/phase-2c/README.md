@@ -136,17 +136,18 @@ The finished program contains socket functions of the cryptographic library, whi
 | Case timeline, verification runs and the file of an approved export through the customer API (3B-F16, F18, F19), which moved here from the Phase 3 gate | NOT STARTED. [Prompt 02c, section 18](../../../prompts/02c-provenance-timeline-verifier.md#18-acceptance-criteria-and-definition-of-done) makes them conditions of the Phase 2C gate |
 | Linux arm64 | NOT RUN |
 | Time and memory for large bundles (NFR-FOR-003) | NOT RUN |
-| Fuzzing of the verifier with altered bundles, for long enough to say something | NOT RUN. In run 3 the hosted job reached 138 inputs in its minute, 65 of them the stored seeds, and none had more than one edit (section 7) |
+| Fuzzing of the verifier with altered bundles, for long enough to say something | NOT RUN. In run 3 the hosted job reached 138 inputs in its minute, 65 of them the stored seeds, and none had more than one edit; in run 4, with up to 16 edits, 186 inputs (section 7) |
 
 ## 7. Hosted runs
 
-GitHub runners, Ubuntu 24.04, x86-64, pull request #90, 2026-12-27. Each run has 21 jobs.
+GitHub runners, Ubuntu 24.04, x86-64, pull request #90, 2026-12-27 and 2026-12-28. Each run has 21 jobs.
 
 | Run | Commit | Result |
 |---|---|---|
 | 1: [52172343964](https://github.com/officialjwise/AgentForge/actions/runs/52172343964) | `4ee39270` | **FAIL.** 4 jobs failed, 6 were cancelled by the next push, 11 passed |
 | 2: [52178470677](https://github.com/officialjwise/AgentForge/actions/runs/52178470677) | `1a74ea64` | **FAIL.** 1 job failed, 18 were cancelled by the next push, 2 passed |
 | 3: [52179900279](https://github.com/officialjwise/AgentForge/actions/runs/52179900279) | `ea73ccd2` | **PASS.** All 21 jobs |
+| 4: [52188624270](https://github.com/officialjwise/AgentForge/actions/runs/52188624270) | `4effb648` | **PASS.** All 21 jobs, although this commit has the two faults of section 2. No hosted test looked for them then |
 
 **What failed.** None of it was in the code of the verifier or of the signer, and none of it had shown on the Mac.
 
@@ -170,4 +171,4 @@ GitHub runners, Ubuntu 24.04, x86-64, pull request #90, 2026-12-27. Each run has
 | libFuzzer, `fuzz_trust_file`, 61 s | 196,379 inputs, no finding |
 | libFuzzer, `fuzz_bundle_edits`, 61 s | 138 inputs, no finding |
 
-The two skipped tests are the ones of section 2. **`fuzz_bundle_edits` shows little in run 3:** each input verifies a whole bundle, so the minute was hardly more than a replay of the 65 seeds. The length limit of libFuzzer was still 7 bytes at the end, which is one edit. The hosted job now lets this harness use up to 16 edits from the start (`-len_control=0 -max_len=97`). A minute stays short, and this has not run yet.
+The two skipped tests are the ones of section 2. **`fuzz_bundle_edits` shows little in run 3:** each input verifies a whole bundle, so the minute was hardly more than a replay of the 65 seeds. The length limit of libFuzzer was still 7 bytes at the end, which is one edit. The hosted job now lets this harness use up to 16 edits from the start (`-len_control=0 -max_len=97`). In run 4 it reached 186 inputs in the minute without a finding, 66 of them loaded at the start. That is still little.
