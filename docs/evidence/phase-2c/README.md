@@ -1,6 +1,6 @@
 # Phase 2C evidence: the offline verifier, the alteration suite and signing in the collector
 
-What was run for Phase 2C, where, and with which result. Last updated 2026-12-27.
+What was run for Phase 2C, where, and with which result. Last updated 2026-12-28.
 
 **Phase 2C is not complete and not accepted.** The offline verifier, its alteration suite and signing in the collector exist. The provenance graph (FR-FOR-007) and the timeline (FR-FOR-008) are not part of this branch. The design is [ADR-0053](../../adr/ADR-0053-offline-verifier-and-trust-file.md). How to use the program is in [its README](../../../native/forge-forensics/verifier/README.md).
 
@@ -55,11 +55,11 @@ The two skipped tests belong to the sensor and read records of lab runs that are
 - **What passed.** A second copy of a checkpoint after the good one, with a changed `key_id`, `alg` or `value` in its signature, in a bundle signed again with the vault's export key. With `--allow-warnings` the verdict was `pass`, with the warning `duplicate`. With the changed copy before the good one it was `fail`.
 - **Cause.** The hash of a checkpoint does not cover its signature. The verifier looked checkpoints up by that hash and checked the signature of the first copy only.
 - **What it could hide.** No evidence. The good copy was checked, and the attacker needs the export key. But a bundle with a broken signature in it must not pass.
-- **How far it goes.** The reviewer changed every field of every kind of line, in place and in a copy before and after it: 1,362 bundles, one change in each. No other signed statement passed.
+- **How far it goes.** The reviewer changed every field of the lines in an export of a whole case, in place and in a copy before and after it: 1,362 bundles, one change in each. No other signed statement passed. Exports of a part of a case and redacted exports were not in this search. The fifth run below covers all three.
 - **Correction.** Every copy is checked, and a repeated checkpoint fails. By reading, the same was done for what a vault writes once and the verifier accepted twice without a failure: a receipt, a key record, a source record, and the arrival of a commit.
 - **A second fault, found the same night in the same commit.** With `--allow-local-anchors` the time in an anchor receipt decides whether evidence is older than the end of a key. The export key alone could set that time back, and then the signatures of a revoked key counted: `fail` became `pass`. The option is off unless the reader asks for it. Now the time in the signed checkpoint counts when it is the later one (ADR-0053, section 5).
 
-The run stopped at the first fault, so the reviewer's two planted faults do not count yet.
+The run stopped at the first fault, so the reviewer's two planted faults did not count in it. They count in the fifth run.
 
 **Fourth run: FAIL, by one new test.** 2026-12-28 from 00:47Z to 00:56Z, on the committed code with both corrections, `9b912b64`, built from nothing. The Mac was on mains power and did not sleep.
 
@@ -70,9 +70,24 @@ The run stopped at the first fault, so the reviewer's two planted faults do not 
 | All native tests without the crash matrix. The new tests are among them | 1,620 passed, 2 skipped, the same **1 failed** |
 | Contract tests (`packages/contracts`, vitest) and `tsc` | PASS |
 | `clang-tidy` 18 on the 5 source files that changed since `4effb648` | No finding |
-| Control: the changed and new tests on the verifier of `4effb648`, where they must fail | 4 of 4 failed as they should. The fifth was the test below, which cannot count |
+| Control: the changed and new tests on the verifier of `4effb648`, where they must fail | 4 failed as they should. The fifth was the test below, which does not count in this run |
 
-The failed test is `ARepeatedSourceRecordFails`. The fault is in the test: its helper counted the batches of an export without originals as none, so the changed bundle could not be signed again. The test now uses the helper that leaves the counts alone. **It has not run again yet.**
+The failed test is `ARepeatedSourceRecordFails`. The fault is in the test: its helper counted the batches of an export without originals as none, so the changed bundle could not be signed again. The test now uses the helper that leaves the counts alone. It passed in the fifth run.
+
+**Fifth run: PASS**, by the review session on the same Mac, 2026-12-28 from 01:19:55Z to 01:29:54Z, on the committed code, `602c5c47`, which differs from `9b912b64` in that one test and this file. The Mac did not sleep. The whole native list and the contract tests did not run again: their results are those of the fourth run.
+
+| Check | Result |
+|---|---|
+| Tests of the verifier and of signing, the fuzz seeds and the golden vectors | 138 passed, 0 failed, 0 skipped |
+| Control: the five changed and new tests on the verifier of `4effb648`, where they must fail | 5 of 5 failed. `ARepeatedSourceRecordFails` now fails for the right reason: the old verifier says `pass` |
+| `clang-tidy` 18 on `alteration_test.cpp` | No finding |
+| The reviewer's own cases | 14 passed |
+| Every field changed once, in place and in a copy before and after the line, in a bundle signed again | 3,330 bundles: 1,422 from an export of a whole case, 1,014 from a part of a case, 894 from a redacted export. No changed signed statement passed, and no redacted bundle passed |
+| Random edits, six seeds of 60 s, two of them on a part of a case | 17,054 rounds. 247 passed: in 174 no statement was changed, in 73 only statements that nobody signs (anchor receipts, key records) |
+| The three rounds that found the first fault | They fail now |
+| Two planted faults: a file hash that is not compared, and an extra source record that is not reported | Both noticed, each for its own reason |
+
+A changed receipt can still pass. What it says about time no longer reaches further back than the signed checkpoint.
 
 ## 3. The alteration suite
 
