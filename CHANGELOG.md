@@ -12,6 +12,8 @@ releasable artifacts exist; until then entries are grouped by phase.
   arrow key on the role list already chooses, and it was sent at once. The other roles still apply at
   once, and adding a person still has its own button. Cancel puts the focus back on the control that
   asked.
+- The questions in a case's list of people, removing somebody too, have the full width of the row. On
+  a phone they were a narrow column, and words and a button stuck out of the box.
 - The dialogs that ask for a handover, approve one or reject one show the case's title and its ID.
   Without a title from the API they say so and show the ID.
 
