@@ -6,7 +6,9 @@ import { defineConfig, devices } from "@playwright/test";
  * - Preview target (default): `pnpm build:preview`, served from .next-preview on port 3201. Runs the
  *   desktop, mobile and gallery projects over the fixture preview.
  * - Integrated target (AF_E2E_TARGET=integrated): `pnpm build:integrated`, served from
- *   .next-integrated on port 3202. Runs the isolation project, which proves the preview is absent.
+ *   .next-integrated on port 3202. Runs the isolation project, which proves the preview is absent,
+ *   and then the forwarding project, which records what the /api proxy lets through. They never run
+ *   together: isolation needs an API address where nothing listens, forwarding listens there.
  *
  * Separate output folders keep both builds from touching a running `next dev` (.next).
  * Set PLAYWRIGHT_BASE_URL to test an already running server instead.
@@ -14,7 +16,7 @@ import { defineConfig, devices } from "@playwright/test";
 const integrated = process.env.AF_E2E_TARGET === "integrated";
 const PORT = integrated ? 3202 : 3201;
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://127.0.0.1:${PORT}`;
-const ONLY_SPECIAL = /(gallery|isolation)\.spec\.ts/;
+const ONLY_SPECIAL = /(gallery|isolation|forwarding)\.spec\.ts/;
 /**
  * The preview opens as a new account; most checks need the sample organizations, so the desktop,
  * mobile and gallery projects start with the "Sample data" switch on. A test about the new account
@@ -77,6 +79,11 @@ export default defineConfig({
       name: "isolation",
       testMatch: /isolation\.spec\.ts/,
       use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "forwarding",
+      testMatch: /forwarding\.spec\.ts/,
+      dependencies: ["isolation"],
     },
   ],
   webServer: process.env.PLAYWRIGHT_BASE_URL
