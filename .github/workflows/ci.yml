@@ -174,7 +174,7 @@ jobs:
   native-lint:
     name: Native lint (clang-tidy 18, shard ${{ matrix.shard }} of 4)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -239,7 +239,7 @@ jobs:
   native-linux:
     name: Native Linux (${{ matrix.compiler }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -314,7 +314,7 @@ jobs:
   native-sanitizers:
     name: Native sanitizers (${{ matrix.preset }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -589,7 +589,7 @@ jobs:
   native-ebpf-compile:
     name: Native eBPF compile (x86-64, compile-only)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       CC: clang-18
       CXX: clang++-18
