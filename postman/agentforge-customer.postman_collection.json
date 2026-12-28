@@ -30320,7 +30320,7 @@
         },
         {
           "name": "10. Read and verify evidence",
-          "description": "Uses the synthetic evidence store of the automated tests, with the published example records. It never runs against a real store: `evidence_store` has to be `synthetic`, which only the test run sets.\n\n**Who:** adam and audrey, with a case that sara opens\n\n**Needs:** workflows 4, 5 and 8, and the synthetic evidence store\n\n**Leaves behind:** a closed case\n\n**In Postman by hand:** This folder is skipped. The local API has no evidence store until one is connected.",
+          "description": "Uses the synthetic evidence store of the automated tests, with the published example records. It never runs against a real store: `evidence_store` has to be `synthetic`, which only the test run sets.\n\n**Who:** adam and audrey, with a case that sara opens\n\n**Needs:** workflows 4, 5 and 8, and the synthetic evidence store\n\n**Leaves behind:** a closed case\n\n**In Postman by hand:** This folder is skipped. It needs the synthetic evidence store of the tests.",
           "item": [
             {
               "name": "10.1 Sara opens a case for the synthetic source",

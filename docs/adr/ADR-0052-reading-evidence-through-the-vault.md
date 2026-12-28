@@ -16,9 +16,9 @@ Three things make it harder than a call to another service:
 
 - An answer can be lost after the vault released it. Nobody may then claim that nothing was released, or that all went well.
 - The vault can be slow, busy or stopped, and the caller must be able to tell that from a case without evidence.
-- The vault's command `forge-evidence access` verifies every log of an organization for each request. The contract forbids that. The process that stays open and has verified before is `forge-accessd` ([ADR-0040](ADR-0040-development-evidence-vault.md), section 12.7). It was built after the API's side, and the two have not been tried together yet.
+- The vault's command `forge-evidence access` verifies every log of an organization for each request. The contract forbids that. The process that stays open and has verified before is `forge-accessd` ([ADR-0040](ADR-0040-development-evidence-vault.md), section 12.7). It was built after the API's side. A test tried the two together for the first time on 2026-12-28.
 
-This record is about the client in the API and, from decision 13 on, about how the vault learns what each case may look at. Both were built and tested against a made-up vault. **No real vault is connected**, and the settings have none by default.
+This record is about the client in the API and, from decision 13 on, about how the vault learns what each case may look at. Both were built and tested against a made-up vault, and then in [one test against the real process](../evidence/phase-3b/README.md#with-the-real-vault-2026-12-28). The settings have no vault by default. On a workstation one command connects one with made-up data (decision 21).
 
 ## Decision
 
@@ -71,6 +71,14 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 
 19. **A try that was not dealt with is made again**, later each time and without an end, because the vault takes the same revision twice. Each question is on record here before the vault hears of it, with its number and its ID, and the answer afterwards. This counts for comparisons too, also when they find nothing new, because the vault keeps no record of a call that it refused with `lock_timeout`. When the relay is stopped in between, or when its database is away as the answer comes, the question stays on record without an answer, and that says that nobody knows how it ended. What cannot be written down is not asked. A case for which the relay cannot prepare a request waits in the same way, so it never holds up the others; then its number is missing, and the log says why. While nobody listens, none is counted. When the settings name another vault, everything that the former one confirmed is void, and the new one hears each case from its first revision.
 
+20. **The relay asks the vault whose the sources of a case are.** It does so once the vault has confirmed the newest scope ([ADR-0057](ADR-0057-confirming-the-sources-of-a-case.md)). An answer counts only for the same vault, revision and digest, and only if it names exactly the sources of that scope. The answer for each source stays on record, and the database lets the relay set the sources of a revision as confirmed only while such an answer is there and none of them is missing in it. A new scope, a stopped case and another vault make that void.
+
+    In a personal workspace nothing is read before that, because one person alone has named the sources ([ADR-0048](ADR-0048-personal-workspaces.md), decision 5). In every other organization the answer changes nothing. While a source is missing, the relay asks again once a day and whenever it starts. A vault that does not know the question refuses it and writes that down, so the relay then asks once a day for all cases together. It keeps that in memory only, so each start of the relay adds one refusal.
+
+    A source that the vault had confirmed for any case of the organization and does not confirm any more is an error in the log, `security.evidence_source_lost`. It does not stop the case. In a personal workspace the case that was asked about shows nothing until all of its sources are confirmed. A case whose scope and sources were confirmed before stays readable, because the relay does not ask about the same scope again. So a loss shows only with the next question: after a change of a scope, or in a new case.
+
+21. **One command connects a vault on a workstation, and the vault stays.** `pnpm evidence:vault start` makes it outside of the repository, fills it with signed, made-up records for the organizations of the example data, enrolls the API and the relay, each with its own key, and writes the settings of the gateway. Before it serves, and at every later start, it has to be the vault that was made there, its data has to be marked as made up, and it has to know exactly these two services with these keys and no source that nobody added with the command. A second start enrolls nothing and deletes nothing. The vault opens no network port. Removing it takes what the command has made and nothing else. Decision 10 stays: with the settings of staging or production no vault is accepted.
+
 ## Alternatives considered
 
 | Alternative | Why not chosen |
@@ -103,14 +111,14 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 - **The vault leaves the decision about people to the API.** It checks the signature of the service and compares the request with what is registered for the case. Who may see which case, and whether the person exists, is decided by the API alone. Whoever takes over the API can therefore ask for every case of every organization. Before anything is released, a custody record is written.
 - **On a workstation the API and the vault run as the same user.** The API's process could read the vault's files. The ledger proves something only once the vault has a user of its own.
 - One place for each organization means that two people of one organization wait for each other, and after a second the later one is refused.
-- A read starts one more process and writes to two ledgers. How long that takes with the real process is not known.
+- A read starts one more process and writes to two ledgers. With the real process, 95 of 100 lists took 62 ms or less on one Mac, with 11,000 records for each organization ([measurements](../evidence/phase-3b/README.md#measurements)). How it is with a vault that has been in use for long is open (DC-EVD-040 in the [register](../planning/deferred-capabilities.md)).
 - When the third try fails too, the vault's ledger keeps a release without an end from the API. The vault's own recovery closes such a release as not known, and the API's record shows the three tries.
 - **After each change of a scope a case shows no evidence for a moment**, and as long as the vault or the relay is away. That is the price of decision 14.
 - While the vault listens and goes on refusing, each case that waits writes two rows for each try, the question and the answer: with a longest pause of 5 minutes (`RETRY_CAP_S`) up to 384 tries a day. The daily comparison writes two rows for each case as well. Nothing removes them yet.
 - One relay asks about one case after the other, for all organizations together. Many changes in one organization delay the new scopes of the others, and nothing is read for their cases until then. This was not measured (DC-EVD-039 in the [register](../planning/deferred-capabilities.md)).
 - A case that has stopped stays closed until a person looks at it. There is no page and no command for it yet, only the log and a statement for the administrator of the database, which leaves no entry in an audit trail.
 - For the first registration of a case the vault checks that no other organization has the same case ID. With many organizations that takes longer; it was not measured.
-- The made-up vault behaves as its author understood the contract. Only reads from the real process can show a common misunderstanding.
+- The made-up vault behaves as its author understood the contract. The first test with the real process found one misunderstanding: the vault gives the time of its last verification also for an organization that it refuses, and the API took that time for a yes. Nothing was released, and it is corrected. The test covers only what it asks, so there can be others.
 
 ## Follow-ups
 
@@ -119,11 +127,13 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 | A panel for the state of the vault in the staff console. The API has it; the console does not ask for it yet | With the next change of the console |
 | Show the number of stopped cases to the staff, next to the state of the vault | A later change, before staging |
 | A command or a page with which a person lets a stopped case go on, with an entry in the audit trail | Before staging |
-| First reads from the real process with made-up data: crashes, restarts, wrong organizations, closed cases, and the custody of one case while another case and another organization have entries | When the open vault process is reviewed and on `main` |
-| Measure the time of a read, then set the number of places and the limits | With the first reads |
-| Decide whether an old last answer of the vault to anybody stops reads as well. Its state names the moment | With the first reads |
+| First reads from the real process with made-up data: crashes, restarts, wrong organizations, closed cases, and the custody of one case while another case and another organization have entries | Done in a test on 2026-12-28, with a vault made for that run. The API killed or without its database was tried with the made-up vault only |
+| Look at the number of places and the limits again. They stay as they are for development with made-up data on one Mac (a written decision of 28 December 2026, taken under the owner's authority, recorded in coordination records not yet published). A list took about 60 ms, so somebody who has to wait for the place of their organization waits for much less than the second that is allowed, and the vault takes one question of an organization at a time anyway | Before staging, with DC-EVD-039 and DC-EVD-040 |
+| Decide whether an old last answer of the vault to anybody stops reads as well. Its state names the moment | Decided with the same decision: it does not. That moment only says when somebody last asked. A vault that nobody asked for a weekend would be closed, and the read that could open it again would be refused. What has to be fresh is what decision 8 asks for: its word, its state and its full verification |
 | A user of its own for the vault, custody of the keys, where it runs | Before staging |
-| An operation of the contract with which somebody confirms the sources of a personal workspace. Its evidence stays closed until then | With the next version of the contract |
+| An operation of the contract that confirms the sources of a personal workspace | Built: decision 20 and [ADR-0057](ADR-0057-confirming-the-sources-of-a-case.md) |
+| Ask about the sources in the daily comparison as well. A loss then shows within a day, also when no scope changes | Before staging |
+| What a vault outside of a workstation needs (DC-EVD-043 in the [register](../planning/deferred-capabilities.md)) | Before staging |
 
 ## Owner decisions pending
 
@@ -133,5 +143,6 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 ## References
 
 - [`src/vault`](../../services/api-gateway/src/vault), [`connected.ts`](../../services/api-gateway/src/modules/evidence/connected.ts), [`statements.ts`](../../services/api-gateway/src/modules/evidence/statements.ts)
-- [Migration 0025](../../services/api-gateway/migrations/0025_reading_through_the_vault.sql), [migration 0026](../../services/api-gateway/migrations/0026_state_of_the_evidence_store.sql), [migration 0027](../../services/api-gateway/migrations/0027_scopes_at_the_evidence_store.sql), [migration 0028](../../services/api-gateway/migrations/0028_questions_before_answers.sql)
-- Tests: [`integration/vault.test.ts`](../../services/api-gateway/test/integration/vault.test.ts), [`integration/scopes.test.ts`](../../services/api-gateway/test/integration/scopes.test.ts), [`unit/vault.ts`](../../services/api-gateway/test/unit/vault.ts), [`administration/overview.test.ts`](../../services/api-gateway/test/administration/overview.test.ts), and the [made-up vault](../../services/api-gateway/test/fake-vault.mjs)
+- [Migration 0025](../../services/api-gateway/migrations/0025_reading_through_the_vault.sql), [migration 0026](../../services/api-gateway/migrations/0026_state_of_the_evidence_store.sql), [migration 0027](../../services/api-gateway/migrations/0027_scopes_at_the_evidence_store.sql), [migration 0028](../../services/api-gateway/migrations/0028_questions_before_answers.sql), [migration 0029](../../services/api-gateway/migrations/0029_sources_at_the_evidence_store.sql)
+- The vault of a workstation: [`vault.mjs`](../../infrastructure/environment/vault.mjs) and [how to use it](../setup/local-development.md#an-evidence-vault)
+- Tests: [`integration/vault.test.ts`](../../services/api-gateway/test/integration/vault.test.ts), [`integration/scopes.test.ts`](../../services/api-gateway/test/integration/scopes.test.ts), [`unit/vault.ts`](../../services/api-gateway/test/unit/vault.ts), [`administration/overview.test.ts`](../../services/api-gateway/test/administration/overview.test.ts), the [made-up vault](../../services/api-gateway/test/fake-vault.mjs), and [`kept.test.mjs`](../../infrastructure/environment/kept.test.mjs) with the real one

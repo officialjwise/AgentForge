@@ -90,7 +90,7 @@ Whether an answer may be shown is checked a second time when the vault has answe
 
 | Item | Where |
 |---|---|
-| Confirm with the vault which sources belong to a tenant | Joint slice of Phases 2B and 3B |
+| Confirm with the vault which sources belong to a tenant | Built on 2026-12-28: [ADR-0057](ADR-0057-confirming-the-sources-of-a-case.md) and [ADR-0052](ADR-0052-reading-evidence-through-the-vault.md), decision 20 |
 | Teach the vault the limit for late records, so that pages are full and bundles respect it. Then remove the refusal of decision 9 from the API and from the database | Joint slice of Phases 2B and 3B |
 | A digest of the address remains after an account is deleted. Decide for how long | With account deletion, [OD-08](../srs/SRS-AF-001.md#14-open-owner-decisions) |
 
