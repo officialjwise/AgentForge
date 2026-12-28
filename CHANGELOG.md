@@ -6,6 +6,23 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### The vault hears what each case may look at (2026-12-26)
+
+- The relay tells the evidence vault every revision of the scope of a case, in order, with a key of its own.
+  Until the vault has confirmed the newest one, no evidence is read for the case. **No real vault is
+  connected**; this is tested against a made-up one.
+- Both sides are compared once a day and when the relay starts. When they disagree, the case stops and the
+  log has `security.evidence_scope_differs`. Nothing is repaired by itself: the
+  [operations page](docs/operations/control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees)
+  says how a person goes on.
+- Each try that the vault refused, or whose end nobody knows, stays on record with its number and its code,
+  also when the vault has no record of it. A try is lost when the relay is stopped, or its database is away,
+  before that is written down. Until that is closed, only a throwaway vault of a test may be connected.
+- A case for which the relay cannot prepare a request waits, longer each time, and holds up no other one. The
+  log has `evidence.scope_not_prepared`.
+- Two new settings, `EVIDENCE_RELAY_SERVICE_ID` and `EVIDENCE_RELAY_KEY_FILE`; the relay now reads the
+  other `EVIDENCE_*` settings of the vault too. Migration 0027.
+
 ### Phase 2B: a vault process that stays open
 
 - `forge-accessd` opens a development vault once, verifies it in full and then answers signed

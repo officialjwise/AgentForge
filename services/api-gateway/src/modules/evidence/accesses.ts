@@ -111,6 +111,9 @@ export class Accesses {
     if (now.status === "closed" && !whileClosed) return new StoreFailure("case_closed", "refused");
     if (now.scope_revision !== at.scope.revision)
       return new StoreFailure("scope_changed", "refused");
+    // Since the store was asked, both sides turned out to disagree about the scope.
+    if (now.registered_revision !== now.scope_revision)
+      return new StoreFailure("scope_unconfirmed", "refused");
     const right = fits(at.tenant_id, at.scope, evidence_ids, shown, only);
     if (right && !(await elsewhere(s, accesses))) return;
     this.log.error({
