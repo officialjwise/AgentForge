@@ -16,8 +16,9 @@ import { EvidenceVault } from "../../src/vault/client";
 import { scopeDigest, type Json } from "../../src/vault/document";
 import { Watch } from "../../src/vault/watch";
 import { fakeVault, type Behaviour, type FakeVault, type Recorded } from "../vault";
+import { killed, leaving } from "./lost";
 import type { Reading } from "./reading-process";
-import { cfg, quiet, setup, waitFor, type Answer, type Setup } from "./setup";
+import { cfg, quiet, setup, sink, waitFor, type Answer, type Setup } from "./setup";
 import { source } from "./synthetic-evidence";
 import { assigned, world, type World } from "./world";
 const said = (a: Answer) => [a.status, a.code];
@@ -57,17 +58,26 @@ const attempts = (f: Setup, w: World) =>
     );
     return rows;
   });
-const statements = (f: Setup, w: World) =>
-  scoped(f.db, cfg, { tenant: w.tenant }, async (tx) => {
-    const { rows } = await tx.query<{
-      readonly access_id: string;
-      readonly try: number;
-      readonly result: string;
-      readonly code: string | null;
-      readonly custody_id: string | null;
-    }>("SELECT * FROM control.vault_statements ORDER BY finished_at,try");
-    return rows;
-  });
+// Every try to tell the vault how an access ended. No result: nobody could write down what came back.
+interface Stated {
+  readonly statement_id: string;
+  readonly try: number;
+  readonly vault_id: string;
+  readonly result: string | null;
+  readonly code: string | null;
+  readonly custody_id: string | null;
+}
+const statements = async (f: Setup, w: World) => {
+  const [row] = await f.beyond(
+    `SELECT coalesce(json_agg(stated ORDER BY asked_at),'[]') AS all FROM (
+ SELECT r.statement_id,r.try,r.vault_id,r.asked_at,s.result,s.code,s.custody_id
+ FROM control.vault_statement_requests r LEFT JOIN control.vault_statements s USING (request_id)
+ WHERE r.tenant_id=$1) stated`,
+    [w.tenant],
+  );
+  return row!.all as Stated[];
+};
+const tried = (all: readonly Stated[]) => all.map((s) => [s.try, s.result, s.code]);
 const last = async (f: Setup, w: World) => (await attempts(f, w)).at(-1)!;
 // How a call ended, as our own record says it.
 const ending = (a: Attempt) => `${a.outcome} ${a.code} ${a.process_end} ${a.process_exit}`;
@@ -510,6 +520,33 @@ test("reading evidence through a vault", async (t) => {
     await look();
     assert.equal((await list(slow)).status, 200);
   });
+  await t.test("an organization that the vault has closed, whatever time it gives", async () => {
+    const [q, other] = [await place(f, v), await place(f, v)];
+    for (const [word, code] of [
+      ["refusing", "vault_refuses_organization"],
+      ["resting", "vault_verification_missing"],
+      [null, "vault_verification_missing"],
+    ] as const) {
+      v.word(q.tenant_id, word);
+      await look();
+      const before = v.received().length;
+      for (const path of ["/evidence", `/evidence/${q.evidence_id}`, "/custody"]) {
+        saysNothing(q, await q.owner.as("GET", q.url + path));
+        // It is on our record, and the vault has not heard of it.
+        const a = await last(f, q);
+        assert.equal(ending(a), `failed ${code} not_started null`, path);
+        assert.deepEqual([a.open, a.due], [false, null]);
+      }
+      assert.equal(v.received().length, before);
+      assert.equal((await list(other)).status, 200);
+    }
+    assert.equal((await attempts(f, q)).length, 9);
+    // Nothing has to be started again when it says "ready", also while it verifies all of it anew.
+    v.word(q.tenant_id, "ready");
+    v.change({ again: { [q.tenant_id]: Date.now() - 1000 } });
+    await look();
+    assert.equal((await list(q)).status, 200);
+  });
   await t.test("our own record of the outcome is missing: nothing is shown", async () => {
     const q = await place(f, v);
     await look();
@@ -614,6 +651,21 @@ test("how the vault is, noted for the staff without the name of anybody", async 
     assert.equal(moment(await becomes({ unverified: 1 })), recently - 27 * hour);
     v.change({ verified: { [p.tenant_id]: null, [q.tenant_id]: null } });
     await becomes({ unverified: 2, verified_at: null });
+    // It has closed one, or has another word for it, and still gives the time of its last verification.
+    v.change({ verified: { [p.tenant_id]: recently, [q.tenant_id]: earlier } });
+    for (const word of ["refusing", "resting", null]) {
+      v.word(q.tenant_id, "ready");
+      await becomes(well);
+      v.word(q.tenant_id, word);
+      await becomes({ usable: true, unverified: 1, verified_at: null });
+    }
+    v.word(q.tenant_id, "ready");
+    await becomes(well);
+    // It serves nobody, although it knows everybody and has verified them all.
+    v.change({ state: "refusing" });
+    await becomes({ usable: false, listens: false, unverified: null, verified_at: null });
+    v.change({ state: undefined });
+    await becomes(well);
     v.change({ verified: { [p.tenant_id]: recently }, serves: "reads" });
     await becomes({ usable: true, listens: false, unverified: 0 });
     const gone = { usable: false, listens: false, unverified: null, verified_at: null };
@@ -806,6 +858,9 @@ test("telling the vault what nobody knows", async (t) => {
       await tell();
       assert.equal(await used(q), 0);
     }
+    // Each one is on record, with the same number and the reason why nothing was sent.
+    const unsent: unknown[] = Array(4).fill([1, "unsent", "vault_unreachable"]);
+    assert.deepEqual(tried(await statements(f, q)), unsent);
     v.change({ absent: false });
     assert.equal(v.received().length, n);
     // Somebody reads for the same organization, so there is no place.
@@ -818,14 +873,12 @@ test("telling the vault what nobody knows", async (t) => {
     assert.equal(v.received().length, n + 1);
     assert.equal((await pending).status, 200);
     v.behave();
-    assert.deepEqual(await statements(f, q), []);
+    unsent.push([1, "unsent", "vault_busy"]);
+    assert.deepEqual(tried(await statements(f, q)), unsent);
     // All three are left. The vault gets the first one, with its number.
     await due(q);
     await tell();
-    assert.deepEqual(
-      (await statements(f, q)).map((s) => [s.try, s.result]),
-      [[1, "recorded"]],
-    );
+    assert.deepEqual(tried(await statements(f, q)), [...unsent, [1, "recorded", null]]);
     assert.equal(v.received().at(-1)!.request.attempt, 1);
     assert.deepEqual(phases(of(v, a)), ["release_attempted", "outcome_indeterminate"]);
     assert.equal(await used(q), undefined);
@@ -871,7 +924,7 @@ test("telling the vault what nobody knows", async (t) => {
       // Not at once again.
       await tell();
       assert.deepEqual(
-        (await statements(f, q)).map((s) => [s.try, s.result, s.code]),
+        tried(await statements(f, q)),
         Array.from({ length: i }, (_, k) => [k + 1, "failed", "lock_timeout"]),
       );
     }
@@ -891,21 +944,60 @@ test("telling the vault what nobody knows", async (t) => {
       3,
     );
   });
-  await t.test("a stop in the middle uses its try up", async () => {
-    const { q } = await unknown({ breaks: "dies" });
-    // As it stands after a stop between the third try and its result.
-    await f.beyond(
-      "UPDATE control.vault_statements_due SET tries=3,due_at=now()-interval '1 second' WHERE tenant_id=$1",
-      [q.tenant],
-    );
-    const n = v.received().length;
-    await tell();
-    assert.equal(v.received().length, n);
-    assert.deepEqual(
-      (await statements(f, q)).map((s) => [s.try, s.result, s.code]),
-      [[3, "failed", "interrupted"]],
-    );
-    assert.equal((await last(f, q)).due, null);
+  await t.test("a try stays on record when nobody can write its end down", async (t) => {
+    const remote = leaving(cfg, f.beyond),
+      lines: string[] = [],
+      service = v.connection.signer.service,
+      log = sink((line) => void lines.push(line)),
+      job = new Statements(remote.db, cfg, vault, service, log);
+    t.after(() => remote.db.end());
+    // The first of the three, and the last one.
+    for (const before of [0, 2])
+      for (const lost of ["process", "database"]) {
+        const { q, a } = await unknown({ breaks: "dies" }),
+          what = `try ${before + 1}, the ${lost} is gone`;
+        await f.beyond(
+          "UPDATE control.vault_statements_due SET tries=$2,due_at=now()-interval '1 second' WHERE tenant_id=$1",
+          [q.tenant, before],
+        );
+        const n = v.received().length,
+          arrived = () => v.received().length > n;
+        // The vault keeps no record of this refusal, so the row here is all that is left of it.
+        v.behave({ about: q.tenant_id, waits: 1000, refuses: "lock_timeout" });
+        if (lost === "process")
+          await killed(t, "statements", cfg.db.database, v.connection, arrived);
+        else {
+          const pass = job.tell();
+          await waitFor(async () => arrived(), 5000);
+          await remote.away();
+          await pass;
+          remote.back();
+          const open = lines.filter((l) => l.includes('"evidence.statement_open"'));
+          assert.equal(JSON.parse(open.at(-1)!).access_id, external("acc", a.access_id), what);
+        }
+        v.behave();
+        const lone = [before + 1, null, null],
+          all = await statements(f, q);
+        assert.deepEqual(tried(all), [lone], what);
+        const { access_id, attempt } = v.received().at(-1)!.request;
+        assert.deepEqual(
+          [external("acc", all[0]!.statement_id), all[0]!.try],
+          [access_id, attempt],
+        );
+        assert.ok(!v.ledger().some((e) => e.access_id === access_id), what);
+        assert.equal(await used(q), before + 1, what);
+        // It has used its number up. After the last one the vault is not asked again.
+        await due(q);
+        await tell();
+        const next = before ? [] : [[2, "recorded", null]];
+        assert.deepEqual(tried(await statements(f, q)), [lone, ...next], what);
+        assert.equal(v.received().length, n + 1 + next.length, what);
+        assert.equal(phases(of(v, a)).length, 1 + next.length, what);
+        assert.equal(await used(q), undefined, what);
+        // Somebody hears that the last one was given up.
+        const about = f.lines.filter((l) => l.includes(external("acc", a.access_id)));
+        assert.equal(about.filter((l) => l.includes('"interrupted"')).length, before / 2, what);
+      }
   });
   await t.test("another vault is not told about it", async () => {
     const { q } = await unknown({ breaks: "dies" });
@@ -917,8 +1009,10 @@ test("telling the vault what nobody knows", async (t) => {
     const n = v.received().length;
     await tell();
     assert.equal(v.received().length, n);
-    const [s] = await statements(f, q);
-    assert.deepEqual([s!.result, s!.code], ["failed", "another_vault"]);
+    const [s, ...more] = await statements(f, q);
+    assert.deepEqual([tried([s!]), more], [[[1, "unsent", "another_vault"]], []]);
+    // On record is the one that it is meant for. This one does not count as nobody there.
+    assert.deepEqual([s!.vault_id, await used(q)], ["vault-before", 1]);
   });
   await t.test("an attempt that was interrupted is told as well", async () => {
     const q = await place(f, v);
@@ -1054,6 +1148,15 @@ test("telling the vault what nobody knows", async (t) => {
         );
       await refused("UPDATE control.vault_statements SET result='recorded'");
       await refused("DELETE FROM control.vault_statements");
+      await refused("SELECT 1 FROM control.vault_statement_requests");
+      await refused("UPDATE control.vault_statement_requests SET try=2");
+      await refused("DELETE FROM control.vault_statement_requests");
+      await refused("INSERT INTO control.vault_statement_requests (asked_at) VALUES (now())");
+      await refused(
+        `INSERT INTO control.vault_statement_requests (request_id,tenant_id,access_id,attempt,try,
+ statement_id,vault_id) VALUES (gen_random_uuid(),$1,gen_random_uuid(),1,1,gen_random_uuid(),'v')`,
+        [two.q.tenant],
+      );
       await refused("UPDATE control.vault_statements_due SET code='other'");
       await refused("UPDATE control.evidence_access_outcomes SET process_exit=0");
       await refused("UPDATE control.evidence_access_records SET vault_id='other'");
@@ -1079,6 +1182,23 @@ test("telling the vault what nobody knows", async (t) => {
       );
       await outcome("outcome,code," + ended, "'failed','x','exited',NULL,5");
       await outcome("outcome,code,process_end", "'failed','x','our_limit'");
+      // Nor is there an end without its request, or one that hides why nothing was sent.
+      const end = (request: string, result: string, code: string) =>
+        assert.rejects(
+          f.beyond(
+            `INSERT INTO control.vault_statements (request_id,tenant_id,access_id,attempt,result,code,
+ process_end,duration_ms) SELECT ${request},tenant_id,access_id,attempt,'${result}',${code},'signal',5
+ FROM control.vault_statement_requests WHERE tenant_id=$1`,
+            [one.q.tenant],
+          ),
+          { code: request === "request_id" ? "23514" : "23503" },
+          result,
+        );
+      await end("gen_random_uuid()", "failed", "'x'");
+      await end("request_id", "unsent", "NULL");
+      await end("request_id", "failed", "NULL");
+      await end("request_id", "recorded", "NULL");
+      await end("request_id", "other", "'x'");
     },
   );
 });

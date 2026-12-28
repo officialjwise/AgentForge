@@ -216,6 +216,86 @@ test("organizations from before personal workspaces stay managed", async (t) => 
   );
 });
 
+test("what the evidence store was asked before is still on record", async (t) => {
+  const { admin, root } = await scratch(t);
+  await migrate(admin, files.indexOf("0028_questions_before_answers.sql"));
+  const [tenant, organization, person, inquiry, access] = Array.from({ length: 5 }, () => uuid()),
+    digest = "sha256:" + "a".repeat(64);
+  for (const [text, values] of [
+    [
+      `INSERT INTO control.users (id,issuer,subject,email,email_verified,name)
+ VALUES ($1,'https://issuer.test','one','ama@example.test',true,'Ama')`,
+      [person],
+    ],
+    ["INSERT INTO control.tenants (id,slug,display_name) VALUES ($1,'one','A')", [tenant]],
+    [
+      "INSERT INTO control.organizations (id,tenant_id,slug,name) VALUES ($1,$2,'one','A')",
+      [organization, tenant],
+    ],
+    [
+      `INSERT INTO control.cases (id,tenant_id,organization_id,title,created_by)
+ VALUES ($1,$2,$3,'Old',$4)`,
+      [inquiry, tenant, organization, person],
+    ],
+    [
+      `INSERT INTO control.case_scopes (tenant_id,case_id,revision,status,purpose,source_ids,
+ changed_by,decision_id,policy_version) VALUES ($1,$2,1,'open','exercise','{a}',$3,'pdc_x','x')`,
+      [tenant, inquiry, person],
+    ],
+    [
+      `INSERT INTO control.vault_case_answers (request_id,tenant_id,case_id,vault_id,operation,try,
+ revision,digest,result,code,held_version,held_digest,custody_id) VALUES
+ ($1,$3,$4,'vault-a','case_scope.register',1,1,$5,'failed','lock_timeout',NULL,NULL,NULL),
+ ($2,$3,$4,'vault-a','case_scope.register',2,1,$5,'confirmed',NULL,'1',$5,'cus_a')`,
+      [uuid(), uuid(), tenant, inquiry, digest],
+    ],
+    [
+      `INSERT INTO control.evidence_access_records (tenant_id,access_id,case_id,scope_revision,
+ operation,query,query_hash,purpose,actor_type,actor_id,client_id,decision_id,policy_version,
+ correlation_id,vault_id) VALUES ($1,$2,$3,1,'evidence.list','{}',$4,'exercise','user',$5,'web',
+ 'pdc_y','x','req_x','vault-a')`,
+      [tenant, access, inquiry, sha256("{}"), person],
+    ],
+    [
+      `INSERT INTO control.vault_statements (tenant_id,access_id,attempt,try,statement_id,vault_id,
+ result,code,custody_id,process_end,process_exit,duration_ms) VALUES
+ ($1,$2,1,1,$3,'vault-a','failed','another_vault',NULL,'not_started',NULL,0),
+ ($1,$2,1,3,$3,'vault-a','recorded',NULL,'cus_b','exited',0,12)`,
+      [tenant, access, uuid()],
+    ],
+  ] as const)
+    await root.query(text, [...values]);
+  const answers = `request_id,tenant_id,case_id,vault_id,operation,try,revision,digest,result,code,
+ held_version,held_digest,conflict_id,custody_id,answered_at`;
+  const ends = `tenant_id,access_id,attempt,try,statement_id,vault_id,result,code,custody_id,
+ process_end,process_exit,duration_ms,finished_at`;
+  const all = async (columns: string, from: string) =>
+    (await root.query(`SELECT ${columns} FROM control.${from} ORDER BY try`)).rows;
+  const before = [
+    await all(answers + ",answered_at AS asked_at", "vault_case_answers"),
+    await all(ends + ",finished_at AS asked_at", "vault_statements"),
+  ];
+  assert.deepEqual(
+    before.map((rows) => rows.length),
+    [2, 2],
+  );
+  await migrate(admin);
+  // Nobody wrote down when it was asked. What was lost before stays lost: the second statement.
+  assert.deepEqual(
+    [
+      await all(
+        answers + ",asked_at",
+        "vault_case_requests JOIN control.vault_case_answers USING (request_id,tenant_id,case_id,vault_id)",
+      ),
+      await all(
+        ends + ",asked_at",
+        "vault_statement_requests JOIN control.vault_statements USING (request_id,tenant_id,access_id,attempt)",
+      ),
+    ],
+    before,
+  );
+});
+
 // Whoever installs the platform gets no account and no role by doing so (FR-ADM-001).
 test("the administration starts with nobody in it", async (t) => {
   const { admin, root } = await scratch(t);
