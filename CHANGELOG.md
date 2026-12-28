@@ -8,9 +8,10 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ### Phase 3D-4, twentieth slice: clearer questions about cases
 
-- Making somebody the lead of a case, or taking the lead away, is asked first. On some systems one
+- Changing somebody's role to lead, or from lead to another role, is asked first. On some systems one
   arrow key on the role list already chooses, and it was sent at once. The other roles still apply at
-  once. Cancel puts the focus back on the control that asked.
+  once, and adding a person still has its own button. Cancel puts the focus back on the control that
+  asked.
 - The dialogs that ask for a handover, approve one or reject one show the case's title and its ID.
   Without a title from the API they say so and show the ID.
 
