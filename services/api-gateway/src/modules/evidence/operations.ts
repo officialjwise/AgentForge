@@ -92,7 +92,8 @@ const summary = {
   permissions: list({ type: "string", maxLength: 60 } as const, 200),
   policy_version: { type: "string", maxLength: 40 },
   member_count: integer(0, 1000000),
-  // Whether the evidence store has confirmed the current scope. It gives out nothing before.
+  // Whether the evidence store has confirmed the current scope, and in a personal workspace also that every
+  // source of it belongs there. It gives out nothing before.
   scope_confirmed: flag,
   created_by: person,
   created_at: time,

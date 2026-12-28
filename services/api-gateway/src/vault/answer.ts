@@ -72,5 +72,10 @@ function differs(asked: Asked, result: Results) {
     if (!newer && (scope_version !== asked.scope_version || scope_digest !== asked.scope_digest))
       return "another_scope";
   }
+  if (operation === "case_scope.confirm_sources") {
+    const { scope_version, scope_digest } = result.registered!;
+    if (scope_version !== asked.scope_version || scope_digest !== asked.scope_digest)
+      return "another_scope";
+  }
   return;
 }

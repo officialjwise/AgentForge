@@ -83,7 +83,9 @@ function wire(s: Scope, c: Row, role: Role | undefined) {
       ),
     policy_version: matrix.policy_version,
     member_count: c.members,
-    scope_confirmed: c.registered_revision === c.scope_revision,
+    scope_confirmed:
+      c.registered_revision === c.scope_revision &&
+      (!s.personal || c.sources_verified_revision === c.scope_revision),
     created_by: { user_id: external("usr", c.created_by), name: c.creator },
     created_at: c.created_at.toISOString(),
     updated_at: c.updated_at.toISOString(),

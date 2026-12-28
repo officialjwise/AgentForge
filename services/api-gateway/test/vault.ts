@@ -19,6 +19,8 @@ export interface Behaviour {
   readonly dies?: true;
   readonly exits?: number;
   readonly says?: string;
+  // Members of an answer about the sources of a scope that are different from what they should be.
+  readonly sources?: { readonly [member: string]: Json };
   // An authenticated request is refused with this code.
   readonly refuses?: string;
   // Its own record of the refusal could not be written.
@@ -93,6 +95,7 @@ export function fakeVault() {
   const [api, relay] = speakers as [Signer, Signer];
   const verified: Record<string, number | null> = {};
   const words: Record<string, string | null> = {};
+  const enrolled: Record<string, readonly string[]> = {};
   const name = "vault-test-" + uuid();
   let vault: Record<string, unknown> = {
     vault_id: name,
@@ -132,6 +135,11 @@ export function fakeVault() {
     word(tenant_id: string, word: string | null) {
       words[tenant_id] = word;
       change({ words });
+    },
+    // Which sources belong to an organization. Without this: every one that somebody names.
+    enroll(tenant_id: string, sources: readonly string[]) {
+      enrolled[tenant_id] = sources;
+      change({ enrolled });
     },
     restart() {
       for (const name of readdirSync(home)) if (name.startsWith("closed-")) rmSync(at(name));

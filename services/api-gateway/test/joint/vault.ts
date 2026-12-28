@@ -446,12 +446,15 @@ interface Told {
   readonly held_version: string | null;
   readonly held_digest: string | null;
   readonly custody_id: string | null;
+  // Which sources belong to the organization, if it was asked that and has answered.
+  readonly sources_enrolled: readonly string[] | null;
+  readonly sources_missing: readonly string[] | null;
 }
 export async function told(f: Setup, { tenant }: Pick<World, "tenant">) {
   const [row] = await f.beyond(
     `SELECT coalesce(json_agg(t ORDER BY t.asked_at),'[]') AS all FROM (
  SELECT r.request_id,r.case_id,r.operation,r.try,r.revision,r.digest,r.asked_at,
- a.result,a.code,a.held_version,a.held_digest,a.custody_id
+ a.result,a.code,a.held_version,a.held_digest,a.custody_id,a.sources_enrolled,a.sources_missing
  FROM control.vault_case_requests r LEFT JOIN control.vault_case_answers a USING (request_id)
  WHERE r.tenant_id=$1) t`,
     [tenant],
@@ -501,14 +504,27 @@ export async function scopesCompared(f: Setup, w: Place) {
     assert.deepEqual([access!.service_id, actor.type, actor.id], [by, "service", by]);
   }
   const known = new Map(ledger(w.tenant_id).map((e) => [e.custody_id, e]));
-  let again = 0;
+  const named = new Map(ours.map((r) => [`${external("case", r.case_id)} ${r.revision}`, r]));
+  let again = 0,
+    sources = 0;
   for (const a of answers) {
     assert.notEqual(a.result, "differs", JSON.stringify(a));
     // The record that an answer names is there, about the same request.
     if (a.custody_id) assert.equal(known.get(a.custody_id)?.access?.access_id, a.request_id);
-    // Without a new record the vault had that revision already.
-    if (a.result === "confirmed" && !a.custody_id) again++;
+    if (a.sources_enrolled) {
+      // Each source of exactly that revision, and only the one of this organization belongs to it.
+      const { source_ids } = named.get(`${a.case_id} ${a.held_version}`)!,
+        mine = (id: string) => id === w.held.collector_id;
+      assert.deepEqual(
+        [a.held_version, a.sources_enrolled, a.sources_missing],
+        [String(a.revision), source_ids.filter(mine), source_ids.filter((id: string) => !mine(id))],
+      );
+      sources++;
+    } else if (a.result === "confirmed" && !a.custody_id) {
+      // Without a new record the vault had that revision already.
+      again++;
+    }
   }
   const unanswered = answers.filter((a) => a.result === null).length;
-  return { registered: theirs.length, requests: answers.length, unanswered, again };
+  return { registered: theirs.length, requests: answers.length, unanswered, again, sources };
 }
