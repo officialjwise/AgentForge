@@ -190,7 +190,7 @@ The files in `packages/contracts/fixtures/evidence-provenance/` are those of thi
 | Redacted | 1,000 | 790 |
 | Total | 10,000 | 8,367 |
 
-The other 1,633 ended earlier, because no manifest could be read; none of them was a pass. 6,251 of the 10,000 were signed again after the change, 6,150 still had at least one verified record, and 65 were unchanged after their edits. Four planted mistakes were noticed, two of them on altered bundles. The other two stopped at the honest bundle and say nothing about the altered ones; one of these ran from 23:36:40Z to 23:37:13Z and replaced a fifth mistake, which was not noticed because it cannot change any output. **Limits:** three small bundles of test data, one Mac, not Linux, and the reviewer's test is not in the repository.
+The other 1,633 ended earlier, because no manifest could be read; none of them was a pass. 6,251 of the 10,000 were signed again after the change, 6,150 still had at least one verified record, and 65 were unchanged after their edits. Four planted mistakes were noticed, two of them on altered bundles. The other two stopped at the honest bundle and say nothing about the altered ones; one of these ran from 23:36:40Z to 23:37:13Z and replaced a fifth mistake, which was not noticed because it cannot change any output. **Limits:** four small bundles of test data, one for each kind of export, one Mac, not Linux, and the reviewer's test is not in the repository.
 
 ## 6. Blocked and not run
 
