@@ -14,8 +14,10 @@ import { KeptVault } from "./vault.mjs";
 
 const gateway = root + "services/api-gateway",
   load = createRequire(gateway + "/package.json"),
-  { cfg, quiet, setup, worker } = load("./coverage/test/integration/setup.js"),
+  { owner, quiet, setup, worker } = load("./coverage/test/integration/setup.js"),
+  { database, move } = load("./coverage/test/integration/database.js"),
   { evidence } = load("./coverage/src/config/config.js"),
+  { migrate } = load("./coverage/src/db/migrate.js"),
   { pool } = load("./coverage/src/db/transaction.js"),
   { external, internal } = load("./coverage/src/common/ids.js"),
   { raw } = load("./coverage/src/vault/keys.js"),
@@ -23,7 +25,7 @@ const gateway = root + "services/api-gateway",
   { Registrations } = load("./coverage/src/vault/registrations.js");
 const said = (a) => [a.status, a.code],
   silent = [503, "evidence.store_unavailable"],
-  forbidden = [403, "authz.denied"];
+  forbidden = [403, "auth.forbidden"];
 const ok = (a, status = 200) => {
   assert.equal(a.status, status, JSON.stringify(a.json));
   return a.json;
@@ -35,6 +37,12 @@ const [server, own, second] = [
 ];
 
 test("an evidence vault that stays", async (t) => {
+  // The relay looks at the cases of everybody, so this has a database to itself.
+  const { name, drop } = await database();
+  move(name);
+  const tables = pool(owner);
+  await migrate(tables);
+  await tables.end();
   const folder = mkdtempSync(join(tmpdir(), "af-kept-")),
     settings = join(folder, "settings"),
     keys = join(folder, "keys");
@@ -66,7 +74,8 @@ test("an evidence vault that stays", async (t) => {
       await db.end();
       await f.close();
     };
-    await f.app.get(EvidenceVault).look();
+    // Without a vault the API has no connection that could look.
+    if (connection) await f.app.get(EvidenceVault).look();
     const store = connection && new EvidenceVault(connection, quiet),
       relay = store && new Registrations(db, worker, store, connection.signer.service, quiet);
     return {
@@ -84,6 +93,7 @@ test("an evidence vault that stays", async (t) => {
     await running?.();
     if (vault.exists) await vault.remove();
     rmSync(folder, { recursive: true });
+    await drop();
   });
   // Every kind of read of a case. Metadata of a record, its raw part and what happened with it.
   const reads = (c, id = c.record) => [
@@ -116,15 +126,15 @@ test("an evidence vault that stays", async (t) => {
 
   // Two cases, opened through the API as people do it.
   const scope = { purpose: "exercise", source_ids: [server] },
-    owner = await now.f.person("Ama Mensah"),
+    founder = await now.f.person("Ama Mensah"),
     lead = await now.f.person("Efua Owusu"),
     alone = await now.f.person("Akua Asante"),
-    org = await now.f.seeded(owner),
+    org = await now.f.seeded(founder),
     admin = await now.f.join(org, await now.f.person("Yaw Darko"), "security_admin");
   await now.f.join(org, lead, "member");
   const open = async (who, url, more) => {
     const { id } = ok(
-      await who.as("POST", url + "/cases", {
+      await now.f.ask(who.id, "POST", url + "/cases", {
         body: { title: "An exercise", scope: { ...scope, ...more } },
       }),
       201,
@@ -251,9 +261,10 @@ test("an evidence vault that stays", async (t) => {
           all = await history(c);
         assert.ok(old.length > 3 && all.length > old.length);
         // Every entry of before, unchanged and in the same order. What came since stands beside them.
-        const ids = new Set(old.map((e) => e.custody_id));
+        const ids = new Set(old.map((e) => e.id));
+        assert.equal(ids.size, old.length);
         assert.deepEqual(
-          all.filter((e) => ids.has(e.custody_id)),
+          all.filter((e) => ids.has(e.id)),
           old,
         );
       }
