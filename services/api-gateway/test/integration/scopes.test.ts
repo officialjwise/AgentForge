@@ -479,13 +479,21 @@ test("the evidence store hears of every scope", async (t) => {
       assert.deepEqual([stopped_code, registered_revision], ["drill", null]);
     }
   });
-  await t.test("a case that cannot be prepared waits, and holds up nobody else's", async () => {
+  await t.test("a case that cannot be prepared waits, and holds up nobody else's", async (t) => {
     const bad = await office(f, v),
       q = await office(f, v);
     await one.settle();
+    // A test before this one makes the same relay log such a line as well.
+    const earlier = one.lines.length;
     // Nothing that people can do leads here: the case names a revision of its scope that is not there.
     const newest = (n: number) =>
       f.beyond("UPDATE control.cases SET scope_revision=$2 WHERE id=$1", [bad.id, n]);
+    // Also when this test fails, so that the next one finds every case in order.
+    t.after(async () => {
+      await newest(1);
+      await bad.due();
+      await one.settle();
+    });
     await newest(2);
     const asked = [bad.asked().length, q.asked().length] as const;
     // On a slow machine its next turn can come before the others are through. So this counts its tries
@@ -523,13 +531,13 @@ test("the evidence store hears of every scope", async (t) => {
     assert.deepEqual([q.versions(), await q.confirmed()], [["1 open", "2 open"], true]);
     assert.deepEqual([one.r.metrics.failed, bad.asked().length], [failed + 1, asked[0]]);
     // The log names it each time. The store was not asked, so there is no question on record.
-    const named = ({ lines }: typeof one) =>
+    const named = (lines: readonly string[]) =>
       lines
         .filter((l) => l.includes("evidence.scope_not_prepared"))
         .map((l) => JSON.parse(l))
         .map((l) => [l.case_id, l.error]);
-    assert.deepEqual(named(next), Array(tries).fill([bad.case_id, "TypeError"]));
-    assert.deepEqual(named(one), [[bad.case_id, "TypeError"]]);
+    assert.deepEqual(named(next.lines), Array(tries).fill([bad.case_id, "TypeError"]));
+    assert.deepEqual(named(one.lines.slice(earlier)), [[bad.case_id, "TypeError"]]);
     assert.equal((await bad.told()).length, 1);
     // Once it can be prepared again, everything goes on by itself.
     await newest(1);
