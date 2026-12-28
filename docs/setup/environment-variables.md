@@ -324,6 +324,7 @@ Never set these for a running service. The gateway refuses to start with `TEST_A
 | `VAULT_FACTS` | For `joint`: what was put into the vault. Its folder, and for each of two organizations the ID, the collector, the number of records and one evidence ID. | A JSON file |  | Tests | Built in |
 | `VAULT_ID` | For `joint`: the name of the vault. | A name |  | Tests | Built in |
 | `VAULT_KEYS` | For `joint`: the two test keys that `pnpm evidence:keys --directory` made. The vault has to know both services and nobody else. | A folder |  | Tests | Built in |
+| `VAULT_PROGRAMS` | Where the programs of the evidence vault are, if they were built somewhere else. | A folder | `build/release/native` | `pnpm evidence:vault` | Built in |
 | `VAULT_ROUNDS` | For `joint`: how often the vault's process is killed while people read, and again while the relay tells it about scopes. | 3 | `10` | Tests | Built in |
 | `VAULT_SOCKET` | For `joint`: the socket on which the vault listens. | An absolute path |  | Tests | Built in |
 | `REMOTION_BROWSER_EXECUTABLE` | Browser that renders the product film, if it is not found by itself. | A file |  | Product film | Built in |

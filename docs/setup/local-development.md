@@ -37,6 +37,7 @@ The first run downloads the container images, so it takes a few minutes. You can
 | `pnpm db:migrate` | Applies new database migrations |
 | `pnpm db:seed` | Adds the example organizations. Existing data stays |
 | `pnpm db:seed staff` | Gives the example staff their roles, see [The administration API](#the-administration-api) |
+| `pnpm evidence:vault` | Shows, makes, starts, stops or removes [an evidence vault](#an-evidence-vault) for your machine |
 | `pnpm env:check` | Says which settings are missing or wrong, and which optional parts are ready |
 | `pnpm backend:test` | Runs all backend tests on a database of their own |
 | `pnpm postman:sign-in` | Prepares the [Postman collection](../../postman/README.md) for customers: signs the example accounts in and writes a private environment file. `pnpm postman:sign-in staff` does the same for the staff |
@@ -158,6 +159,33 @@ The inbox keeps the newest 500 messages and forgets them when it restarts. It ac
 
 `pnpm mail:gallery` sends one example of every message AgentForge knows. More is in [Email](email-configuration.md).
 
+## An evidence vault
+
+Without a vault the API works, and every request for evidence is refused. You can have one on your machine, with made-up records only. Its programs are native, so build them once. [DEVELOPMENT.md](../../DEVELOPMENT.md) says what that needs.
+
+```bash
+cmake --preset release
+cmake --build --preset release --parallel 2 --target forge_evidence forge_accessd forge_dev_pki forge_ingest_test_client
+
+pnpm db:seed                  # the vault is filled for the example organizations
+pnpm evidence:vault start
+pnpm backend:dev              # again, if it was running: it reads its settings when it starts
+```
+
+The first start makes the vault with 60 records of `example-build-server` for Northwind Labs and 60 of `example-own-machine` for Olivia's personal workspace. The two example cases name these sources. It makes two test keys, one for the API and one for the relay, and writes the `EVIDENCE_` settings into `.env`. Settings that name another vault are never replaced.
+
+| Command | What it does |
+|---|---|
+| `pnpm evidence:vault start` | Makes the vault if there is none, and starts it. What is there already stays as it is. It checks first that this is the vault it made, with made-up data, those two services and exactly its own sources |
+| `pnpm evidence:vault status` | Shows whether it runs, and what it holds |
+| `pnpm evidence:vault add <organization> <source>` | Adds 60 made-up records of another source. The organization goes by its `slug`, and it can be one that the vault does not know yet |
+| `pnpm evidence:vault stop` | Stops it and keeps everything |
+| `pnpm evidence:vault remove` | Shows what would be removed. With `--yes` it stops the vault and removes it for good. The two keys stay |
+
+`pnpm services:start` and `pnpm services:stop` include the vault once you have one. After a restart of your machine it does not start by itself. While it is stopped, the API refuses every request for evidence, as it does without one.
+
+After its first start the relay tells the vault about each case. Until the vault has confirmed the scope of a case, nothing is shown for it. A personal workspace also waits until every source that its case names is confirmed as its own. If you add a missing source later, start `pnpm backend:dev` again and the relay asks at once. Otherwise it asks within a day.
+
 ## Tests
 
 ```bash
@@ -171,7 +199,11 @@ The suites are `environment`, `unit`, `integration`, `administration`, `audited`
 
 `journeys`, `live`, `seed` and `postman` also use the local Keycloak. For `live`, the ports 3001 and 3002 have to be free, so stop `pnpm backend:dev` first. It also stops Keycloak for about half a minute, to see what the APIs do without it.
 
-`joint` runs only when you name it. It asks the process of a real evidence vault, `forge-accessd`, which has to be made for this run, with made-up data and two test keys, and removed afterwards. The suite stops, freezes and kills that process and changes stored data behind its back, so never point it at a vault that you want to keep. The variables that it needs begin with `VAULT_` and are described in [Environment variables](environment-variables.md).
+`kept` and `joint` run only when you name them, because they need the programs of the [evidence vault](#an-evidence-vault).
+
+`kept` makes a vault of its own in the same way, reads from it, stops and starts everything, reads the same record again and removes the vault. The one that you keep is not touched.
+
+`joint` asks the process of a real evidence vault, `forge-accessd`, which has to be made for this run, with made-up data and two test keys, and removed afterwards. The suite stops, freezes and kills that process and changes stored data behind its back, so never point it at a vault that you want to keep. The variables that it needs begin with `VAULT_` and are described in [Environment variables](environment-variables.md).
 
 ## Your data
 
@@ -182,6 +214,7 @@ The suites are `environment`, `unit`, `integration`, `administration`, `audited`
 | The owner's values for development, if you have them | `~/.agentforge/decisions.env`, see [Owner decisions](environment-variables.md#owner-decisions) |
 | Organizations, events and queued emails | Docker volumes `agentforge-dev_postgres_data` and `agentforge-dev_nats_data` |
 | Anchors of the administration's audit trail | `~/.agentforge/anchors/`, one file for each database |
+| The evidence vault, if you made one | `~/.agentforge/vault/agentforge-dev/`, one for each database. Its two keys are in `~/.agentforge/evidence/` |
 | Accounts in Keycloak | Docker volume `agentforge-identity_identity_data` |
 
 Git ignores `.env`, and the other places are outside the repository. Stopping or restarting anything keeps all of this.
@@ -189,12 +222,13 @@ Git ignores `.env`, and the other places are outside the repository. Stopping or
 To start over with an empty backend, delete its data for good and set it up again:
 
 ```bash
+pnpm evidence:vault remove --yes
 docker compose -p agentforge-dev down --volumes
 rm -f ~/.agentforge/anchors/agentforge-dev.jsonl
 pnpm setup:dev
 ```
 
-The second line belongs to the first. The anchors prove that nobody replaced the audit trail, so the administration would report the new, empty one as a finding.
+The first line matters if you have a vault: it knows the organizations of the old database, and the new ones get other IDs. The third line belongs to the second. The anchors prove that nobody replaced the audit trail, so the administration would report the new, empty one as a finding.
 
 If you want a new Keycloak as well, also run `docker compose -p agentforge-identity down --volumes` before `pnpm setup:dev`. Never remove Keycloak's data alone. It creates the accounts anew, and AgentForge would take them for different people who happen to have the same addresses.
 
@@ -218,6 +252,8 @@ Both use the same Keycloak, with the sign-in pages of the checkout that started 
 | `Invalid configuration for …` | Run `pnpm setup:dev` if the value is missing. Otherwise look the name up in [Environment variables](environment-variables.md). |
 | `PostgreSQL refuses PG_OWNER_PASSWORD` | The database was created with other passwords, usually by another checkout or an older `.env`. Use that `.env`, or start over as described above. |
 | The password is right, but the sign-in page says it isn't | Keycloak locks an account for a minute after five wrong passwords, or after two wrong codes in quick succession. It does not say so, because that would help an attacker. Wait a minute. |
+| Every request for evidence is refused | `pnpm evidence:vault status` says whether there is a vault, whether it runs and whether the API knows it. Start `pnpm backend:dev` again after its first start. |
+| `The vault in … is not used` | It is not as `pnpm evidence:vault` made it. The message says what is different. Remove it and make a new one, unless you want to find out why. |
 | An email does not arrive | Check that `pnpm backend:dev` is running and that the address ends in `.test`. |
 | After signing in, the browser cannot open `localhost:3200` | That is the web application's address. Start the backend as shown in [Sign in with a browser](#sign-in-with-a-browser). |
 
