@@ -192,8 +192,15 @@ async function show(
   await settle();
 }
 const names = () => [...document.querySelectorAll("button")].map((b) => b.textContent);
-const click = async (name: string) => {
-  const found = [...document.querySelectorAll("button")].find((b) => b.textContent === name);
+/** Closed dialogs are in the document too, so a name that is there twice needs its question. */
+const click = async (name: string, question?: string) => {
+  const within = question
+    ? [...document.querySelectorAll('[role="group"]')].find(
+        (g) => g.getAttribute("aria-label") === question,
+      )
+    : document;
+  if (!within) throw new Error(`no question ${question}`);
+  const found = [...within.querySelectorAll("button")].find((b) => b.textContent === name);
   if (!found) throw new Error(`no button ${name}`);
   act(() => found.click());
   await settle();
@@ -612,7 +619,7 @@ describe("the people in a case", () => {
     await fill(roleOf("Person 3")!, "case_lead");
     expect(host.textContent).toContain("Make Person 3 a lead of this case?");
     expect(roleOf("Person 3")!.value).toBe("case_investigator");
-    await click("Cancel");
+    await click("Cancel", "Make Person 3 a lead of this case?");
     expect(host.textContent).not.toContain("Make Person 3 a lead of this case?");
     expect(document.activeElement).toBe(roleOf("Person 3"));
     expect(sent("PUT")).toHaveLength(0);
