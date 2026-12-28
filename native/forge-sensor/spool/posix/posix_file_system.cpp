@@ -16,6 +16,7 @@
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -113,6 +114,14 @@ class PosixWritableFile final : public WritableFile {
  private:
   Descriptor descriptor_;
   std::string path_;
+};
+
+class PosixFileLock final : public FileLock {
+ public:
+  explicit PosixFileLock(Descriptor descriptor) : descriptor_(std::move(descriptor)) {}
+
+ private:
+  Descriptor descriptor_;  // Closing it gives the lock back.
 };
 
 Result<Bytes> read_from(const Descriptor& descriptor, const std::string& path, std::uint64_t offset,
@@ -261,6 +270,24 @@ class PosixFileSystem final : public SpoolFileSystem {
       return Result<void>::failure(io_error("cannot sync directory", path, errno));
     }
     return Result<void>::success();
+  }
+
+  Result<std::unique_ptr<FileLock>> try_lock(const std::string& path) override {
+    using Locked = Result<std::unique_ptr<FileLock>>;
+    Descriptor descriptor(open_retrying(path, O_RDWR | O_CREAT, kPrivateFileMode));
+    if (descriptor.get() < 0) {
+      return Locked::failure(io_error("cannot open", path, errno));
+    }
+    while (::flock(descriptor.get(), LOCK_EX | LOCK_NB) != 0) {
+      if (errno == EWOULDBLOCK) {
+        return fail<std::unique_ptr<FileLock>>(ErrorCode::invalid_state,
+                                               "'" + path + "' is locked by somebody else");
+      }
+      if (errno != EINTR) {
+        return Locked::failure(io_error("cannot lock", path, errno));
+      }
+    }
+    return Locked::success(std::make_unique<PosixFileLock>(std::move(descriptor)));
   }
 };
 

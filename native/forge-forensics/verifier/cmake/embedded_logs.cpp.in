@@ -1,0 +1,19 @@
+// Written by CMake from packages/contracts. Do not edit.
+#include "embedded_logs.hpp"
+
+namespace agentforge::forensics::verifier {
+
+std::string_view embedded_ledger_entry_schema() noexcept {
+  return R"schema(@AGENTFORGE_LEDGER_ENTRY_SCHEMA@)schema";
+}
+std::string_view embedded_ledger_entry_types() noexcept {
+  return R"schema(@AGENTFORGE_LEDGER_ENTRY_TYPES@)schema";
+}
+std::string_view embedded_custody_record_schema() noexcept {
+  return R"schema(@AGENTFORGE_CUSTODY_RECORD_SCHEMA@)schema";
+}
+std::string_view embedded_custody_actions() noexcept {
+  return R"schema(@AGENTFORGE_CUSTODY_ACTIONS@)schema";
+}
+
+}  // namespace agentforge::forensics::verifier
