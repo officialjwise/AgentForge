@@ -520,6 +520,33 @@ test("reading evidence through a vault", async (t) => {
     await look();
     assert.equal((await list(slow)).status, 200);
   });
+  await t.test("an organization that the vault has closed, whatever time it gives", async () => {
+    const [q, other] = [await place(f, v), await place(f, v)];
+    for (const [word, code] of [
+      ["refusing", "vault_refuses_organization"],
+      ["resting", "vault_verification_missing"],
+      [null, "vault_verification_missing"],
+    ] as const) {
+      v.word(q.tenant_id, word);
+      await look();
+      const before = v.received().length;
+      for (const path of ["/evidence", `/evidence/${q.evidence_id}`, "/custody"]) {
+        saysNothing(q, await q.owner.as("GET", q.url + path));
+        // It is on our record, and the vault has not heard of it.
+        const a = await last(f, q);
+        assert.equal(ending(a), `failed ${code} not_started null`, path);
+        assert.deepEqual([a.open, a.due], [false, null]);
+      }
+      assert.equal(v.received().length, before);
+      assert.equal((await list(other)).status, 200);
+    }
+    assert.equal((await attempts(f, q)).length, 9);
+    // Nothing has to be started again when it says "ready", also while it verifies all of it anew.
+    v.word(q.tenant_id, "ready");
+    v.change({ again: { [q.tenant_id]: Date.now() - 1000 } });
+    await look();
+    assert.equal((await list(q)).status, 200);
+  });
   await t.test("our own record of the outcome is missing: nothing is shown", async () => {
     const q = await place(f, v);
     await look();
@@ -624,6 +651,21 @@ test("how the vault is, noted for the staff without the name of anybody", async 
     assert.equal(moment(await becomes({ unverified: 1 })), recently - 27 * hour);
     v.change({ verified: { [p.tenant_id]: null, [q.tenant_id]: null } });
     await becomes({ unverified: 2, verified_at: null });
+    // It has closed one, or has another word for it, and still gives the time of its last verification.
+    v.change({ verified: { [p.tenant_id]: recently, [q.tenant_id]: earlier } });
+    for (const word of ["refusing", "resting", null]) {
+      v.word(q.tenant_id, "ready");
+      await becomes(well);
+      v.word(q.tenant_id, word);
+      await becomes({ usable: true, unverified: 1, verified_at: null });
+    }
+    v.word(q.tenant_id, "ready");
+    await becomes(well);
+    // It serves nobody, although it knows everybody and has verified them all.
+    v.change({ state: "refusing" });
+    await becomes({ usable: false, listens: false, unverified: null, verified_at: null });
+    v.change({ state: undefined });
+    await becomes(well);
     v.change({ verified: { [p.tenant_id]: recently }, serves: "reads" });
     await becomes({ usable: true, listens: false, unverified: 0 });
     const gone = { usable: false, listens: false, unverified: null, verified_at: null };

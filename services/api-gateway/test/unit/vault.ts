@@ -386,22 +386,39 @@ test("an answer is used only when every rule of the contract holds", async (t) =
 
 test("what the store says about itself", () => {
   const tenant = external("tnt");
-  const said = {
+  const at = "2026-03-01T12:00:00.5Z",
+    wordless = { tenant_id: tenant, verified_at_utc: at, more: 1 },
+    one = { ...wordless, state: "ready" };
+  const silent = {
     vault_id: "vault-a",
     time_limit_seconds: 6,
     serves: "reads_and_statements",
-    tenants: [{ tenant_id: tenant, verified_at_utc: "2026-03-01T12:00:00.5Z", more: 1 }],
+    tenants: [one],
   };
+  const said = { ...silent, state: "ready" };
   const state = (changes: object = {}) => stateOf(line({ ...said, ...changes }));
   assert.deepEqual(state(), {
     vault: "vault-a",
     limit: 6000,
     listens: true,
+    word: "ready",
     verified: new Map([[tenant, Date.parse("2026-03-01T12:00:00.500Z")]]),
+    refused: new Set(),
   });
   assert.equal(state({ serves: "reads" })!.listens, false);
-  const never = [{ tenant_id: tenant, verified_at_utc: null }];
-  assert.equal(state({ tenants: never })!.verified.get(tenant), null);
+  assert.equal(state({ tenants: [{ ...one, verified_at_utc: null }] })!.verified.get(tenant), null);
+  // It gives the time of the last verification with every word. Only "ready" makes it count.
+  for (const word of ["refusing", "verifying", "resting", "", null, 1]) {
+    const { verified, refused } = state({ tenants: [{ ...one, state: word }] })!;
+    assert.deepEqual([...verified], [[tenant, null]], String(word));
+    assert.deepEqual([...refused], word === "refusing" ? [tenant] : [], String(word));
+  }
+  const { verified, refused } = state({ tenants: [wordless] })!;
+  assert.deepEqual([[...verified], [...refused]], [[[tenant, null]], []]);
+  const again = { ...one, verifying_again_since_utc: "2026-03-02T12:00:00Z" };
+  assert.equal(state({ tenants: [again] })!.verified.get(tenant), Date.parse(at));
+  assert.equal(state({ state: "refusing" })!.word, "refusing");
+  assert.equal(stateOf(line(silent))!.word, undefined);
   // It says only this until its first look at itself is over.
   assert.equal(stateOf(bytes('{"state":"verifying"}\n')), undefined);
   for (const wrong of [
@@ -409,8 +426,8 @@ test("what the store says about itself", () => {
     { time_limit_seconds: "6" },
     { tenants: {} },
     { tenants: [1] },
-    { tenants: [{ tenant_id: tenant }] },
-    { tenants: [{ tenant_id: tenant, verified_at_utc: "yesterday" }] },
+    { tenants: [{ tenant_id: tenant, state: "ready" }] },
+    { tenants: [{ ...one, verified_at_utc: "yesterday" }] },
   ])
     assert.equal(state(wrong), undefined, JSON.stringify(wrong));
   for (const text of ["", "ready", "[]\n", "null\n"]) assert.equal(stateOf(bytes(text)), undefined);
@@ -613,6 +630,13 @@ test("before anything is asked, the store has to be there, the right one and ver
     ["another one", { vault_id: "vault-test-0002" }, own.unreachable],
     ["one that takes longer than this service waits", { limit: 4 }, own.unreachable],
     ["one that says too little", { status: "nonsense" }, own.unreachable],
+    ["one that is still verifying itself", { state: "verifying" }, own.unreachable],
+    ["one that refuses everybody", { state: "refusing" }, own.unreachable],
+    ["one with a word that nobody knows", { state: "resting" }, own.unreachable],
+    ["it refuses this organization", { words: { [tenant_id]: "refusing" } }, own.closed],
+    ["it verifies this organization", { words: { [tenant_id]: "verifying" } }, own.stale],
+    ["an unknown word for it", { words: { [tenant_id]: "resting" } }, own.stale],
+    ["no word for it", { words: { [tenant_id]: null } }, own.stale],
     ["not verified since it was started", { verified: { [tenant_id]: null } }, own.stale],
     ["it does not know the organization", { verified: {} }, own.stale],
     ["verified too long ago", { verified: { [tenant_id]: Date.now() - 27 * hour } }, own.stale],
@@ -623,6 +647,8 @@ test("before anything is asked, the store has to be there, the right one and ver
     vault_id: v.connection.vault,
     limit: 3,
     status: "",
+    state: "ready",
+    words: {},
     verified: { [tenant_id]: Date.now() },
   };
   for (const [name, change, reason] of cases) {
@@ -703,6 +729,67 @@ test("what it says about itself for the staff is numbers and moments", async () 
   clock += 1001;
   await vault.look();
   assert.deepEqual(vault.report(), nothing);
+});
+
+test("an organization that the store has closed is not called verified", async () => {
+  const v = fake();
+  v.change({ limit: 3 });
+  const [closed, open] = [place(v), place(v)],
+    { vault, lines } = client(v);
+  const ask = async (p: typeof closed) =>
+    ending(await vault.ask(question({ tenant_id: p.tenant_id, case_id: p.case_id })));
+  const errors = () => lines.filter((l) => l.includes("evidence.vault_refuses"));
+  await vault.look();
+  assert.deepEqual([vault.report().unverified, errors()], [0, []]);
+  // It finds something wrong with one organization while it runs, and goes on naming the time at which
+  // all was well.
+  v.word(closed.tenant_id, "refusing");
+  await vault.look();
+  const { usable, unverified, verified_at } = vault.report();
+  assert.deepEqual([usable, unverified, verified_at], [true, 1, null]);
+  assert.equal(await ask(closed), "failed vault_refuses_organization not_started null");
+  assert.equal(await ask(open), "served");
+  assert.equal(v.received().length, 1);
+  // Somebody has to hear of it, but not from this log which organization it is.
+  assert.equal(errors().length, 1);
+  assert.match(errors()[0]!, /"level":50.*"organizations":1/);
+  assert.ok(!lines.join("").includes(closed.tenant_id));
+  // A word that this version does not know, or none, is no reason to ask either.
+  for (const word of ["resting", null]) {
+    v.word(closed.tenant_id, word);
+    await vault.look();
+    assert.equal(vault.report().unverified, 1, String(word));
+    assert.equal(await ask(closed), "failed vault_verification_missing not_started null");
+  }
+  assert.equal(errors().length, 1);
+  // When it says "ready" again, reads go on, and nothing has to be started again. So they do while it
+  // verifies everything anew, as it does every day.
+  v.word(closed.tenant_id, "ready");
+  v.change({ again: { [closed.tenant_id]: Date.now() - 1000 } });
+  await vault.look();
+  assert.equal(vault.report().unverified, 0);
+  assert.equal(await ask(closed), "served");
+});
+
+test("a store that serves nobody is not a store that works", async () => {
+  const v = fake();
+  v.change({ limit: 3 });
+  place(v);
+  const { vault, lines } = client(v);
+  const cases = [
+    ["verifying", "it_is_verifying"],
+    ["refusing", "it_serves_nobody"],
+    ["resting", "it_serves_nobody"],
+  ] as const;
+  for (const [state, problem] of cases) {
+    v.change({ state: "ready" });
+    await vault.look();
+    assert.deepEqual([vault.report().usable, vault.listens], [true, true]);
+    v.change({ state });
+    await vault.look();
+    assert.deepEqual([vault.report().usable, vault.listens], [false, false], state);
+    assert.match(lines.at(-1)!, new RegExp(`evidence\\.vault_unfit.*"${problem}"`));
+  }
 });
 
 test("a state that cannot be written down stops nothing", async () => {

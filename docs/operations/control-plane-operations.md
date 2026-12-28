@@ -230,9 +230,9 @@ The customer API asks the vault once a minute how it is and writes down what it 
 | State | Note | What to do |
 |---|---|---|
 | Working | | |
-| Degraded | It has not verified every organization lately | Nothing is read for these organizations until the vault has verified them, and nobody has to do anything if it was only just started. The vault's own state names them: `forge-accessd status --socket PATH`, on the machine where the vault runs |
+| Degraded | It has not verified every organization lately, or it refuses one | Nothing is read for these organizations. **If the log of the customer API has `evidence.vault_refuses`, somebody has to look now**: [see below](#an-organization-that-the-vault-refuses). Without that line the vault still has to verify them, and nobody has to do anything if it was only just started. The vault's own state names them: `forge-accessd status --socket PATH`, on the machine where the vault runs |
 | Degraded | It does not take what the customer API has to tell it | The vault was started for reads only. Evidence is read. Start it with statements as well, or releases whose end nobody knows stay open in its ledger |
-| Down | It does not answer, it is not the one that was set up, or it gives itself more time than the customer API waits | Look at the log of the customer API: `evidence.vault_unfit` says which of the three. `no_answer`: look whether the vault runs. `another_vault`: compare its name with `EVIDENCE_VAULT_ID`. `its_limit_is_not_shorter`: start the vault with a time limit below 8 seconds, and do not make the API wait longer |
+| Down | It does not answer, it is not the one that was set up, it gives itself more time than the customer API waits, or it serves nobody | Look at the log of the customer API: `evidence.vault_unfit` says which of these. `no_answer`: look whether the vault runs. `it_is_verifying`: it was started a short time ago and serves nobody until it has verified everything, so wait. `it_serves_nobody`: it refuses every organization, and its own state says why. Do what is said [below](#an-organization-that-the-vault-refuses). `another_vault`: compare its name with `EVIDENCE_VAULT_ID`. `its_limit_is_not_shorter`: start the vault with a time limit below 8 seconds, and do not make the API wait longer |
 | Down | Nobody has looked at it in the last two and a half minutes, or the customer API is down | The customer API is what has to be looked at |
 | Down | Nobody can tell. The tables do not fit this release | The console runs before its migration, and "Database" says so too. Apply the migrations |
 
@@ -240,6 +240,17 @@ The customer API asks the vault once a minute how it is and writes down what it 
 - `unanswered_last_day` counts the questions about evidence that failed at the vault, that found it too busy, or whose end nobody knows. It goes on counting while the vault is down. A refusal by the vault is an answer and does not count.
 - The vault takes one question of an organization at a time, and another one waits for a second at most. So a customer who asks many things at once makes the number grow as well, although the vault is well.
 - When several customer APIs run, each writes into the same row, and the last one counts. They have to use the same vault.
+
+### An organization that the vault refuses
+
+The vault looks after what it holds while it runs. When it finds something wrong with one organization, it serves this one nothing more and goes on serving the others. The customer API then sends no read for it, notes each request as failed with `vault_refuses_organization`, and logs `evidence.vault_refuses` each time it looks, which is at least once a minute. `forge-accessd status --socket PATH` names the organization with the state `refusing`, and the reason under `problem`:
+
+- **`lock_timeout`**: another program holds the files of this organization. The vault tries again by itself every few seconds. Look for that program only if this stays.
+- **Anything else, for example `log_changed`**: the files are not what the vault has verified. Treat it like a changed audit trail until you know the cause: save the files of the vault as they are, and compare them with an earlier backup. **Restarting the vault is not the answer.** It then verifies everything again, but it cannot tell you what was changed, or by whom.
+
+Once the vault says `ready` for the organization again, reads go on within about a minute. The customer API does not have to be started again.
+
+Before 28 December 2026 the customer API looked only at the time of the last verification, and the vault goes on giving that time for an organization that it refuses. So the API went on asking for it, and the console said "Working". The vault refused each of these requests, so nothing was released.
 
 ## Events and emails that were given up
 
@@ -352,7 +363,7 @@ The page about [restoring](control-plane-restore.md#after-restoring-an-older-sta
 - An emergency access of which nobody could be told, and the message that follows later (`support.test.ts`).
 - Changed, removed and cut entries, a file that was changed, shortened or cannot be written, and a crash at every step of copying a record (`worker.test.ts`).
 - Verification of an export without the database (`programs.test.ts`).
-- What the console says about the evidence vault in each state, with a made-up vault (`test/integration/vault.test.ts`, `test/administration/overview.test.ts`).
+- What the console says about the evidence vault in each state, and that nothing is read for an organization that it refuses, with a made-up vault (`test/integration/vault.test.ts`, `test/administration/overview.test.ts`).
 - An event that is set aside while the event stream is stopped, and released with the statement above (`test/integration/failure.ts`).
 - Every kind of disagreement with a made-up evidence vault, and going on after it (`test/integration/scopes.test.ts`).
 

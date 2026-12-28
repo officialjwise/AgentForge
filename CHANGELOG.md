@@ -16,6 +16,10 @@ releasable artifacts exist; until then entries are grouped by phase.
   reason. What cannot be written down is not asked.
 - Migration 0028 adds two tables and gives every older try its row. Stop the customer API and the relay before
   it runs: those of the former release cannot write down an answer afterwards. **No real vault is connected.**
+- Corrected: when the vault refused an organization, the API went on asking for it and the staff console showed
+  the vault as working. Only the time of the last verification counted, and the vault keeps giving that. The API
+  now reads only for organizations that the vault calls ready. The vault refused every such request, so nothing
+  was released.
 
 ### The vault hears what each case may look at (2026-12-26)
 
