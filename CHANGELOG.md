@@ -31,6 +31,24 @@ releasable artifacts exist; until then entries are grouped by phase.
 - A security administrator who neither asked nor would lead the case can approve or reject.
 - A title is shown only when the API gives it. The page says when nobody can approve.
 
+### Phase 2C, first parts: the offline verifier, the alteration suite and signing in the collector (2026-12-26)
+
+- `forge-evidence-verify` reads one export bundle and one trust file and says `pass`, `fail` or
+  `incomplete`. It opens no connection, reads no clock, uses no model and does not link the vault
+  ([ADR-0053](docs/adr/ADR-0053-offline-verifier-and-trust-file.md)). On an untouched export of the
+  development vault it passes only with `--allow-warnings`.
+- The trust file (`trust.v1`) says which keys the reader trusts, the expected tenant, any pinned
+  checkpoints and, where the reader knows it, the hash of the expected export. The registry of reason
+  codes has 17 more codes at its end, 66 in all; ADR-0025 gives the new number.
+- A suite of 55 cases, with the expected verdict and reasons of each. Three cases are listed as not
+  detected: a vault that signs changed statements of its own in both of its ledgers, and two ways in
+  which the holder of the export key alone leaves the newest records off. These two are found when the
+  trust file names the expected export.
+- The collector can sign evidence batches with a key of its own and write them as files. Sending them
+  signed over the network is blocked until a transport version carries a signature.
+- Tested on macOS arm64, and on Linux x86-64 in the hosted jobs. The provenance graph, the timeline and the end-to-end run in the lab are not
+  part of this. What ran and what did not: [the evidence record](docs/evidence/phase-2c/README.md).
+
 ### Phase 3D-4, seventeenth slice: Investigations in the live app
 
 - `/{org}/investigations` lists the cases a person may read, from the API, with their own role in

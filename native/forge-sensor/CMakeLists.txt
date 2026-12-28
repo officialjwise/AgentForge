@@ -147,6 +147,8 @@ add_subdirectory(receiver)
 # Collector delivery composition (Phase 1D): delivery output, sender and TLS connector in one
 # process (ADR-0023 decision 12).
 add_subdirectory(collector)
+# Signing of evidence batches in the collector (Phase 2C, FR-FOR-002).
+add_subdirectory(signing)
 # End-to-end loopback tests of delivery (Phase 1D): spool, sender, TLS and receiver together.
 add_subdirectory(loopback)
 

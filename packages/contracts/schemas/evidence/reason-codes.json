@@ -51,7 +51,24 @@
     "record_after_stream_end",
     "stream_end_unclean",
     "stream_end_unknown",
-    "stream_end_not_reported"
+    "stream_end_not_reported",
+    "tenant_mismatch",
+    "record_missing_in_scope",
+    "replay_detected",
+    "pinned_checkpoint_mismatch",
+    "checkpoint_missing",
+    "anchor_missing",
+    "custody_record_missing",
+    "original_disposed",
+    "derived_fields_unverifiable",
+    "batch_unsigned",
+    "records_outside_export",
+    "entries_elided",
+    "key_record_differs",
+    "not_understood",
+    "tenant_unchecked",
+    "vault_notice",
+    "vault_verification_failed"
   ],
   "never_pass": ["sequence_gap_declared", "sequence_gap_undeclared", "stream_end_unclean"]
 }

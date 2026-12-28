@@ -1,0 +1,162 @@
+# Phase 2C evidence: the offline verifier, the alteration suite and signing in the collector
+
+What was run for Phase 2C, where, and with which result. Last updated 2026-12-28.
+
+**Phase 2C is not complete and not accepted.** The offline verifier, its alteration suite and signing in the collector exist. The provenance graph (FR-FOR-007) and the timeline (FR-FOR-008) are not part of this branch. The design is [ADR-0053](../../adr/ADR-0053-offline-verifier-and-trust-file.md). How to use the program is in [its README](../../../native/forge-forensics/verifier/README.md).
+
+## 1. Environment
+
+MacBook Pro M2, 8 GiB, macOS, `arm64`. Apple clang for the build, Clang 18 for `clang-format` and `clang-tidy`. Debug build, `dev` preset, two build jobs, two tests at a time. The Mac was shared with other work. All data is synthetic and all keys are test keys.
+
+AddressSanitizer and ThreadSanitizer do not work on this Mac (REC-0B-08). They run in the hosted jobs.
+
+## 2. Results on the Mac
+
+**First run**, 2026-12-26 from 02:12Z to 02:29Z, on a working tree that was not committed yet:
+
+| Check | Result |
+|---|---|
+| Build of everything | PASS |
+| New tests of the verifier and of signing, the fuzz seeds and the golden vectors | 103 passed, 0 failed |
+| All tests of the vault and of evidence integrity, without the crash matrix. The new tests of the verifier are among them | 646 passed, 0 failed |
+| Contract tests (`packages/contracts`, vitest) | 783 passed, 0 failed |
+| `clang-tidy` 18 on the new source files | 32 findings, corrected afterwards |
+
+What changed after that run: the corrections of these findings, a shorter network check with the same patterns, one more test (a batch whose manifest names no collector), and a correction in the schema reader of the vault: a pattern counts as a 64-bit number only when the whole text is one, so that the names of scopes in a report can be checked against the contract.
+
+An independent review by reading then found gaps in the verifier and in the signer. They were closed, each with a test: a ledger that ends before a kept checkpoint, a narrower scope signed with the export key, times that do not follow from the signed event, the vault's own findings, arrival times that contradict each other, a new key after a lost one, and a rotation while the collector runs. A second review added the expected export to the trust file, and found that the record of the vault's own failed check never reaches a bundle, which is now stated as a limit (ADR-0053, section 4).
+
+**Second run: FAIL.** 2026-12-26 from 07:52Z to 08:13Z, on the committed code, `8d5b9d78`. The Mac was on battery and did not sleep.
+
+| Check | Result |
+|---|---|
+| Build of everything | PASS |
+| New tests of the verifier and of signing, the fuzz seeds and the golden vectors | 131 passed, **3 failed** |
+| All native tests without the crash matrix. The new tests are among them | 1,614 passed, 2 skipped, the same **3 failed** |
+| Contract tests (`packages/contracts`, vitest) and `tsc` | 786 passed, 0 failed; `tsc` PASS |
+| `clang-tidy` 18 on the changed source files | **6 findings** |
+
+The three tests were written after the first run and had never run: `ATimeChangedInOneLedgerIsReported`, `ASilentCollectorIsReported` and `AnOriginalIsNotWithheldForNothing`. By reading, the fault is in the tests: a change of 30 seconds where the verifier allows a minute, a collector that had never sent a heartbeat, and a wrong number of batches in a manifest that the test signs itself. The tests and the six findings were corrected in `2caed45a`.
+
+**Third run: PASS**, 2026-12-26 from 08:39Z to 08:47Z, on the committed code, `d507e95f`. Later commits of this branch change documents, five test files, the white space of two schemas and the options of one fuzz harness in `ci.yml`, all because of the hosted runs (section 6). The correction after the review run below came later. The merges of main `a7f7df47` and of #95 (`48016caf`) brought no change under `native/`. The Mac was on mains power and did not sleep. The build continued from that of the second run, so only the changed files were compiled.
+
+| Check | Result |
+|---|---|
+| Build | PASS |
+| New tests of the verifier and of signing, the fuzz seeds and the golden vectors | 134 passed, 0 failed |
+| All native tests without the crash matrix. The new tests are among them | 1,617 passed, 0 failed, 2 skipped |
+| Contract tests (`packages/contracts`, vitest) and `tsc` | 786 passed, 0 failed; `tsc` PASS |
+| `clang-tidy` 18 on the 6 source files that changed since `8d5b9d78` | No finding |
+
+The two skipped tests belong to the sensor and read records of lab runs that are not in the repository. They were skipped in the second run too. The other 31 of the 37 changed source files had no `clang-tidy` finding in the second run and have not changed since. The hosted job checks all of them, and its first run found one thing that no run on the Mac had found (section 6).
+
+**Review run: FAIL.** 2026-12-28 from 00:05:04Z to 00:10:03Z, on the committed code, `4effb648`, by a separate review session on the same Mac, which did not sleep. The 90 tests of the verifier and of the reviewer passed. Random edits, up to 16 in one bundle, then found a fault **in the verifier**. Four seeds ran: three stopped at it, in rounds 103, 682 and 1,837, and the fourth ran 1,866 rounds without a finding.
+
+- **What passed.** A second copy of a checkpoint after the good one, with a changed `key_id`, `alg` or `value` in its signature, in a bundle signed again with the vault's export key. With `--allow-warnings` the verdict was `pass`, with the warning `duplicate`. With the changed copy before the good one it was `fail`.
+- **Cause.** The hash of a checkpoint does not cover its signature. The verifier looked checkpoints up by that hash and checked the signature of the first copy only.
+- **What it could hide.** No evidence. The good copy was checked, and the attacker needs the export key. But a bundle with a broken signature in it must not pass.
+- **How far it goes.** The reviewer changed every field of the lines in an export of a whole case, in place and in a copy before and after it: 1,362 bundles, one change in each. No other signed statement passed. Exports of a part of a case and redacted exports were not in this search. The fifth run below covers all three.
+- **Correction.** Every copy is checked, and a repeated checkpoint fails. By reading, the same was done for what a vault writes once and the verifier accepted twice without a failure: a receipt, a key record, a source record, and the arrival of a commit.
+- **A second fault, found the same night in the same commit.** With `--allow-local-anchors` the time in an anchor receipt decides whether evidence is older than the end of a key. The export key alone could set that time back, and then the signatures of a revoked key counted: `fail` became `pass`. The option is off unless the reader asks for it. Now the time in the signed checkpoint counts when it is the later one (ADR-0053, section 5).
+
+The run stopped at the first fault, so the reviewer's two planted faults did not count in it. They count in the fifth run.
+
+**Fourth run: FAIL, by one new test.** 2026-12-28 from 00:47Z to 00:56Z, on the committed code with both corrections, `9b912b64`, built from nothing. The Mac was on mains power and did not sleep.
+
+| Check | Result |
+|---|---|
+| Build of everything | PASS |
+| New tests of the verifier and of signing, the fuzz seeds and the golden vectors | 137 passed, **1 failed** |
+| All native tests without the crash matrix. The new tests are among them | 1,620 passed, 2 skipped, the same **1 failed** |
+| Contract tests (`packages/contracts`, vitest) and `tsc` | PASS |
+| `clang-tidy` 18 on the 5 source files that changed since `4effb648` | No finding |
+| Control: the changed and new tests on the verifier of `4effb648`, where they must fail | 4 failed as they should. The fifth was the test below, which does not count in this run |
+
+The failed test is `ARepeatedSourceRecordFails`. The fault is in the test: its helper counted the batches of an export without originals as none, so the changed bundle could not be signed again. The test now uses the helper that leaves the counts alone. It passed in the fifth run.
+
+**Fifth run: PASS**, by the review session on the same Mac, 2026-12-28 from 01:19:55Z to 01:29:54Z, on the committed code, `602c5c47`, which differs from `9b912b64` in that one test and this file. The Mac did not sleep. The whole native list and the contract tests did not run again: their results are those of the fourth run.
+
+| Check | Result |
+|---|---|
+| Tests of the verifier and of signing, the fuzz seeds and the golden vectors | 138 passed, 0 failed, 0 skipped |
+| Control: the five changed and new tests on the verifier of `4effb648`, where they must fail | 5 of 5 failed. `ARepeatedSourceRecordFails` now fails for the right reason: the old verifier says `pass` |
+| `clang-tidy` 18 on `alteration_test.cpp` | No finding |
+| The reviewer's own cases | 14 passed |
+| Every field changed once, in place and in a copy before and after the line, in a bundle signed again | 3,330 bundles: 1,422 from an export of a whole case, 1,014 from a part of a case, 894 from a redacted export. No changed signed statement passed, and no redacted bundle passed |
+| Random edits, six seeds of 60 s, two of them on a part of a case | 17,054 rounds. 247 passed: in 174 no statement was changed, in 73 only statements that nobody signs (anchor receipts, key records) |
+| The three rounds that found the first fault | They fail now |
+| Two planted faults: a file hash that is not compared, and an extra source record that is not reported | Both noticed, each for its own reason |
+
+A changed receipt can still pass. What it says about time no longer reaches further back than the signed checkpoint.
+
+## 3. The alteration suite
+
+`packages/contracts/fixtures/evidence-verify/alterations.json` has 55 cases. The expected verdict is the one with warnings allowed, so what is found is found under every policy.
+
+| Verdict | Cases |
+|---|---|
+| `fail` | 46 |
+| `incomplete` | 6: checkpoints removed; receipts removed; a batch whose entries were replaced by their hashes in both ledgers; a narrower scope whose registration was elided; a bundle that ends before a pinned checkpoint; a loss at the source, which is no alteration |
+| `pass` | 3: `newest-batch-elided-with-custody`, `ledger-cut-with-checkpoints`, `time-backdated-by-vault` |
+
+**The three that pass are real limits.** They pass only with `--allow-warnings`, as an honest bundle does.
+
+- The holder of the export key alone can leave the newest records off. Their ledger entries are shown as elided, or the bundle ends at an earlier checkpoint. It then looks like an honest export. A pinned later checkpoint makes the second form `incomplete` and does not help against the first. **Both give `fail` when the trust file names the hash of the expected export** (`newest-batch-elided-with-custody-expected`, `ledger-cut-with-checkpoints-expected`).
+- A vault can change a statement of its own in both of its ledgers with its own keys, here the time of an arrival. It is found when the reader pinned a checkpoint (`time-backdated-by-vault-pinned`), and when only one ledger was changed the report warns.
+
+Two further tests go beyond the list: 300 random edits, the same ones every time, none of which may break a promise of the verifier, and one changed byte at about 25 places in every file, each of which gives `fail`.
+
+## 4. No network
+
+| Check | Result |
+|---|---|
+| None of our libraries behind the verifier refers to a network function (`Forensics.Verify.CallsNoNetworkFunction`) | PASS on the Mac |
+| The same check finds them in the TLS library of the sensor (`TheNetworkCheckFindsOne`) | PASS on the Mac |
+| The verifier's tests in a Linux network namespace without an interface | PASS in both Linux builds, 76 tests each, hosted run 3 (section 6) |
+
+The finished program contains socket functions of the cryptographic library, which nothing here calls (ADR-0053, section 1).
+
+## 5. Blocked and not run
+
+| Item | State |
+|---|---|
+| Live signed delivery from the sensor to the vault | BLOCKED: transport 1.0 has no place for a signature. Signed batches leave the sensor as files, and a test takes them from there through the vault to a verdict (`SensorToVerdictTest`), with synthetic events |
+| End-to-end run with live ForgeSensor events in the lab (FR-FOR-009) | BLOCKED by the item above |
+| Case timeline, verification runs and the file of an approved export through the customer API (3B-F16, F18, F19), which moved here from the Phase 3 gate | NOT STARTED. [Prompt 02c, section 18](../../../prompts/02c-provenance-timeline-verifier.md#18-acceptance-criteria-and-definition-of-done) makes them conditions of the Phase 2C gate |
+| Linux arm64 | NOT RUN |
+| Time and memory for large bundles (NFR-FOR-003) | NOT RUN |
+| Fuzzing of the verifier with altered bundles, for long enough to say something | NOT RUN. In run 3 the hosted job reached 138 inputs in its minute, 65 of them the stored seeds, and none had more than one edit (section 6) |
+
+## 6. Hosted runs
+
+GitHub runners, Ubuntu 24.04, x86-64, pull request #90, 2026-12-27. Each run has 21 jobs.
+
+| Run | Commit | Result |
+|---|---|---|
+| 1: [52172343964](https://github.com/officialjwise/AgentForge/actions/runs/52172343964) | `4ee39270` | **FAIL.** 4 jobs failed, 6 were cancelled by the next push, 11 passed |
+| 2: [52178470677](https://github.com/officialjwise/AgentForge/actions/runs/52178470677) | `1a74ea64` | **FAIL.** 1 job failed, 18 were cancelled by the next push, 2 passed |
+| 3: [52179900279](https://github.com/officialjwise/AgentForge/actions/runs/52179900279) | `ea73ccd2` | **PASS.** All 21 jobs |
+
+**What failed.** None of it was in the code of the verifier or of the signer, and none of it had shown on the Mac.
+
+| Run | Failed job | Cause | Correction |
+|---|---|---|---|
+| 1 | Native Linux (gcc-13), Native Linux (clang-18), Native eBPF compile (x86-64, compile-only) | The tests do not compile. `batch_signer_test.cpp` and `signed_file_sink_test.cpp` leave out fields of a structure (`missing-field-initializers`), and the hosted jobs treat that warning as an error. The Apple compiler on the Mac did not report it. The tests of these three jobs did not run | Every field is given |
+| 1 | Native lint (clang-tidy 18, shard 3 of 4) | `performance-inefficient-vector-operation` in `alteration_test.cpp`, line 305 | The capacity is reserved there and in two loops of the same form, which were found by reading |
+| 2 | Website and tokens | Its format check: `trust.v1.schema.json` and its released copy were not formatted with Prettier. The later steps of the job did not run | Both are formatted. Only white space changed |
+
+**What run 3 shows.**
+
+| Job | Tests |
+|---|---|
+| Native Linux, GCC 13 and Clang 18 | 1,666 passed, 0 failed, 2 skipped, in each |
+| AddressSanitizer and UBSan | 1,627 passed, 0 failed, 2 skipped |
+| ThreadSanitizer | 1,625 passed, 0 failed, 2 skipped |
+| Native eBPF compile, tests without privileges | 1,676 passed, 0 failed, 2 skipped |
+| Vault crash matrix, with AddressSanitizer | 37 passed, 0 failed |
+| Contract tests, in Website and tokens | 786 passed, 0 failed |
+| `clang-tidy` 18, 4 shards | No finding |
+| libFuzzer, `fuzz_trust_file`, 61 s | 196,379 inputs, no finding |
+| libFuzzer, `fuzz_bundle_edits`, 61 s | 138 inputs, no finding |
+
+The two skipped tests are the ones of section 2. **`fuzz_bundle_edits` shows little in run 3:** each input verifies a whole bundle, so the minute was hardly more than a replay of the 65 seeds. The length limit of libFuzzer was still 7 bytes at the end, which is one edit. The hosted job now lets this harness use up to 16 edits from the start (`-len_control=0 -max_len=97`). A minute stays short, and this has not run yet.
