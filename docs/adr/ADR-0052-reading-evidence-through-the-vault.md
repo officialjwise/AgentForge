@@ -55,6 +55,8 @@ This record is about the client in the API. It was built and tested against a ma
 
 12. **Only a vault process that stays open counts as connected.** Reads through the command that verifies everything for each request are tests. They do not close the evidence part of the Phase 3 gate.
 
+13. **The staff see how the vault is, and nobody's name.** Each time the customer API has asked the vault about itself, it writes the answer into one row of its database: whether the vault can be used, whether it takes statements, how many organizations nobody has verified lately, and since when the one that waits longest has been waiting. The administration shows that, and how many questions got no answer in the last 24 hours. It has no way to the vault, no key for it, and no right to see the accesses. Which organizations are meant stands in the vault's own state, on the machine where it runs. After 150 seconds without a new look the row counts for nothing, and the vault is shown as down.
+
 ## Alternatives considered
 
 | Alternative | Why not chosen |
@@ -65,6 +67,7 @@ This record is about the client in the API. It was built and tested against a ma
 | Count an answer without a custody record as good and complete the record later | An access without a trace is what the record exists to prevent |
 | Ask the vault to verify everything before each answer | The time grows with the vault, and the contract forbids it |
 | Write the outcome as "failed" when the program had to be stopped | It would say that nothing was released, which nobody knows |
+| Let the administration ask the vault itself | A second program with a way to the vault and a key for it, only to show four numbers |
 | Give up a task when the vault is away for long | The vault's ledger would keep a release without an end, and nobody would look at it |
 
 ## Consequences
@@ -89,7 +92,7 @@ This record is about the client in the API. It was built and tested against a ma
 | Item | When |
 |---|---|
 | Register the scope of a case with the vault, and compare both sides. Until then no case can be read through a vault outside of tests | The next change |
-| Show the state of the vault to the staff | After that |
+| A panel for the state of the vault in the staff console. The API has it; the console does not ask for it yet | With the next change of the console |
 | First reads from the real process with made-up data: crashes, restarts, wrong organizations, closed cases, and the custody of one case while another case and another organization have entries | When the open vault process is reviewed and on `main` |
 | Measure the time of a read, then set the number of places and the limits | With the first reads |
 | Decide whether an old last answer of the vault to anybody stops reads as well. Its state names the moment | With the first reads |
@@ -104,5 +107,5 @@ This record is about the client in the API. It was built and tested against a ma
 ## References
 
 - [`src/vault`](../../services/api-gateway/src/vault), [`connected.ts`](../../services/api-gateway/src/modules/evidence/connected.ts), [`statements.ts`](../../services/api-gateway/src/modules/evidence/statements.ts)
-- [Migration 0025](../../services/api-gateway/migrations/0025_reading_through_the_vault.sql)
-- Tests: [`integration/vault.test.ts`](../../services/api-gateway/test/integration/vault.test.ts), [`unit/vault.ts`](../../services/api-gateway/test/unit/vault.ts), and the [made-up vault](../../services/api-gateway/test/fake-vault.mjs)
+- [Migration 0025](../../services/api-gateway/migrations/0025_reading_through_the_vault.sql), [migration 0026](../../services/api-gateway/migrations/0026_state_of_the_evidence_store.sql)
+- Tests: [`integration/vault.test.ts`](../../services/api-gateway/test/integration/vault.test.ts), [`unit/vault.ts`](../../services/api-gateway/test/unit/vault.ts), [`administration/overview.test.ts`](../../services/api-gateway/test/administration/overview.test.ts), and the [made-up vault](../../services/api-gateway/test/fake-vault.mjs)
