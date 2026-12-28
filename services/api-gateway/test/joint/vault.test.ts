@@ -804,23 +804,44 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     assert.ok(Object.keys(seen).some((how) => how.endsWith("failed call_ended")));
   });
 
+  // The requirement is a p95 under 200 ms for a list, with 10,000 records. What counts is how long the
+  // caller waits. This only measures, because the time depends on the machine and its power supply. Whoever
+  // records the run compares.
   await t.test("how long a read takes here, as measured", async (t) => {
-    for (const path of [
-      "/evidence",
-      "/evidence?limit=100",
-      "/evidence/" + p.held.an_evidence_id,
-      "/custody",
-    ]) {
-      const from = (await accesses(f, p)).length;
-      for (let i = 0; i < 20; i++) assert.equal((await get(p, path)).status, 200);
-      const taken = (await accesses(f, p))
-        .slice(from)
-        .map((a) => a.duration_ms!)
-        .sort((a, b) => a - b);
-      assert.equal(taken.length, 20);
-      const what = path.replace(p.held.an_evidence_id, "{id}");
-      t.diagnostic(`${what}: median ${taken[10]} ms, longest ${taken[19]} ms, 20 reads`);
+    const times = (all: number[]) => {
+      all.sort((a, b) => a - b);
+      const [p50, p95, longest] = [0.5, 0.95, 1].map((q) => all[Math.ceil(q * all.length) - 1]!);
+      return `median ${p50!.toFixed()}, p95 ${p95!.toFixed()}, longest ${longest!.toFixed()} ms`;
+    };
+    async function measure(what: string, n: number, path: () => string, then = (_: Answer) => {}) {
+      const from = (await accesses(f, p)).length,
+        waited: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const start = performance.now(),
+          a = await get(p, path());
+        waited.push(performance.now() - start);
+        assert.equal(a.status, 200, JSON.stringify(a.json));
+        then(a);
+      }
+      const calls = (await accesses(f, p)).slice(from).map((a) => a.duration_ms!);
+      assert.equal(calls.length, n);
+      t.diagnostic(`${what}: ${times(waited)}; the call alone: ${times(calls)}; ${n} reads`);
     }
+    const list = "/evidence?limit=100",
+      id = p.held.an_evidence_id,
+      { event_type } = (await get(p, "/evidence/" + id)).json;
+    t.diagnostic(`${p.held.records + (p.held.later_records ?? 0)} records, ${event_type}`);
+    await measure("the first page of 100", 100, () => list);
+    let cursor = "";
+    await measure(
+      "page after page",
+      100,
+      () => list + cursor,
+      ({ json }) => (cursor = json.page.has_more ? "&cursor=" + json.page.next_cursor : ""),
+    );
+    await measure("one event type", 100, () => `${list}&event_type=${event_type}`);
+    await measure("one record", 20, () => "/evidence/" + id);
+    await measure("the custody history", 20, () => "/custody");
   });
 
   await t.test("how long the relay needs for one scope here, as measured", async (t) => {
