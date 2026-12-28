@@ -58,9 +58,21 @@ The two skipped tests belong to the sensor and read records of lab runs that are
 - **How far it goes.** The reviewer changed every field of every kind of line, in place and in a copy before and after it: 1,362 bundles, one change in each. No other signed statement passed.
 - **Correction.** Every copy is checked, and a repeated checkpoint fails. By reading, the same was done for what a vault writes once and the verifier accepted twice without a failure: a receipt, a key record, a source record, and the arrival of a commit.
 - **A second fault, found the same night in the same commit.** With `--allow-local-anchors` the time in an anchor receipt decides whether evidence is older than the end of a key. The export key alone could set that time back, and then the signatures of a revoked key counted: `fail` became `pass`. The option is off unless the reader asks for it. Now the time in the signed checkpoint counts when it is the later one (ADR-0053, section 5).
-- **Not run yet.** The corrected code has not been built or tested.
 
-The run stopped at this fault, so the reviewer's two planted faults do not count yet.
+The run stopped at the first fault, so the reviewer's two planted faults do not count yet.
+
+**Fourth run: FAIL, by one new test.** 2026-12-28 from 00:47Z to 00:56Z, on the committed code with both corrections, `9b912b64`, built from nothing. The Mac was on mains power and did not sleep.
+
+| Check | Result |
+|---|---|
+| Build of everything | PASS |
+| New tests of the verifier and of signing, the fuzz seeds and the golden vectors | 137 passed, **1 failed** |
+| All native tests without the crash matrix. The new tests are among them | 1,620 passed, 2 skipped, the same **1 failed** |
+| Contract tests (`packages/contracts`, vitest) and `tsc` | PASS |
+| `clang-tidy` 18 on the 5 source files that changed since `4effb648` | No finding |
+| Control: the changed and new tests on the verifier of `4effb648`, where they must fail | 4 of 4 failed as they should. The fifth was the test below, which cannot count |
+
+The failed test is `ARepeatedSourceRecordFails`. The fault is in the test: its helper counted the batches of an export without originals as none, so the changed bundle could not be signed again. The test now uses the helper that leaves the counts alone. **It has not run again yet.**
 
 ## 3. The alteration suite
 

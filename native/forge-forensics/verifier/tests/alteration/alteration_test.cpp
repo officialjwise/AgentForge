@@ -845,7 +845,8 @@ TEST_F(AlterationTest, ARepeatedSourceRecordFails) {
     const auto copy = lines.front();
     lines.push_back(copy);
   });
-  editor.sign();
+  // sign() counts the batches by their originals, and here none is in the bundle.
+  ASSERT_TRUE(editor.list_and_sign());
   const auto report = verify(editor.bundle(), trust(), lenient());
   EXPECT_EQ(report.verdict, testing::Verdict::fail) << problems(report);
   const auto found = with(report, ReasonCode::replay_detected);
