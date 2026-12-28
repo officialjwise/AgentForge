@@ -28,6 +28,9 @@ const (
 	Chatty = "fake-chatty"
 	// Forgets starts, and then the backend cannot say what became of it.
 	Forgets = "fake-forgets"
+	// Waits goes on until Finish is called or it is stopped, so a test decides when it ends and no
+	// machine is too slow for it.
+	Waits = "fake-waits"
 )
 
 // Adapter is the scripted backend.
@@ -39,13 +42,19 @@ type Adapter struct {
 	report domain.CapabilityReport
 	health domain.Health
 	files  map[string]*workspacefs.FS
-	live   map[string]chan domain.StopCause
+	live   map[string]*play
 	ends   sync.WaitGroup
 	closed chan struct{}
 	starts map[string]int
 }
 
 var _ backend.Adapter = (*Adapter)(nil)
+
+// play is the script of one attempt while it is gone through.
+type play struct {
+	stop         chan domain.StopCause
+	finish, over chan struct{}
+}
 
 // Report is what the fake says about itself unless SetReport changes it.
 func Report(isolation domain.Isolation) domain.CapabilityReport {
@@ -74,7 +83,7 @@ func New(dir string, report domain.CapabilityReport) (*Adapter, error) {
 	}
 	return &Adapter{
 		dir: dir, log: log, report: report, health: domain.Health{State: domain.Healthy, ReasonCodes: []string{}},
-		files: map[string]*workspacefs.FS{}, live: map[string]chan domain.StopCause{}, starts: map[string]int{},
+		files: map[string]*workspacefs.FS{}, live: map[string]*play{}, starts: map[string]int{},
 		closed: make(chan struct{}),
 	}, nil
 }
@@ -109,6 +118,15 @@ func (a *Adapter) Starts() map[string]int {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return maps.Clone(a.starts)
+}
+
+// Finish ends the program Waits of an attempt that was started. It returns when the end is recorded.
+func (a *Adapter) Finish(attempt string) {
+	a.mu.Lock()
+	p := a.live[attempt]
+	a.mu.Unlock()
+	close(p.finish)
+	<-p.over
 }
 
 func (a *Adapter) Register(ctx context.Context) (domain.Registration, error) {
@@ -210,9 +228,12 @@ func (a *Adapter) StartRun(_ context.Context, req domain.StartRequest) (domain.A
 	if err != nil || !fresh {
 		return status, err
 	}
-	stop := make(chan domain.StopCause, 2)
-	a.live[req.Attempt] = stop
-	a.ends.Go(func() { a.play(req, spec, stop) })
+	p := &play{stop: make(chan domain.StopCause, 2), finish: make(chan struct{}), over: make(chan struct{})}
+	a.live[req.Attempt] = p
+	a.ends.Go(func() {
+		defer close(p.over)
+		a.play(req, spec, p)
+	})
 	return status, nil
 }
 
@@ -224,17 +245,17 @@ func (a *Adapter) ResumeRun(ctx context.Context, req domain.StartRequest) (domai
 }
 
 // play goes through the script of a program.
-func (a *Adapter) play(req domain.StartRequest, spec domain.RunSpec, stop chan domain.StopCause) {
+func (a *Adapter) play(req domain.StartRequest, spec domain.RunSpec, p *play) {
 	add := func(e domain.AttemptEvent) { a.log.Append(req.Attempt, e) }
 	add(domain.AttemptEvent{Kind: domain.Prepared})
 	argv := spec.Command.Argv
-	known := []string{"true", "false", "echo", "env", "sleep", Stubborn, Chatty, Forgets}
+	known := []string{"true", "false", "echo", "env", "sleep", Stubborn, Chatty, Forgets, Waits}
 	if !slices.Contains(known, argv[0]) {
 		add(domain.AttemptEvent{Kind: domain.NotStarted, ReasonCode: domain.NotFound})
 		return
 	}
 	select {
-	case <-stop:
+	case <-p.stop:
 		add(domain.AttemptEvent{Kind: domain.NotStarted, Cancelled: true})
 		return
 	default:
@@ -282,8 +303,12 @@ func (a *Adapter) play(req domain.StartRequest, spec domain.RunSpec, stop chan d
 	case Forgets:
 		<-a.closed
 		return
-	case "sleep", Stubborn:
+	case "sleep", Stubborn, Waits:
 		var ends <-chan time.Time
+		var finish <-chan struct{}
+		if argv[0] == Waits {
+			finish = p.finish
+		}
 		if argv[0] == "sleep" && len(argv) == 2 {
 			d, _ := time.ParseDuration(argv[1] + "s")
 			ends = time.After(d)
@@ -292,11 +317,13 @@ func (a *Adapter) play(req domain.StartRequest, spec domain.RunSpec, stop chan d
 			select {
 			case <-ends:
 				waiting = false
+			case <-finish:
+				waiting = false
 			case <-timeout:
 				add(domain.AttemptEvent{Kind: domain.Stopping, Cause: domain.ByTimeout})
 				exit = domain.Exit{Code: -1, Signal: "SIGTERM", Cause: domain.ByTimeout}
 				waiting = false
-			case cause := <-stop:
+			case cause := <-p.stop:
 				if argv[0] == Stubborn && cause == domain.ByCancel {
 					continue
 				}
@@ -325,9 +352,9 @@ func (a *Adapter) CancelRun(_ context.Context, req domain.CancelRequest) error {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if stop := a.live[req.Attempt]; stop != nil {
+	if p := a.live[req.Attempt]; p != nil {
 		select {
-		case stop <- cause:
+		case p.stop <- cause:
 		default:
 		}
 	}
