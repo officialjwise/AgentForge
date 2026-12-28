@@ -1,6 +1,6 @@
 "use client";
 
-import { CloudOff, ShieldBan, ShieldCheck } from "lucide-react";
+import { CircleAlert, CloudOff, ShieldBan, ShieldCheck } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { Button } from "@agentforge/ui/react";
@@ -13,20 +13,38 @@ import { AuthMessage, SignIn, SignInLink } from "./LiveAuth";
 import { HIDDEN_PANELS, LiveShell } from "./LiveShell";
 import { NotConnected, NotInYourRoles } from "./NotConnected";
 
-/** No answer about the session. The console opens nothing and does not guess. */
+/** What the console may say about an answer that names nobody. It claims silence only for silence. */
+function unavailable(status: number) {
+  if (status === 403)
+    return {
+      icon: ShieldBan,
+      title: "This account cannot open the console",
+      lede: "The administration API refused it. Sign in with another staff account, or ask an administrator.",
+    };
+  if (status === 0 || status >= 500)
+    return {
+      icon: CloudOff,
+      title: "The console cannot be reached",
+      lede: "The administration API did not answer, so the console cannot tell who is signed in. Your session is not affected.",
+    };
+  if (status === 429)
+    return {
+      icon: CircleAlert,
+      title: "Too many requests",
+      lede: "The administration API asks you to wait before the console checks your sign-in again. This does not sign you out.",
+    };
+  return {
+    icon: CircleAlert,
+    title: "Your sign-in could not be checked",
+    lede: "The administration API answered, but the console cannot tell from it who is signed in.",
+  };
+}
+
+/** No usable answer about the session. The console opens nothing and does not guess. */
 function Unavailable({ problem, pathname }: { problem: Problem; pathname: string }) {
   const refused = problem.status === 403;
   return (
-    <AuthMessage
-      icon={refused ? ShieldBan : CloudOff}
-      tone="warning"
-      title={refused ? "This account cannot open the console" : "The console cannot be reached"}
-      lede={
-        refused
-          ? "The administration API refused it. Sign in with another staff account, or ask an administrator."
-          : "The administration API did not answer, so the console cannot tell who is signed in. Your session is not affected."
-      }
-    >
+    <AuthMessage tone="warning" {...unavailable(problem.status)}>
       <div className="auth-actions">
         {refused ? (
           <SignInLink returnTo={pathname}>Sign in with another account</SignInLink>

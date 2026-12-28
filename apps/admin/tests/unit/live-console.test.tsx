@@ -113,6 +113,26 @@ describe("without a confirmed session", () => {
     expect((await screen.findByRole("heading", { level: 1, name: "Overview" })).tagName).toBe("H1");
   });
 
+  it("says that the API did not answer only when it did not", async () => {
+    const pages: [number, string][] = [
+      [502, "The console cannot be reached"],
+      [429, "Too many requests"],
+      [400, "Your sign-in could not be checked"],
+    ];
+    for (const [status, title] of pages) {
+      resetSession();
+      serve({ "GET /admin/v1/auth/session": () => problem(status, "test.code") });
+      at.pathname = "/";
+      const view = render(<LiveConsole />);
+      await answered();
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(title);
+      expect(/did not answer/.test(document.body.textContent), title).toBe(status >= 500);
+      expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+      expect(screen.queryByRole("link", { name: /Sign in/ })).toBeNull();
+      view.unmount();
+    }
+  });
+
   it("does not open the console when the second read fails", async () => {
     serve({ ...signedIn(), "GET /admin/v1/me": () => problem(403, "auth.forbidden") });
     await open("/");
