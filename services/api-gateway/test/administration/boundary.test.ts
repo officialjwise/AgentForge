@@ -94,6 +94,9 @@ const customers: Readonly<Record<string, Rights>> = {
     changes: "revision value updated_at",
     adds: true,
   },
+  evidence_store_state: {
+    sees: "one looked_at usable listens unverified verified_at",
+  },
   processes: {
     sees: "id kind started_at seen_at stopped_at",
     changes: "seen_at stopped_at",
@@ -288,5 +291,7 @@ test("a function with the rights of the tables' owner answers one question each"
     { name: "control.queues", roles: ["af_admin"] },
     // What the ticket of a member of staff opens.
     { name: "control.support_ticket", roles: ["af_app"] },
+    // How many questions about evidence got no answer in the last day.
+    { name: "control.unanswered_evidence_questions", roles: ["af_admin"] },
   ]);
 });
