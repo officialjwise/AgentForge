@@ -568,7 +568,7 @@ TEST_F(AccessTest, AQuestionWithAnotherDigestStopsTheCase) {
   EXPECT_EQ(custody("case_scope_conflict").size(), 1U);
 }
 
-TEST_F(AccessTest, TheDevelopmentToolAsksAboutTheSourcesOfACaseOnly) {
+TEST_F(AccessTest, NobodyIsToldAboutSourcesWithoutACase) {
   DevelopmentRequest request{.operation = "case_scope.confirm_sources",
                              .case_id = std::string(kCaseA),
                              .reason = {},
@@ -579,6 +579,14 @@ TEST_F(AccessTest, TheDevelopmentToolAsksAboutTheSourcesOfACaseOnly) {
   EXPECT_EQ(ask_as_developer(request).code(), "case_not_registered");
   request.reason = "looking at a test vault";
   EXPECT_EQ(ask_as_developer(request).code(), "case_not_registered");
+  // Neither may a service. The vault's entry refuses such a request before it comes this far.
+  auto made = call(confirmation());
+  made.context.case_id.clear();
+  const auto custody_before = custody().size();
+  const auto served = serve(made);
+  EXPECT_EQ(served.code(), "case_not_registered");
+  EXPECT_TRUE(served.answer.result.is_null());
+  EXPECT_EQ(custody().size(), custody_before);
 }
 
 // ---- Attempts --------------------------------------------------------------------------------

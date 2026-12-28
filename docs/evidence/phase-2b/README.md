@@ -768,7 +768,7 @@ This section belongs to the pull request that adds `case_scope.confirm_sources` 
 | Another version, an unknown version, another purpose, an unknown case and a revoked scope are refused and recorded | `TheSourcesAreConfirmedForTheRegisteredScopeAlone` |
 | Another digest for the registered version stops the case | `AQuestionWithAnotherDigestStopsTheCase` |
 | The open vault process sees an enrollment made by another process at the next call, and after a restart | `TheSourcesOfACaseAreConfirmedAndANewEnrollmentCountsAtTheNextCall` |
-| The vault's own tool gets no answer without a case | `TheDevelopmentToolAsksAboutTheSourcesOfACaseOnly` |
+| Without a case neither the vault's own tool nor a service gets an answer | `NobodyIsToldAboutSourcesWithoutACase`, `AServiceAsksAboutTheSourcesOfACaseOnly` |
 
 ### What ran
 
