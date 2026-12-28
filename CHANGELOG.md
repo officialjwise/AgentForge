@@ -6,6 +6,11 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, twentieth slice: a handover's dialogs name the case
+
+- The dialogs that ask for a handover, approve one or reject one show the case's title and its ID.
+  Without a title from the API they say so and show the ID.
+
 ### Phase 3D-4, nineteenth slice: opening, closing and changing a case
 
 - `/{org}/investigations/new` opens a case with a title, a purpose, its evidence sources and an
