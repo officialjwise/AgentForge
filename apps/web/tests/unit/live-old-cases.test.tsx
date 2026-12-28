@@ -264,6 +264,24 @@ describe("old cases from a personal workspace", () => {
     expect(document.getElementById("decide-title")).toBeNull();
   });
 
+  it("are named in every dialog, by their ID when no title is given", async () => {
+    const dialog = () => document.querySelector("dialog")?.textContent ?? "";
+    for (const [permissions, button] of [
+      [FORMER, "Ask again…"],
+      [DECIDER, "Approve…"],
+      [DECIDER, "Reject…"],
+    ] as const) {
+      for (const title of ["Lost laptop", null]) {
+        await show([...permissions], old({ title, handover: handover() }));
+        await click(button);
+        expect(dialog(), button).toContain(title ?? "Title not shown to you");
+        expect(dialog(), button).toContain(CASE);
+        act(() => root!.unmount());
+        root = null;
+      }
+    }
+  });
+
   it("are rejected only with a reason", async () => {
     await show(DECIDER, old({ handover: handover() }), () =>
       json(200, handover({ status: "rejected" })),

@@ -65,6 +65,14 @@ const id = (prefix) => {
 };
 const utc = (at = Date.now()) => new Date(at).toISOString().replace(/\.?0+Z$/, "Z");
 
+// Its word for one organization. A test can name another one, or null for none. Like the real one it
+// keeps the time of the last verification when it has closed an organization.
+const word = (tenant_id, at) => {
+  const wanted = vault.words?.[tenant_id];
+  if (wanted !== undefined) return wanted;
+  if (existsSync(file("closed-" + tenant_id))) return "refusing";
+  return at === null ? "verifying" : "ready";
+};
 if (command === "status") {
   if (vault.status === "hangs") await delay(60_000);
   if (vault.status === "nonsense") print('{"state":"verifying"}\n');
@@ -85,10 +93,10 @@ if (command === "status") {
         turned_away: "0",
         tenants: Object.entries(vault.verified).map(([tenant_id, at]) => ({
           tenant_id,
-          state: at === null ? "verifying" : "ready",
+          ...(word(tenant_id, at) === null ? {} : { state: word(tenant_id, at) }),
           verified_at_utc: at === null ? null : utc(at),
           verification_custody_id: null,
-          verifying_again_since_utc: null,
+          verifying_again_since_utc: vault.again?.[tenant_id] ? utc(vault.again[tenant_id]) : null,
           ledger_entries: null,
           ledger_entries_since_verification: null,
           problem: null,

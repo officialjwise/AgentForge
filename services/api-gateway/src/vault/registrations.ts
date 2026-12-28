@@ -2,7 +2,8 @@
 // and only what the store has confirmed counts: until then nothing is read for the case. Runs in the
 // relay process, with a key of its own. Once a day, and whenever the process starts, both sides are
 // compared. When they disagree, the case stops. This never repairs anything: which of the two is right
-// is for a person to decide.
+// is for a person to decide. Each request is on record before the store hears of it, because the store may
+// refuse it without a trace. One without an answer says that nobody knows how it ended.
 import type { Pool, PoolClient } from "pg";
 import type { Logger } from "pino";
 import { trace } from "../common/errors/problem";
@@ -200,11 +201,20 @@ export class Registrations {
     const confirmed = same ? before : null,
       waits = confirmed === null || confirmed < newest,
       scope = await this.scope(tx, of, waits ? (confirmed ?? 0) + 1 : confirmed);
-    return {
+    const task: Task = {
       ...{ ...of, request: uuid() },
       ...{ operation: waits ? "case_scope.register" : "case_scope.get", confirmed },
       ...{ tries: row.tries, scope, ...this.written(of, scope) },
     };
+    await tx.query(
+      `INSERT INTO control.vault_case_requests (request_id,tenant_id,case_id,vault_id,operation,try,
+ revision,digest) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [
+        ...[task.request, task.tenant_id, task.id, this.vault.id, task.operation, task.tries],
+        ...[scope.revision, task.digest],
+      ],
+    );
+    return task;
   }
   private async scope(tx: PoolClient, { id }: Of, revision: number) {
     const { rows } = await tx.query<Scope>(
@@ -250,9 +260,11 @@ export class Registrations {
     });
   }
   private async end(tx: PoolClient, task: Task, answer: Answer): Promise<Ended> {
-    const { newest, confirmed } = await this.lock(tx, task);
+    const { newest, confirmed } = await this.lock(tx, task),
+      { failed, held } = answer,
+      code = answer.code ?? (await this.difference(tx, task, held!, newest));
     // On record whatever has happened to the case meanwhile. The store may have no trace of it.
-    if (answer.failed) await this.record(tx, task, answer, answer.code);
+    await this.record(tx, task, answer, code);
     const { rows } = await tx.query<{ vault_id: string; stopped: boolean }>(
       `SELECT vault_id,stopped_at IS NOT NULL AS stopped FROM control.vault_cases
  WHERE case_id=$1 FOR UPDATE`,
@@ -261,19 +273,16 @@ export class Registrations {
     const { vault_id, stopped } = rows[0]!;
     // While this one waited, another one has stopped the case, or serves another store.
     if (stopped || vault_id !== this.vault.id) return "late";
-    if (answer.failed) {
+    if (failed) {
       // The store takes the same revision twice, so asking again does no harm.
       await this.pause(tx, task, task.tries);
       return "failed";
     }
-    const { held } = answer,
-      code = answer.code ?? (await this.difference(tx, task, held!, newest));
     if (code) {
       await tx.query(
         "UPDATE control.vault_cases SET stopped_at=now(),stopped_code=$2 WHERE case_id=$1",
         [task.id, code],
       );
-      await this.record(tx, task, answer, code);
       await this.confirm(tx, task, null);
       return "stopped";
     }
@@ -285,7 +294,6 @@ export class Registrations {
       [task.id, ours < newest, again],
     );
     if (version <= (confirmed ?? 0)) return "compared";
-    await this.record(tx, task, answer, null);
     await this.confirm(tx, task, version);
     return "confirmed";
   }
@@ -303,12 +311,10 @@ export class Registrations {
   private async record(tx: PoolClient, task: Task, answer: Answer, code: string | null) {
     const result = answer.failed ? "failed" : code ? "differs" : "confirmed";
     await tx.query(
-      `INSERT INTO control.vault_case_answers (request_id,tenant_id,case_id,vault_id,operation,try,revision,
- digest,result,code,held_version,held_digest,conflict_id,custody_id)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      `INSERT INTO control.vault_case_answers (request_id,tenant_id,case_id,vault_id,result,code,
+ held_version,held_digest,conflict_id,custody_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
       [
-        ...[task.request, task.tenant_id, task.id, this.vault.id, task.operation, task.tries],
-        ...[task.scope.revision, task.digest, result, code],
+        ...[task.request, task.tenant_id, task.id, this.vault.id, result, code],
         ...[answer.version, answer.held?.digest ?? null, answer.conflict, answer.custody_id],
       ],
     );

@@ -6,6 +6,42 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### The limits of Phases 3A and 3B, measured on main (2026-12-28)
+
+- Speed, start and memory of the customer API are within their limits, also for a list of evidence from the
+  real vault process, which only a test reads so far. At rest the API needs about 40 % more memory than on
+  2026-12-21. The results and what they do not show are on the pages of
+  [3A](docs/evidence/phase-3a/acceptance.md#measured-on-main-2026-12-28) and
+  [3B](docs/evidence/phase-3b/README.md#measurements).
+- [A table](services/api-gateway/migrations/README.md#which-older-tables-a-migration-locks) names the older
+  tables that each migration locks. The headers of 19 files do not name all of them, or are wrong about them.
+
+### Phase 3D-4, twentieth slice: clearer questions about cases
+
+- Changing somebody's role to lead, or from lead to another role, is asked first. On some systems one
+  arrow key on the role list already chooses, and it was sent at once. The other roles still apply at
+  once, and adding a person still has its own button. Cancel puts the focus back on the control that
+  asked.
+- The questions in a case's list of people, removing somebody too, have the full width of the row. On
+  a phone they were a narrow column, and words and a button stuck out of the box.
+- The dialogs that ask for a handover, approve one or reject one show the case's title and its ID.
+  Without a title from the API they say so and show the ID.
+
+### Every question to the vault is on record before it is asked (2026-12-28)
+
+- The relay writes down each question about the scope of a case before the vault hears of it, and the answer
+  afterwards, also when a comparison finds nothing new. The customer API does the same when it tells the vault
+  that nobody knows how a release ended. Before, a try was lost when the process was stopped, or its database
+  was away, before the answer was written down.
+- A try without an end says that nobody knows how it ended. One that never reached the vault says so, with the
+  reason. What cannot be written down is not asked.
+- Migration 0028 adds two tables and gives every older try its row. Stop the customer API and the relay before
+  it runs: those of the former release cannot write down an answer afterwards. **No real vault is connected.**
+- Corrected: when the vault refused an organization, the API went on asking for it and the staff console showed
+  the vault as working. Only the time of the last verification counted, and the vault keeps giving that. The API
+  now reads only for organizations that the vault calls ready. The vault refused every such request, so nothing
+  was released.
+
 ### Phase 2C, second part: the provenance graph and the timeline (in progress)
 
 - `native/provenance-engine` makes a graph and a timeline from the records of a checked bundle

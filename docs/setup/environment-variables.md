@@ -319,6 +319,13 @@ Never set these for a running service. The gateway refuses to start with `TEST_A
 | `GALLERY_BEFORE` | Earlier screenshots to compare with. | A folder |  | Tests | Built in |
 | `AF_ADMIN_GALLERY_DIR` | Where the staff console's screenshots go, outside the repository. | A folder |  | Tests | Built in |
 | `AF_ADMIN_GALLERY_BEFORE` | Earlier screenshots to compare with. | A folder |  | Tests | Built in |
+| `VAULT_ACCESSD` | The client and server program of the evidence vault, for `pnpm backend:test joint`. | An absolute path |  | Tests | Built in |
+| `VAULT_CONTROL` | For `joint`: a program that takes `crash`, `stop`, `freeze`, `thaw` or `start`, does that to the vault's process and comes back when it is done. With `damage` or `mend` and an organization it changes one stored digit of that organization, or puts it back. With `lock` or `unlock` it takes the lock of that organization, or lets go of it. | An absolute path |  | Tests | Built in |
+| `VAULT_FACTS` | For `joint`: what was put into the vault. Its folder, and for each of two organizations the ID, the collector, the number of records and one evidence ID. | A JSON file |  | Tests | Built in |
+| `VAULT_ID` | For `joint`: the name of the vault. | A name |  | Tests | Built in |
+| `VAULT_KEYS` | For `joint`: the two test keys that `pnpm evidence:keys --directory` made. The vault has to know both services and nobody else. | A folder |  | Tests | Built in |
+| `VAULT_ROUNDS` | For `joint`: how often the vault's process is killed while people read, and again while the relay tells it about scopes. | 3 | `10` | Tests | Built in |
+| `VAULT_SOCKET` | For `joint`: the socket on which the vault listens. | An absolute path |  | Tests | Built in |
 | `REMOTION_BROWSER_EXECUTABLE` | Browser that renders the product film, if it is not found by itself. | A file |  | Product film | Built in |
 
 ### Native sensor

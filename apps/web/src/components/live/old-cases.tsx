@@ -150,8 +150,7 @@ function OldCaseRow({
     <li className="list-row">
       <div className="min-w-0">
         <span className="historical-title">
-          <Lock size={14} aria-hidden="true" className="subtle" />{" "}
-          {c.title ?? "Title not shown to you"}
+          <Lock size={14} aria-hidden="true" className="subtle" /> {caseTitle(c)}
         </span>
         <span className="meta-line">
           <span className="af-mono break-anywhere">{c.id}</span>
@@ -232,6 +231,19 @@ function OldCaseRow({
   );
 }
 
+const caseTitle = (c: HistoricalCase) => c.title ?? "Title not shown to you";
+
+/** Which case a dialog is about: the list behind it may hold several, some without a title. */
+function WhichCase({ row }: { row: HistoricalCase }) {
+  return (
+    <p>
+      <strong className="break-anywhere">{caseTitle(row)}</strong>
+      <br />
+      <span className="af-mono text-sm muted break-anywhere">{row.id}</span>
+    </p>
+  );
+}
+
 function AskDialog({
   row,
   kind,
@@ -290,6 +302,7 @@ function AskDialog({
         Ask to open this case?
       </h2>
       <div className="dialog-content">
+        <WhichCase row={row} />
         <p>
           A security administrator who neither asks nor would lead the case decides within 7 days.
           Until then the case stays closed
@@ -387,6 +400,7 @@ function DecideDialog({
         {approve ? "Approve this handover?" : "Reject this handover?"}
       </h2>
       <div className="dialog-content">
+        <WhichCase row={row} />
         {approve ? (
           <p>
             The case opens for {personName(h.lead)}, who then adds the people who work on it. It
