@@ -1,9 +1,13 @@
 #include "agentforge/provenance/graph.hpp"
 
 #include <algorithm>
+#include <cstddef>
+#include <map>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -240,59 +244,66 @@ TEST(GraphTest, WhatOnlyAnUnverifiableRecordSaysAboutAProcessIsMarked) {
   return text;
 }
 
+/// Records of a few processes, about half of them unverifiable. Both kinds name the same collector,
+/// boot, processes, paths and sockets.
+[[nodiscard]] std::vector<Record> mixed_records(testing::Numbers& numbers) {
+  Sensor sensor;
+  for (int index = 0; index < 14; ++index) {
+    const auto pid = static_cast<int>(1 + numbers.below(4));
+    const auto at = 1 + numbers.below(1'000);
+    const auto kind = numbers.below(6);
+    const auto* const cookie =
+        numbers.below(2) == 0 ? R"("socket_cookie":"1")" : R"("socket_cookie":"2")";
+    const auto network = [&](std::string_view members) -> Record& {
+      return sensor.network(pid, "{" + std::string(members) + "," + cookie + "}", at);
+    };
+    const auto next = [&]() -> Record& {
+      switch (kind) {
+        case 0:
+          return sensor.exec(pid, static_cast<int>(1 + numbers.below(4)), at);
+        case 1:
+          return sensor.exit(pid, static_cast<int>(numbers.below(3)), at);
+        case 2:
+          return sensor.file(pid, numbers.below(2) == 0 ? "{}" : R"({"result":"ENOENT"})", at);
+        case 3:
+          return network(R"("operation":"tcp_connect","old_state":"close")");
+        case 4:
+          return network(R"("operation":"tcp_close","old_state":"syn_sent")");
+        default:
+          return network(R"("operation":"tcp_established","addr_scope":"unknown")");
+      }
+    };
+    auto& record = next();
+    if (numbers.below(3) != 0) {
+      record.event_time = testing::utc("2026-03-01T12:00:00Z");
+      record.event_time->seconds += static_cast<std::int64_t>(numbers.below(100));
+      record.event_uncertainty_ms = 1 + numbers.below(900);
+    }
+    if (numbers.below(5) == 0) {
+      record.event.set("workload",
+                       testing::json(numbers.below(2) == 0
+                                         ? R"({"id":null})"
+                                         : R"({"id":"w1","attribution_method":"proc_lookup"})"));
+    }
+    if (numbers.below(2) == 0) {
+      record.standing = Standing::unverifiable;
+      record.batch_id.reset();
+    }
+  }
+  return std::move(sensor.records);
+}
+
 /// Whatever somebody adds who holds no trusted key, nothing that is said on the ground of verified
-/// records changes. The liar names the same collector, boot, processes, paths and sockets.
+/// records changes.
 TEST(GraphTest, UnverifiableRecordsChangeNothingThatRestsOnVerifiedOnes) {
   testing::Numbers numbers(97);
   std::size_t mixed = 0;
   for (int round = 0; round < 300; ++round) {
-    Sensor sensor;
-    for (int index = 0; index < 14; ++index) {
-      const auto pid = static_cast<int>(1 + numbers.below(4));
-      const auto at = 1 + numbers.below(1'000);
-      const auto kind = numbers.below(6);
-      const auto* const cookie =
-          numbers.below(2) == 0 ? R"("socket_cookie":"1")" : R"("socket_cookie":"2")";
-      const auto network = [&](std::string_view members) -> Record& {
-        return sensor.network(pid, "{" + std::string(members) + "," + cookie + "}", at);
-      };
-      const auto next = [&]() -> Record& {
-        switch (kind) {
-          case 0:
-            return sensor.exec(pid, static_cast<int>(1 + numbers.below(4)), at);
-          case 1:
-            return sensor.exit(pid, static_cast<int>(numbers.below(3)), at);
-          case 2:
-            return sensor.file(pid, numbers.below(2) == 0 ? "{}" : R"({"result":"ENOENT"})", at);
-          case 3:
-            return network(R"("operation":"tcp_connect","old_state":"close")");
-          case 4:
-            return network(R"("operation":"tcp_close","old_state":"syn_sent")");
-          default:
-            return network(R"("operation":"tcp_established","addr_scope":"unknown")");
-        }
-      };
-      auto& record = next();
-      if (numbers.below(3) != 0) {
-        record.event_time = testing::utc("2026-03-01T12:00:00Z");
-        record.event_time->seconds += static_cast<std::int64_t>(numbers.below(100));
-        record.event_uncertainty_ms = 1 + numbers.below(900);
-      }
-      if (numbers.below(5) == 0) {
-        record.event.set("workload",
-                         testing::json(numbers.below(2) == 0
-                                           ? R"({"id":null})"
-                                           : R"({"id":"w1","attribution_method":"proc_lookup"})"));
-      }
-      if (numbers.below(2) == 0) {
-        record.standing = Standing::unverifiable;
-        record.batch_id.reset();
-      }
-    }
-    auto verified_alone = sensor.records;
+    const auto records = mixed_records(numbers);
+    auto verified_alone = records;
     std::erase_if(verified_alone,
                   [](const Record& each) { return each.standing != Standing::verified; });
-    const auto together = graph_of(input_of(sensor.records));
+    const auto together = graph_of(input_of(records));
     ASSERT_EQ(on_verified_ground(together),
               on_verified_ground(graph_of(input_of(std::move(verified_alone)))))
         << round;
@@ -613,9 +624,99 @@ TEST(MermaidTest, ADrawingSaysWhatItIsWorth) {
   EXPECT_NE(drawn.value().find("process 2 task-2 - not verified"), std::string::npos);
   EXPECT_NE(drawn.value().find("process 3 task-3\""), std::string::npos);
   EXPECT_NE(drawn.value().find("Verdict: fail. Records left out: 1. Not verifiable: 1. Kinds of "
-                               "source: not_readable synthetic_fixture."),
+                               "source of the verified records: not_readable. Of the others: "
+                               "synthetic_fixture."),
             std::string::npos)
       << drawn.value();
+}
+
+/// The lines between the nodes that a drawing has to have, made from the JSON document alone.
+[[nodiscard]] std::string lines_by_document(const evidence::JsonValue& document) {
+  const auto member = [](const evidence::JsonValue& value, std::string_view name) {
+    return std::string(*value.find(name)->if_string());
+  };
+  std::map<std::string, std::string> names;
+  for (const auto& each : *document.find("nodes")->if_array()) {
+    if (const auto type = member(each, "type");
+        type != "evidence_record" && type != "acquired_batch") {
+      const auto name = "n" + std::to_string(names.size() + 1);
+      names.emplace(member(each, "id"), name);
+    }
+  }
+  std::string text;
+  for (const auto& each : *document.find("edges")->if_array()) {
+    const auto from = names.find(member(each, "from"));
+    const auto to = names.find(member(each, "to"));
+    if (from == names.end() || to == names.end()) {
+      continue;
+    }
+    const auto status = member(each, "status");
+    const bool is_solid = status == "observed" || status == "corroborated";
+    // Both lists are sorted, so they are the same when no verified record is among them.
+    const bool is_unverified = testing::text(*each.find("supporting_evidence_ids")) ==
+                               testing::text(*each.find("unverified_evidence_ids"));
+    text += "  " + from->second + (is_solid ? " -->|\"" : " -.->|\"") + member(each, "type") +
+            ", " + status + (is_unverified ? ", not verified" : "") + "\"| " + to->second + "\n";
+  }
+  return text;
+}
+[[nodiscard]] std::string lines_of(const std::string& drawing) {
+  std::string text;
+  std::istringstream input(drawing);
+  for (std::string line; std::getline(input, line);) {
+    if (line.find("->|") != std::string::npos) {
+      text += line + "\n";
+    }
+  }
+  return text;
+}
+
+/// A relation that somebody without a trusted key wrote looks like a concluded one otherwise.
+TEST(MermaidTest, AForgedParentIsMarked) {
+  Sensor sensor;
+  sensor.exec(7, std::nullopt);
+  sensor.exec(9, std::nullopt);
+  sensor.exec(8, 7);
+  sensor.exec(8, 9).standing = Standing::unverifiable;
+  const auto input = input_of(sensor.records);
+  const auto graph = graph_of(input);
+  const auto drawn = graph_to_mermaid(graph, input, 200);
+  ASSERT_TRUE(drawn);
+  const auto lines = lines_of(drawn.value());
+  EXPECT_NE(lines.find("|\"started_by, inferred\"|"), std::string::npos) << lines;
+  EXPECT_NE(lines.find("|\"started_by, inferred, not verified\"|"), std::string::npos) << lines;
+  EXPECT_EQ(lines, lines_by_document(graph_to_json(graph, input)));
+}
+
+TEST(MermaidTest, EveryRelationIsMarkedAsInTheDocument) {
+  testing::Numbers numbers(131);
+  std::size_t marked = 0;
+  std::size_t unmarked = 0;
+  for (int round = 0; round < 100; ++round) {
+    const auto input = input_of(mixed_records(numbers));
+    const auto graph = graph_of(input);
+    const auto drawn = graph_to_mermaid(graph, input, 200);
+    ASSERT_TRUE(drawn);
+    const auto lines = lines_of(drawn.value());
+    ASSERT_EQ(lines, lines_by_document(graph_to_json(graph, input))) << round;
+    const bool has_mark = lines.find(", not verified") != std::string::npos;
+    marked += has_mark ? 1U : 0U;
+    unmarked += lines.find("inferred\"|") != std::string::npos ? 1U : 0U;
+  }
+  EXPECT_GT(marked, 50U);
+  EXPECT_GT(unmarked, 50U);
+}
+
+TEST(GraphTest, TheKindsOfSourceAreCountedByStanding) {
+  Sensor sensor;
+  sensor.exec(1, std::nullopt);
+  auto& forged = sensor.exec(2, std::nullopt);
+  forged.standing = Standing::unverifiable;
+  forged.event.set("source_kind", "ebpf");
+  sensor.exec(3, std::nullopt).standing = Standing::excluded;
+  const auto input = input_of(sensor.records);
+  EXPECT_EQ(testing::text(*graph_to_json(graph_of(input), input).find("source_kinds")),
+            R"({"unverifiable":{"ebpf":"1"},"verified":{"synthetic_fixture":"1"}})");
 }
 
 }  // namespace

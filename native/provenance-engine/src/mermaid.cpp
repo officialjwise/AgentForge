@@ -1,7 +1,7 @@
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <map>
-#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -69,24 +69,28 @@ constexpr std::size_t kLabelLength = 60;
   return node.id;
 }
 
+[[nodiscard]] std::string named(const std::map<std::string, std::uint64_t>& kinds) {
+  std::string names;
+  for (const auto& [kind, count] : kinds) {
+    names += " " + label(kind);
+  }
+  return names.empty() ? " none" : names;
+}
+
 /// What a reader has to know before believing the picture.
 [[nodiscard]] std::string about(const Input& input) {
   std::size_t excluded = 0;
   std::size_t unverifiable = 0;
-  std::set<std::string> kinds;
   for (const auto& record : input.records) {
     excluded += record.standing == Standing::excluded ? 1U : 0U;
     unverifiable += record.standing == Standing::unverifiable ? 1U : 0U;
-    if (record.standing != Standing::excluded) {
-      kinds.insert(source_kind_of(record));
-    }
   }
+  const auto kinds = source_kinds_of(input);
   std::string text = "Verdict: " + label(input.verdict) +
                      ". Records left out: " + std::to_string(excluded) +
-                     ". Not verifiable: " + std::to_string(unverifiable) + ". Kinds of source:";
-  for (const auto& kind : kinds) {
-    text += " " + label(kind);
-  }
+                     ". Not verifiable: " + std::to_string(unverifiable) +
+                     ". Kinds of source of the verified records:" + named(kinds.verified) +
+                     ". Of the others:" + named(kinds.unverifiable);
   return text + (input.is_redacted ? ". Redacted." : ".");
 }
 
@@ -120,7 +124,8 @@ evidence::Result<std::string> graph_to_mermaid(const Graph& graph, const Input& 
                                "; the JSON document has all of them"});
   }
   std::string text =
-      "%% Evidence records and batches are not drawn. A dashed line is not observed.\n"
+      "%% Evidence records and batches are not drawn. A dashed line is not observed. What rests on "
+      "no verified record says: not verified.\n"
       "flowchart LR\n";
   text += "  about[\"" + about(input) + "\"]\n";
   std::map<std::string_view, std::string> names;
@@ -130,9 +135,9 @@ evidence::Result<std::string> graph_to_mermaid(const Graph& graph, const Input& 
     }
     const auto name = "n" + std::to_string(names.size() + 1);
     names.emplace(node.id, name);
-    const auto [open, close] = shape_of(kind_of(node.type));
-    text += "  " + name + std::string(open) + label(describe(node)) +
-            (node.is_verified ? "" : " - not verified") + std::string(close) + "\n";
+    const auto [before, after] = shape_of(kind_of(node.type));
+    text += "  " + name + std::string(before) + label(describe(node)) +
+            (node.is_verified ? "" : " - not verified") + std::string(after) + "\n";
   }
   for (const auto& edge : graph.edges) {
     const auto from = names.find(edge.from);
@@ -142,9 +147,11 @@ evidence::Result<std::string> graph_to_mermaid(const Graph& graph, const Input& 
     }
     const bool is_solid = edge.judgement.relation == Relation::observed ||
                           edge.judgement.relation == Relation::corroborated;
+    const bool is_verified = edge.unverified_ids.size() < edge.evidence_ids.size();
     text += "  " + from->second + (is_solid ? " -->|\"" : " -.->|\"") +
             std::string(to_string(edge.type)) + ", " +
-            std::string(to_string(edge.judgement.relation)) + "\"| " + to->second + "\n";
+            std::string(to_string(edge.judgement.relation)) +
+            (is_verified ? "" : ", not verified") + "\"| " + to->second + "\n";
   }
   return Drawn::success(std::move(text));
 }

@@ -50,9 +50,9 @@ Other changes can still take it away:
 - In the timeline they have lanes of their own. The undecided parts are listed once for all entries and once for the verified ones.
 - They fill no gap and end no silence of a stream that has verified records.
 
-They are shown all the same, and marked. In a redacted export nothing is verified, and the same rules then work with what there is. Tests compare the results with and without such records.
+They are shown all the same, and marked. The drawing marks every node and every relation that rests on no verified record, because a picture is passed on without its document. In a redacted export nothing is verified, and the same rules then work with what there is. Tests compare the results with and without such records.
 
-Every output names the export, the trust file, the verdict, the number of findings of each kind and the versions of the engine, its mapping and its rules. It counts the records by `source_kind`, so that a synthetic event is never taken for one that a kernel gave.
+Every output names the export, the trust file, the verdict, the number of findings of each kind and the versions of the engine, its mapping and its rules. It counts the records by `source_kind`, the verified ones apart from the others, so that a synthetic event is never taken for one that a kernel gave.
 
 ### 2. The graph
 

@@ -36,27 +36,38 @@ std::string source_kind_of(const Record& record) {
   return is_name ? kind : "not_readable";
 }
 
+SourceKinds source_kinds_of(const Input& input) {
+  SourceKinds kinds;
+  for (const auto& record : input.records) {
+    if (record.standing != Standing::excluded) {
+      ++(record.standing == Standing::verified ? kinds.verified
+                                               : kinds.unverifiable)[source_kind_of(record)];
+    }
+  }
+  return kinds;
+}
+
 JsonValue header_to_json(const Input& input) {
   std::map<Standing, std::uint64_t> standings{
       {Standing::verified, 0}, {Standing::unverifiable, 0}, {Standing::excluded, 0}};
-  // A synthetic event is never to be taken for one that a kernel gave.
-  std::map<std::string, std::uint64_t> kinds;
   for (const auto& record : input.records) {
     ++standings[record.standing];
-    if (record.standing != Standing::excluded) {
-      ++kinds[source_kind_of(record)];
-    }
   }
   JsonObject records;
   records.reserve(standings.size());
   for (const auto& [standing, count] : standings) {
     records.push_back({std::string(to_string(standing)), evidence::to_decimal(count)});
   }
-  JsonObject by_kind;
-  by_kind.reserve(kinds.size());
-  for (const auto& [kind, count] : kinds) {
-    by_kind.push_back({kind, evidence::to_decimal(count)});
-  }
+  const auto counted = [](const std::map<std::string, std::uint64_t>& kinds) {
+    JsonObject by_kind;
+    by_kind.reserve(kinds.size());
+    for (const auto& [kind, count] : kinds) {
+      by_kind.push_back({kind, evidence::to_decimal(count)});
+    }
+    return by_kind;
+  };
+  // A synthetic event is never to be taken for one that a kernel gave.
+  const auto kinds = source_kinds_of(input);
   JsonArray findings;
   findings.reserve(input.findings.size());
   for (const auto& finding : input.findings) {
@@ -76,7 +87,8 @@ JsonValue header_to_json(const Input& input) {
        {"verification",
         JsonValue::object({{"verdict", input.verdict}, {"findings", std::move(findings)}})},
        {"records", std::move(records)},
-       {"source_kinds", std::move(by_kind)}});
+       {"source_kinds", JsonValue::object({{"verified", counted(kinds.verified)},
+                                           {"unverifiable", counted(kinds.unverifiable)}})}});
 }
 
 JsonValue interval_to_json(const Interval& interval) {

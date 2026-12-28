@@ -496,21 +496,21 @@ class Run {
   /// An earlier file is never overwritten, and none becomes a stranger in the bundle.
   [[nodiscard]] bool paths_are_free() {
     std::vector<fs::path> taken;
-    struct Output {
+    struct Target {
       std::string what;
       std::string path;
     };
-    const std::array<Output, 3> outputs{Output{.what = "the report", .path = request_->report},
-                                        Output{.what = "the result", .path = request_->out},
-                                        Output{.what = "the drawing", .path = request_->mermaid}};
-    for (const auto& output : outputs) {
-      const auto& path = output.path;
+    const std::array<Target, 3> targets{Target{.what = "the report", .path = request_->report},
+                                        Target{.what = "the result", .path = request_->out},
+                                        Target{.what = "the drawing", .path = request_->mermaid}};
+    for (const auto& target : targets) {
+      const auto& path = target.path;
       if (path.empty()) {
         continue;
       }
       std::error_code error;
       const auto complain_about = [&](std::string_view why) {
-        static_cast<void>(complain(output.what + " " + std::string(why), VerifyStatus::io));
+        static_cast<void>(complain(target.what + " " + std::string(why), VerifyStatus::io));
         return false;
       };
       if (fs::exists(fs::symlink_status(path, error))) {

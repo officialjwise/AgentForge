@@ -125,6 +125,7 @@ The finished program contains socket functions of the cryptographic library, whi
 | First build and test run, on `c251d3ae` | **FAIL**, see below |
 | Contract tests with the two contracts, in the same run | PASS, 786 tests |
 | The corrections after that run | NOT RUN: only the syntax was checked |
+| The reviewer's three points on the corrected code: the drawing did not mark a relation that rests only on unverified records, two types had one name, and the kinds of source were counted without the standing. All three are corrected, the first with a test that compares drawing and document | NOT RUN |
 | Golden documents for the contracts | Not made yet: they come from the first run without a failure |
 
 **First run: FAIL.** 2026-12-28 from 10:10Z to 10:21Z, on the committed code, `c251d3ae`, on the Mac of section 1, which did not sleep. The build passed. Of 1,852 native tests 1,846 passed, 4 failed and 2 were skipped, which need records of earlier lab runs. `clang-tidy` 18 had 23 findings in the 19 source files that differ from main.

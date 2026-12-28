@@ -241,7 +241,20 @@
       }
     },
     "source_kinds": {
-      "description": "Records that are not excluded, by the source_kind their event states (not_stated where it states none). A synthetic event is never one that a kernel gave.",
+      "description": "Records that are not excluded, by the source_kind their event states (not_stated where it states none), the verified ones apart from the others: anybody can write an unverified record that states another kind. A synthetic event is never one that a kernel gave.",
+      "type": "object",
+      "required": ["verified", "unverifiable"],
+      "additionalProperties": false,
+      "properties": {
+        "verified": {
+          "$ref": "#/$defs/count_by_kind"
+        },
+        "unverifiable": {
+          "$ref": "#/$defs/count_by_kind"
+        }
+      }
+    },
+    "count_by_kind": {
       "type": "object",
       "propertyNames": {
         "type": "string",
