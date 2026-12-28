@@ -33,7 +33,7 @@ So the exception needs a place of its own, and a way to grow into a team without
    | Ask for a verification | Change, delete or hold evidence |
    | Ask for an export | Approve one. Nobody can, and the answer says so: `approver_available` is false |
 
-   All of it needs a second factor. Metadata, timelines, custody records and verifications also need the evidence vault, which is not connected yet.
+   All of it needs a second factor. Metadata, timelines, custody records and verifications also need [the evidence vault](ADR-0052-reading-evidence-through-the-vault.md).
 
 5. **Only their own evidence.** A case covers whole sources and begins no earlier than the workspace. Until the vault has confirmed that every named source belongs to this tenant, no evidence can be read. A source belongs to it once it was enrolled there, also after its enrollment was suspended or revoked. What a stolen machine recorded before is still needed.
 
