@@ -81,7 +81,7 @@ releasable artifacts exist; until then entries are grouped by phase.
   proven and marks what is not.
 - `forge-evidence-verify graph` and `timeline` write the two documents after the same checks as `verify`,
   with the verdict as their exit status. Contracts: `provenance-graph.v1` and `timeline.v1`.
-- The first test run found a fault in the graph, which is corrected. All native tests pass on macOS arm64, and none has run on Linux yet: [the evidence record](docs/evidence/phase-2c/README.md), section 5.
+- The first test run found a fault in the graph, which is corrected. All native tests pass on macOS arm64 and, in the hosted jobs, on Linux x86-64: [the evidence record](docs/evidence/phase-2c/README.md), section 5.
 
 ### The vault hears what each case may look at (2026-12-26)
 

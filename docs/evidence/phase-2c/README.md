@@ -2,7 +2,7 @@
 
 What was run for Phase 2C, where, and with which result. Last updated 2026-12-28.
 
-**Phase 2C is not complete and not accepted.** The offline verifier, its alteration suite and signing in the collector exist. The provenance graph (FR-FOR-007) and the timeline (FR-FOR-008) are built and tested on macOS arm64, and not run on Linux or built with GCC yet (section 5). The design is [ADR-0053](../../adr/ADR-0053-offline-verifier-and-trust-file.md) and [ADR-0055](../../adr/ADR-0055-provenance-graph-and-timeline.md). How to use the program is in [its README](../../../native/forge-forensics/verifier/README.md).
+**Phase 2C is not complete and not accepted.** The offline verifier, its alteration suite and signing in the collector exist. The provenance graph (FR-FOR-007) and the timeline (FR-FOR-008) are built and tested on macOS arm64 (section 5) and, in the hosted jobs, on Linux x86-64 with GCC and Clang (section 7). The design is [ADR-0053](../../adr/ADR-0053-offline-verifier-and-trust-file.md) and [ADR-0055](../../adr/ADR-0055-provenance-graph-and-timeline.md). How to use the program is in [its README](../../../native/forge-forensics/verifier/README.md).
 
 ## 1. Environment
 
@@ -176,7 +176,9 @@ None of them made an unverified record count as a verified one. Each has a test 
 
 **Reading of the samples.** The author read each of the 12 files of the third run: `untouched` and all four drawings line by line, `redacted` the same way except for parts that repeat for every record, which a script compared, and the JSON documents of `altered` and `mixed` as every difference from `untouched`, listed by a script. Then the author read every difference between those files and the 12 files of this run. Only what the four corrections are about had changed: the lone endpoint is gone from the graph and the drawing of `untouched`, `altered` and `mixed`; hidden paths have no `relative_to`; the process of `redacted` does not count as unresolved, and its connections have the reason `remote_side_redacted`. The four timelines and the drawing of `redacted` are the same, byte for byte. `altered` differs from `untouched` only in the verdict and its findings. Everything else is as the author had written down beforehand.
 
-The files in `packages/contracts/fixtures/evidence-provenance/` are those of this run, unchanged. **The comparison byte for byte is not yet shown on a commit that holds them:** in this run the samples came from the same build. It counts from the first later build on that commit.
+The files in `packages/contracts/fixtures/evidence-provenance/` are those of this run, unchanged. In this run the samples came from the same build, so its comparison byte for byte showed little. It was then made on commits that hold them: by the reviewer on the Mac, on `e1cc8ce0`, and by the hosted jobs on Linux x86-64, on `ea5ec357` (run 6 in section 7). All 12 files were the same each time.
+
+**Review with own tests: PASS.** 2026-12-28 from 18:20Z to 18:28Z, on `e1cc8ce0`, on the same Mac. The 85 tests of the engine and the 133 of the verifier passed, 17 and 21 of them the reviewer's own, which are not in the repository. All 19 planted mistakes were noticed.
 
 ## 6. Blocked and not run
 
@@ -187,11 +189,12 @@ The files in `packages/contracts/fixtures/evidence-provenance/` are those of thi
 | Case timeline, verification runs and the file of an approved export through the customer API (3B-F16, F18, F19), which moved here from the Phase 3 gate | NOT STARTED. [Prompt 02c, section 18](../../../prompts/02c-provenance-timeline-verifier.md#18-acceptance-criteria-and-definition-of-done) makes them conditions of the Phase 2C gate |
 | Linux arm64 | NOT RUN |
 | Time and memory for large bundles (NFR-FOR-003) | NOT RUN |
-| Fuzzing of the verifier with altered bundles, for long enough to say something | NOT RUN. In run 3 the hosted job reached 138 inputs in its minute, 65 of them the stored seeds, and none had more than one edit; in run 4, with up to 16 edits, 186 inputs, and in run 5, 243, of which 66 are the start (section 7) |
+| Fuzzing of the graph, the drawing and the timeline | NOT RUN. The fuzz programs stop at the verdict, so only the altered bundles of the tests have reached this code. The review found the gap; no fault is known. A later change extends the program, before the Phase 2C gate. The reviewer's own run of random altered bundles through this code is **pending** |
+| Fuzzing of the verifier with altered bundles, for long enough to say something | NOT RUN. At least 20,000 inputs beyond the stored seeds are owed before the Phase 2C gate, with the program that also makes the graph, the drawing and the timeline. Today's program checks a bundle and nothing more. In run 3 the hosted job reached 138 inputs in its minute, 65 of them the stored seeds, and none had more than one edit; in run 4, with up to 16 edits, 186 inputs, in run 5, 243, and in run 6, 183, of which 66 are the start each time (section 7) |
 
 ## 7. Hosted runs
 
-GitHub runners, Ubuntu 24.04, x86-64, pull request #90, 2026-12-27 and 2026-12-28. Each run has 21 jobs.
+GitHub runners, Ubuntu 24.04, x86-64, 2026-12-27 and 2026-12-28. Runs 1 to 5 are of pull request #90 with the verifier, run 6 is of #109 with the graph and the timeline. Each run has 21 jobs.
 
 | Run | Commit | Result |
 |---|---|---|
@@ -200,8 +203,9 @@ GitHub runners, Ubuntu 24.04, x86-64, pull request #90, 2026-12-27 and 2026-12-2
 | 3: [52179900279](https://github.com/officialjwise/AgentForge/actions/runs/52179900279) | `ea73ccd2` | **PASS.** All 21 jobs |
 | 4: [52188624270](https://github.com/officialjwise/AgentForge/actions/runs/52188624270) | `4effb648` | **PASS.** All 21 jobs, although this commit has the two faults of section 2. No hosted test looked for them then |
 | 5: [52203331822](https://github.com/officialjwise/AgentForge/actions/runs/52203331822) | `a453746d` | **PASS.** All 21 jobs, on the corrected verifier. This commit was merged on 2026-12-28 as `63fcceb8` |
+| 6: [52358784851](https://github.com/officialjwise/AgentForge/actions/runs/52358784851) | `ea5ec357` | **PASS.** All 21 jobs, the first run with the graph and the timeline |
 
-**What failed.** None of it was in the code of the verifier or of the signer, and none of it had shown on the Mac.
+**What failed in runs 1 and 2.** None of it was in the code of the verifier or of the signer, and none of it had shown on the Mac.
 
 | Run | Failed job | Cause | Correction |
 |---|---|---|---|
@@ -224,3 +228,17 @@ GitHub runners, Ubuntu 24.04, x86-64, pull request #90, 2026-12-27 and 2026-12-2
 | libFuzzer, `fuzz_bundle_edits`, 61 s | 138 inputs, no finding |
 
 The two skipped tests are the ones of section 2. **`fuzz_bundle_edits` shows little in run 3:** each input verifies a whole bundle, so the minute was hardly more than a replay of the 65 seeds. The length limit of libFuzzer was still 7 bytes at the end, which is one edit. The hosted job now lets this harness use up to 16 edits from the start (`-len_control=0 -max_len=97`). In run 4 it reached 186 inputs in the minute without a finding, 66 of them loaded at the start. That is still little.
+
+**What run 6 shows.**
+
+| Job | Tests |
+|---|---|
+| Native Linux, GCC 13 and Clang 18 | 1,918 passed, 0 failed, 2 skipped, in each. Among them all 68 tests of the engine and all 112 of the verifier, with the 12 samples byte for byte, and two checks that the verifier calls no network function |
+| Verifier in a network namespace without an interface | 112 passed, in each of the two jobs |
+| AddressSanitizer and UBSan | 1,871 passed, 0 failed, 2 skipped, no report |
+| ThreadSanitizer | 1,869 passed, 0 failed, 2 skipped, no report |
+| Native eBPF compile, tests without privileges | 1,928 passed, 0 failed, 2 skipped |
+| Vault crash matrix, with AddressSanitizer | 45 passed, 0 failed |
+| Contract tests, in Website and tokens | 817 passed, 0 failed |
+| `clang-tidy` 18, 4 shards | No finding |
+| libFuzzer, `fuzz_bundle_edits`, 61 s | 183 inputs, 66 of them loaded at the start, no finding. **It checks the bundle and does not make the graph or the timeline** |
