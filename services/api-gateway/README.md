@@ -152,7 +152,8 @@ One JSON object per line, without tokens, addresses, names or request bodies. Ev
 | `identity.provider_failed` | The identity provider did not answer or refused us |
 | `evidence.not_released` | A question about evidence got no answer; `reason` says why |
 | `evidence.vault_call` | A call to the vault gave nothing: `ending` and `code` say how, `custody_id` names the vault's record of its refusal |
-| `evidence.vault_unfit` | The vault does not answer, is another one, or allows itself more time than the API gives it. No evidence is read until that is over |
+| `evidence.vault_unfit` | The vault does not answer, is another one, allows itself more time than the API gives it, or serves nobody. No evidence is read until that is over |
+| `evidence.vault_refuses` | The vault refuses one or more organizations, for example because a log has changed. [What to do](../../docs/operations/control-plane-operations.md#an-organization-that-the-vault-refuses) |
 | `evidence.state_not_noted` | The staff cannot see how the vault is, because that could not be written down. Reading evidence goes on |
 | `evidence.statement`, `evidence.statement_open` | The vault was told that nobody knows how a release ended, or could not be told |
 | `security.evidence_scope_differs` | The vault and the API disagree about the scope of a case. The case shows no evidence until a person has looked at it. [What to do](../../docs/operations/control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees) |

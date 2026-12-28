@@ -376,13 +376,19 @@ test("the evidence store is as well as the customer API last found it", async (t
   await found({ ago: 160 });
   await says("down", /Nobody has looked/, [null, null]);
   await found({ unverified: 2 });
-  await says("degraded", /not verified every organization/, [verified, 2]);
+  await says("degraded", /not verified every organization lately, or it refuses one/, [
+    verified,
+    2,
+  ]);
   await found({ unverified: 1, at: null });
   await says("degraded", /not verified every organization/, [null, 1]);
   await found({ listens: false });
   await says("degraded", /does not take/, [verified, 0]);
   await found({ usable: false, listens: false, unverified: null, at: null });
-  await says("down", /does not answer, it is not the one .+ more time than/, [null, null]);
+  await says("down", /does not answer, it is not the one .+ more time than .+ serves nobody/, [
+    null,
+    null,
+  ]);
   // Who asks it is not there, so nobody knows how it is.
   await found({});
   await api.stop();

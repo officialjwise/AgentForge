@@ -57,19 +57,27 @@ async function complete(f: Setup, tenant: string) {
     `INSERT INTO control.vault_statements_due
  (tenant_id,access_id,attempt,statement_id,code,due_at)
  ${record},gen_random_uuid(),'drill',now()+interval '1 day' ${records} RETURNING 1`,
-    `INSERT INTO control.vault_statements (tenant_id,access_id,attempt,try,statement_id,vault_id,
- result,code,process_end,duration_ms)
- ${record},1,gen_random_uuid(),'vault-drill','failed','drill','not_started',0 ${records} RETURNING 1`,
+    `INSERT INTO control.vault_statement_requests
+ (request_id,tenant_id,access_id,attempt,try,statement_id,vault_id)
+ SELECT gen_random_uuid(),tenant_id,access_id,attempt,1,gen_random_uuid(),'vault-drill'
+ ${records} RETURNING 1`,
+    `INSERT INTO control.vault_statements
+ (request_id,tenant_id,access_id,attempt,result,code,process_end,duration_ms)
+ SELECT request_id,tenant_id,access_id,attempt,'failed','drill','not_started',0
+ FROM control.vault_statement_requests WHERE tenant_id=$1 AND vault_id='vault-drill' RETURNING 1`,
     // It names no organization, so it takes none here either.
     `INSERT INTO control.evidence_store_state (vault_id,usable,listens,unverified)
  SELECT 'vault-drill',true,true,0 WHERE $1::uuid IS NOT NULL RETURNING 1`,
     `INSERT INTO control.vault_cases (case_id,tenant_id)
  SELECT id,tenant_id FROM control.cases WHERE tenant_id=$1 ON CONFLICT DO NOTHING RETURNING 1`,
-    `INSERT INTO control.vault_case_answers (request_id,tenant_id,case_id,vault_id,operation,try,revision,
- digest,result,held_version,held_digest)
+    `INSERT INTO control.vault_case_requests
+ (request_id,tenant_id,case_id,vault_id,operation,try,revision,digest)
  SELECT gen_random_uuid(),tenant_id,case_id,'vault-drill','case_scope.register',1,revision,
- 'sha256:'||repeat('0',64),'confirmed',revision::text,'sha256:'||repeat('0',64)
- FROM control.case_scopes WHERE tenant_id=$1 RETURNING 1`,
+ 'sha256:'||repeat('0',64) FROM control.case_scopes WHERE tenant_id=$1 RETURNING 1`,
+    `INSERT INTO control.vault_case_answers
+ (request_id,tenant_id,case_id,vault_id,result,held_version,held_digest)
+ SELECT request_id,tenant_id,case_id,vault_id,'confirmed',revision::text,digest
+ FROM control.vault_case_requests WHERE tenant_id=$1 AND vault_id='vault-drill' RETURNING 1`,
   ])
     await f.beyond(statement, [tenant]);
   const tables = await f.beyond(

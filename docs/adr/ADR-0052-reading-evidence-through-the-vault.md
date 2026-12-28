@@ -34,7 +34,7 @@ This record is about the client in the API and, from decision 13 on, about how t
 
 5. **A call is never repeated by the API.** The vault may have released something although nobody received it, so a second call is a new access with records of its own. The person asks again.
 
-6. **The vault is told what nobody knows.** An unknown outcome leaves a task in the same transaction. After 18 seconds, when the call is certainly over, a job tells the vault with a signed statement (`custody.record_outcome`) that nobody knows how the release ended. It tries three times, a minute apart. A try is counted before it begins, so a stop in the middle uses it up. If the vault could not be reached or no place was free, nothing was said, and the try is given back. While nobody listens, none begins and the task stays. When the API stops, it finishes the task it has begun and leaves the others for the next start. If the vault knows the outcome already, the vault's record stands.
+6. **The vault is told what nobody knows.** An unknown outcome leaves a task in the same transaction. After 18 seconds, when the call is certainly over, a job tells the vault with a signed statement (`custody.record_outcome`) that nobody knows how the release ended. It tries three times, a minute apart. A try is counted and written down before the vault is asked, and its end afterwards. So a stop in the middle uses it up and leaves a try without an end, which says that nobody knows how it ended. If the vault could not be reached or no place was free, nothing was said: that is on record as *unsent* with the reason, and the number is given back. While nobody listens, none begins and the task stays. When the API stops, it finishes the task it has begun and leaves the others for the next start. If the vault knows the outcome already, the vault's record stands.
 
 7. **Limits, and none is raised to hide that something is slow.**
 
@@ -45,7 +45,7 @@ This record is about the client in the API and, from decision 13 on, about how t
    | Waiting for a place | 1 s | A call that starts late only becomes late inside the vault |
    | Life of a request | 10 s, once | The longest that the vault accepts by default |
 
-8. **No read without a vault that says it is verified.** The API asks the vault about itself once a minute. It sends no read when it has heard nothing for 150 seconds, when the vault has another name or a longer limit than the API, or when the organization was not fully verified within the last 26 hours. That is one day between two full verifications, and two hours for one that is late. In between, the vault checks everything that is in an answer for that answer. Damage to a record that nobody reads can therefore stay unnoticed for about a day.
+8. **No read without a vault that says it is verified.** The API asks the vault about itself once a minute. It sends no read when it has heard nothing for 150 seconds, when the vault has another name or a longer limit than the API, when the vault serves nobody, or when the organization was not fully verified within the last 26 hours. The 26 hours are one day between two full verifications, and two hours for one that is late. The time alone is not enough: the vault goes on giving it for an organization that it has closed since. So the vault also has to call the organization `ready`. Any other word, an unknown one or none means that nothing is read. In between, the vault checks everything that is in an answer for that answer. Damage to a record that nobody reads can therefore stay unnoticed for about a day.
 
 9. **Each service has a key of its own.** It signs requests to the vault and nothing else. The file has to belong to the user of the process and be closed to everybody else, or the API does not start. `pnpm evidence:keys` makes the keys for a workstation and never replaces one that is there.
 
@@ -55,7 +55,7 @@ This record is about the client in the API and, from decision 13 on, about how t
 
 12. **Only a vault process that stays open counts as connected.** Reads through the command that verifies everything for each request are tests. They do not close the evidence part of the Phase 3 gate.
 
-13. **The staff see how the vault is, and nobody's name.** Each time the customer API has asked the vault about itself, it writes the answer into one row of its database: whether the vault can be used, whether it takes statements, how many organizations nobody has verified lately, and since when the one that waits longest has been waiting. The administration shows that, and how many questions got no answer in the last 24 hours. It has no way to the vault, no key for it, and no right to see the accesses. Which organizations are meant stands in the vault's own state, on the machine where it runs. After 150 seconds without a new look the row counts for nothing, and the vault is shown as down.
+13. **The staff see how the vault is, and nobody's name.** Each time the customer API has asked the vault about itself, it writes the answer into one row of its database: whether the vault can be used, whether it takes statements, how many organizations are not read, because nobody has verified them lately or the vault refuses them, and since when the one that waits longest has been waiting. The administration shows that, and how many questions got no answer in the last 24 hours. It has no way to the vault, no key for it, and no right to see the accesses. Which organizations are meant stands in the vault's own state, on the machine where it runs. After 150 seconds without a new look the row counts for nothing, and the vault is shown as down.
 
 The vault releases evidence only for a scope that it knows itself. So it has to learn every scope, and both sides have to agree:
 
@@ -69,7 +69,7 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 
 18. **Nothing is repaired by the program.** Which side is right is for a person to find out. A program that sends its own version again would cover up that somebody changed the other one. [How a person goes on](../operations/control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees) is on the operations page.
 
-19. **A try that was not dealt with is made again**, later each time and without an end, because the vault takes the same revision twice. Each one stays on record here with its number and its code, because the vault keeps no record of a call that it refused with `lock_timeout`. That row is written after the answer. When the relay is stopped in between, or when its database is away as the answer comes, the try has no row, and only its number is missing. If it was a comparison, and the next one finds nothing new, not even that shows, because the count starts again without a row. Nothing is released and no case is opened by such a try, but this is not enough for a vault that is kept: see Follow-ups. A case for which the relay cannot even prepare a request waits in the same way, so it never holds up the others; then the number is missing too, and the log says why. While nobody listens, none is counted. When the settings name another vault, everything that the former one confirmed is void, and the new one hears each case from its first revision.
+19. **A try that was not dealt with is made again**, later each time and without an end, because the vault takes the same revision twice. Each question is on record here before the vault hears of it, with its number and its ID, and the answer afterwards. This counts for comparisons too, also when they find nothing new, because the vault keeps no record of a call that it refused with `lock_timeout`. When the relay is stopped in between, or when its database is away as the answer comes, the question stays on record without an answer, and that says that nobody knows how it ended. What cannot be written down is not asked. A case for which the relay cannot prepare a request waits in the same way, so it never holds up the others; then its number is missing, and the log says why. While nobody listens, none is counted. When the settings name another vault, everything that the former one confirmed is void, and the new one hears each case from its first revision.
 
 ## Alternatives considered
 
@@ -85,6 +85,7 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 | Give up a task when the vault is away for long | The vault's ledger would keep a release without an end, and nobody would look at it |
 | Let the API register a scope while the person waits | The person who changes a case would wait for the vault, and could not change it at all while the vault is away |
 | Send only the newest revision | The vault refuses gaps, and its record would not show what was allowed in between |
+| Write down only how a try ended | A try is lost when the process is stopped before that, or when its database is away. The vault may have refused it without a record of its own, so nobody would know of it |
 | Go on reading with the former scope until the vault has the new one | Somebody who was just excluded would still see evidence |
 | Find the open cases with a query over all cases | It has to join two tables, and a change that is committed late can be overlooked. A row for each case is written with the change itself |
 
@@ -105,7 +106,7 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 - A read starts one more process and writes to two ledgers. How long that takes with the real process is not known.
 - When the third try fails too, the vault's ledger keeps a release without an end from the API. The vault's own recovery closes such a release as not known, and the API's record shows the three tries.
 - **After each change of a scope a case shows no evidence for a moment**, and as long as the vault or the relay is away. That is the price of decision 14.
-- While the vault listens and goes on refusing, each case that waits writes one row for each try: with a longest pause of 5 minutes (`RETRY_CAP_S`) up to 384 a day. Nothing removes them yet.
+- While the vault listens and goes on refusing, each case that waits writes two rows for each try, the question and the answer: with a longest pause of 5 minutes (`RETRY_CAP_S`) up to 384 tries a day. The daily comparison writes two rows for each case as well. Nothing removes them yet.
 - One relay asks about one case after the other, for all organizations together. Many changes in one organization delay the new scopes of the others, and nothing is read for their cases until then. This was not measured (DC-EVD-039 in the [register](../planning/deferred-capabilities.md)).
 - A case that has stopped stays closed until a person looks at it. There is no page and no command for it yet, only the log and a statement for the administrator of the database, which leaves no entry in an audit trail.
 - For the first registration of a case the vault checks that no other organization has the same case ID. With many organizations that takes longer; it was not measured.
@@ -115,7 +116,6 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 
 | Item | When |
 |---|---|
-| The relay writes each request to the vault down before it asks, registrations and comparisons alike, and its end afterwards. A request without an end then says that nobody knows how it ended | Before the API or the relay is connected to any vault but a throwaway one that a test makes and deletes. That includes the local development vault |
 | A panel for the state of the vault in the staff console. The API has it; the console does not ask for it yet | With the next change of the console |
 | Show the number of stopped cases to the staff, next to the state of the vault | A later change, before staging |
 | A command or a page with which a person lets a stopped case go on, with an entry in the audit trail | Before staging |
@@ -128,10 +128,10 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 ## Owner decisions pending
 
 - Acceptance of this record.
-- How long the outcomes, the statements and the answers about scopes are kept (OD-08).
+- How long the outcomes, the statements and the questions and answers about scopes are kept (OD-08).
 
 ## References
 
 - [`src/vault`](../../services/api-gateway/src/vault), [`connected.ts`](../../services/api-gateway/src/modules/evidence/connected.ts), [`statements.ts`](../../services/api-gateway/src/modules/evidence/statements.ts)
-- [Migration 0025](../../services/api-gateway/migrations/0025_reading_through_the_vault.sql), [migration 0026](../../services/api-gateway/migrations/0026_state_of_the_evidence_store.sql), [migration 0027](../../services/api-gateway/migrations/0027_scopes_at_the_evidence_store.sql)
+- [Migration 0025](../../services/api-gateway/migrations/0025_reading_through_the_vault.sql), [migration 0026](../../services/api-gateway/migrations/0026_state_of_the_evidence_store.sql), [migration 0027](../../services/api-gateway/migrations/0027_scopes_at_the_evidence_store.sql), [migration 0028](../../services/api-gateway/migrations/0028_questions_before_answers.sql)
 - Tests: [`integration/vault.test.ts`](../../services/api-gateway/test/integration/vault.test.ts), [`integration/scopes.test.ts`](../../services/api-gateway/test/integration/scopes.test.ts), [`unit/vault.ts`](../../services/api-gateway/test/unit/vault.ts), [`administration/overview.test.ts`](../../services/api-gateway/test/administration/overview.test.ts), and the [made-up vault](../../services/api-gateway/test/fake-vault.mjs)

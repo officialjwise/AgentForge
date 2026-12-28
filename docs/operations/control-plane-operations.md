@@ -16,6 +16,7 @@ For whoever runs the customer API, the administration API and the relay. It says
 - `pnpm backend:dev` starts the first three on a developer's machine.
 - Each program gets only its own settings and refuses to start when one is missing. [The list of settings](../setup/environment-variables.md) says which program reads what. The password of `af_owner` and the recovery settings belong to no program that keeps running.
 - The relay does everything that can wait: events, emails, copies into the customers' audit trails, the anchors, the comparisons, the work at the identity provider and, where a vault is connected, telling it what each case may look at. It needs the event stream, the mail server and the administration address of Keycloak. Several can run at the same time.
+- **Stop every customer API and every relay before migration 0028.** Those of the release before it would go on asking the evidence vault and could not write down its answers any more. When the migration has run, start those of the new release. This matters only where a vault is connected, and none is yet.
 - Each program says twice a minute that it runs. The console lists the programs and their queues ("See what runs"). One that was not heard of for 90 seconds is shown as down.
 
 ## The first owner
@@ -229,9 +230,9 @@ The customer API asks the vault once a minute how it is and writes down what it 
 | State | Note | What to do |
 |---|---|---|
 | Working | | |
-| Degraded | It has not verified every organization lately | Nothing is read for these organizations until the vault has verified them, and nobody has to do anything if it was only just started. The vault's own state names them: `forge-accessd status --socket PATH`, on the machine where the vault runs |
+| Degraded | It has not verified every organization lately, or it refuses one | Nothing is read for these organizations. **If the log of the customer API has `evidence.vault_refuses`, somebody has to look now**: [see below](#an-organization-that-the-vault-refuses). Without that line the vault still has to verify them, and nobody has to do anything if it was only just started. The vault's own state names them: `forge-accessd status --socket PATH`, on the machine where the vault runs |
 | Degraded | It does not take what the customer API has to tell it | The vault was started for reads only. Evidence is read. Start it with statements as well, or releases whose end nobody knows stay open in its ledger |
-| Down | It does not answer, it is not the one that was set up, or it gives itself more time than the customer API waits | Look at the log of the customer API: `evidence.vault_unfit` says which of the three. `no_answer`: look whether the vault runs. `another_vault`: compare its name with `EVIDENCE_VAULT_ID`. `its_limit_is_not_shorter`: start the vault with a time limit below 8 seconds, and do not make the API wait longer |
+| Down | It does not answer, it is not the one that was set up, it gives itself more time than the customer API waits, or it serves nobody | Look at the log of the customer API: `evidence.vault_unfit` says which of these. `no_answer`: look whether the vault runs. `it_is_verifying`: it was started a short time ago and serves nobody until it has verified everything, so wait. `it_serves_nobody`: it refuses every organization, and its own state says why. Do what is said [below](#an-organization-that-the-vault-refuses). `another_vault`: compare its name with `EVIDENCE_VAULT_ID`. `its_limit_is_not_shorter`: start the vault with a time limit below 8 seconds, and do not make the API wait longer |
 | Down | Nobody has looked at it in the last two and a half minutes, or the customer API is down | The customer API is what has to be looked at |
 | Down | Nobody can tell. The tables do not fit this release | The console runs before its migration, and "Database" says so too. Apply the migrations |
 
@@ -239,6 +240,17 @@ The customer API asks the vault once a minute how it is and writes down what it 
 - `unanswered_last_day` counts the questions about evidence that failed at the vault, that found it too busy, or whose end nobody knows. It goes on counting while the vault is down. A refusal by the vault is an answer and does not count.
 - The vault takes one question of an organization at a time, and another one waits for a second at most. So a customer who asks many things at once makes the number grow as well, although the vault is well.
 - When several customer APIs run, each writes into the same row, and the last one counts. They have to use the same vault.
+
+### An organization that the vault refuses
+
+The vault looks after what it holds while it runs. When it finds something wrong with one organization, it serves this one nothing more and goes on serving the others. The customer API then sends no read for it, notes each request as failed with `vault_refuses_organization`, and logs `evidence.vault_refuses` each time it looks, which is at least once a minute. `forge-accessd status --socket PATH` names the organization with the state `refusing`, and the reason under `problem`:
+
+- **`lock_timeout`**: another program holds the files of this organization. The vault tries again by itself every few seconds. Look for that program only if this stays.
+- **Anything else, for example `log_changed`**: the files are not what the vault has verified. Treat it like a changed audit trail until you know the cause: save the files of the vault as they are, and compare them with an earlier backup. **Restarting the vault is not the answer.** It then verifies everything again, but it cannot tell you what was changed, or by whom.
+
+Once the vault says `ready` for the organization again, reads go on within about a minute. The customer API does not have to be started again.
+
+Before 28 December 2026 the customer API looked only at the time of the last verification, and the vault goes on giving that time for an organization that it refuses. So the API went on asking for it, and the console said "Working". The vault refused each of these requests, so nothing was released.
 
 ## Events and emails that were given up
 
@@ -267,10 +279,11 @@ The vault keeps its own copy of what each case may look at, and the relay compar
 
 ```sql
 SELECT v.tenant_id, v.case_id, v.vault_id, v.stopped_at, v.stopped_code, a.request_id,
-       a.revision, a.digest, a.held_version, a.held_digest, a.conflict_id, a.custody_id
+       r.revision, r.digest, a.held_version, a.held_digest, a.conflict_id, a.custody_id
   FROM control.vault_cases v
   LEFT JOIN LATERAL (SELECT * FROM control.vault_case_answers
         WHERE case_id=v.case_id AND result='differs' ORDER BY answered_at DESC LIMIT 1) a ON true
+  LEFT JOIN control.vault_case_requests r USING (request_id)
  WHERE v.stopped_at IS NOT NULL ORDER BY v.stopped_at;
 ```
 
@@ -293,15 +306,27 @@ UPDATE control.vault_cases SET stopped_at=NULL, stopped_code=NULL, tries=0, due_
 
 Write down who let which case go on, when and why: this statement leaves no entry in an audit trail.
 
-**A case that has not stopped and still shows no evidence.** Its newest scope is not confirmed yet, and the relay goes on trying. Each try that failed is on record with its code, also when the vault was too busy to keep a record of its refusal itself:
+**A case that has not stopped and still shows no evidence.** Its newest scope is not confirmed yet, and the relay goes on trying. Each try is on record before the vault is asked, and its answer afterwards. This shows the tries that brought no confirmation, also those that the vault was too busy to record itself:
 
 ```sql
-SELECT answered_at, request_id, operation, try, revision, code, custody_id
-  FROM control.vault_case_answers WHERE case_id='<ID>' AND result='failed'
- ORDER BY answered_at DESC LIMIT 20;
+SELECT r.asked_at, a.answered_at, request_id, r.operation, r.try, r.revision, a.result, a.code, a.custody_id
+  FROM control.vault_case_requests r LEFT JOIN control.vault_case_answers a USING (request_id)
+ WHERE r.case_id='<ID>' AND a.result IS DISTINCT FROM 'confirmed'
+ ORDER BY r.asked_at DESC LIMIT 20;
 ```
 
-`lock_timeout` means that the vault was busy or is still verifying itself, `vault_unverified` that it cannot show that its records are intact and serves this organization nothing. With `call_ended`, `call_stopped` and `answer_unusable` nobody knows how far the vault came. The next try finds out. A number that is missing under `try` belongs to a try during which the relay was stopped, to one whose end it could not write down because the database was away, or to one that it could not prepare. For the last kind it logs `evidence.scope_not_prepared` with the case and the place in the program. That is a mistake in the program or in the database, not at the vault. The case waits longer each time, and the others go on. A daily comparison that worked leaves no row, so a stop just before one does not show here. While the vault does not listen at all, nothing is tried and nothing is written.
+`lock_timeout` means that the vault was busy or is still verifying itself, `vault_unverified` that it cannot show that its records are intact and serves this organization nothing. With `call_ended`, `call_stopped` and `answer_unusable` nobody knows how far the vault came. The next try finds out. A try without a result is one during which the relay was stopped, one whose answer it could not write down because the database was away, or one that is still under way. The log line `evidence.vault_call` of that try may still have the code. A number that is missing under `try` belongs to a try that the relay could not prepare: nothing was asked, and it logs `evidence.scope_not_prepared` with the case and the place in the program. That is a mistake in the program or in the database, not at the vault. The case waits longer each time, and the others go on. While the vault does not listen at all, nothing is tried and nothing is written.
+
+**Releases whose end nobody knows.** The customer API tells the vault about each of them, in at most three tries. This shows the tries that did not reach their goal:
+
+```sql
+SELECT r.asked_at, r.access_id, r.attempt, r.try, r.statement_id, r.vault_id, s.result, s.code
+  FROM control.vault_statement_requests r LEFT JOIN control.vault_statements s USING (request_id)
+ WHERE s.request_id IS NULL OR s.code IS NOT NULL
+ ORDER BY r.asked_at DESC LIMIT 20;
+```
+
+`unsent` means that the vault certainly heard nothing, and the code says why. With `vault_unreachable` and `vault_busy` the number of the try comes again. Without a result nobody knows how the try ended. After the third try the API gives up, and the vault closes the release in its own ledger.
 
 ## Addresses that AgentForge uses itself
 
@@ -338,7 +363,7 @@ The page about [restoring](control-plane-restore.md#after-restoring-an-older-sta
 - An emergency access of which nobody could be told, and the message that follows later (`support.test.ts`).
 - Changed, removed and cut entries, a file that was changed, shortened or cannot be written, and a crash at every step of copying a record (`worker.test.ts`).
 - Verification of an export without the database (`programs.test.ts`).
-- What the console says about the evidence vault in each state, with a made-up vault (`test/integration/vault.test.ts`, `test/administration/overview.test.ts`).
+- What the console says about the evidence vault in each state, and that nothing is read for an organization that it refuses, with a made-up vault (`test/integration/vault.test.ts`, `test/administration/overview.test.ts`).
 - An event that is set aside while the event stream is stopped, and released with the statement above (`test/integration/failure.ts`).
 - Every kind of disagreement with a made-up evidence vault, and going on after it (`test/integration/scopes.test.ts`).
 
