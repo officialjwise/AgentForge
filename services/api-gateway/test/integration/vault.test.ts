@@ -769,6 +769,9 @@ test("telling the vault what nobody knows", async (t) => {
       if (!(await f.db.query(due)).rowCount) return;
     }
   };
+  // What the vault was asked about one organization. The job tells it about all of them, so a task that an
+  // earlier test has left behind may become due at any moment of a later one.
+  const asked = (w: World) => v.received().filter((r) => r.request.tenant_id === w.tenant_id);
   // Lets the time pass until the next try.
   const due = (w: World) =>
     f.beyond(
@@ -779,7 +782,7 @@ test("telling the vault what nobody knows", async (t) => {
   async function unknown(behaviour: Behaviour) {
     const q = await place(f, v);
     await look();
-    v.behave(behaviour);
+    v.behave({ about: q.tenant_id, ...behaviour });
     saysNothing(q, await list(q));
     v.behave();
     const a = await last(f, q);
@@ -791,9 +794,9 @@ test("telling the vault what nobody knows", async (t) => {
   await t.test("not before the vault is certainly done with it, and then once", async () => {
     const { q, a } = await unknown({ breaks: "dies" });
     assert.deepEqual(phases(of(v, a)), ["release_attempted"]);
-    const n = v.received().length;
+    const n = asked(q).length;
     await tell();
-    assert.equal(v.received().length, n);
+    assert.equal(asked(q).length, n);
     const [{ wait }] = (await f.beyond(
       "SELECT extract(epoch FROM due_at-observed_at)::int AS wait FROM control.vault_statements_due WHERE tenant_id=$1",
       [q.tenant],
@@ -819,7 +822,7 @@ test("telling the vault what nobody knows", async (t) => {
     // Our own record stays as it was. The vault is not asked again.
     assert.equal(ending(await last(f, q)), ending(a));
     await tell();
-    assert.equal(v.received().length, n + 1);
+    assert.equal(asked(q).length, n + 1);
   });
   await t.test("the vault knew better, or knows nothing of it", async () => {
     for (const [behaviour, known, result] of [
@@ -849,7 +852,7 @@ test("telling the vault what nobody knows", async (t) => {
     });
   await t.test("what reaches nobody is no try", async () => {
     const { q, a } = await unknown({ breaks: "dies" });
-    const n = v.received().length;
+    const n = asked(q).length;
     // The vault is started again, and this service has not noticed yet.
     v.change({ absent: true });
     assert.ok(vault.listens);
@@ -862,15 +865,15 @@ test("telling the vault what nobody knows", async (t) => {
     const unsent: unknown[] = Array(4).fill([1, "unsent", "vault_unreachable"]);
     assert.deepEqual(tried(await statements(f, q)), unsent);
     v.change({ absent: false });
-    assert.equal(v.received().length, n);
+    assert.equal(asked(q).length, n);
     // Somebody reads for the same organization, so there is no place.
-    v.behave({ waits: 1500 });
+    v.behave({ about: q.tenant_id, waits: 1500 });
     const pending = list(q);
-    await waitFor(async () => v.received().length > n, 5000);
+    await waitFor(async () => asked(q).length > n, 5000);
     await due(q);
     await tell();
     assert.equal(await used(q), 0);
-    assert.equal(v.received().length, n + 1);
+    assert.equal(asked(q).length, n + 1);
     assert.equal((await pending).status, 200);
     v.behave();
     unsent.push([1, "unsent", "vault_busy"]);
@@ -879,7 +882,7 @@ test("telling the vault what nobody knows", async (t) => {
     await due(q);
     await tell();
     assert.deepEqual(tried(await statements(f, q)), [...unsent, [1, "recorded", null]]);
-    assert.equal(v.received().at(-1)!.request.attempt, 1);
+    assert.equal(asked(q).at(-1)!.request.attempt, 1);
     assert.deepEqual(phases(of(v, a)), ["release_attempted", "outcome_indeterminate"]);
     assert.equal(await used(q), undefined);
   });
@@ -889,19 +892,20 @@ test("telling the vault what nobody knows", async (t) => {
       const places = [await unknown({ breaks: "dies" }), await unknown({ breaks: "dies" })];
       for (const { q } of places) await due(q);
       const job = new Statements(f.db, cfg, vault, v.connection.signer.service, quiet),
-        n = v.received().length;
+        both = () => places.flatMap(({ q }) => asked(q)).length,
+        n = both();
       v.behave({ waits: 700 });
       const pass = job.tell();
-      await waitFor(async () => v.received().length > n, 5000);
+      await waitFor(async () => both() > n, 5000);
       await job.stop();
       await pass;
       v.behave();
-      assert.equal(v.received().length, n + 1);
+      assert.equal(both(), n + 1);
       const told = await Promise.all(places.map(({ q }) => used(q)));
       assert.deepEqual(told.sort(), [0, undefined]);
       // Nor does it begin again.
       await job.tell();
-      assert.equal(v.received().length, n + 1);
+      assert.equal(both(), n + 1);
       // The next process finds the other one.
       await tell();
       assert.deepEqual(await Promise.all(places.map(({ q }) => used(q))), [undefined, undefined]);
@@ -917,7 +921,7 @@ test("telling the vault what nobody knows", async (t) => {
     assert.equal(await used(q), 0);
     v.change({ serves: "reads_and_statements" });
     await look();
-    v.behave({ refuses: "lock_timeout" });
+    v.behave({ about: q.tenant_id, refuses: "lock_timeout" });
     for (let i = 1; i <= 3; i++) {
       await due(q);
       await tell();
@@ -931,8 +935,7 @@ test("telling the vault what nobody knows", async (t) => {
     assert.equal((await last(f, q)).due, null);
     assert.deepEqual(phases(of(v, a)), ["release_attempted"]);
     // Every try was a request of its own with the same name.
-    const sent = v.received().filter((r) => r.request.query.target_access_id !== undefined);
-    const mine = sent.filter((r) => r.request.tenant_id === q.tenant_id);
+    const mine = asked(q).filter((r) => r.request.query.target_access_id !== undefined);
     assert.deepEqual(
       mine.map((r) => r.request.attempt),
       [1, 2, 3],
@@ -955,13 +958,20 @@ test("telling the vault what nobody knows", async (t) => {
     for (const before of [0, 2])
       for (const lost of ["process", "database"]) {
         const { q, a } = await unknown({ breaks: "dies" }),
+          { q: other } = await unknown({ breaks: "dies" }),
           what = `try ${before + 1}, the ${lost} is gone`;
         await f.beyond(
           "UPDATE control.vault_statements_due SET tries=$2,due_at=now()-interval '1 second' WHERE tenant_id=$1",
           [q.tenant, before],
         );
-        const n = v.received().length,
-          arrived = () => v.received().length > n;
+        // Somebody else's task is due as well, and comes before this one or after it.
+        await f.beyond(
+          "UPDATE control.vault_statements_due SET due_at=now()-$2::interval WHERE tenant_id=$1",
+          [other.tenant, before ? "0 seconds" : "1 minute"],
+        );
+        const n = asked(q).length,
+          from = lines.length,
+          arrived = () => asked(q).length > n;
         // The vault keeps no record of this refusal, so the row here is all that is left of it.
         v.behave({ about: q.tenant_id, waits: 1000, refuses: "lock_timeout" });
         if (lost === "process")
@@ -972,14 +982,17 @@ test("telling the vault what nobody knows", async (t) => {
           await remote.away();
           await pass;
           remote.back();
-          const open = lines.filter((l) => l.includes('"evidence.statement_open"'));
-          assert.equal(JSON.parse(open.at(-1)!).access_id, external("acc", a.access_id), what);
+          const open = lines.slice(from).filter((l) => l.includes('"evidence.statement_open"'));
+          const mine = open.filter((l) => l.includes(external("acc", a.access_id)));
+          assert.equal(mine.length, 1, what);
+          // The task that comes after it could not even begin.
+          if (before) assert.ok(open.length > 1, what);
         }
         v.behave();
         const lone = [before + 1, null, null],
           all = await statements(f, q);
         assert.deepEqual(tried(all), [lone], what);
-        const { access_id, attempt } = v.received().at(-1)!.request;
+        const { access_id, attempt } = asked(q).at(-1)!.request;
         assert.deepEqual(
           [external("acc", all[0]!.statement_id), all[0]!.try],
           [access_id, attempt],
@@ -991,7 +1004,7 @@ test("telling the vault what nobody knows", async (t) => {
         await tell();
         const next = before ? [] : [[2, "recorded", null]];
         assert.deepEqual(tried(await statements(f, q)), [lone, ...next], what);
-        assert.equal(v.received().length, n + 1 + next.length, what);
+        assert.equal(asked(q).length, n + 1 + next.length, what);
         assert.equal(phases(of(v, a)).length, 1 + next.length, what);
         assert.equal(await used(q), undefined, what);
         // Somebody hears that the last one was given up.
@@ -1006,9 +1019,9 @@ test("telling the vault what nobody knows", async (t) => {
       [q.tenant],
     );
     await due(q);
-    const n = v.received().length;
+    const n = asked(q).length;
     await tell();
-    assert.equal(v.received().length, n);
+    assert.equal(asked(q).length, n);
     const [s, ...more] = await statements(f, q);
     assert.deepEqual([tried([s!]), more], [[[1, "unsent", "another_vault"]], []]);
     // On record is the one that it is meant for. This one does not count as nobody there.
@@ -1017,10 +1030,10 @@ test("telling the vault what nobody knows", async (t) => {
   await t.test("an attempt that was interrupted is told as well", async () => {
     const q = await place(f, v);
     await look();
-    v.behave({ waits: 1000 });
-    const n = v.received().length,
+    v.behave({ about: q.tenant_id, waits: 1000 });
+    const n = asked(q).length,
       pending = list(q);
-    await waitFor(async () => v.received().length > n, 5000);
+    await waitFor(async () => asked(q).length > n, 5000);
     await f.beyond(
       "UPDATE control.evidence_access_open SET since=since-interval '6 minutes' WHERE tenant_id=$1",
       [q.tenant],
@@ -1047,7 +1060,7 @@ test("telling the vault what nobody knows", async (t) => {
       child.on("message", (status) => answers.push(status));
       const { signer, ...rest } = v.connection,
         key = signer.key.export({ format: "pem", type: "pkcs8" }) as string,
-        n = v.received().length;
+        n = asked(q).length;
       const reading: Reading = {
         ...{ program: rest.program, socket: rest.socket, vault: rest.vault },
         ...{ service: signer.service, key },
@@ -1080,7 +1093,7 @@ test("telling the vault what nobody knows", async (t) => {
     }
     const first = await place(f, v);
     v.behave({ about: first.tenant_id, waits: 1500 });
-    const during = await killed(first, (n) => waitFor(async () => v.received().length > n, 20000));
+    const during = await killed(first, (n) => waitFor(async () => asked(first).length > n, 20000));
     // The client of the vault may still be at work. It has nobody left to give the answer to.
     await waitFor(async () => of(v, during).length > 0, 10000);
     v.behave();
@@ -1092,7 +1105,7 @@ test("telling the vault what nobody knows", async (t) => {
     v.behave({ about: second.tenant_id, waits: 700 });
     try {
       const after = await killed(second, async (n) => {
-        await waitFor(async () => v.received().length > n, 20000);
+        await waitFor(async () => asked(second).length > n, 20000);
         await held.query("BEGIN");
         await held.query("SELECT set_config('app.tenant_id',$1,true)", [second.tenant]);
         const { rowCount } = await held.query("DELETE FROM control.evidence_access_open");
