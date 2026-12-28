@@ -472,6 +472,25 @@ TEST(GraphTest, AConnectionIsUsedWhenItWasEstablished) {
   }
 }
 
+/// An attempt that failed reached nothing, so its other end is not in the graph. An unverified
+/// record that says otherwise gives an end of its own, and that one does not count as verified.
+TEST(GraphTest, AFailedAttemptLeavesNoEndpoint) {
+  const auto endpoint_of = [](const Graph& graph) {
+    const auto found = std::ranges::find(graph.nodes, NodeType::network_endpoint, &Node::type);
+    return found == graph.nodes.end() ? nullptr : &*found;
+  };
+  Sensor sensor;
+  sensor.network(7, R"({"operation":"tcp_connect","old_state":"close"})");
+  sensor.network(7, R"({"operation":"tcp_close","old_state":"syn_sent"})");
+  auto graph = graph_of(input_of(sensor.records));
+  EXPECT_EQ(endpoint_of(graph), nullptr);
+
+  sensor.network(7, "{}").standing = Standing::unverifiable;
+  graph = graph_of(input_of(sensor.records));
+  ASSERT_NE(endpoint_of(graph), nullptr);
+  EXPECT_FALSE(endpoint_of(graph)->is_verified);
+}
+
 /// Many ways lead to a closed socket. Only some of them begin with a connection.
 TEST(GraphTest, ACloseShowsAConnectionOnlyAfterAStateThatNeedsOne) {
   const auto graph_after = [](const std::string& old_state) {
@@ -561,6 +580,49 @@ TEST(GraphTest, RedactedRecordsShareNoFileAndNoEndpoint) {
     record.standing = Standing::unverifiable;
   }
   EXPECT_EQ(edges(graph_of(input_of(sensor.records)), EdgeType::used).size(), 4U);
+}
+
+/// Redacted is not the same as unknown.
+TEST(GraphTest, WhatRedactionTookOutIsNotCalledUnknown) {
+  constexpr std::string_view kTakenOut = R"({"id":null,"resolution_method":"static_cgroup_map"})";
+  constexpr std::string_view kNotFound = R"({"id":null,"resolution_method":"none"})";
+  const auto graph_with = [](bool is_redacted, std::string_view path, std::string_view workload) {
+    Sensor sensor;
+    auto& file = sensor.file(7, path);
+    file.event.set("workload", testing::json(workload));
+    sensor.network(7, R"({"dst_addr":null,"dst_port":null})");
+    for (auto& record : sensor.records) {
+      record.is_redacted = is_redacted;
+      record.standing = is_redacted ? Standing::unverifiable : Standing::verified;
+    }
+    return graph_of(input_of(sensor.records));
+  };
+  const auto relative_to = [](const Graph& graph) {
+    const auto file = std::ranges::find(graph.nodes, NodeType::file, &Node::type);
+    return testing::text(*file->attributes.find("relative_to"));
+  };
+  constexpr std::string_view kMasked = R"({"path":"<redacted>","path_redaction":"redacted"})";
+
+  const auto has_unresolved_workload = [](const Graph& graph) {
+    return *node(graph, kProcess7)->attributes.find("has_unresolved_workload")->if_bool();
+  };
+
+  const auto redacted = graph_with(true, kMasked, kTakenOut);
+  EXPECT_FALSE(has_unresolved_workload(redacted));
+  EXPECT_TRUE(has_unresolved_workload(graph_with(true, kMasked, kNotFound)));
+  EXPECT_EQ(relative_to(redacted), "null");
+  EXPECT_EQ(without_edge(redacted, "remote_side_redacted").size(), 1U);
+  EXPECT_TRUE(without_edge(redacted, "remote_side_unknown").empty());
+
+  const auto full = graph_with(false, R"({"path":"notes.txt"})", kNotFound);
+  EXPECT_TRUE(has_unresolved_workload(full));
+  EXPECT_EQ(relative_to(full), R"("cwd")");
+  EXPECT_EQ(without_edge(full, "remote_side_unknown").size(), 1U);
+  // The sensor can leave a path out itself, or not be able to read it.
+  EXPECT_EQ(relative_to(graph_with(false, kMasked, kNotFound)), "null");
+  EXPECT_EQ(
+      relative_to(graph_with(false, R"({"path":null,"path_redaction":"unavailable"})", kNotFound)),
+      "null");
 }
 
 TEST(GraphTest, TheOrderOfTheInputDoesNotMatter) {

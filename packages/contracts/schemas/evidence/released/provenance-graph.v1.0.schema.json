@@ -713,7 +713,7 @@
           }
         },
         "has_unresolved_workload": {
-          "description": "By the verified records when one of them names the process, also only as a parent.",
+          "description": "By the verified records when one of them names the process, also only as a parent. A redacted export leaves out a workload that was found, and does not count it as unresolved.",
           "type": "boolean"
         }
       }
@@ -736,6 +736,7 @@
           "type": "boolean"
         },
         "relative_to": {
+          "description": "Set only for a path that can be read and is a relative one.",
           "type": ["string", "null"],
           "maxLength": 64
         },

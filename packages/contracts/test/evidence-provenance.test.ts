@@ -35,8 +35,9 @@ interface Edge {
   unverified_evidence_ids: string[];
 }
 interface GraphDocument extends Header {
-  nodes: { id: string; is_verified: boolean }[];
+  nodes: { id: string; type: string; is_verified: boolean; attributes: Record<string, unknown> }[];
   edges: Edge[];
+  without_edge: { reason: string; evidence_ids: string[] }[];
 }
 interface TimelineDocument extends Header {
   entries: { evidence_id: string; standing: string }[];
@@ -151,6 +152,27 @@ describe("what the four bundles say compared with each other", () => {
     const { nodes, records } = graphOf("redacted");
     expect(records.verified).toBe("0");
     expect(nodes.some((node) => node.is_verified)).toBe(false);
+  });
+
+  it("what a redaction took out is not called unknown or unresolved", () => {
+    const { nodes, without_edge } = graphOf("redacted");
+    const processes = nodes.filter((node) => node.type === "process");
+    expect(processes.map((node) => node.attributes.has_unresolved_workload)).toEqual([false]);
+    const files = nodes.filter((node) => node.type === "file");
+    expect(files.length).toBeGreaterThan(0);
+    expect(files.every((node) => node.attributes.relative_to === null)).toBe(true);
+    const reasons = without_edge.map((item) => item.reason);
+    expect(reasons).toContain("remote_side_redacted");
+    expect(reasons).not.toContain("remote_side_unknown");
+  });
+
+  it.each(bundles)("$name: every file and endpoint has a relation", ({ name }) => {
+    const { nodes, edges } = graphOf(name);
+    const joined = new Set(edges.flatMap((edge) => [edge.from, edge.to]));
+    const alone = nodes.filter(
+      (node) => ["file", "network_endpoint"].includes(node.type) && !joined.has(node.id),
+    );
+    expect(alone.map((node) => node.id)).toEqual([]);
   });
 
   it("signed and unsigned records stay apart, in the drawing too", () => {

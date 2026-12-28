@@ -37,6 +37,10 @@ using testing::ExportMode;
 using testing::JsonValue;
 using testing::SimulatedSource;
 
+[[nodiscard]] bool says(const std::string& document, std::string_view text) {
+  return document.find(text) != std::string::npos;
+}
+
 class SampleDocumentsTest : public testing::VerifierFixture {
  protected:
   void SetUp() override {
@@ -73,6 +77,11 @@ class SampleDocumentsTest : public testing::VerifierFixture {
     for (const auto& file : {name + ".graph.json", drawing, name + ".timeline.json"}) {
       expect_sample(file);
     }
+  }
+
+  /// What the program wrote, whatever the sample says.
+  [[nodiscard]] std::string made(const std::string& file) const {
+    return read(directory_.at(file));
   }
 
   SimulatedSource plain_{{.source_id = "col-1", .epoch = 3}};
@@ -135,11 +144,36 @@ class SampleDocumentsTest : public testing::VerifierFixture {
   forensics::testing::TemporaryDirectory directory_;
 };
 
-TEST_F(SampleDocumentsTest, Untouched) { expect_samples("untouched", exported(), 0); }
+TEST_F(SampleDocumentsTest, Untouched) {
+  expect_samples("untouched", exported(), 0);
+  // One attempt to connect failed. Only the timeline shows where it was to go.
+  constexpr std::string_view kNeverReached = "198.51.100.20";
+  EXPECT_FALSE(says(made("untouched.graph.json"), kNeverReached));
+  EXPECT_FALSE(says(made("untouched.graph.mmd"), kNeverReached));
+  EXPECT_TRUE(says(made("untouched.timeline.json"), kNeverReached));
+  EXPECT_TRUE(says(made("untouched.graph.json"), R"("has_unresolved_workload":false)"));
+  // The sensor left one path out. Whether it was a relative one cannot be said.
+  EXPECT_FALSE(says(made("untouched.graph.json"), R"("relative_to":"cwd")"));
+}
 
-/// Nothing in a redacted export can be verified.
+/// Nothing in a redacted export can be verified. What the redaction took out is not called
+/// unknown or unresolved, and it is in none of the documents.
 TEST_F(SampleDocumentsTest, Redacted) {
   expect_samples("redacted", exported(ExportMode::redacted), 2);
+  const auto graph = made("redacted.graph.json");
+  EXPECT_TRUE(says(graph, R"("has_unresolved_workload":false)"));
+  EXPECT_FALSE(says(graph, R"("has_unresolved_workload":true)"));
+  EXPECT_TRUE(says(graph, R"("reason":"remote_side_redacted")"));
+  EXPECT_FALSE(says(graph, "remote_side_unknown"));
+  EXPECT_FALSE(says(graph, R"("relative_to":"cwd")"));
+  EXPECT_FALSE(says(made("redacted.graph.mmd"), "unknown"));
+  EXPECT_FALSE(says(made("redacted.timeline.json"), R"("is_redacted":false)"));
+  for (const auto* file : {"redacted.graph.json", "redacted.graph.mmd", "redacted.timeline.json"}) {
+    for (const auto* taken_out :
+         {"/srv/", "127.0.0.1", "198.51.100.20", "wl-synthetic", "syn-shell"}) {
+      EXPECT_FALSE(says(made(file), taken_out)) << file;
+    }
+  }
 }
 
 /// Somebody without a key adds a line: the first record once more, with another process.

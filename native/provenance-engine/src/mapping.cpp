@@ -147,7 +147,10 @@ class RecordMapper {
     }
     const auto id = text_in(*workload, "id");
     if (!id.has_value() || !record_->collector_id.has_value()) {
-      result_.processes.back().has_unresolved_workload = true;
+      // A redaction takes the ID out and leaves how it was found: not at all, or in the map.
+      const bool is_taken_out =
+          record_->is_redacted && text_in(*workload, "resolution_method") == "static_cgroup_map";
+      result_.processes.back().has_unresolved_workload = !is_taken_out;
       return;
     }
     const auto attribution = text_in(*workload, "attribution_method").value_or("not_stated");
@@ -216,6 +219,8 @@ class RecordMapper {
                            !record_->is_redacted && cgroup.has_value();
     auto id = is_shared ? "file:" + boot_ + "/" + *cgroup + "/" + *path
                         : "file:record/" + record_->evidence_id + "/" + name;
+    // Only a path that can be read shows whether it is a relative one.
+    const bool is_relative = path.has_value() && !is_absolute && redaction == "verbatim";
     const auto* base = object_in(record_->event, std::string(prefix) + "dirfd");
     node(NodeType::file, id,
          JsonValue::object(
@@ -223,7 +228,7 @@ class RecordMapper {
               {"path_redaction", or_null(redaction)},
               {"is_truncated", is_truncated},
               {"relative_to",
-               is_absolute || base == nullptr ? JsonValue() : or_null(text_in(*base, "kind"))},
+               is_relative && base != nullptr ? or_null(text_in(*base, "kind")) : JsonValue()},
               {"is_shared", is_shared}}));
     return id;
   }
@@ -378,7 +383,7 @@ class RecordMapper {
     }
     const auto target = endpoint();
     if (!target.has_value()) {
-      result_.unmapped = "remote_side_unknown";
+      result_.unmapped = record_->is_redacted ? "remote_side_redacted" : "remote_side_unknown";
       return;
     }
     assertion(

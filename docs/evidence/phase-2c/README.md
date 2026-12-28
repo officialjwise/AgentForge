@@ -149,6 +149,19 @@ The finished program contains socket functions of the cryptographic library, whi
 | Control: the mark of unverified relations in the drawing undone | Exactly the two tests that are meant for it failed, for the expected reason |
 | Contract tests | **FAIL:** 785 passed, 1 failed. The two new contracts had been changed, and the test still held the checksums of their earlier text. Neither contract is on `main` yet |
 
+**Third run: PASS, and the samples it made showed four faults.** 2026-12-28 from 12:07Z to 12:10Z, on the committed code, `5af5c6c1`, on the same Mac, which did not sleep. It built with 2 jobs, made the 12 samples, and ran with them the 198 native tests of the engine, the verifier and the stored inputs (all passed), the contract tests (812 passed), the type check and `clang-tidy` 18 on the new test (no finding). It did not run the other native tests.
+
+The author had written down what the samples should say, from ADR-0055 and the made-up events, before they existed, and then read the 12 files. No test had failed on these faults:
+
+| What the samples said | What is right | How it was found |
+|---|---|---|
+| The endpoint of a connection that failed stood in the graph and in the drawing, without any relation | A failed attempt reached nothing, as a failed file call uses nothing. Only the timeline shows it | Reading |
+| A path that was left out was called relative to the working directory | Nobody can see that of a hidden path: null | Reading |
+| In a redacted export the workload of the process was called unresolved | It had been found, and the redaction took it out. The record still says how it was looked up, so only one that was not found counts as unresolved | Reading |
+| In a redacted export the other end of a connection was called unknown | It was taken out: `remote_side_redacted` | A search for more faults of this kind, through every field that the redaction takes out |
+
+None of them made an unverified record count as a verified one. Each has a test on the engine and one through the whole path, from the records in a bundle to the documents. The 12 samples of this run were not kept. They are made again by the corrected program, and none is changed by hand.
+
 ## 6. Blocked and not run
 
 | Item | State |

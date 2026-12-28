@@ -94,16 +94,17 @@ class GraphBuilder {
     for (const auto* record : records) {
       mapped.emplace_back(record, map_record(*record));
       learn(*record, mapped.back().second);
-      if (nodes_.size() + processes_.size() > limits.max_nodes) {
-        return Built::failure(
-            {evidence::ErrorCode::invalid_argument,
-             "the graph has more than " + std::to_string(limits.max_nodes) + " nodes"});
+      if (processes_.size() > limits.max_nodes) {
+        return Built::failure(too_many_nodes(limits));
       }
     }
     for (auto& [record, facts] : mapped) {
       if (!connect(*record, facts)) {
         return Built::failure(
             {evidence::ErrorCode::internal_error, "attributes that cannot be written as JSON"});
+      }
+      if (nodes_.size() + processes_.size() > limits.max_nodes) {
+        return Built::failure(too_many_nodes(limits));
       }
     }
     finish();
@@ -115,13 +116,13 @@ class GraphBuilder {
     return record.standing == Standing::verified;
   }
 
-  /// Nodes, processes and what became of every socket: all of it before the first edge.
-  void learn(const Record& record, Mapped& facts) {
-    for (auto& node : facts.nodes) {
-      const auto id = node.id;
-      auto& known = nodes_.emplace(id, std::move(node)).first->second;
-      known.is_verified = known.is_verified || is_verified(record);
-    }
+  [[nodiscard]] static evidence::Error too_many_nodes(const GraphLimits& limits) {
+    return {evidence::ErrorCode::invalid_argument,
+            "the graph has more than " + std::to_string(limits.max_nodes) + " nodes"};
+  }
+
+  /// Processes and what became of every socket: all of it before the first edge.
+  void learn(const Record& record, const Mapped& facts) {
     for (const auto& fact : facts.processes) {
       auto& view =
           processes_
@@ -167,26 +168,43 @@ class GraphBuilder {
     });
   }
 
+  /// Another event of the same socket can say how an attempt to connect ended. Then the attempt
+  /// gives neither the relation nor its other end: that comes from the event of the connection, or
+  /// nothing was reached.
+  void settle_attempt(Mapped& facts, bool verified) const {
+    const auto is_attempt = [](const Assertion& assertion) {
+      return assertion.method == "sensor_tcp_connect";
+    };
+    if (!facts.socket.has_value() || std::ranges::none_of(facts.assertions, is_attempt)) {
+      return;
+    }
+    const auto& socket = sockets_.at(*facts.socket);
+    if (socket.failed.holds_for(verified)) {
+      facts.unmapped = "connection_not_established";
+    } else if (socket.established.holds_for(verified)) {
+      facts.unmapped = "part_of_an_established_connection";
+    } else {
+      return;
+    }
+    std::erase_if(facts.assertions, is_attempt);
+    std::erase_if(facts.nodes,
+                  [](const Node& node) { return node.type == NodeType::network_endpoint; });
+  }
+
   [[nodiscard]] bool connect(const Record& record, Mapped& facts) {
     // A verified record is completed by verified ones only.
     const bool verified = is_verified(record);
+    settle_attempt(facts, verified);
+    for (auto& node : facts.nodes) {
+      const auto id = node.id;
+      auto& known = nodes_.emplace(id, std::move(node)).first->second;
+      known.is_verified = known.is_verified || verified;
+    }
     for (auto& assertion : facts.assertions) {
       if (assertion.type == EdgeType::started_by &&
           !processes_.at(assertion.to).has_exec(verified)) {
         // The record names the parent, and nothing at hand shows what that process was.
         assertion.claim = Claim::unresolved;
-      }
-      if (assertion.method == "sensor_tcp_connect" && facts.socket.has_value()) {
-        // Another event of the same socket says how the attempt ended.
-        const auto& socket = sockets_.at(*facts.socket);
-        if (socket.failed.holds_for(verified)) {
-          facts.unmapped = "connection_not_established";
-          continue;
-        }
-        if (socket.established.holds_for(verified)) {
-          facts.unmapped = "part_of_an_established_connection";
-          continue;
-        }
       }
       const auto attributes = evidence::canonicalize(assertion.attributes);
       if (!attributes) {
