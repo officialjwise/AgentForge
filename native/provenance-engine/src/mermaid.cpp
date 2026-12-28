@@ -4,6 +4,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "agentforge/evidence/encoding.hpp"
 #include "agentforge/provenance/graph.hpp"
@@ -93,6 +94,19 @@ constexpr std::size_t kLabelLength = 60;
   return node.type != NodeType::evidence_record && node.type != NodeType::acquired_batch;
 }
 
+/// What stands before and after the text of a node: its shape says which kind it is.
+[[nodiscard]] std::pair<std::string_view, std::string_view> shape_of(NodeKind kind) {
+  switch (kind) {
+    case NodeKind::activity:
+      return {"([\"", "\"])"};
+    case NodeKind::agent:
+      return {"{{\"", "\"}}"};
+    case NodeKind::entity:
+      break;
+  }
+  return {"[\"", "\"]"};
+}
+
 }  // namespace
 
 evidence::Result<std::string> graph_to_mermaid(const Graph& graph, const Input& input,
@@ -116,15 +130,9 @@ evidence::Result<std::string> graph_to_mermaid(const Graph& graph, const Input& 
     }
     const auto name = "n" + std::to_string(names.size() + 1);
     names.emplace(node.id, name);
-    const auto kind = kind_of(node.type);
-    const auto* open = kind == NodeKind::activity ? "([\""
-                       : kind == NodeKind::agent  ? "{{\""
-                                                  : "[\"";
-    const auto* close = kind == NodeKind::activity ? "\"])"
-                        : kind == NodeKind::agent  ? "\"}}"
-                                                   : "\"]";
-    text += "  " + name + open + label(describe(node)) +
-            (node.is_verified ? "" : " - not verified") + close + "\n";
+    const auto [open, close] = shape_of(kind_of(node.type));
+    text += "  " + name + std::string(open) + label(describe(node)) +
+            (node.is_verified ? "" : " - not verified") + std::string(close) + "\n";
   }
   for (const auto& edge : graph.edges) {
     const auto from = names.find(edge.from);

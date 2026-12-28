@@ -1,7 +1,9 @@
 #include "agentforge/provenance/timeline.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <map>
+#include <ranges>
 #include <tuple>
 #include <utility>
 
@@ -23,7 +25,8 @@ constexpr std::string_view kTimelineVersion = "1";
 /// Collector and boot, or a stream of its own where one of them or the clock is missing. Verified
 /// lanes come first, so their numbers do not depend on what else is there.
 struct LaneKey {
-  bool is_unverified = false;
+  enum class Proof : std::uint8_t { verified, unverified };
+  Proof proof = Proof::verified;
   std::string collector_id;
   std::string boot_id;
   std::optional<StreamId> stream;
@@ -33,7 +36,8 @@ struct LaneKey {
 [[nodiscard]] LaneKey lane_of(const Record& record) {
   const bool has_clock = record.monotonic_ns.has_value() && record.boot_id.has_value() &&
                          record.collector_id.has_value();
-  return {.is_unverified = record.standing != Standing::verified,
+  return {.proof = record.standing == Standing::verified ? LaneKey::Proof::verified
+                                                         : LaneKey::Proof::unverified,
           .collector_id = record.collector_id.value_or(""),
           .boot_id = record.boot_id.value_or(""),
           .stream = has_clock ? std::nullopt : std::optional(record.stream)};
@@ -105,7 +109,7 @@ class TimelineBuilder {
  private:
   void add_lane(const LaneKey& key, std::vector<Entry>& entries) {
     Lane lane{.order = key.stream.has_value() ? LaneOrder::numbering : LaneOrder::monotonic_time,
-              .is_verified = !key.is_unverified,
+              .is_verified = key.proof == LaneKey::Proof::verified,
               .collector_id = entries.front().record->collector_id,
               .boot_id = entries.front().record->boot_id,
               .stream = key.stream,
@@ -176,14 +180,14 @@ class TimelineBuilder {
     }
     std::optional<UtcTime> earliest_end;
     bool end_is_assumed = false;
-    for (auto place = entries.rbegin(); place != entries.rend(); ++place) {
-      const auto& end = place->stated.to;
-      if (ends_earlier(end, earliest_end) || (end == earliest_end && !is_assumed(*place))) {
+    for (auto& entry : std::views::reverse(entries)) {
+      const auto& end = entry.stated.to;
+      if (ends_earlier(end, earliest_end) || (end == earliest_end && !is_assumed(entry))) {
         earliest_end = end;
-        end_is_assumed = end.has_value() && is_assumed(*place);
+        end_is_assumed = end.has_value() && is_assumed(entry);
       }
-      place->not_after = earliest_end;
-      place->rests_on_assumption = place->rests_on_assumption || end_is_assumed;
+      entry.not_after = earliest_end;
+      entry.rests_on_assumption = entry.rests_on_assumption || end_is_assumed;
     }
     lane.has_contradictory_bounds = std::ranges::any_of(entries, [](const Entry& entry) {
       return entry.not_before.has_value() && entry.not_after.has_value() &&

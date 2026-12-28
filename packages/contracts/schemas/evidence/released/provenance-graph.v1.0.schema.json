@@ -700,7 +700,7 @@
           }
         },
         "has_unresolved_workload": {
-          "description": "By the verified records about the process when there are any.",
+          "description": "By the verified records when one of them names the process, also only as a parent.",
           "type": "boolean"
         }
       }

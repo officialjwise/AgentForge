@@ -34,6 +34,7 @@ Other changes can still take it away:
 
 - A change of what the record is checked with: its own lines, the ledger (an added entry too), the scope of the case or the manifest of the export. The ledger says which envelope and which batch are meant, and without it nothing does.
 - Any change of the ledger, the checkpoints or the receipts, for the records of a key that has ended. They lose their time proof.
+- An original that is removed. In an export of whole batches nothing else has what the source signed, so the records of that batch cannot be compared with it and are excluded. The verifier cannot tell this from a source record that was changed.
 - An empty or an unfinished line. The whole file is then not read, and without the envelopes or the manifests of the batches no record is verified.
 - A record of a key that names an earlier end of it than the trust file, whoever added it. The reader has to ask then, and the records are `unverifiable`.
 
@@ -45,7 +46,7 @@ Other changes can still take it away:
 
 - A verified exec, connect or relation is completed by verified records only.
 - When a relation has records of both kinds, the verified ones alone decide its status, confidence and time.
-- Every node, and every name, exec and exit of a process, says whether a verified record states it.
+- Every node, and every name, exec and exit of a process, says whether a verified record states it. That a workload could not be resolved is taken from verified records alone as soon as one of them names the process, also only as a parent.
 - In the timeline they have lanes of their own. The undecided parts are listed once for all entries and once for the verified ones.
 - They fill no gap and end no silence of a stream that has verified records.
 

@@ -435,16 +435,42 @@ TEST_F(ProvenanceInputTest, ABrokenLedgerProvesNoTime) {
   EXPECT_EQ(count(input_of(editor.bundle(), trust(), with_anchors()), Standing::verified), 10U);
 }
 
-/// That the bytes as received are missing makes the bundle fail. The records of that batch are
-/// signed and proven all the same.
-TEST_F(ProvenanceInputTest, AMissingOriginalDoesNotSpeakAgainstItsRecords) {
+/// In an export of whole batches only the original has what the source signed. Without it nothing
+/// shows that the records of that batch say the same. The other batches stay what they are.
+TEST_F(ProvenanceInputTest, WithoutTheirOriginalRecordsAreNotProven) {
   fill();
   BundleEditor editor(exported(), vault_->keys());
   editor.remove(editor.original_with(SimulatedSource::batch_id(2)));
   editor.sign();
   const auto input = input_of(editor.bundle(), trust(), lenient());
   EXPECT_EQ(input.verdict, "fail");
-  EXPECT_EQ(count(input, Standing::verified), 10U);
+  for (const std::uint32_t batch : {1U, 2U, 3U}) {
+    for (const auto& evidence_id : ids_of(batch)) {
+      EXPECT_EQ(standing_of(input, evidence_id),
+                batch == 2 ? Standing::excluded : Standing::verified)
+          << evidence_id;
+    }
+  }
+}
+
+/// An export of a part of a batch has the source records themselves. A wrong statement about the
+/// original makes it fail, and those records are proven all the same.
+TEST_F(ProvenanceInputTest, AWrongWordAboutAnOriginalDoesNotSpeakAgainstItsRecords) {
+  fill();
+  const auto ids = ids_of(1);
+  BundleEditor editor(exported(ExportMode::full, {ids[0], ids[2]}), vault_->keys());
+  editor.sign([](auto& manifest) {
+    ASSERT_EQ(manifest.withheld.size(), 1U);
+    manifest.withheld.front().reason = "original_disposed";
+    manifest.batch_count = 1;
+  });
+  const auto report = verify(editor.bundle(), trust(), lenient());
+  EXPECT_TRUE(std::ranges::any_of(report.items, [](const auto& item) {
+    return item.check == "batch_original" && item.status == VerificationStatus::failed;
+  })) << problems(report);
+  const auto input = input_of(editor.bundle(), trust(), lenient());
+  EXPECT_EQ(input.verdict, "fail");
+  EXPECT_EQ(count(input, Standing::verified), 2U);
 }
 
 TEST_F(ProvenanceInputTest, WhatNoTrustedKeySignedIsNotVerified) {
@@ -487,7 +513,7 @@ TEST_F(ProvenanceInputTest, ARemovedRecordIsNotOutsideTheExport) {
       return testing::text_in(line, "evidence_id") == ids[2];
     });
   });
-  editor.sign();
+  ASSERT_TRUE(editor.list_and_sign());
   const auto gap = only(input_of(editor.bundle(), trust(), lenient()), "gap");
   EXPECT_NE(gap.find(R"("outside_export":"1")"), std::string::npos) << gap;
   EXPECT_NE(gap.find(R"("unexplained":"1")"), std::string::npos) << gap;
@@ -511,7 +537,7 @@ TEST_F(ProvenanceInputTest, ALossThatTheSourceStatedExplainsAGap) {
 TEST_F(ProvenanceInputTest, AnExcludedStatementOfALossExplainsNothing) {
   first_.source().produce(3);
   first_.source().lose(2);
-  first_.source().produce(1);
+  first_.source().add("sensor.process", first_.source().process_event(6));
   first_.source().state_loss(SequenceRange{.first = 4, .last = 5}, 2);
   take(first_, first_.batch(1, 6, 1));
   take(first_, first_.batch(7, 7, 2));

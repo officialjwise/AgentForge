@@ -34,9 +34,8 @@ struct ProcessView {
   std::map<std::string, bool> execs;
   std::map<std::string, Exit> exits;
   bool is_verified = false;
-  /// From verified records alone when there are any about the process itself.
+  /// From verified records alone when one of them names the process, also only as a parent.
   bool has_unresolved_workload = false;
-  bool is_seen_verified = false;
 
   /// Does any record show it, as far as a record of this standing may rely on it?
   [[nodiscard]] bool has_exec(bool only_verified) const {
@@ -154,8 +153,7 @@ class GraphBuilder {
       view.exits.emplace(record.evidence_id, ProcessView::Exit{.raw_code = fact.raw_exit_code,
                                                                .is_verified = verified});
     }
-    if (fact.kind != ProcessFact::Kind::named_as_parent && (verified || !view.is_seen_verified)) {
-      view.is_seen_verified = verified;  // Verified records come first.
+    if (verified || !view.is_verified) {  // Verified records come first.
       view.has_unresolved_workload = view.has_unresolved_workload || fact.has_unresolved_workload;
     }
   }
@@ -268,9 +266,9 @@ class GraphBuilder {
                   record.collector_id == origin.collector_id;
       if (has_clock) {
         const auto now = *record.monotonic_ns;
-        edge.monotonic = is_first ? MonotonicRange{.first = now, .last = now}
-                                  : MonotonicRange{.first = std::min(edge.monotonic->first, now),
-                                                   .last = std::max(edge.monotonic->last, now)};
+        const auto known = edge.monotonic.value_or(MonotonicRange{.first = now, .last = now});
+        edge.monotonic =
+            MonotonicRange{.first = std::min(known.first, now), .last = std::max(known.last, now)};
       }
       is_first = false;
     }

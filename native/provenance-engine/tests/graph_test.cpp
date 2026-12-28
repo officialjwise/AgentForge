@@ -251,19 +251,28 @@ TEST(GraphTest, UnverifiableRecordsChangeNothingThatRestsOnVerifiedOnes) {
       const auto pid = static_cast<int>(1 + numbers.below(4));
       const auto at = 1 + numbers.below(1'000);
       const auto kind = numbers.below(6);
-      const auto cookie =
+      const auto* const cookie =
           numbers.below(2) == 0 ? R"("socket_cookie":"1")" : R"("socket_cookie":"2")";
       const auto network = [&](std::string_view members) -> Record& {
         return sensor.network(pid, "{" + std::string(members) + "," + cookie + "}", at);
       };
-      auto& record =
-          kind == 0   ? sensor.exec(pid, static_cast<int>(1 + numbers.below(4)), at)
-          : kind == 1 ? sensor.exit(pid, static_cast<int>(numbers.below(3)), at)
-          : kind == 2
-              ? sensor.file(pid, numbers.below(2) == 0 ? "{}" : R"({"result":"ENOENT"})", at)
-          : kind == 3 ? network(R"("operation":"tcp_connect","old_state":"close")")
-          : kind == 4 ? network(R"("operation":"tcp_close","old_state":"syn_sent")")
-                      : network(R"("operation":"tcp_established","addr_scope":"unknown")");
+      const auto next = [&]() -> Record& {
+        switch (kind) {
+          case 0:
+            return sensor.exec(pid, static_cast<int>(1 + numbers.below(4)), at);
+          case 1:
+            return sensor.exit(pid, static_cast<int>(numbers.below(3)), at);
+          case 2:
+            return sensor.file(pid, numbers.below(2) == 0 ? "{}" : R"({"result":"ENOENT"})", at);
+          case 3:
+            return network(R"("operation":"tcp_connect","old_state":"close")");
+          case 4:
+            return network(R"("operation":"tcp_close","old_state":"syn_sent")");
+          default:
+            return network(R"("operation":"tcp_established","addr_scope":"unknown")");
+        }
+      };
+      auto& record = next();
       if (numbers.below(3) != 0) {
         record.event_time = testing::utc("2026-03-01T12:00:00Z");
         record.event_time->seconds += static_cast<std::int64_t>(numbers.below(100));
@@ -336,6 +345,20 @@ TEST(GraphTest, AnUnresolvedWorkloadIsSaidAndNotInvented) {
   const auto graph = graph_of(input_of(sensor.records));
   EXPECT_TRUE(edges(graph, EdgeType::associated, "workload:").empty());
   EXPECT_EQ(*node(graph, kProcess7)->attributes.find("has_unresolved_workload")->if_bool(), true);
+}
+
+/// A verified record names the process only as a parent. What an unverified one says about it is
+/// not put into a node that counts as verified.
+TEST(GraphTest, AnUnverifiedRecordSaysNothingAboutTheWorkloadOfAVerifiedParent) {
+  Sensor sensor;
+  sensor.exec(8, 7);
+  sensor.file(7, R"({"workload":{"id":null,"attribution_method":"unknown","confidence":"none"}})")
+      .standing = Standing::unverifiable;
+  const auto graph = graph_of(input_of(sensor.records));
+  const auto* parent = node(graph, kProcess7);
+  ASSERT_NE(parent, nullptr);
+  EXPECT_TRUE(parent->is_verified);
+  EXPECT_EQ(*parent->attributes.find("has_unresolved_workload")->if_bool(), false);
 }
 
 TEST(GraphTest, AnOpenSaysWhatWasAskedForAndNeverThatSomethingWasWritten) {

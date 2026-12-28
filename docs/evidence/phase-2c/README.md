@@ -122,10 +122,19 @@ The finished program contains socket functions of the cryptographic library, whi
 |---|---|
 | Syntax of the engine, the two commands and their tests | PASS on the Mac, one file at a time |
 | The two contracts compile in strict mode | PASS on the Mac |
-| Build and tests of the engine (`Provenance.*`), of the connection to the verifier and of the two commands | NOT RUN |
-| Contract tests with the two contracts | NOT RUN |
-| Tests that add a manifest, a record, an envelope, a proof or a receipt to a good bundle and expect all its records to stay verified; and that a changed receipt or a broken ledger proves no time for a key that has ended | NOT RUN |
-| Golden documents for the contracts | Not made yet: they come from the first real run |
+| First build and test run, on `c251d3ae` | **FAIL**, see below |
+| Contract tests with the two contracts, in the same run | PASS, 786 tests |
+| The corrections after that run | NOT RUN: only the syntax was checked |
+| Golden documents for the contracts | Not made yet: they come from the first run without a failure |
+
+**First run: FAIL.** 2026-12-28 from 10:10Z to 10:21Z, on the committed code, `c251d3ae`, on the Mac of section 1, which did not sleep. The build passed. Of 1,852 native tests 1,846 passed, 4 failed and 2 were skipped, which need records of earlier lab runs. `clang-tidy` 18 had 23 findings in the 19 source files that differ from main.
+
+| Failed test | Cause |
+|---|---|
+| `GraphTest.UnverifiableRecordsChangeNothingThatRestsOnVerifiedOnes` | **A fault in the graph.** When verified records named a process only as a parent, an unverified record could still set `has_unresolved_workload` on it, and the node counted as verified. Now verified records alone decide this as soon as one of them names the process. `AnUnverifiedRecordSaysNothingAboutTheWorkloadOfAVerifiedParent` is new |
+| `ProvenanceInputTest.AMissingOriginalDoesNotSpeakAgainstItsRecords` | The test expected too much. In an export of whole batches only the original has what the source signed, so without it the four records of the batch cannot be proven. The code excluded them, and ADR-0055 now says so. The test is split in two: `WithoutTheirOriginalRecordsAreNotProven` and `AWrongWordAboutAnOriginalDoesNotSpeakAgainstItsRecords` |
+| `ProvenanceInputTest.ARemovedRecordIsNotOutsideTheExport` | A mistake in the test: it signed the changed bundle with a wrong count of batches |
+| `ProvenanceInputTest.AnExcludedStatementOfALossExplainsNothing` | A mistake in the test: its made-up event had another number than its record, and the vault refused it |
 
 ## 6. Blocked and not run
 

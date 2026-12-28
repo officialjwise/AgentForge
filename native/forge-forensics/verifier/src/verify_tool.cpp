@@ -496,25 +496,31 @@ class Run {
   /// An earlier file is never overwritten, and none becomes a stranger in the bundle.
   [[nodiscard]] bool paths_are_free() {
     std::vector<fs::path> taken;
-    for (const auto& [what, path] :
-         {std::pair{"the report", &request_->report}, std::pair{"the result", &request_->out},
-          std::pair{"the drawing", &request_->mermaid}}) {
-      if (path->empty()) {
+    struct Output {
+      std::string what;
+      std::string path;
+    };
+    const std::array<Output, 3> outputs{Output{.what = "the report", .path = request_->report},
+                                        Output{.what = "the result", .path = request_->out},
+                                        Output{.what = "the drawing", .path = request_->mermaid}};
+    for (const auto& output : outputs) {
+      const auto& path = output.path;
+      if (path.empty()) {
         continue;
       }
       std::error_code error;
       const auto complain_about = [&](std::string_view why) {
-        static_cast<void>(complain(std::string(what) + " " + std::string(why), VerifyStatus::io));
+        static_cast<void>(complain(output.what + " " + std::string(why), VerifyStatus::io));
         return false;
       };
-      if (fs::exists(fs::symlink_status(*path, error))) {
+      if (fs::exists(fs::symlink_status(path, error))) {
         return complain_about("exists already");
       }
-      if (is_inside(*path, request_->bundle)) {
+      if (is_inside(path, request_->bundle)) {
         return complain_about("cannot go into the bundle");
       }
       // While it is written, a file has a name of its own.
-      for (const auto& name : {*path, *path + std::string(kPartial)}) {
+      for (const auto& name : {path, path + std::string(kPartial)}) {
         const auto full = fs::weakly_canonical(name, error);
         if (std::ranges::find(taken, full) != taken.end()) {
           return complain_about("has the same name as another file");

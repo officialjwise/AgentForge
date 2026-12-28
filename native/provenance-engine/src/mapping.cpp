@@ -108,9 +108,11 @@ class RecordMapper {
     auto kind = ProcessFact::Kind::seen;
     if (record_->event_type == "sensor.process") {
       const auto type = text_in(record_->event, "event_type");
-      kind = type == "process_exec"   ? ProcessFact::Kind::exec
-             : type == "process_exit" ? ProcessFact::Kind::exit
-                                      : kind;
+      if (type == "process_exec") {
+        kind = ProcessFact::Kind::exec;
+      } else if (type == "process_exit") {
+        kind = ProcessFact::Kind::exit;
+      }
     }
     result_.processes.push_back({.node_id = process_,
                                  .kind = kind,

@@ -135,9 +135,9 @@ class Sensor {
           .absences = {},
           .findings = {}};
 }
-[[nodiscard]] inline Input input_of(const Sensor& one, const Sensor& other) {
-  auto records = one.records;
-  records.insert(records.end(), other.records.begin(), other.records.end());
+[[nodiscard]] inline Input input_of(const Sensor& first, const Sensor& second) {
+  auto records = first.records;
+  records.insert(records.end(), second.records.begin(), second.records.end());
   return input_of(std::move(records));
 }
 

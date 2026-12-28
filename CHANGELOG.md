@@ -6,7 +6,7 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
-### Phase 2C, second part: the provenance graph and the timeline (written, not run yet)
+### Phase 2C, second part: the provenance graph and the timeline (in progress)
 
 - `native/provenance-engine` makes a graph and a timeline from the records of a checked bundle
   ([ADR-0055](docs/adr/ADR-0055-provenance-graph-and-timeline.md)). Each relation says how far it is
@@ -14,7 +14,7 @@ releasable artifacts exist; until then entries are grouped by phase.
   proven and marks what is not.
 - `forge-evidence-verify graph` and `timeline` write the two documents after the same checks as `verify`,
   with the verdict as their exit status. Contracts: `provenance-graph.v1` and `timeline.v1`.
-- Neither has been built or run yet: [the evidence record](docs/evidence/phase-2c/README.md), section 5.
+- The first test run failed and found a fault in the graph. The corrections have not been run yet: [the evidence record](docs/evidence/phase-2c/README.md), section 5.
 
 ### The vault hears what each case may look at (2026-12-26)
 
