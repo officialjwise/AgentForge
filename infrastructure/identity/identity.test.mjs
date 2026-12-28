@@ -11,7 +11,7 @@ import { base32, totp } from "./totp.mjs";
 const dir = mkdtempSync(join(tmpdir(), "af-identity-"));
 process.env.AGENTFORGE_DEV_HOME = dir;
 const { home, parse, publicJwk, secrets, users } = await import("./store.mjs");
-const { configDigest, providerState, realms, substitute, undeclared } =
+const { configDigest, providerState, realms, snapshot, substitute, undeclared } =
   await import("./provision.mjs");
 const { recipients, variables } = await import("./cli.mjs");
 test.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -188,6 +188,122 @@ test("the digest follows the file, the keys and the provider credentials", () =>
   assert.throws(() => substitute("${NOPE}", {}), /NOPE/);
   assert.equal(substitute("${NOPE:-its own}", {}), "its own");
   assert.equal(substitute("${NOPE:-its own}", { NOPE: "given" }), "given");
+});
+test("a restart that only changes the order of a list changed nothing, and any other change shows", async () => {
+  const mapper = (id, value) => ({ id, name: "m-" + id, config: { value, "claim.name": id } });
+  const realm = () => ({
+    "": {
+      realm: "r",
+      eventsListeners: ["jboss-logging", "email"],
+      supportedLocales: ["en", "fr"],
+      webAuthnPolicySignatureAlgorithms: ["ES256", "RS256"],
+    },
+    "/clients": [
+      { id: "c1", clientId: "web", redirectUris: ["/a", "/b"], attributes: { x: "1" } },
+      { id: "c2", clientId: "cli", redirectUris: [], attributes: {} },
+    ],
+    "/users": [
+      { id: "u1", username: "one", enabled: true },
+      { id: "u2", username: "two", enabled: true },
+    ],
+    "/groups": [
+      { id: "g1", name: "north", subGroups: [{ name: "a" }, { name: "b" }] },
+      { id: "g2", name: "south", subGroups: [] },
+    ],
+    "/client-scopes": [
+      {
+        id: "s1",
+        name: "api",
+        attributes: { "gui.order": "1" },
+        protocolMappers: [mapper("aud", "x"), mapper("org", "y")],
+      },
+      { id: "s2", name: "email" },
+    ],
+    "/identity-provider/instances": [
+      { alias: "one", enabled: true, config: { scope: "openid" } },
+      { alias: "two", enabled: false, config: {} },
+    ],
+    "/authentication/flows": [
+      { alias: "browser", topLevel: true },
+      { alias: "reset", topLevel: true },
+    ],
+    "/authentication/flows/browser/executions": [
+      { id: "e1", requirement: "REQUIRED", index: 0 },
+      { id: "e2", requirement: "ALTERNATIVE", index: 1 },
+    ],
+    "/authentication/flows/reset/executions": [{ id: "e3", requirement: "REQUIRED", index: 0 }],
+  });
+  const parts = async (change = () => {}) => {
+    const live = realm();
+    change(live);
+    const get = async (path) => {
+      const answer = live[path.slice("/r".length).split("?")[0]];
+      assert.ok(answer, path);
+      return structuredClone(answer);
+    };
+    return (await snapshot({ get }, "r")).parts;
+  };
+  // The parts that differ, with the names in them.
+  const before = await parts();
+  const changed = async (change) => {
+    const now = await parts(change);
+    return Object.keys(before).flatMap((part) =>
+      typeof before[part] === "string"
+        ? before[part] === now[part]
+          ? []
+          : [part]
+        : [...new Set([...Object.keys(before[part]), ...Object.keys(now[part])])]
+            .filter((name) => before[part][name] !== now[part][name])
+            .map((name) => part + " " + name),
+    );
+  };
+
+  // The order of everything that has none.
+  const lists = [
+    (r) => r[""].eventsListeners,
+    (r) => r[""].supportedLocales,
+    (r) => r["/clients"],
+    (r) => r["/clients"][0].redirectUris,
+    (r) => r["/users"],
+    (r) => r["/groups"],
+    (r) => r["/groups"][0].subGroups,
+    (r) => r["/client-scopes"],
+    (r) => r["/client-scopes"][0].protocolMappers,
+    (r) => r["/identity-provider/instances"],
+    (r) => r["/authentication/flows"],
+    (r) => r["/authentication/flows/browser/executions"],
+  ];
+  const turn = (r) => lists.map((list) => list(r)).forEach((found) => found.reverse());
+  for (const list of lists)
+    assert.deepEqual(await changed((r) => list(r).reverse()), [], `${list}`);
+  assert.deepEqual(await parts(turn), before);
+
+  // A change of what is in it, also when the order changed as well.
+  const scope = (r) => r["/client-scopes"].find((s) => s.name === "api");
+  for (const [change, ...where] of [
+    [(r) => (scope(r).id = "s3"), "scopes api"],
+    [(r) => (scope(r).description = "new"), "scopes api"],
+    [(r) => (scope(r).attributes["gui.order"] = "2"), "scopes api"],
+    [(r) => (scope(r).protocolMappers[1].config.value = "z"), "scopes api"],
+    [(r) => scope(r).protocolMappers.pop(), "scopes api"],
+    [(r) => scope(r).protocolMappers.push(mapper("more", "z")), "scopes api"],
+    [(r) => scope(r).protocolMappers.push(mapper("org", "y")), "scopes api"],
+    [(r) => r["/client-scopes"].pop(), "scopes email"],
+    [(r) => r["/client-scopes"].push({ id: "s3", name: "more" }), "scopes more"],
+    [(r) => (scope(r).name = "other"), "scopes api", "scopes other"],
+    [(r) => (r["/clients"][0].redirectUris[1] = "/c"), "clients"],
+    [(r) => (r["/users"][0].enabled = false), "users"],
+    [(r) => (r["/groups"][0].subGroups[1].name = "c"), "groups north"],
+    [(r) => (r["/identity-provider/instances"][1].enabled = true), "providers two"],
+    [(r) => (r["/authentication/flows/browser/executions"][1].index = 2), "flows browser"],
+    [(r) => (r[""].eventsListeners = ["jboss-logging"]), "settings"],
+    // Here the first one is the one preferred.
+    [(r) => r[""].webAuthnPolicySignatureAlgorithms.reverse(), "settings"],
+  ]) {
+    assert.deepEqual(await changed(change), where, `${change}`);
+    const both = (r) => (change(r), turn(r));
+    assert.deepEqual(await changed(both), where, `${change}, and the order`);
+  }
 });
 test("public keys carry no private part, and codes match RFC 6238", () => {
   const jwk = publicJwk(secrets().OIDC_CLIENT_KEY);

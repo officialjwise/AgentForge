@@ -101,7 +101,7 @@ Take the buttons from the answers, not from rules in the console: `can` of a req
 | `/access` | `listSupportAccess`, `getSupportAccess`, `endSupportAccess`, `requestEmergencyAccess` | Works | See [Support access](#support-access) |
 | `/support` | `requestSupportAccess`, `issueSupportTicket`, `getOrganizationDiagnostics`, `listDataRequests`, `openDataRequest` | Works | Support tickets of customers come with Phase 14B. Nothing carries out data requests yet, and a deletion is recorded as blocked |
 | `/configuration`, `/configuration/[key]` | `listPlatformSettings`, `getPlatformSetting`, `listPlatformSettingRevisions`, `comparePlatformConfiguration`, `previewPlatformSetting`, `changePlatformSetting`, `rollBackPlatformSetting` | Works | `previewPlatformSetting` says what a value would lead to. A change needs `If-Match` with the `ETag`. `owner_decisions` are shown here and changed nowhere in the console |
-| `/security` | `listPlatformFindings`, `closePlatformFinding`, `getEvidenceHealth`, the settings | Works | Findings are about the platform's own records. Nobody closes what was found about themselves: 403 `policy.separation_of_duties` with `own_action`. Security events and incidents come with Phase 8A, the tool registry with Phase 5A. Evidence says "not connected" |
+| `/security` | `listPlatformFindings`, `closePlatformFinding`, `getEvidenceHealth`, the settings | Works | Findings are about the platform's own records. Nobody closes what was found about themselves: 403 `policy.separation_of_duties` with `own_action`. Security events and incidents come with Phase 8A, the tool registry with Phase 5A. Evidence says "not connected" as long as the settings name no vault |
 | `/security/events/[id]` | none | Phase 8A | |
 | `/audit`, `/audit/[id]` | `listPlatformAuditEntries`, `getPlatformAuditEntry`, `verifyPlatformAuditTrail`, `requestPlatformAuditExport`, `listPlatformAuditExports`, `downloadPlatformAuditExport` | Works | Most roles see only their own entries. The check goes in steps: while `complete` is false, go on from `last` |
 | `/recovery` | `getGovernanceReadiness`, `listRecoveries`, `cancelRecovery` | Works | Shows whether enough people can ask and decide. The first owner and a recovery are a **Command**; nothing in the console can start one. An owner can stop a recovery here, and the email about one leads here |
@@ -150,7 +150,7 @@ The setting `feature.support_access` is on by default. Before real customers use
 | 27 | `requestSupportAccess`, `issueSupportTicket` | Works |
 | 28 | `requestEmergencyAccess` | Works. The period for production is an open decision of the owner |
 | 29 | none | Never |
-| 30 | `getEvidenceHealth` | Works, and says "not connected" until there is an evidence store |
+| 30 | `getEvidenceHealth` | Works, and says "not connected" as long as the settings name no evidence store. A member that is `null` or missing is not known: show it as that, never as 0 and never as an error. Why it is `degraded` or `down` stands in the `note` of `evidence_store` in `listServices` |
 | 35, 36, 43, 44 | `changePlatformSetting`, `rollBackPlatformSetting` | Works. The setting and the direction decide which row it is |
 | 45, 46 | The setting `maintenance.customer_changes`; `publishPlatformNotice`, `withdrawPlatformNotice` | Works |
 | 47 | `getOrganizationDiagnostics` | Works. Tickets: Phase 14B |
