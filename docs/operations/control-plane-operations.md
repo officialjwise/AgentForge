@@ -16,6 +16,7 @@ For whoever runs the customer API, the administration API and the relay. It says
 - `pnpm backend:dev` starts the first three on a developer's machine.
 - Each program gets only its own settings and refuses to start when one is missing. [The list of settings](../setup/environment-variables.md) says which program reads what. The password of `af_owner` and the recovery settings belong to no program that keeps running.
 - The relay does everything that can wait: events, emails, copies into the customers' audit trails, the anchors, the comparisons, the work at the identity provider and, where a vault is connected, telling it what each case may look at. It needs the event stream, the mail server and the administration address of Keycloak. Several can run at the same time.
+- **Stop every customer API and every relay before migration 0028.** Those of the release before it would go on asking the evidence vault and could not write down its answers any more. When the migration has run, start those of the new release. This matters only where a vault is connected, and none is yet.
 - Each program says twice a minute that it runs. The console lists the programs and their queues ("See what runs"). One that was not heard of for 90 seconds is shown as down.
 
 ## The first owner
