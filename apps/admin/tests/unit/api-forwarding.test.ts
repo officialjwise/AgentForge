@@ -3,18 +3,13 @@ import { readFileSync } from "node:fs";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  ADMIN_ORIGIN_VARIABLE,
+  API_ORIGIN_VARIABLE,
   ApiOriginError,
   apiRewrites,
-  parseApiOrigin,
-  SUPPORT_ORIGIN_VARIABLE,
+  parseApiOrigin as parse,
 } from "../../config/api-forwarding";
 
-const parse = (value: string | undefined) => parseApiOrigin(ADMIN_ORIGIN_VARIABLE, value);
-const BOTH = {
-  [ADMIN_ORIGIN_VARIABLE]: "http://127.0.0.1:3002",
-  [SUPPORT_ORIGIN_VARIABLE]: "http://127.0.0.1:3001",
-};
+const ENV = { [API_ORIGIN_VARIABLE]: "http://127.0.0.1:3002" };
 
 describe("parseApiOrigin", () => {
   it("means nothing is forwarded when the variable is unset or blank", () => {
@@ -45,7 +40,7 @@ describe("parseApiOrigin", () => {
   });
 
   it("names the variable in its error, never the value", () => {
-    expect(() => parse("https://user:hidden@admin.internal.test")).toThrow(ADMIN_ORIGIN_VARIABLE);
+    expect(() => parse("https://user:hidden@admin.internal.test")).toThrow(API_ORIGIN_VARIABLE);
     try {
       parse("https://user:hidden@admin.internal.test");
     } catch (error) {
@@ -55,17 +50,14 @@ describe("parseApiOrigin", () => {
 });
 
 describe("apiRewrites", () => {
-  const rules = apiRewrites(BOTH, { required: true });
+  const rules = apiRewrites(ENV, { required: true });
   /** As Next.js matches a rewrite. */
   const forwarded = (path: string) =>
     rules.some(({ source }) => getPathMatch(source, { strict: true })(path));
 
-  it("forwards the two prefixes, each to its own API", () => {
-    expect(rules.map((r) => r.destination)).toEqual([
-      "http://127.0.0.1:3002/admin/v1/:path*",
-      "http://127.0.0.1:3001/support/v1/:path*",
-    ]);
-    for (const path of ["/api/v1/me", "/admin/v2/me", "/admin", "/support/v1x", "/support/v2/x"])
+  it("forwards the administration API and no other address", () => {
+    expect(rules.map((r) => r.destination)).toEqual(["http://127.0.0.1:3002/admin/v1/:path*"]);
+    for (const path of ["/api/v1/me", "/admin/v2/me", "/admin", "/admin/v1x", "/support/v1/access"])
       expect(forwarded(path), path).toBe(false);
   });
 
@@ -84,20 +76,17 @@ describe("apiRewrites", () => {
       "a//b",
       ".",
     ])
-      for (const prefix of ["/admin/v1", "/support/v1"])
-        expect(forwarded(`${prefix}/${tail}`), `${prefix}/${tail}`).toBe(false);
+      expect(forwarded(`/admin/v1/${tail}`), tail).toBe(false);
   });
 
-  it("forwards every address of both contracts", () => {
+  it("forwards every address of the administration contract", () => {
     const id = "01a2b3c4d5e6f7g8h9j0kmnpqr";
-    const paths = ["administration", "support"].flatMap((name) => {
-      const file = new URL(
-        `../../../../packages/contracts/openapi/${name}.v1.json`,
-        import.meta.url,
-      );
-      return Object.keys((JSON.parse(readFileSync(file, "utf8")) as { paths: object }).paths);
-    });
-    const staff = paths.filter((p) => /^\/(admin|support)\/v1\//.test(p));
+    const file = new URL(
+      "../../../../packages/contracts/openapi/administration.v1.json",
+      import.meta.url,
+    );
+    const { paths } = JSON.parse(readFileSync(file, "utf8")) as { paths: object };
+    const staff = Object.keys(paths).filter((p) => p.startsWith("/admin/v1/"));
     expect(staff.length).toBeGreaterThan(40);
     for (const path of staff) {
       const real = path.replace("{setting_key}", "a_b.c_d").replace(/\{\w+\}/g, `sup_${id}`);
@@ -105,12 +94,9 @@ describe("apiRewrites", () => {
     }
   });
 
-  it("stops a production build that lacks either origin, and lets everything else run", () => {
-    for (const variable of Object.keys(BOTH)) {
-      const env = { ...BOTH, [variable]: undefined };
-      expect(() => apiRewrites(env, { required: true }), variable).toThrow(variable);
-      expect(apiRewrites(env, { required: false })).toHaveLength(1);
-    }
+  it("stops a production build that lacks the origin, and lets everything else run", () => {
+    expect(() => apiRewrites({}, { required: true })).toThrow(API_ORIGIN_VARIABLE);
+    expect(apiRewrites({}, { required: false })).toEqual([]);
   });
 });
 
@@ -120,19 +106,20 @@ describe("next.config", () => {
     vi.resetModules();
   });
 
-  async function rewrites(preview: boolean, phase: string) {
+  async function rewrites(preview: boolean, origin: string) {
     vi.resetModules();
     vi.stubEnv("AF_ADMIN_FIXTURE_PREVIEW", preview ? "1" : "");
-    for (const [name, value] of Object.entries(BOTH)) vi.stubEnv(name, value);
+    vi.stubEnv(API_ORIGIN_VARIABLE, origin);
     const { default: config } = await import("../../next.config");
-    return config(phase).rewrites!();
+    return config("phase-production-build").rewrites!();
   }
 
-  it("forwards nothing in the fixture preview, even when both origins are set", async () => {
-    expect(await rewrites(true, "phase-production-build")).toEqual([]);
+  it("forwards nothing in the fixture preview, even when the origin is set", async () => {
+    expect(await rewrites(true, "http://127.0.0.1:3002")).toEqual([]);
   });
 
-  it("forwards both prefixes in the integrated build", async () => {
-    expect(await rewrites(false, "phase-production-build")).toHaveLength(2);
+  it("forwards one prefix in the integrated build, which stops without the origin", async () => {
+    expect(await rewrites(false, "http://127.0.0.1:3002")).toHaveLength(1);
+    await expect(rewrites(false, "")).rejects.toThrow(API_ORIGIN_VARIABLE);
   });
 });

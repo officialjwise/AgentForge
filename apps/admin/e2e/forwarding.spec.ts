@@ -6,38 +6,39 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
 /**
- * What really leaves the console's server (config/api-forwarding.ts). Two small local listeners stand
- * in for the two APIs and write down every address that arrives. The paths go over a plain socket,
- * because a browser and Playwright's `request` tidy a path before they send it.
+ * What really leaves the console's server (config/api-forwarding.ts). A small local listener stands
+ * in for every API this build forwards to and writes down each address that arrives. The paths go
+ * over a plain socket, because a browser and Playwright's `request` tidy a path before they send it.
  */
-const PREFIXES = ["/admin/v1", "/support/v1"] as const;
-type Prefix = (typeof PREFIXES)[number];
+const PREFIX = "/admin/v1";
 
-const arrived: { prefix: Prefix; url: string }[] = [];
+const arrived: string[] = [];
 const listeners: Server[] = [];
 
-/** The port this build forwards a prefix to, as built. */
-function portOf(prefix: Prefix): number {
+/** Every forwarding rule of this build, as built. */
+function rules(): { source: string; destination: string }[] {
   const file = fileURLToPath(new URL("../.next-integrated/routes-manifest.json", import.meta.url));
   const { rewrites } = JSON.parse(readFileSync(file, "utf8")) as {
-    rewrites: { afterFiles: { destination: string }[] };
+    rewrites: Record<string, { source: string; destination: string }[]>;
   };
-  const to = rewrites.afterFiles.map((r) => new URL(r.destination.replace(/:path.*$/, "")));
-  const url = to.find((u) => u.pathname === `${prefix}/`);
-  expect(url?.hostname, "Build with the origins of README.md, Checks.").toBe("127.0.0.1");
-  expect(Number(url?.port), "Build with the origins of README.md, Checks.").toBeGreaterThan(1023);
-  return Number(url!.port);
+  return Object.values(rewrites).flat();
 }
 
 test.beforeAll(async () => {
-  for (const prefix of PREFIXES) {
+  const origins = new Set(
+    rules().map((r) => new URL(r.destination.replace(/:path.*$/, "")).origin),
+  );
+  for (const origin of origins) {
+    const { hostname, port } = new URL(origin);
+    expect(hostname, "Build with the origin of README.md, Checks.").toBe("127.0.0.1");
+    expect(Number(port), "Build with the origin of README.md, Checks.").toBeGreaterThan(1023);
     const server = createServer((request, response) => {
-      arrived.push({ prefix, url: request.url ?? "" });
+      arrived.push(request.url ?? "");
       response.end("{}");
     });
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
-      server.listen(portOf(prefix), "127.0.0.1", resolve);
+      server.listen(Number(port), "127.0.0.1", resolve);
     });
     listeners.push(server);
   }
@@ -79,49 +80,62 @@ function resolved(url: string): string {
   return posix.normalize(path.replace(/\\/g, "/").replace(/;[^/]*/g, ""));
 }
 
-test("an ordinary address arrives unchanged at its own API", async ({ baseURL }) => {
-  for (const [prefix, path] of [
-    ["/admin/v1", "/admin/v1/configuration/a_b.c_d/rollback?x=1"],
-    ["/support/v1", "/support/v1/projects/prj_01"],
-  ] as const) {
-    arrived.length = 0;
-    expect(await raw(baseURL!, path), path).toBe(200);
-    expect(arrived, path).toEqual([{ prefix, url: path }]);
-  }
+test("an ordinary address arrives unchanged", async ({ baseURL }) => {
+  const path = `${PREFIX}/configuration/a_b.c_d/rollback?x=1`;
+  expect(await raw(baseURL!, path)).toBe(200);
+  expect(arrived).toEqual([path]);
 });
 
-for (const prefix of PREFIXES)
-  test(`${prefix}: no written path leaves the prefix`, async ({ baseURL }) => {
-    const paths = [
-      `${prefix}/../../api/v1/tenants`,
-      `${prefix}/../api/v1/tenants`,
-      `${prefix}/%2e%2e/%2e%2e/api/v1/tenants`,
-      `${prefix}/%2e%2e/api/v1/tenants`,
-      `${prefix}/..%2f..%2fapi/v1/tenants`,
-      `${prefix}/..%2fapi/v1/tenants`,
-      `${prefix}/%2e%2e%2f%2e%2e%2fapi/v1/tenants`,
-      `${prefix}/%2e%2e%2fapi/v1/tenants`,
-      `${prefix}/%252e%252e%252fapi/v1/tenants`,
-      `${prefix}/x/..%2f..%2f..%2fapi/v1/tenants`,
-      `${prefix}/..%5c..%5capi`,
-      `${prefix}\\..\\api`,
-      `${prefix}/..\\..\\api`,
-      `${prefix}/..;/..;/api/v1/tenants`,
-      `/${prefix}/x`,
-      `/${prefix}/../../api/v1/tenants`,
-      `http://127.0.0.1${prefix}/../../api/v1/tenants`,
-    ];
-    for (const path of paths) {
-      const status = await raw(baseURL!, path);
-      // The server answered itself: a page that does not exist, a redirect or a refusal.
-      expect(status, path).toBeGreaterThanOrEqual(300);
-      expect(status, path).toBeLessThan(500);
-      expect(arrived, path).toEqual([]);
-    }
-    // Written in another way, but still the prefix: it may arrive, and only as the prefix.
-    for (const path of [`${prefix.toUpperCase()}/x`, `${prefix}/./x`, `/a/..${prefix}/x`]) {
-      await raw(baseURL!, path);
-      for (const { prefix: at, url } of arrived)
-        expect(resolved(url).startsWith(`${at}/`), `${path} arrived as ${url}`).toBe(true);
-    }
-  });
+test("the support addresses of the customer API lead nowhere", async ({ baseURL }) => {
+  for (const path of ["/support/v1", "/support/v1/access", "/support/v1/projects/prj_01?x=1"])
+    expect(await raw(baseURL!, path), path).toBe(404);
+  for (const path of [
+    "/SUPPORT/v1/access",
+    "/support/v1/..%2fapi/v1/tenants",
+    "/a/../support/v1/access",
+    `${PREFIX}/../../support/v1/access`,
+  ]) {
+    const status = await raw(baseURL!, path);
+    expect(status, path).toBeGreaterThanOrEqual(300);
+    expect(status, path).toBeLessThan(500);
+  }
+  expect(arrived).toEqual([]);
+  expect(rules().map((r) => r.destination.replace(/^http:\/\/[^/]+/, ""))).toEqual([
+    `${PREFIX}/:path*`,
+  ]);
+});
+
+test("no written path leaves the prefix", async ({ baseURL }) => {
+  const paths = [
+    `${PREFIX}/../../api/v1/tenants`,
+    `${PREFIX}/../api/v1/tenants`,
+    `${PREFIX}/%2e%2e/%2e%2e/api/v1/tenants`,
+    `${PREFIX}/%2e%2e/api/v1/tenants`,
+    `${PREFIX}/..%2f..%2fapi/v1/tenants`,
+    `${PREFIX}/..%2fapi/v1/tenants`,
+    `${PREFIX}/%2e%2e%2f%2e%2e%2fapi/v1/tenants`,
+    `${PREFIX}/%2e%2e%2fapi/v1/tenants`,
+    `${PREFIX}/%252e%252e%252fapi/v1/tenants`,
+    `${PREFIX}/x/..%2f..%2f..%2fapi/v1/tenants`,
+    `${PREFIX}/..%5c..%5capi`,
+    `${PREFIX}\\..\\api`,
+    `${PREFIX}/..\\..\\api`,
+    `${PREFIX}/..;/..;/api/v1/tenants`,
+    `/${PREFIX}/x`,
+    `/${PREFIX}/../../api/v1/tenants`,
+    `http://127.0.0.1${PREFIX}/../../api/v1/tenants`,
+  ];
+  for (const path of paths) {
+    const status = await raw(baseURL!, path);
+    // The server answered itself: a page that does not exist, a redirect or a refusal.
+    expect(status, path).toBeGreaterThanOrEqual(300);
+    expect(status, path).toBeLessThan(500);
+    expect(arrived, path).toEqual([]);
+  }
+  // Written in another way, but still the prefix: it may arrive, and only as the prefix.
+  for (const path of [`${PREFIX.toUpperCase()}/x`, `${PREFIX}/./x`, `/a/..${PREFIX}/x`]) {
+    await raw(baseURL!, path);
+    for (const url of arrived)
+      expect(resolved(url).startsWith(`${PREFIX}/`), `${path} arrived as ${url}`).toBe(true);
+  }
+});

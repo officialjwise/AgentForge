@@ -59,7 +59,8 @@ const nextConfig = (phase: string): NextConfig => ({
   devIndicators: false,
   experimental: { agentUpgrade: false },
   // The fixture preview forwards nothing, whatever the environment says. `next build` fixes the
-  // origins, so only the build insists on them.
+  // origin, so only the build insists on it. `next typegen` loads this file as a build too: the
+  // `typecheck` script gives it an origin of its own.
   async rewrites() {
     if (fixturePreview) return [];
     return apiRewrites(process.env, { required: phase === PHASE_PRODUCTION_BUILD });

@@ -116,12 +116,11 @@ test("a silent API is not called signed out, and the console opens nothing", asy
   await expect(page.getByRole("navigation")).toHaveCount(0);
 });
 
-test("the server forwards the two staff prefixes and no other address", async ({ request }) => {
+test("the server forwards the administration API and no other address", async ({ request }) => {
   // Forwarded: nothing listens at the other end, so the console's server answers 500 itself.
-  for (const path of ["/admin/v1/auth/session", "/support/v1/anything"])
-    expect((await request.get(path)).status(), path).toBe(500);
+  expect((await request.get("/admin/v1/auth/session")).status()).toBe(500);
   // Not forwarded: the console has no such page.
-  for (const path of ["/api/v1/auth/session", "/admin/v2/me", "/admin", "/support/v2/anything"])
+  for (const path of ["/api/v1/auth/session", "/admin/v2/me", "/admin", "/support/v1/access"])
     expect((await request.get(path)).status(), path).toBe(404);
 });
 

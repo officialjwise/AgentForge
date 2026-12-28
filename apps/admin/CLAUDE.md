@@ -50,7 +50,7 @@ separation of duty section 5).
 - Live code (`src/api`, `src/components/live`, `src/components/shell/Frame.tsx`) imports nothing of
   the preview, the screens or the simulated decisions. What a person may do comes from the API's
   answers (`can`, `abilities`), never from a rule here; `panelVisible` only lists pages.
-- The server forwards `/admin/v1` and `/support/v1` and nothing else (`config/api-forwarding.ts`).
+- The server forwards `/admin/v1` and nothing else (`config/api-forwarding.ts`).
   The CSRF token stays in memory. Signing in is a page link, never a request or a prefetch.
 
 ## Before you commit
@@ -61,6 +61,6 @@ pnpm --filter @agentforge/admin lint && pnpm --filter @agentforge/admin typechec
 npx prettier --check apps/admin
 # heavy, one at a time, coordinated with the coordinating session (8 GiB Mac):
 pnpm --filter @agentforge/admin build:preview && pnpm --filter @agentforge/admin test:e2e
-AF_ADMIN_API_ORIGIN=http://127.0.0.1:3398 AF_ADMIN_SUPPORT_API_ORIGIN=http://127.0.0.1:3399 \
+AF_ADMIN_API_ORIGIN=http://127.0.0.1:3398 \
   pnpm --filter @agentforge/admin build && pnpm --filter @agentforge/admin test:integrated
 ```
