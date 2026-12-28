@@ -680,6 +680,12 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
       from = (await accesses(f, p)).length;
     const mine = async () => (await accesses(f, p)).slice(from);
     async function killed(before: () => Promise<unknown>, phase: readonly string[]) {
+      // Once a minute the service tells the vault about older ones that nobody knows the end of. That would
+      // take the place of this question, or be a second client program.
+      await f.beyond(
+        `WITH later AS (UPDATE control.vault_statements_due
+ SET due_at=greatest(due_at,now()+interval '1 minute') RETURNING 1) SELECT count(*) FROM later`,
+      );
       const n = (await mine()).length;
       await control("freeze");
       const pending = get(p, path);
