@@ -12,9 +12,9 @@ vi.mock("next/navigation", () => ({ usePathname: () => at.pathname }));
 vi.mock("@/lib/open-page", () => ({ openPage: vi.fn() }));
 // The client keeps the fetch it was made with, so every test shares this one.
 const answers = vi.hoisted(() => ({
-  next: (_: Request): Response | Promise<Response> => {
+  next: (() => {
     throw new Error("no answer");
-  },
+  }) as (request: Request) => Response | Promise<Response>,
 }));
 vi.hoisted(() => {
   globalThis.fetch = (async (input: Request) => answers.next(input)) as typeof fetch;
