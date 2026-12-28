@@ -16,7 +16,8 @@ releasable artifacts exist; until then entries are grouped by phase.
   [operations page](docs/operations/control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees)
   says how a person goes on.
 - Each try that the vault refused, or whose end nobody knows, stays on record with its number and its code,
-  also when the vault has no record of it.
+  also when the vault has no record of it. A try is lost when the relay is stopped, or its database is away,
+  before that is written down. Until that is closed, only a throwaway vault of a test may be connected.
 - A case for which the relay cannot prepare a request waits, longer each time, and holds up no other one. The
   log has `evidence.scope_not_prepared`.
 - Two new settings, `EVIDENCE_RELAY_SERVICE_ID` and `EVIDENCE_RELAY_KEY_FILE`; the relay now reads the
