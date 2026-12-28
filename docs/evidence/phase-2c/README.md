@@ -178,7 +178,19 @@ None of them made an unverified record count as a verified one. Each has a test 
 
 The files in `packages/contracts/fixtures/evidence-provenance/` are those of this run, unchanged. In this run the samples came from the same build, so its comparison byte for byte showed little. It was then made on commits that hold them: by the reviewer on the Mac, on `e1cc8ce0`, and by the hosted jobs on Linux x86-64, on `ea5ec357` (run 6 in section 7). All 12 files were the same each time.
 
-**Review with own tests: PASS.** 2026-12-28 from 18:20Z to 18:28Z, on `e1cc8ce0`, on the same Mac. The 85 tests of the engine and the 133 of the verifier passed, 17 and 21 of them the reviewer's own, which are not in the repository. All 19 planted mistakes were noticed.
+**Review with own tests: PASS.** 2026-12-28 from 18:20Z to 18:28Z, on `e1cc8ce0`, on the same Mac. The 85 tests of the engine and the 133 of the verifier passed, 17 and 21 of them the reviewer's own, which are not in the repository. All 19 planted mistakes were noticed by the reviewer's own tests.
+
+**Review with random altered bundles: PASS.** 2026-12-28 from 22:42:48Z to 22:54:34Z, on `ea5ec357`, on the same Mac, which did not sleep: Apple clang 21.0.0, Debug build, AddressSanitizer and UBSan. The number of bundles, 10,000, was fixed before the run. No rule was broken, no sanitizer reported anything, nothing crashed.
+
+| Export | Altered bundles | Reached the graph, the drawing and the timeline |
+|---|---|---|
+| Full | 6,000 | 5,028 |
+| With records whose batch nobody signed | 2,000 | 1,731 |
+| Part of a batch | 1,000 | 818 |
+| Redacted | 1,000 | 790 |
+| Total | 10,000 | 8,367 |
+
+The other 1,633 ended earlier, because no manifest could be read; none of them was a pass. 6,251 of the 10,000 were signed again after the change, 6,150 still had at least one verified record, and 65 were unchanged after their edits. Four planted mistakes were noticed, two of them on altered bundles. The other two stopped at the honest bundle and say nothing about the altered ones; one of these ran from 23:36:40Z to 23:37:13Z and replaced a fifth mistake, which was not noticed because it cannot change any output. **Limits:** three small bundles of test data, one Mac, not Linux, and the reviewer's test is not in the repository.
 
 ## 6. Blocked and not run
 
@@ -189,7 +201,7 @@ The files in `packages/contracts/fixtures/evidence-provenance/` are those of thi
 | Case timeline, verification runs and the file of an approved export through the customer API (3B-F16, F18, F19), which moved here from the Phase 3 gate | NOT STARTED. [Prompt 02c, section 18](../../../prompts/02c-provenance-timeline-verifier.md#18-acceptance-criteria-and-definition-of-done) makes them conditions of the Phase 2C gate |
 | Linux arm64 | NOT RUN |
 | Time and memory for large bundles (NFR-FOR-003) | NOT RUN |
-| Fuzzing of the graph, the drawing and the timeline | NOT RUN. The fuzz programs stop at the verdict, so only the altered bundles of the tests have reached this code. The review found the gap; no fault is known. A later change extends the program, before the Phase 2C gate. The reviewer's own run of random altered bundles through this code is **pending** |
+| Fuzzing of the graph, the drawing and the timeline | NOT RUN with the fuzz programs, which stop at the verdict. The review found the gap and sent 10,000 random altered bundles through this code, without a fault (section 5). A later change extends the fuzz program, before the Phase 2C gate |
 | Fuzzing of the verifier with altered bundles, for long enough to say something | NOT RUN. At least 20,000 inputs beyond the stored seeds are owed before the Phase 2C gate, with the program that also makes the graph, the drawing and the timeline. Today's program checks a bundle and nothing more. In run 3 the hosted job reached 138 inputs in its minute, 65 of them the stored seeds, and none had more than one edit; in run 4, with up to 16 edits, 186 inputs, in run 5, 243, and in run 6, 183, of which 66 are the start each time (section 7) |
 
 ## 7. Hosted runs
