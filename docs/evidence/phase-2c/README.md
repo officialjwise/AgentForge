@@ -162,6 +162,22 @@ The author had written down what the samples should say, from ADR-0055 and the m
 
 None of them made an unverified record count as a verified one. Each has a test on the engine and one through the whole path, from the records in a bundle to the documents. The 12 samples of this run were not kept. They are made again by the corrected program, and none is changed by hand.
 
+**Fourth run: PASS.** 2026-12-28 from 14:25:37Z to 14:31:58Z, on the committed code, `b030b073`, on the same Mac, on battery, which did not sleep. The corrections and their text had been read by the reviewer before.
+
+| Check | Result |
+|---|---|
+| Build with 2 jobs | PASS |
+| The 12 samples made by the program | Made. Before they were in place the four sample tests failed only because there was no sample |
+| All native tests without the crash matrix, with the samples in place | 1,861 passed, 0 failed, 2 skipped as before |
+| Contract tests and `tsc` | 817 passed, 0 failed; `tsc` PASS |
+| `clang-tidy` 18 on the 4 source files that changed since the third run | No finding |
+| Control: what the redaction took out read as unknown again | Exactly `GraphTest.WhatRedactionTookOutIsNotCalledUnknown` failed |
+| Control: the endpoint of a failed attempt kept again | Exactly `GraphTest.AFailedAttemptLeavesNoEndpoint` failed |
+
+**Reading of the samples.** The author read each of the 12 files of the third run in full, and then every difference between them and the 12 files of this run. Only what the four corrections are about had changed: the lone endpoint is gone from the graph and the drawing of `untouched`, `altered` and `mixed`; hidden paths have no `relative_to`; the process of `redacted` does not count as unresolved, and its connections have the reason `remote_side_redacted`. The four timelines and the drawing of `redacted` are the same, byte for byte. `altered` differs from `untouched` only in the verdict and its findings. Everything else is as the author had written down beforehand.
+
+The files in `packages/contracts/fixtures/evidence-provenance/` are those of this run, unchanged. **The comparison byte for byte is not yet shown on a commit that holds them:** in this run the samples came from the same build. It counts from the first later build on that commit.
+
 ## 6. Blocked and not run
 
 | Item | State |
