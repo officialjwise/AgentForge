@@ -76,6 +76,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0051](ADR-0051-runtime-rpc-and-module-layout.md) | Runtime RPC, module layout, run-spec hashing and local backend guarantees | Proposed (Phase 4A) | 2026-12-24 | The review of the Phase 4A pull request |
 | [ADR-0052](ADR-0052-reading-evidence-through-the-vault.md) | Reading evidence through the vault | Proposed (Phase 3B; tested against a made-up vault, no real vault is connected) | 2026-12-25 | Phase 3 gate review, after the first reads from the real vault process |
 | [ADR-0053](ADR-0053-offline-verifier-and-trust-file.md) | The offline verifier, the trust file and what a verdict means | Proposed (Phase 2C) | 2026-12-25 | Phase 2 gate review |
+| [ADR-0057](ADR-0057-confirming-the-sources-of-a-case.md) | The vault confirms the sources of a case | Proposed (Phase 2B) | 2026-12-28 | Phase 3 gate review, after the first confirmations by a real vault process |
 
 ADR-0003 and ADR-0034 are superseded in part, by ADR-0013 and ADR-0035. No ADR is Deprecated or Rejected.
 

@@ -67,8 +67,12 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
     "37a57e3cdf61f54f9c5e7408e3664c54f40a28030b8fc264eef747e61bcde808",
   "evidence-access/released/access-request.v1.0.schema.json":
     "19bc71650ba9d5357a18855d6e81591da90792c1182bc0711badbde2bc4e7bfc",
+  "evidence-access/released/access-request.v1.1.schema.json":
+    "1b3aea9af7cd2ea04e70461410bd3721957bfe950db0b7c2d55737e22ae53266",
   "evidence-access/released/access-response.v1.0.schema.json":
     "8ccc8224d05b81a8e36ca199628d09ecb60a7babf4645d0ded364304cd163e8a",
+  "evidence-access/released/access-response.v1.1.schema.json":
+    "faf81d91952b4e6638ad17275339381d8787e7c95936b433a23a79c0b4c7fd7a",
   "evidence-access/released/case-scope.v1.0.schema.json":
     "13f2df5b018cce69bb988fab206ae6774fe1f0cd2be1fc089c705e4798f2e8e6",
   "sensor/released/health.v1.0.schema.json":

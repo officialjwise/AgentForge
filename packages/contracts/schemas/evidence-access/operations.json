@@ -1,6 +1,6 @@
 {
   "registry_version": "1",
-  "description": "Operations a vault offers to an authenticated service. Append-only: a name is never renamed, removed or given another meaning. kind: read releases evidence or custody data; scope changes the registered case scope; record appends a custody fact; state reads the registered scope only. query names the definition in access-request.v1.schema.json that validates request.query; result names the definition in access-response.v1.schema.json that validates result. scope_check: exact means the request is served only when its scope version and digest equal the registered ones. A name listed here states the contract, not that a vault implements it: a vault answers operation_unsupported for one it does not offer.",
+  "description": "Operations a vault offers to an authenticated service. Append-only: a name is never renamed, removed or given another meaning. kind: read releases evidence or custody data; scope changes the registered case scope; record appends a custody fact; state reads the registered scope, and for case_scope.confirm_sources also the enrollments of the case's tenant, and releases neither evidence nor custody records. query names the definition in access-request.v1.schema.json that validates request.query; result names the definition in access-response.v1.schema.json that validates result. scope_check: exact means the request is served only when its scope version and digest equal the registered ones. A name listed here states the contract, not that a vault implements it: a vault answers operation_unsupported for one it does not offer.",
   "operations": {
     "evidence.list": {
       "kind": "read",
@@ -31,6 +31,12 @@
       "scope_check": "none",
       "query": "case_scope_get_query",
       "result": "case_scope_get_result"
+    },
+    "case_scope.confirm_sources": {
+      "kind": "state",
+      "scope_check": "exact",
+      "query": "case_scope_confirm_sources_query",
+      "result": "case_scope_confirm_sources_result"
     },
     "custody.record_access": {
       "kind": "record",
