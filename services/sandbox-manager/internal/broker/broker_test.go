@@ -228,6 +228,7 @@ func TestDecisionExpiresWhileWaiting(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := b.request(command(w, "true"))
+	expires := time.Now().Add(time.Hour)
 	for r := range b.desk.grants {
 		if r.Ref != q.Decision {
 			continue
@@ -236,7 +237,7 @@ func TestDecisionExpiresWhileWaiting(t *testing.T) {
 		d.Decision.ID, d.Decision.Effect, d.Decision.Action = r.Ref, "allow", r.Action
 		d.Decision.Resource.ID, d.Decision.Resource.Tenant = r.Resource, r.Tenant
 		d.Binding.Hash, d.Binding.Project, d.Binding.Principal, d.Binding.Mode = r.Hash, b.project, b.person, "agent"
-		d.Binding.Grant, d.Binding.Expires = "grant-1", time.Now().Add(500*time.Millisecond)
+		d.Binding.Grant, d.Binding.Expires = "grant-1", expires
 		content, err := json.Marshal(d)
 		if err != nil {
 			t.Fatal(err)
@@ -253,7 +254,13 @@ func TestDecisionExpiresWhileWaiting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(600 * time.Millisecond)
+	if until := b.look(r.ID).Last.Until; until == nil || until.Sub(expires).Abs() > time.Millisecond {
+		t.Errorf("the start is allowed until %v instead of %s", until, expires)
+	}
+	// It ends now, while the run waits, and not when a clock says so.
+	if _, err := b.db.Owner.Exec(t.Context(), "UPDATE runtime.run_attempts SET valid_until=clock_timestamp()"); err != nil {
+		t.Fatal(err)
+	}
 	b.attach("one", a)
 	if r = b.closes(r.ID, ""); r.Reason != domain.DecisionRequired || r.Last.State != statemachine.AttemptNotStarted {
 		t.Errorf("%s, %s", r.Reason, r.Last.State)
@@ -570,17 +577,25 @@ func TestFakeHasToBeNamed(t *testing.T) {
 
 func TestLostConnection(t *testing.T) {
 	b, a, c, w := simple(t, nil)
-	running := b.run(w, "sleep", "0.5")
+	// One process goes on until the worker is back and one ends before that. Neither ends by itself.
+	running, ended := b.run(w, fake.Waits), b.run(w, fake.Waits)
 	chatty := b.run(w, fake.Chatty, "300")
 	b.reaches(running, statemachine.RunRunning)
-	// Both have to be with the worker: one that never arrived there ends as not started.
+	b.reaches(ended, statemachine.RunRunning)
+	// All have to be with the worker: one that never arrived there ends as not started.
 	b.reaches(chatty, statemachine.RunRunning, statemachine.RunExited, statemachine.RunCleaningUp, statemachine.RunClosed)
 	c.cut()
 	b.reaches(running, statemachine.RunLost, statemachine.RunReconciling)
+	b.reaches(ended, statemachine.RunLost, statemachine.RunReconciling)
+	a.Finish(b.look(ended).Last.ID)
 	_, c = b.attach("one", a)
+	b.reaches(running, statemachine.RunRunning)
+	a.Finish(b.look(running).Last.ID)
 	b.closes(running, domain.Succeeded)
+	b.closes(ended, domain.Succeeded)
 	b.closes(chatty, domain.Succeeded)
-	same(t, "states", b.states(running), "accepted provisioning ready running lost reconciling running exited cleaning_up closed")
+	same(t, "states of the one that went on", b.states(running), "accepted provisioning ready running lost reconciling running exited cleaning_up closed")
+	same(t, "states of the one that ended", b.states(ended), "accepted provisioning ready running lost reconciling exited cleaning_up closed")
 
 	// The answer to a start is lost. The start is not repeated.
 	c.loseStart.Store(true)
@@ -615,18 +630,21 @@ func (d deaf) StartRun(context.Context, domain.StartRequest) (domain.AttemptStat
 // 4A-N04.
 func TestBrokerRestart(t *testing.T) {
 	b, a, c, w := simple(t, nil)
-	runs := []string{b.run(w, "sleep", "1"), b.run(w, "sleep", "0.1"), b.run(w, fake.Chatty, "500"), b.run(w, "sleep", "30")}
+	runs := []string{b.run(w, fake.Waits), b.run(w, fake.Waits), b.run(w, fake.Chatty, "500"), b.run(w, "sleep", "30")}
 	for _, run := range runs[:2] {
 		b.reaches(run, statemachine.RunRunning)
 	}
 	b.cancel(runs[3], domain.Graceful)
 	b.b.Close()
 	c.cut()
-	time.Sleep(300 * time.Millisecond) // Some of them end while nobody listens.
+	a.Finish(b.look(runs[1]).Last.ID) // It ends while nobody listens, and the first one goes on.
 	b.start()
+	b.reaches(runs[0], statemachine.RunLost, statemachine.RunReconciling)
 	waiting := b.run(w, "true")
 	began := time.Now()
 	b.attach("one", a)
+	b.reaches(runs[0], statemachine.RunRunning)
+	a.Finish(b.look(runs[0]).Last.ID)
 	for _, run := range runs[:3] {
 		b.closes(run, domain.Succeeded)
 	}
@@ -643,7 +661,7 @@ func TestBrokerRestart(t *testing.T) {
 // 4A-N04 for a connection that breaks again and again: each new one is asked at once.
 func TestManyReconnects(t *testing.T) {
 	b, a, c, w := simple(t, nil)
-	run := b.run(w, "sleep", "30")
+	run := b.run(w, fake.Stubborn) // It does not end before the last of them.
 	b.reaches(run, statemachine.RunRunning)
 	for i := range 12 {
 		c.cut()
@@ -889,7 +907,7 @@ func TestStopAfterUnknownOutcome(t *testing.T) {
 		"held, and asked while it was not here": {argv: []string{"sleep", "300"}, away: domain.Terminate, hold: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b, a, cable, w := simple(t, func(c *Config) { c.Reconcile = 300 * time.Millisecond })
+			b, a, cable, w := simple(t, nil)
 			run := b.run(w, c.argv...)
 			last := b.reaches(run, statemachine.RunRunning).Last
 			cable.cut()
@@ -897,7 +915,14 @@ func TestStopAfterUnknownOutcome(t *testing.T) {
 			if c.early != "" {
 				b.cancel(run, c.early)
 			}
-			b.reaches(run, statemachine.RunUnknownOutcome)
+			// Only now the time to wait for the worker is over, however long it took to get here.
+			b.until("the outcome is unknown", func() bool {
+				_, err := b.db.Owner.Exec(t.Context(), "UPDATE runtime.runs SET state_since=state_since-interval '1 hour' WHERE state IN ('lost','reconciling')")
+				if err != nil {
+					t.Fatal(err)
+				}
+				return b.look(run).State == statemachine.RunUnknownOutcome
+			})
 			if c.away != "" {
 				b.cancel(run, c.away)
 			}
@@ -1575,8 +1600,8 @@ func (b *bench) hold(w string, hold bool) error {
 
 // 4A-F08 and 4A-F15.
 func TestWorkspaceLife(t *testing.T) {
-	b, _, _, w := simple(t, nil)
-	run := b.run(w, "sleep", "0.3")
+	b, a, _, w := simple(t, nil)
+	run := b.run(w, fake.Waits)
 	b.reaches(run, statemachine.RunRunning)
 	_, err := b.b.DestroyWorkspace(t.Context(), b.tenant, w, 0)
 	refuses(t, "destroying a workspace in use", err, domain.InvalidTransition)
@@ -1592,6 +1617,7 @@ func TestWorkspaceLife(t *testing.T) {
 		return nil, nil
 	})
 	refuses(t, "files on hold", err, domain.WorkspaceNotReady)
+	a.Finish(b.look(run).Last.ID)
 	b.reaches(run, statemachine.RunCleaningUp)
 	report, err := b.b.DestroyWorkspace(t.Context(), b.tenant, w, 0)
 	if err != nil || len(report.Retained) != 1 || report.Retained[0].Reason != "quarantined" || len(report.Removed) != 0 {
