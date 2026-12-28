@@ -237,13 +237,19 @@ const suites = {
   // Last, because it deletes the database and brings it back from a backup.
   restore: suite("coverage/test/integration/restore.js"),
 };
+// Only when it is named: it needs an evidence vault, which somebody else starts and ends (see
+// docs/setup/local-development.md).
+const named = {
+  joint: suite("--test", "--test-concurrency=1", "coverage/test/joint/*.test.js"),
+};
+const everySuite = { ...suites, ...named };
 function test(args) {
   const flags = args.filter((name) => name.startsWith("--"));
   const keep = flags.includes("--keep");
   const chosen = args.filter((name) => !name.startsWith("--"));
-  const unknown = chosen.filter((name) => !Object.hasOwn(suites, name));
+  const unknown = chosen.filter((name) => !Object.hasOwn(everySuite, name));
   if (unknown.length)
-    throw new Stop(`No such suite: ${unknown}. There are ${Object.keys(suites).join(", ")}`);
+    throw new Stop(`No such suite: ${unknown}. There are ${Object.keys(everySuite).join(", ")}`);
   complete(root + testFile, root + testFile + ".example");
   // Here the file wins, so nothing in the shell can point the suites at another database.
   const env = { ...process.env, ...read(root + testFile) };
@@ -272,7 +278,7 @@ function test(args) {
     const testing = { ...env, NODE_ENV: "test", TEST_AUTH: "1", AF_STAGE: "development" };
     // Each suite runs even if one before it failed, so one run shows everything that is broken.
     for (const name of chosen.length ? chosen : Object.keys(suites)) {
-      const [command, given, cwd = root] = suites[name];
+      const [command, given, cwd = root] = everySuite[name];
       const more = name === "postman" ? flags.filter((f) => f !== "--keep") : [];
       say("== " + name);
       const from = Date.now();

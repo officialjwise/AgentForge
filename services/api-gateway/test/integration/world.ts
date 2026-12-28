@@ -17,7 +17,10 @@ export type World = Awaited<ReturnType<typeof world>>;
 const began = "2020-01-01T00:00:00Z",
   ended = "2020-02-01T00:00:00Z";
 interface State {
+  readonly tenant?: string;
   readonly status?: string;
+  // Where the evidence of the case comes from.
+  readonly sources?: readonly string[];
   // It began as the personal workspace of its owner.
   readonly converted?: boolean | undefined;
   // It began as the workspace of somebody who has left since.
@@ -27,7 +30,7 @@ interface State {
 }
 export async function world(
   f: Setup,
-  { gone = false, converted = gone, agreed = false, ...state }: State = {},
+  { gone = false, converted = gone, agreed = false, sources = [source], ...state }: State = {},
 ) {
   const owner = await f.person("Ama Mensah"),
     member = await f.person("Kofi Boateng"),
@@ -123,7 +126,7 @@ export async function world(
       revision: 1,
       status: "open",
       purpose: "exercise",
-      source_ids: [source],
+      source_ids: sources,
       ingested_from: ended,
       changed_by: owner.id,
       ...decided,

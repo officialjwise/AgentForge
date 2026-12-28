@@ -1,6 +1,8 @@
 // What the evidence store has to be told: that nobody knows how one of its releases ended. It accepts
 // this only from the service that asked, so the customer API says it, with its own key. The task is
 // written together with the unknown outcome and stays until it is done, also when the process stops.
+// Each try is on record before the store hears of it, because the store may refuse it without a trace.
+// One without an end says that nobody knows how it ended.
 import type { Pool, PoolClient } from "pg";
 import type { Logger } from "pino";
 import { trace } from "../../common/errors/problem";
@@ -30,6 +32,8 @@ export async function owe(tx: PoolClient, of: Of, code: string, wait: string) {
   );
 }
 interface Task extends Of {
+  // Names this try on our side alone.
+  readonly request: string;
   readonly statement_id: string;
   readonly code: string;
   readonly observed_at: Date;
@@ -42,19 +46,23 @@ interface About extends CaseScope {
   readonly policy_version: string;
   readonly correlation_id: string;
 }
-type Result = "recorded" | "stood" | "absent" | "failed";
+// unsent: the store has certainly heard nothing.
+type Result = "recorded" | "stood" | "absent" | "failed" | "unsent";
 interface Told {
   readonly result: Result;
   readonly code: string | null;
   readonly custody_id: string | null;
   readonly trace: Outcome["trace"];
 }
-const untold = (code: string): Told => ({
-  result: "failed",
-  code,
+// The access was one of another store than this service is connected to now.
+const elsewhere: Told = {
+  result: "unsent",
+  code: "another_vault",
   custody_id: null,
   trace: { end: "not_started", exit: null, duration_ms: 0 },
-});
+};
+// Nobody was there, or every place was taken. That is no try, and there is another one later.
+const free: readonly string[] = [own.unreachable, own.busy];
 function heard(outcome: Outcome): Told {
   const { trace } = outcome;
   if (outcome.served) {
@@ -67,10 +75,10 @@ function heard(outcome: Outcome): Told {
   // It knows no such access of this service, so it released nothing for it.
   if (outcome.code === "not_found")
     return { result: "absent", code: null, custody_id: null, trace };
-  return { result: "failed", code: outcome.code, custody_id: null, trace };
+  const { code } = outcome,
+    result = free.includes(code) || code === own.unsigned ? "unsent" : "failed";
+  return { result, code, custody_id: null, trace };
 }
-// Nobody was there, or every place was taken. The store has heard nothing, so this was no try.
-const unsaid = (o: Outcome) => !o.served && (o.code === own.unreachable || o.code === own.busy);
 export class Statements {
   private running: Promise<void> | undefined;
   private stopping = false;
@@ -114,50 +122,54 @@ export class Statements {
   private async one(of: Of) {
     const begun = await this.within(of, (tx) => this.begin(tx, of));
     if (!begun) return;
-    const { task, about, spent } = begun;
-    let told = untold(spent ? "interrupted" : "another_vault");
-    if (!spent && about.vault_id === this.vault.id) {
-      const outcome = await this.say(task, about);
-      if (unsaid(outcome)) return this.within(of, (tx) => this.giveBack(tx, task));
-      told = heard(outcome);
-    }
-    await this.within(of, (tx) => this.write(tx, task, about, told));
-    const { result, code } = told;
-    this.log[result === "failed" ? "error" : "info"]({
+    const { task, about } = begun;
+    // Nobody knows how the last try ended, and there is none left. It stays on record like that.
+    if (!about) return this.report(task, "failed", "interrupted");
+    const told = about.vault_id === this.vault.id ? heard(await this.ask(task, about)) : elsewhere;
+    if (await this.within(of, (tx) => this.end(tx, task, told)))
+      this.report(task, told.result, told.code);
+  }
+  private report({ access_id, attempt, tries }: Task, result: Result, code: string | null) {
+    this.log[code === null ? "info" : "error"]({
       event: "evidence.statement",
-      access_id: external("acc", of.access_id),
-      attempt: of.attempt,
-      try: task.tries,
+      access_id: external("acc", access_id),
+      attempt,
+      try: tries,
       result,
       code,
     });
   }
-  // A try is counted before the store is asked. So a stop in between uses it up, and cannot make this
-  // service repeat itself for ever.
+  // A try is counted and written down before the store is asked. So a stop in between uses it up, leaves
+  // its trace, and cannot make this service repeat itself for ever.
   private async begin(tx: PoolClient, of: Of) {
-    const { rows } = await tx.query<Task>(
+    const { rows } = await tx.query<Omit<Task, "request">>(
       `SELECT tenant_id,access_id,attempt,statement_id,code,observed_at,tries
  FROM control.vault_statements_due WHERE access_id=$1 AND attempt=$2 AND due_at<=now() FOR UPDATE`,
       [of.access_id, of.attempt],
     );
     const [due] = rows;
     if (!due) return;
-    const spent = due.tries >= most,
-      tries = spent ? most : due.tries + 1;
+    const request = uuid();
+    if (due.tries >= most) {
+      await this.done(tx, of);
+      return { task: { ...due, request } };
+    }
+    const tries = due.tries + 1,
+      about = await this.about(tx, of);
     await tx.query(
       `UPDATE control.vault_statements_due SET tries=$3,due_at=now()+$4::interval
  WHERE access_id=$1 AND attempt=$2`,
       [of.access_id, of.attempt, tries, pause],
     );
-    return { task: { ...due, tries }, about: await this.about(tx, of), spent };
-  }
-  // Unless somebody has counted another one meanwhile. The next try is not before the pause is over.
-  private async giveBack(tx: PoolClient, { access_id, attempt, tries }: Task) {
     await tx.query(
-      `UPDATE control.vault_statements_due SET tries=tries-1
- WHERE access_id=$1 AND attempt=$2 AND tries=$3`,
-      [access_id, attempt, tries],
+      `INSERT INTO control.vault_statement_requests (request_id,tenant_id,access_id,attempt,try,
+ statement_id,vault_id) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [
+        ...[request, due.tenant_id, due.access_id, due.attempt, tries],
+        ...[due.statement_id, about.vault_id],
+      ],
     );
+    return { task: { ...due, tries, request }, about };
   }
   private async about(tx: PoolClient, { access_id, attempt }: Of) {
     const { rows } = await tx.query<About>(
@@ -171,7 +183,7 @@ export class Statements {
     return rows[0]!;
   }
   // The service speaks for itself here. It names the decision that had allowed the access.
-  private say(t: Task, a: About) {
+  private ask(t: Task, a: About) {
     const tenant_id = external("tnt", t.tenant_id),
       case_id = external("case", a.case_id),
       access_id = external("acc", t.statement_id);
@@ -209,20 +221,36 @@ export class Statements {
       },
     });
   }
-  private async write(tx: PoolClient, t: Task, { vault_id }: About, told: Told) {
+  // Says whether this try counts.
+  private async end(tx: PoolClient, t: Task, told: Told) {
     const { result, code, custody_id, trace } = told;
     await tx.query(
-      `INSERT INTO control.vault_statements (tenant_id,access_id,attempt,try,statement_id,vault_id,result,
- code,custody_id,process_end,process_exit,duration_ms) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      `INSERT INTO control.vault_statements (request_id,tenant_id,access_id,attempt,result,code,
+ custody_id,process_end,process_exit,duration_ms) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
       [
-        ...[t.tenant_id, t.access_id, t.attempt, t.tries, t.statement_id, vault_id, result],
-        ...[code, custody_id, trace.end, trace.exit, trace.duration_ms],
+        ...[t.request, t.tenant_id, t.access_id, t.attempt, result, code],
+        ...[custody_id, trace.end, trace.exit, trace.duration_ms],
       ],
     );
-    if (result !== "failed" || t.tries >= most)
-      await tx.query("DELETE FROM control.vault_statements_due WHERE access_id=$1 AND attempt=$2", [
-        t.access_id,
-        t.attempt,
-      ]);
+    if (code !== null && free.includes(code)) {
+      await this.giveBack(tx, t);
+      return false;
+    }
+    if (code === null || t.tries >= most) await this.done(tx, t);
+    return true;
+  }
+  // Unless somebody has counted another one meanwhile. The next try is not before the pause is over.
+  private async giveBack(tx: PoolClient, { access_id, attempt, tries }: Task) {
+    await tx.query(
+      `UPDATE control.vault_statements_due SET tries=tries-1
+ WHERE access_id=$1 AND attempt=$2 AND tries=$3`,
+      [access_id, attempt, tries],
+    );
+  }
+  private async done(tx: PoolClient, { access_id, attempt }: Of) {
+    await tx.query("DELETE FROM control.vault_statements_due WHERE access_id=$1 AND attempt=$2", [
+      access_id,
+      attempt,
+    ]);
   }
 }

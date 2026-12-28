@@ -159,6 +159,8 @@ export async function setup(options: Options = {}) {
   async function seeded(
     by: Person,
     {
+      // A new one, unless something outside of the database already knows its ID.
+      tenant = uuid(),
       seats = null as number | null,
       status = "active",
       tenantStatus = "active",
@@ -166,8 +168,7 @@ export async function setup(options: Options = {}) {
       quotas = {} as Record<string, number>,
     } = {},
   ) {
-    const tenant = uuid(),
-      org = uuid(),
+    const org = uuid(),
       slug = "org-" + randomUUID();
     await scoped(db, cfg, { tenant }, async (tx) => {
       await tx.query(

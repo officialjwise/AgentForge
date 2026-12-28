@@ -192,8 +192,15 @@ async function show(
   await settle();
 }
 const names = () => [...document.querySelectorAll("button")].map((b) => b.textContent);
-const click = async (name: string) => {
-  const found = [...document.querySelectorAll("button")].find((b) => b.textContent === name);
+/** Closed dialogs are in the document too, so a name that is there twice needs its question. */
+const click = async (name: string, question?: string) => {
+  const within = question
+    ? [...document.querySelectorAll('[role="group"]')].find(
+        (g) => g.getAttribute("aria-label") === question,
+      )
+    : document;
+  if (!within) throw new Error(`no question ${question}`);
+  const found = [...within.querySelectorAll("button")].find((b) => b.textContent === name);
   if (!found) throw new Error(`no button ${name}`);
   act(() => found.click());
   await settle();
@@ -591,10 +598,63 @@ describe("the people in a case", () => {
     serve(() => problem(401, "auth.step_up_required"));
     await show(<LiveCase caseId={CASE} />, undefined, session(new Date().toISOString()));
     expect(host.textContent).not.toContain("Confirm with a second factor");
-    await fill(roleOf("Person 3")!, "case_lead");
-    expect(await sent("PUT", AT(3))[0]!.json()).toEqual({ role: "case_lead" });
+    await fill(roleOf("Person 3")!, "case_viewer");
+    expect(await sent("PUT", AT(3))[0]!.json()).toEqual({ role: "case_viewer" });
     expect(host.textContent).toContain("Confirm with a second factor");
     expect(roleOf("Person 3")!.value).toBe("case_investigator");
+  });
+
+  it("asks before it makes somebody a lead, and sends nothing without an answer", async () => {
+    let people = [person(3)];
+    serve(
+      () => {
+        people = [person(3, { role: "case_lead" })];
+        return json(200, people[0]);
+      },
+      undefined,
+      () => people,
+    );
+    await show(<LiveCase caseId={CASE} />);
+    roleOf("Person 3")!.focus();
+    await fill(roleOf("Person 3")!, "case_lead");
+    expect(host.textContent).toContain("Make Person 3 a lead of this case?");
+    expect(roleOf("Person 3")!.value).toBe("case_investigator");
+    // The question has a line of its own in the row; beside the controls it is too narrow on a phone.
+    const question = host.querySelector('[aria-label="Make Person 3 a lead of this case?"]')!;
+    expect(question.parentElement!.className).toBe("list-row");
+    await click("Cancel", "Make Person 3 a lead of this case?");
+    expect(host.textContent).not.toContain("Make Person 3 a lead of this case?");
+    expect(document.activeElement).toBe(roleOf("Person 3"));
+    expect(sent("PUT")).toHaveLength(0);
+    await fill(roleOf("Person 3")!, "case_lead");
+    expect(sent("PUT")).toHaveLength(0);
+    await click("Make lead");
+    expect(sent("PUT").map(path)).toEqual([AT(3)]);
+    expect(await sent("PUT")[0]!.json()).toEqual({ role: "case_lead" });
+    expect(host.textContent).toContain("Person 3 is lead now.");
+    expect(roleOf("Person 3")!.value).toBe("case_lead");
+  });
+
+  it("asks before it takes the lead away, and says when the case then has none", async () => {
+    let people = [person(3, { role: "case_lead" }), person(4)];
+    serve(
+      () => {
+        people = [person(3, { role: "case_viewer" }), person(4)];
+        return json(200, people[0]);
+      },
+      undefined,
+      () => people,
+    );
+    await show(<LiveCase caseId={CASE} />);
+    await fill(roleOf("Person 3")!, "case_viewer");
+    expect(host.textContent).toContain("Change Person 3 from lead to viewer?");
+    expect(host.textContent).toContain("The case then has no lead");
+    expect(sent("PUT")).toHaveLength(0);
+    await click("Change role");
+    expect(await sent("PUT", AT(3))[0]!.json()).toEqual({ role: "case_viewer" });
+    // A role below lead still applies at once.
+    await fill(roleOf("Person 4")!, "case_viewer");
+    expect(sent("PUT", AT(4))).toHaveLength(1);
   });
 
   it("asks before removing, and says when it leaves the case without a lead", async () => {

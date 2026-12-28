@@ -2,7 +2,7 @@
 
 What was checked for identity, organizations, personal workspaces, authorization, cases, evidence access and email, with which result, and what was not checked. How to run the backend and its tests is in [Local development](../../setup/local-development.md).
 
-**State on 2026-12-23.** Phase 3B is implemented and passes all its tests on one machine, also in a fresh clone. It is not formally accepted. No evidence vault is connected yet, and no message went to a real mailbox. What has changed since, and the results of 2026-12-26, are [below](#on-main-2026-12-26). The owner tried GitHub and Google afterwards, on 2026-12-23 and 2026-12-24: [what passed and what is open](#trying-google-and-github-for-real).
+**State on 2026-12-23.** Phase 3B is implemented and passes all its tests on one machine, also in a fresh clone. It is not formally accepted. No evidence vault is connected yet, and no message went to a real mailbox. What has changed since, and the results of 2026-12-26, are [below](#on-main-2026-12-26). On 2026-12-28 the API read evidence from the real vault process for the first time, in [a test](#with-the-real-vault-2026-12-28) that makes a vault and removes it, and the speed was [measured again](#measurements). The owner tried GitHub and Google afterwards, on 2026-12-23 and 2026-12-24: [what passed and what is open](#trying-google-and-github-for-real).
 
 ## Results
 
@@ -40,7 +40,20 @@ The counts above belong to `f37b015`. Phase 3C and the API's side of the connect
 | `crash`, `outages`, `restore` | 1,000 of 1,000 events arrived and took effect once; the API recovered from both outages; 63 tables were the same after the restore |
 | `identity`, `journeys`, `live`, `seed` | 24, 53, 51 and 12 tests passed |
 
-Each test that the next table names is among them and passed.
+Each test that the next table names is among them and passed, except for those in `test/joint`, which are newer.
+
+### With the real vault, 2026-12-28
+
+In the suite `joint` the API reads evidence from the real vault process (`forge-accessd`, release build), and the part of the relay that registers scopes tells that process what each case may look at. There are two organizations with 11,000 made-up records each. The suite passed at `97196f939b37c2e71488c881e0f383ec5e698429` on an Apple M2 with macOS:
+
+| Part | Passed | Failed | Skipped |
+|---|---|---|---|
+| `test/joint/vault.test.ts`: two organizations | 29 | 0 | 1 |
+| `test/joint/damaged.test.ts`: one of two organizations with a changed line in its stored data | 5 | 0 | 1 |
+
+Each part skips the one test that belongs to the other part. After that run only a merge of `main` and of a correction to another test followed, and nothing changed in the API, in the vault, in the contracts or in this test. The vault is made for one run and removed after it, so **no vault stays connected**. Somebody has to make it first, so `pnpm backend:test` runs this suite only when it is named, and hosted CI does not run it.
+
+A first trial on the same day failed in five tests. One failure was a fault of the API: it went on asking for an organization that the vault refused, and called the vault working. Nothing was released, and it is corrected. The other four were faults of the test. A second trial and then this run passed.
 
 ## Requirements
 
@@ -63,8 +76,8 @@ The numbers are those of the [Phase 3B prompt](../../../prompts/03b-identity-aut
 | 3B-F13 | Company sign-in, prepared only | [Design](../../architecture/identity-federation.md), and a table that the application can only read |
 | 3B-F14 | Plans and seats | `test/integration/entitlements.test.ts`: "the count is the one that is enforced", "a case that opens again needs room as well". `test/integration/invitations.test.ts`: "seats" |
 | 3B-F15 | Cases, their members and their scope | `test/integration/cases.test.ts` |
-| 3B-F16 | Asking for evidence | `test/integration/evidence.test.ts`: "filters and pages", "evidence arrives as it was recorded, except for two members", "what lies outside the scope does not exist" |
-| 3B-F17 | Every access is on record, or it does not happen | `test/integration/evidence.test.ts`: "a request is on record before the store hears of it", "a request that cannot be written down is never made", "an outcome that cannot be written down is not shown" |
+| 3B-F16 | Asking for evidence | `test/integration/evidence.test.ts`: "filters and pages", "evidence arrives as it was recorded, except for two members", "what lies outside the scope does not exist". With the real vault `test/joint/vault.test.ts`: "every kind of read, with its records on both sides", "the list is complete, for each organization its own", "nothing of another organization, whichever way it is asked for", "a scope with an end shows nothing from after it" |
+| 3B-F17 | Every access is on record, or it does not happen | `test/integration/evidence.test.ts`: "a request is on record before the store hears of it", "a request that cannot be written down is never made", "an outcome that cannot be written down is not shown". With the real vault `test/joint/vault.test.ts`: "the two histories fit, record by record", "killed before it hears a question, and in the middle of a release". The vault's own tests in `native/forge-forensics`: `AccessTest.WithoutACustodyRecordNothingIsReleased`, `AccessTest.TheRecordIsDurableBeforeAnythingIsReleased`, `AccessServiceTest.ACustodyLogThatCouldNotBeWrittenStopsTheTenantUntilTheNextStart` |
 | 3B-F18 | Checking evidence | `test/integration/evidence.test.ts`: "a check has a result, runs or has failed" |
 | 3B-F19 | Exports that somebody else approves | `test/integration/evidence.test.ts`: "exports" |
 | 3B-F20 | Nothing changes or deletes evidence | `test/unit/evidence.ts`: "no published operation changes or deletes evidence" |
@@ -76,7 +89,12 @@ The numbers are those of the [Phase 3B prompt](../../../prompts/03b-identity-aut
 | 3B-N07 | The identity provider is away | `test/unit/identity.ts`: "during an outage the last ones work for an hour, and then nothing does". `test/integration/signin.test.ts`: "without the provider's keys nobody gets in, and the process says so", "an outage does not sign anybody out" |
 | 3B-N08 | Nothing secret in the logs | `test/integration/signin.test.ts`: "nothing secret is logged". `test/unit/http.ts`: "HTTP boundary, readiness, correlation, redaction and body cap" |
 
-F16 to F19 are tested on the side of the API only, with a synthetic store, and F16 and F17 with a made-up vault as well (`test/integration/vault.test.ts`). Reading from a real vault (F16, F17) is BLOCKED until one is connected. The timeline of F16, the verification of F18 and the file of an approved export (F19, DC-EVD-035 in the [register](../../planning/deferred-capabilities.md)) belong to the gate of Phase 2C, as [section 17 of the Phase 3 overview](../../../prompts/03-identity-control-plane.md#17-phase-3-exit-gate-from-claudemd-section-11-verbatim-in-substance) says. See [Not checked](#not-checked).
+F16 and F17 are tested with a synthetic store, with a made-up vault (`test/integration/vault.test.ts`) and [with the real one](#with-the-real-vault-2026-12-28). F18 and F19 are tested on the side of the API only, with a synthetic store. Two limits of the test with the real vault:
+
+- It compares the IDs, the numbers and the sources of the records, and not their whole content with what the vault stored.
+- It does not stop the vault from writing its own custody record. That nothing is given out then is shown by the vault's native tests in the table, and not by this one.
+
+The timeline of F16, the verification of F18 and the file of an approved export (F19, DC-EVD-035 in the [register](../../planning/deferred-capabilities.md)) belong to the gate of Phase 2C, as [section 17 of the Phase 3 overview](../../../prompts/03-identity-control-plane.md#17-phase-3-exit-gate-from-claudemd-section-11-verbatim-in-substance) says. See [Not checked](#not-checked).
 
 ### Outside the database
 
@@ -91,7 +109,31 @@ The gate of Phase 3 also asks how organizations are kept apart in queues and cac
 
 ## Measurements
 
-Same commit and machine, Node.js 22.23.5. The first three rows are 10,000 calls each, in one process.
+### On main, 2026-12-28
+
+| What | Required, p95 | Measured: p50 / p95 / p99 |
+|---|---|---|
+| Checking an access token (N01), 10,000 calls | under 5 ms | 0.040 / 0.063 / 0.085 ms with RS256, 0.078 / 0.105 / 0.124 ms with ES256 |
+| One decision (N02), 10,000 calls | under 2 ms | 0.0007 / 0.0011 / 0.0018 ms |
+| 100 of 10,000 records from the synthetic store (N06) | under 200 ms | 17.5 / 26.8 / 40.4 ms for the first page, 15.6 / 22.5 / 40.1 ms for the next ones, 16.0 / 24.8 / 35.0 ms with a filter |
+
+This is one run of `node coverage/test/integration/performance.js` (as `pnpm bench:access`) on `84d45dfc603ac2ed4ea31c744bfb00f33c9bb732`. The machine, the power supply and the time are those of [the measurements of Phase 3A](../phase-3a/acceptance.md#measured-on-main-2026-12-28).
+
+**A list from the real vault (N06) is under 200 ms as well.** The slowest p95 is 62 ms, with 11,000 records for each organization. This is what the caller waits, and it includes the two records that the vault writes to the disk. The numbers come from [the test with the real vault](#with-the-real-vault-2026-12-28) at `97196f939b37c2e71488c881e0f383ec5e698429`, with the Mac on AC for more than 30 minutes and Low Power Mode off:
+
+| Read, 100 each | At the beginning: median, p95 | After all other tests: median, p95 |
+|---|---|---|
+| First page of 100 | 38 ms, 45 ms | 47 ms, 53 ms |
+| Page after page | 40 ms, 48 ms | 49 ms, 62 ms |
+| One event type | 41 ms, 49 ms | 50 ms, 56 ms |
+
+**Telling the vault what a case may look at.** In the same test one step of the relay took 94 ms for the first scope of a case and 21 ms for a later one (medians of 20 each; the longest took 98 and 24 ms). How long one organization waits behind another was not measured ([DC-EVD-039](../../planning/deferred-capabilities.md)).
+
+**Whether a list stays under 200 ms with a vault that has been in use for long is open** ([DC-EVD-040](../../planning/deferred-capabilities.md)). A call reads the newest file of the custody log again, and that file grows up to 64 MiB. Between the two measurements it grew by 5.0 MB. That is the likely cause of the longer times, not a proven one. A straight line through the two values of p95 gives about 150, 230 and 140 ms for the three lists with a full file, so one of them could go over the limit. That is an estimate from two points and not a result.
+
+### At f37b015
+
+An Apple M2, Node.js 22.23.5. The first three rows are 10,000 calls each, in one process.
 
 | What | Required | Measured, p95 |
 |---|---|---|
@@ -99,9 +141,9 @@ Same commit and machine, Node.js 22.23.5. The first three rows are 10,000 calls 
 | One decision | under 2 ms | 0.001 ms |
 | 100 of 10,000 evidence records | under 200 ms | 19.4 ms for the first page, 28.9 ms for the next ones, 24.4 ms with a filter |
 
-The synthetic store answers at once, so the last row is the share of the API alone. A real vault adds its own time, and the requirement has to be measured again with it.
+The synthetic store answers at once, so the last row is the share of the API alone.
 
-These were required and measured in Phase 3A. They were measured again because much was added:
+These were required and measured in Phase 3A. They were measured again because much was added, and [once more on `main`](../phase-3a/acceptance.md#measured-on-main-2026-12-28):
 
 | What | Required | Measured |
 |---|---|---|
@@ -120,7 +162,7 @@ The integration tests note every statement that the API and the relay send. Afte
 | The roles of a caller, once per request | `grants_of_principal` (person, organization) |
 | The role of one person in one organization, project or case | `one_active_role` (kind, place, person) |
 | A case | `cases_by_organization` (organization, case) |
-| The newest scope of a case | `case_scopes_pkey` (case, revision) |
+| The newest scope of a case | `scope_of_an_organization` (organization, case, revision), since migration 0027. Before, `case_scopes_pkey` (case, revision) |
 | An access to evidence, when it ends | The key of `evidence_access_records` (tenant, access, attempt) |
 | The checks of a case | `verifications_by_case` (case, access) |
 | Accesses that were left open | `interrupted_accesses` (start) |
@@ -159,12 +201,10 @@ The complete run for Phase 3C found a mistake in the code of this phase on 2026-
 |---|---|---|
 | Google and GitHub themselves | Partly | The steps marked NOT RUN [below](#trying-google-and-github-for-real) |
 | Email to a real mailbox | NOT RUN | A mail provider and a staging server, see [Email](../../setup/email-configuration.md) |
-| Reading evidence from the real vault (F16, F17), and how long that takes (N06) | BLOCKED | The vault is on `main` since 2026-12-25 and the API's side of the connection since 2026-12-26, but no vault is connected. The process that stays open between two requests, which the contract asks for, is built (`forge-accessd`, Phase 2B). Nothing has been read through it yet, and no case is registered with a real vault. The API is tested with a synthetic store and a made-up vault |
-| Whether a source belongs to the organization whose case names it | BLOCKED | The same, and the contract with the vault has no question for it yet. Until the vault confirms it, a personal workspace shows no evidence |
+| Evidence, also raw, from a vault that stays connected | BLOCKED | No environment has one. The real vault process was read only [in a test](#with-the-real-vault-2026-12-28), on one computer, with a vault made for one run |
+| Whether a source belongs to the organization whose case names it | BLOCKED | The contract with the vault has no question for it yet. Until the vault confirms it, a personal workspace shows no evidence |
 | Timelines (F16) and verification reports (F18) | For the gate of Phase 2C | Phase 2C. The API answers that the store is unavailable |
 | The file of an approved export (F19) | For the gate of Phase 2C | Phase 2C. An approved export stays without a file, and "exports" in `evidence.test.ts` shows it |
-| Raw evidence | BLOCKED | A connected vault |
-| The first two measurements [above](#measurements), on `main` | NOT RUN | Last measured at `f37b015` |
 
 ## Trying Google and GitHub for real
 
