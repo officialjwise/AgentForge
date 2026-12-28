@@ -380,5 +380,152 @@ TEST_F(SegmentedLogTest, ARunOfEntriesReadsBackAsOne) {
   EXPECT_EQ(damaged.error().code, VaultErrorCode::log_corrupt);
 }
 
+// An entry that somebody wrote new, with hashes that fit its new content, is consistent in itself.
+// Only a program that remembers what it verified can tell that it is another one.
+TEST_F(SegmentedLogTest, ALineThatIsNoLongerTheVerifiedOneIsFoundWhenItIsReadAgain) {
+  fill(12);
+  const auto forgetful = open_ok(*files_);
+  options_.remember_lines = true;
+  const auto log = open_ok(*files_);
+  ASSERT_EQ(log->remembered_lines(), 12U);
+  const auto stored = seen_[7];
+  ASSERT_GT(stored.location.segment, 1U);
+  const auto forged = evidence::ledger::next_entry(
+      options_.kind, options_.log_id,
+      {.position = stored.entry.position - 1, .entry_hash = stored.entry.prev_entry_hash}, body(9));
+  ASSERT_TRUE(forged);
+  const auto line = evidence::ledger::encode_entry(options_.kind, forged.value());
+  ASSERT_TRUE(line);
+  ASSERT_EQ(line.value().size(), stored.location.length);
+  const auto path = log->segment_path(stored.location.segment);
+  const auto intact = files_->content(path);
+  auto replaced = intact;
+  replaced.replace(static_cast<std::size_t>(stored.location.offset), line.value().size(),
+                   line.value());
+  files_->overwrite_unseen(path, replaced);
+
+  EXPECT_TRUE(forgetful->read(stored.location)) << "consistent in itself";
+  EXPECT_FALSE(log->found_changed());
+  const auto again = log->read(stored.location);
+  ASSERT_FALSE(again);
+  EXPECT_EQ(again.error().code, VaultErrorCode::log_changed) << again.error().detail;
+  EXPECT_TRUE(log->found_changed());
+  EXPECT_TRUE(log->read(seen_[6].location)) << "the others are still the verified ones";
+
+  files_->overwrite_unseen(path, intact);
+  EXPECT_TRUE(log->read(stored.location));
+  EXPECT_TRUE(log->found_changed()) << "it was changed once, and that stays said";
+}
+
+// What another program added since the last refresh was never verified here. It is consistent in
+// itself, and it is refused until the next refresh has verified it.
+TEST_F(SegmentedLogTest, ALineThatWasNeverVerifiedIsNotTakenForAVerifiedOne) {
+  fill(3);
+  const auto writer = open_ok(*files_);
+  options_.remember_lines = true;
+  const auto log = open_ok(*files_);
+  std::vector<EntryLocation> added;
+  for (std::uint64_t number = 4; number <= 12; ++number) {
+    const auto appended = writer->append(bodies(number, 1));
+    ASSERT_TRUE(appended) << why(appended);
+    added.push_back(appended.value().front().location);
+  }
+  ASSERT_TRUE(writer->sync());
+  ASSERT_GT(added.back().segment, seen_.back().location.segment) << "a segment that is new to it";
+  for (const auto& location : added) {
+    SCOPED_TRACE(location.segment);
+    SCOPED_TRACE(location.offset);
+    EXPECT_TRUE(writer->read(location)) << "consistent in itself";
+    const auto early = log->read(location);
+    ASSERT_FALSE(early);
+    EXPECT_EQ(early.error().code, VaultErrorCode::log_changed) << early.error().detail;
+  }
+  EXPECT_TRUE(log->found_changed());
+
+  ASSERT_TRUE(log->refresh([](const StoredEntry&) { return VaultResult<void>::success(); }));
+  for (const auto& location : added) {
+    EXPECT_TRUE(log->read(location));
+  }
+}
+
+TEST_F(SegmentedLogTest, WhatWasAppendedOrReadLaterIsRememberedToo) {
+  options_.remember_lines = true;
+  const auto log = open_ok(*files_);
+  const auto first = log->append(bodies(1, 12));
+  ASSERT_TRUE(first);
+  const auto second = log->append(bodies(13, 3));
+  ASSERT_TRUE(second);
+  ASSERT_GT(second.value().front().location.segment, first.value().front().location.segment);
+  ASSERT_TRUE(log->sync());
+  EXPECT_EQ(log->remembered_lines(), 15U);
+  const auto reader = open_ok(*files_);
+  ASSERT_TRUE(log->append(bodies(16, 2)));
+  ASSERT_TRUE(log->sync());
+  ASSERT_TRUE(reader->refresh([this](const StoredEntry& stored) {
+    seen_.push_back(stored);
+    return VaultResult<void>::success();
+  }));
+  EXPECT_EQ(reader->remembered_lines(), 17U);
+  ASSERT_EQ(seen_.size(), 17U);
+  for (const auto& stored : seen_) {
+    EXPECT_TRUE(log->read(stored.location));
+    EXPECT_TRUE(reader->read(stored.location));
+  }
+  EXPECT_TRUE(log->read_run(second.value().front().location, second.value().back().location));
+
+  // Two verified lines of one length that changed places: each is whole, and neither is the one
+  // that was verified there.
+  const auto one = seen_[1].location;
+  const auto other = seen_[2].location;
+  ASSERT_EQ(one.length, other.length);
+  auto content = files_->content(log->segment_path(one.segment));
+  const auto length = static_cast<std::size_t>(one.length);
+  const auto moved = content.substr(static_cast<std::size_t>(one.offset), length);
+  content.replace(static_cast<std::size_t>(one.offset), length,
+                  content.substr(static_cast<std::size_t>(other.offset), length));
+  content.replace(static_cast<std::size_t>(other.offset), length, moved);
+  files_->overwrite_unseen(log->segment_path(one.segment), content);
+  EXPECT_FALSE(log->read(one));
+  EXPECT_FALSE(reader->read(other));
+}
+
+// By its position an entry is found where it was verified, also the first and the last one of a
+// segment and the one that was appended last.
+TEST_F(SegmentedLogTest, ARememberedEntryIsReadByItsPosition) {
+  fill(12);
+  options_.remember_lines = true;
+  const auto log = open_ok(*files_);
+  ASSERT_GT(seen_.back().location.segment, 2U);
+  const auto appended = log->append(bodies(13, 2));
+  ASSERT_TRUE(appended);
+  seen_.insert(seen_.end(), appended.value().begin(), appended.value().end());
+  for (const auto& stored : seen_) {
+    SCOPED_TRACE(stored.entry.position);
+    const auto found = log->read_at(stored.entry.position);
+    ASSERT_TRUE(found) << found.error().detail;
+    EXPECT_EQ(found.value().position, stored.entry.position);
+    EXPECT_EQ(found.value().entry_hash, stored.entry.entry_hash);
+  }
+  for (const std::uint64_t none : {std::uint64_t{0}, std::uint64_t{seen_.size() + 1}}) {
+    const auto missing = log->read_at(none);
+    ASSERT_FALSE(missing);
+    EXPECT_EQ(missing.error().code, VaultErrorCode::invalid_argument);
+  }
+  // The last line of an earlier segment, cut short behind the log's back.
+  const auto last =
+      std::ranges::find_if(seen_,
+                           [](const StoredEntry& stored) { return stored.location.segment == 2; }) -
+      1;
+  const auto path = log->segment_path(last->location.segment);
+  const auto intact = files_->content(path);
+  files_->overwrite_unseen(path, intact.substr(0, intact.size() - 5));
+  EXPECT_FALSE(log->read_at(last->entry.position));
+  EXPECT_TRUE(log->found_changed());
+
+  options_.remember_lines = false;
+  files_->overwrite_unseen(path, intact);
+  EXPECT_FALSE(open_ok(*files_)->read_at(1)) << "it remembers nothing";
+}
+
 }  // namespace
 }  // namespace agentforge::forensics

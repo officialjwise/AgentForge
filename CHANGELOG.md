@@ -17,6 +17,40 @@ releasable artifacts exist; until then entries are grouped by phase.
 - The dialogs that ask for a handover, approve one or reject one show the case's title and its ID.
   Without a title from the API they say so and show the ID.
 
+### The vault hears what each case may look at (2026-12-26)
+
+- The relay tells the evidence vault every revision of the scope of a case, in order, with a key of its own.
+  Until the vault has confirmed the newest one, no evidence is read for the case. **No real vault is
+  connected**; this is tested against a made-up one.
+- Both sides are compared once a day and when the relay starts. When they disagree, the case stops and the
+  log has `security.evidence_scope_differs`. Nothing is repaired by itself: the
+  [operations page](docs/operations/control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees)
+  says how a person goes on.
+- Each try that the vault refused, or whose end nobody knows, stays on record with its number and its code,
+  also when the vault has no record of it. A try is lost when the relay is stopped, or its database is away,
+  before that is written down. Until that is closed, only a throwaway vault of a test may be connected.
+- A case for which the relay cannot prepare a request waits, longer each time, and holds up no other one. The
+  log has `evidence.scope_not_prepared`.
+- Two new settings, `EVIDENCE_RELAY_SERVICE_ID` and `EVIDENCE_RELAY_KEY_FILE`; the relay now reads the
+  other `EVIDENCE_*` settings of the vault too. Migration 0027.
+
+### Phase 2B: a vault process that stays open
+
+- `forge-accessd` opens a development vault once, verifies it in full and then answers signed
+  access requests over a local socket. The command `forge-evidence access` reads every log of the
+  tenant for each request, and that time grows with the vault. How fast the new process is has not
+  been measured yet.
+- It serves the seven operations of the access contract and nothing else, with the same checks and
+  the same custody records as the command. It has no network address and serves one local user.
+- It refuses when it cannot show that the files are still the ones it verified.
+- The time limit of `forge-evidence access` now covers the opening of the vault as well, and the
+  custody record of a late answer says whether the answer had left.
+- `forge-ingestd` no longer waits for the log of refusals without a tenant. Up to 256 such refusals
+  wait in memory, and a program that is killed loses them.
+- For development with made-up data only. A real loss of power is not demonstrated. The
+  [evidence record](docs/evidence/phase-2b/README.md#18-the-vault-process-that-stays-open-forge-accessd)
+  has every run, also the ones that failed and what has not run.
+
 ### Phase 3D-4, nineteenth slice: opening, closing and changing a case
 
 - `/{org}/investigations/new` opens a case with a title, a purpose, its evidence sources and an

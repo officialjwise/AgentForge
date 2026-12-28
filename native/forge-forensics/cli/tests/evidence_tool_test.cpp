@@ -10,6 +10,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -465,6 +467,32 @@ TEST_F(EvidenceToolTest, ACaseShowsWhatItsScopeCovers) {
   EXPECT_GT(list(*history.find("result"), "entries").size(), 6U);
   expect_status({"case", "change", "--tenant", tenant, "--case", "case_01j0000000e00800000000000z"},
                 ToolStatus::refused);
+}
+
+// A lock that another program holds is answered with a document that a program can read, as a
+// service gets it, and not only with a line for a person.
+TEST_F(EvidenceToolTest, AQueryThatDoesNotGetTheLockGetsARefusalDocument) {
+  const auto tenant = enroll_with_files();
+  ingest_all();
+  const auto case_id = make_case(tenant);
+  const std::vector<std::string> query{"query", "--tenant",    tenant,         "--case",
+                                       case_id, "--operation", "evidence.list"};
+  const auto lock = (fs::path(scratch_.at("vault")) / "tenants" / tenant / "lock").string();
+  const auto files = make_posix_file_system(SyncMode::process_crash_only);
+  auto held = files->lock(lock, std::chrono::milliseconds(0), "a test");
+  ASSERT_TRUE(held);
+
+  const auto refused = give(query);
+
+  EXPECT_EQ(refused.status, ToolStatus::vault) << refused.err;
+  const auto document = refused.document();
+  EXPECT_EQ(text(document, "status"), "refused");
+  EXPECT_EQ(text(document, "error.code"), "lock_timeout");
+  EXPECT_TRUE(document.find("result")->is_null());
+  EXPECT_EQ(refused.out.find("evd_"), std::string::npos);
+
+  held.value().reset();
+  EXPECT_EQ(give(query).status, ToolStatus::ok);
 }
 
 TEST_F(EvidenceToolTest, EvidenceOfAnotherTenantIsNotReached) {
@@ -941,6 +969,83 @@ TEST_F(AccessCommandTest, ACallOverItsTimeLimitIsRefusedRecordedAndReleasesNothi
   EXPECT_EQ(count("release_attempted"), begun_before + 1);
 }
 
+// The time of a call can run out at every look that the opening of the vault takes at a file. Some
+// steps have a finding of their own for a file they cannot read: a wrong format, a wrong keystore,
+// an anchor that failed. The caller must hear the reason, which is the time. Nothing is released,
+// and nothing is written down but the checkpoint that the opening finishes: an ingestion was
+// stopped here between the anchor and the ledger.
+TEST_F(AccessCommandTest, WhereverTheTimeOfAnOpeningRunsOutTheCallerHearsThatItDid) {
+  ASSERT_EQ(ask(registration()).status, ToolStatus::ok);
+  const auto ledger = of_tenant("ledger/segment-000001.jsonl");
+  const auto whole = content(ledger);
+  const auto last_line = whole.rfind('\n', whole.size() - 2) + 1;
+  ASSERT_NE(whole.find("checkpoint_written", last_line), std::string::npos);
+  const auto cut = whole.substr(0, last_line);
+  // Every file but the ledger, and but the locks, which name their holder.
+  const auto other_files = [&] {
+    std::map<std::string, std::string> found;
+    for (const auto* directory : {"vault", "anchors", "keys"}) {
+      for (const auto& path : files_under(scratch_.at(directory))) {
+        if (path != ledger && path.filename() != "lock" && path.extension() != ".lock") {
+          found.emplace(path.string(), content(path));
+        }
+      }
+    }
+    return found;
+  };
+  const auto before = other_files();
+  // The limit of 30 seconds is over from the given question on. The first one sets the limit.
+  const auto ask_until = [&](int question) {
+    overwrite(ledger, cut);
+    SystemSources sources;
+    const auto start = std::chrono::steady_clock::now();
+    int asked = 0;
+    const std::vector<std::string> arguments{"access", "--keystore", scratch_.at("keys"), "--root",
+                                             scratch_.at("vault")};
+    const std::vector<std::string_view> given(arguments.begin(), arguments.end());
+    std::istringstream in(listing());
+    std::ostringstream out;
+    std::ostringstream err;
+    Result result;
+    result.status = evidence_tool_main(given, in, out, err, sources.get(), [&] {
+      return ++asked < question ? start : start + std::chrono::hours(1);
+    });
+    result.out = out.str();
+    result.err = err.str();
+    return result;
+  };
+
+  std::set<std::string> met;
+  int refused = 0;
+  constexpr int kFarMoreThanItAsks = 5'000;
+  auto answer = ask_until(2);
+  for (; answer.status != ToolStatus::ok && refused < kFarMoreThanItAsks;
+       answer = ask_until(2 + refused)) {
+    SCOPED_TRACE("over from question " + std::to_string(2 + refused));
+    ++refused;
+    EXPECT_EQ(answer.status, ToolStatus::vault);
+    const auto document = answer.document();
+    EXPECT_EQ(text(document, "status"), "refused");
+    EXPECT_EQ(text(document, "error.code"), "lock_timeout") << answer.err;
+    EXPECT_EQ(answer.out.find("evd_"), std::string::npos);
+    EXPECT_TRUE(other_files() == before) << "a file was changed";
+    const auto now = content(ledger);
+    EXPECT_TRUE(now == cut ||
+                (now.starts_with(cut) && now.find('\n', last_line) == now.size() - 1 &&
+                 now.find("checkpoint_written", last_line) != std::string::npos));
+    for (const auto* file : {"/VAULT_FORMAT", "/keystore.json", ".receipt.json"}) {
+      if (answer.err.find(file) != std::string::npos) {
+        met.emplace(file);
+      }
+    }
+  }
+  EXPECT_EQ(met.size(), 3U) << "a file whose reading has a finding of its own was not met";
+  // The last call had its time. It finished what the ingestion had begun, and was served.
+  EXPECT_EQ(answer.status, ToolStatus::ok) << answer.out << answer.err;
+  EXPECT_NE(content(ledger).find("checkpoint_written", last_line), std::string::npos);
+  RecordProperty("refused", refused);
+}
+
 // The usual wait for a lock is five seconds. A call with a shorter limit must not wait that long.
 TEST_F(AccessCommandTest, TheWaitForTheTenantsLockIsPartOfTheTimeLimit) {
   ASSERT_EQ(ask(registration()).status, ToolStatus::ok);
@@ -974,6 +1079,41 @@ TEST_F(AccessCommandTest, TheWaitForTheTenantsLockIsPartOfTheTimeLimit) {
   EXPECT_EQ(served.status, ToolStatus::ok) << served.out << served.err;
   // The command left the lock free.
   EXPECT_TRUE(files->lock(of_tenant("lock").string(), std::chrono::milliseconds(0), "a test"));
+}
+
+// The registry's lock is taken while the vault is opened, before the request is looked at. That
+// wait is inside the limit too, and whoever does not get the lock gets a document.
+TEST_F(AccessCommandTest, TheWaitForTheRegistrysLockIsPartOfTheTimeLimitToo) {
+  ASSERT_EQ(ask(registration()).status, ToolStatus::ok);
+  const auto custody_before = content(of_tenant("custody/segment-000001.jsonl"));
+  const auto registry_lock = scratch_.at("vault") + "/registry.lock";
+  const auto files = make_posix_file_system(SyncMode::process_crash_only);
+  auto held = files->lock(registry_lock, std::chrono::milliseconds(0), "a test");
+  ASSERT_TRUE(held);
+
+  const auto began = std::chrono::steady_clock::now();
+  const auto refused = ask_within("1", listing());
+  const auto waited = std::chrono::steady_clock::now() - began;
+
+  EXPECT_EQ(refused.status, ToolStatus::vault) << refused.err;
+  const auto document = refused.document();
+  EXPECT_EQ(text(document, "status"), "refused");
+  EXPECT_EQ(text(document, "error.code"), "lock_timeout");
+  EXPECT_TRUE(document.find("result")->is_null());
+  EXPECT_TRUE(document.find("access_id")->is_null()) << "nobody looked at the request yet";
+  EXPECT_GE(waited, std::chrono::milliseconds(900));
+  EXPECT_LT(waited, std::chrono::milliseconds(4'000)) << "it waited as if it had no limit";
+  EXPECT_EQ(content(of_tenant("custody/segment-000001.jsonl")), custody_before);
+
+  // A lock that comes free within the limit is waited for, and the call is served.
+  std::thread releases([&held] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    held.value().reset();
+  });
+  const auto served = ask_within("3", listing());
+  releases.join();
+  EXPECT_EQ(served.status, ToolStatus::ok) << served.out << served.err;
+  EXPECT_TRUE(files->lock(registry_lock, std::chrono::milliseconds(0), "a test"));
 }
 
 TEST_F(AccessCommandTest, ARevokedServiceKeyEndsItsAccess) {

@@ -97,8 +97,23 @@ class FileDescriptor {
   }
 }
 
+[[nodiscard]] std::int64_t to_nanoseconds(const struct timespec& time) noexcept {
+  constexpr std::int64_t kNanosecondsPerSecond = 1'000'000'000;
+  return static_cast<std::int64_t>(time.tv_sec) * kNanosecondsPerSecond +
+         static_cast<std::int64_t>(time.tv_nsec);
+}
+
 [[nodiscard]] FileStatus to_status(const struct stat& info) {
   FileStatus status;
+  status.device = static_cast<std::uint64_t>(info.st_dev);
+  status.file_number = static_cast<std::uint64_t>(info.st_ino);
+#if defined(__APPLE__)
+  status.modified_ns = to_nanoseconds(info.st_mtimespec);
+  status.changed_ns = to_nanoseconds(info.st_ctimespec);
+#else
+  status.modified_ns = to_nanoseconds(info.st_mtim);
+  status.changed_ns = to_nanoseconds(info.st_ctim);
+#endif
   status.exists = true;
   status.is_regular = S_ISREG(info.st_mode);
   status.is_directory = S_ISDIR(info.st_mode);

@@ -110,6 +110,10 @@ class Vault {
     return lock_wait_until_;
   }
 
+  /// From now on every tenant's log that is opened keeps a hash of each verified line and holds
+  /// what it reads again against it (LogOptions::remember_lines). For a program that stays open.
+  void remember_verified_lines() noexcept { remember_lines_ = true; }
+
  private:
   Vault(VaultFileSystem& files, VaultLayout layout, VaultConfig config, Keystore keys,
         Sources sources, Tool tool)
@@ -134,6 +138,7 @@ class Vault {
   Tool tool_;
   std::unique_ptr<Registry> registry_;
   std::optional<std::chrono::steady_clock::time_point> lock_wait_until_;
+  bool remember_lines_ = false;
 };
 
 /// A collector that may submit for one tenant. Each change is the next version of its enrollment.

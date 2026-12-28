@@ -39,18 +39,24 @@ using evidence::Verdict;
 
 class ObjectCheck {
  public:
-  explicit ObjectCheck(TenantStore& store) : store_(&store) {}
+  explicit ObjectCheck(TenantStore& store)
+      : store_(&store),
+        batches_(store.ledger().state().batches().size()),
+        arrivals_(store.ledger().state().acquisitions().size()) {}
 
-  [[nodiscard]] VaultResult<ObjectReport> run() {
+  /// Checks one more batch, or one more arrival that became none. false: nothing was left of what
+  /// the ledger held at the beginning.
+  [[nodiscard]] VaultResult<bool> step() {
     const auto& ledger = store_->ledger().state();
-    for (const auto& batch : ledger.batches()) {
-      if (auto checked = check_batch(batch); !checked) {
-        return VaultResult<ObjectReport>::failure(checked.error());
-      }
+    if (next_batch_ < batches_) {
+      const auto checked = check_batch(ledger.batches()[next_batch_++]);
+      return checked ? VaultResult<bool>::success(true)
+                     : VaultResult<bool>::failure(checked.error());
     }
     // What arrived and became no batch of its own: statements of a loss, and ranges sent again in
     // other batches.
-    for (const auto& arrived : ledger.acquisitions()) {
+    while (next_arrival_ < arrivals_) {
+      const auto& arrived = ledger.acquisitions()[next_arrival_++];
       if (ledger.batch(arrived.batch_id) != nullptr) {
         continue;
       }
@@ -58,12 +64,12 @@ class ObjectCheck {
       const StoredObject object{.hash = arrived.object,
                                 .bytes = size == ledger.named_objects().end() ? 0 : size->second};
       const auto read = read_original(arrived.batch_id, object);
-      if (!read) {
-        return VaultResult<ObjectReport>::failure(read.error());
-      }
+      return read ? VaultResult<bool>::success(true) : VaultResult<bool>::failure(read.error());
     }
-    return VaultResult<ObjectReport>::success(std::move(report_));
+    return VaultResult<bool>::success(false);
   }
+  /// What the steps so far found.
+  [[nodiscard]] const ObjectReport& report() const noexcept { return report_; }
 
  private:
   void problem(const std::string& batch_id, std::string what) {
@@ -227,8 +233,24 @@ class ObjectCheck {
   }
 
   TenantStore* store_;
+  std::size_t batches_;
+  std::size_t arrivals_;
+  std::size_t next_batch_ = 0;
+  std::size_t next_arrival_ = 0;
   ObjectReport report_;
 };
+
+[[nodiscard]] VaultResult<void> all_steps(ObjectCheck& check) {
+  for (;;) {
+    const auto more = check.step();
+    if (!more) {
+      return VaultResult<void>::failure(more.error());
+    }
+    if (!more.value()) {
+      return VaultResult<void>::success();
+    }
+  }
+}
 
 /// Does the error say something about the stored evidence, and what?
 [[nodiscard]] std::optional<Verdict> verdict_of(const VaultError& error) {
@@ -286,13 +308,19 @@ void describe_logs(TenantStore& store, JsonValue& report) {
 
 }  // namespace
 
-VaultResult<ObjectReport> verify_objects(TenantStore& store) { return ObjectCheck(store).run(); }
+VaultResult<ObjectReport> verify_objects(TenantStore& store) {
+  ObjectCheck check(store);
+  const auto checked = all_steps(check);
+  return checked ? VaultResult<ObjectReport>::success(check.report())
+                 : VaultResult<ObjectReport>::failure(checked.error());
+}
 
-VaultResult<TenantVerification> verify_tenant(Vault& vault, const std::string& tenant_id,
-                                              VerificationScope scope, const Actor& actor) {
-  using Verified = VaultResult<TenantVerification>;
-  TenantVerification result;
-  auto report = JsonValue::object({
+namespace {
+
+using Verified = VaultResult<TenantVerification>;
+
+[[nodiscard]] JsonValue new_report(const Vault& vault, const std::string& tenant_id) {
+  return JsonValue::object({
       {"report", "agentforge.vault_verification"},
       {"report_version", "1"},
       {"tool", JsonValue::object({{"name", vault.tool().name}, {"version", vault.tool().version}})},
@@ -305,45 +333,33 @@ VaultResult<TenantVerification> verify_tenant(Vault& vault, const std::string& t
       {"objects", JsonValue(nullptr)},
       {"error", JsonValue(nullptr)},
   });
-  // Takes over the report as it is.
-  const auto finish = [&](Verdict verdict) -> VaultResult<void> {
-    report.set("verdict", evidence::to_string(verdict));
-    auto text = evidence::canonicalize(report);
-    if (!text) {
-      return VaultResult<void>::failure(
-          vault_error(VaultErrorCode::internal_error, "report", text.error()));
-    }
-    result.verdict = verdict;
-    result.report = std::move(text).value();
-    return VaultResult<void>::success();
-  };
+}
 
-  const auto store = TenantStore::open(vault, tenant_id);
-  if (!store) {
-    const auto verdict = verdict_of(store.error());
-    if (!verdict.has_value()) {
-      return Verified::failure(store.error());
-    }
-    report.set("error", JsonValue::object({{"code", to_string(store.error().code)},
-                                           {"detail", store.error().detail}}));
-    const auto finished = finish(*verdict);
-    return finished ? Verified::success(std::move(result)) : Verified::failure(finished.error());
+/// Takes over the report as it is.
+[[nodiscard]] VaultResult<void> close_report(JsonValue& report, Verdict verdict,
+                                             TenantVerification& result) {
+  report.set("verdict", evidence::to_string(verdict));
+  auto text = evidence::canonicalize(report);
+  if (!text) {
+    return VaultResult<void>::failure(
+        vault_error(VaultErrorCode::internal_error, "report", text.error()));
   }
-  const auto lock = store.value()->lock_current();
-  if (!lock) {
-    return Verified::failure(lock.error());
-  }
-  describe_logs(*store.value(), report);
+  result.verdict = verdict;
+  result.report = std::move(text).value();
+  return VaultResult<void>::success();
+}
+
+/// The verdict on what an open store holds, its report and its custody record. `objects` is null
+/// when only the logs were verified. The caller holds the tenant's lock.
+[[nodiscard]] Verified conclude(TenantStore& store, const ObjectReport* objects, const Actor& actor,
+                                JsonValue report) {
+  TenantVerification result;
   auto verdict = Verdict::pass;
-  if (scope == VerificationScope::logs_and_objects) {
-    const auto objects = verify_objects(*store.value());
-    if (!objects) {
-      return Verified::failure(objects.error());
-    }
-    report.set("objects", describe(objects.value()));
-    verdict = objects.value().verified() ? Verdict::pass : Verdict::fail;
+  if (objects != nullptr) {
+    report.set("objects", describe(*objects));
+    verdict = objects->verified() ? Verdict::pass : Verdict::fail;
   }
-  if (auto finished = finish(verdict); !finished) {
+  if (auto finished = close_report(report, verdict, result); !finished) {
     return Verified::failure(finished.error());
   }
   const auto hash = object_hash(evidence::as_bytes(result.report));
@@ -355,12 +371,86 @@ VaultResult<TenantVerification> verify_tenant(Vault& vault, const std::string& t
   entry.actor = actor;
   entry.details = JsonValue::object(
       {{"report_hash", hash.value().to_string()}, {"verdict", evidence::to_string(verdict)}});
-  const auto recorded = store.value()->custody().append({entry});
+  const auto recorded = store.custody().append({entry});
   if (!recorded) {
     return Verified::failure(recorded.error());
   }
   result.custody_id = custody_id_of(recorded.value().front().entry);
   return Verified::success(std::move(result));
+}
+
+/// The part of a verification that needs an open store. The caller holds the tenant's lock.
+[[nodiscard]] Verified verify_store(TenantStore& store, VerificationScope scope, const Actor& actor,
+                                    JsonValue report) {
+  describe_logs(store, report);
+  if (scope == VerificationScope::logs) {
+    return conclude(store, nullptr, actor, std::move(report));
+  }
+  ObjectCheck check(store);
+  if (const auto checked = all_steps(check); !checked) {
+    return Verified::failure(checked.error());
+  }
+  return conclude(store, &check.report(), actor, std::move(report));
+}
+
+}  // namespace
+
+class SteppedVerification::Work {
+ public:
+  Work(TenantStore& store, VerificationScope scope)
+      : store_(&store), report_(new_report(store.vault(), store.tenant_id())) {
+    describe_logs(store, report_);
+    if (scope == VerificationScope::logs_and_objects) {
+      objects_.emplace(store);
+    }
+  }
+  [[nodiscard]] VaultResult<bool> step() {
+    return objects_.has_value() ? objects_->step() : VaultResult<bool>::success(false);
+  }
+  [[nodiscard]] Verified finish(const Actor& actor) {
+    return conclude(*store_, objects_.has_value() ? &objects_->report() : nullptr, actor,
+                    std::move(report_));
+  }
+
+ private:
+  TenantStore* store_;
+  JsonValue report_;
+  std::optional<ObjectCheck> objects_;
+};
+
+SteppedVerification::SteppedVerification(TenantStore& store, VerificationScope scope)
+    : work_(std::make_unique<Work>(store, scope)) {}
+SteppedVerification::~SteppedVerification() = default;
+VaultResult<bool> SteppedVerification::step() { return work_->step(); }
+VaultResult<TenantVerification> SteppedVerification::finish(const Actor& actor) {
+  return work_->finish(actor);
+}
+
+VaultResult<TenantVerification> verify_open_tenant(TenantStore& store, VerificationScope scope,
+                                                   const Actor& actor) {
+  return verify_store(store, scope, actor, new_report(store.vault(), store.tenant_id()));
+}
+
+VaultResult<TenantVerification> verify_tenant(Vault& vault, const std::string& tenant_id,
+                                              VerificationScope scope, const Actor& actor) {
+  auto report = new_report(vault, tenant_id);
+  const auto store = TenantStore::open(vault, tenant_id);
+  if (!store) {
+    const auto verdict = verdict_of(store.error());
+    if (!verdict.has_value()) {
+      return Verified::failure(store.error());
+    }
+    report.set("error", JsonValue::object({{"code", to_string(store.error().code)},
+                                           {"detail", store.error().detail}}));
+    TenantVerification result;
+    const auto finished = close_report(report, *verdict, result);
+    return finished ? Verified::success(std::move(result)) : Verified::failure(finished.error());
+  }
+  const auto lock = store.value()->lock_current();
+  if (!lock) {
+    return Verified::failure(lock.error());
+  }
+  return verify_store(*store.value(), scope, actor, std::move(report));
 }
 
 }  // namespace agentforge::forensics

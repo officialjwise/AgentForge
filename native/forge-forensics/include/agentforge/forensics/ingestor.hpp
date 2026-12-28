@@ -1,7 +1,9 @@
 #pragma once
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -73,9 +75,11 @@ class Ingestor {
 
   /// Checks a submission and commits it. An error means that nothing may be acknowledged: the
   /// submitter keeps its copy and sends it again. A refusal is a result, not an error, and stands
-  /// even when it could not be written to the rejection log. While another program holds the
-  /// tenant's lock the error is lock_timeout: after the vault's usual wait, or after a quarter of a
-  /// second at most when one thread stores for many tenants (store_for_many_tenants()).
+  /// even when it could not be written to the rejection log. One without a tenant waits in memory
+  /// while another program holds the lock of its log: see refusals_waiting(). While another program
+  /// holds the tenant's lock the error is lock_timeout: after the vault's usual wait, or after a
+  /// quarter of a second at most when one thread stores for many tenants
+  /// (store_for_many_tenants()).
   [[nodiscard]] VaultResult<IngestOutcome> ingest(const Submitter& submitter,
                                                   Submission submission);
 
@@ -101,7 +105,8 @@ class Ingestor {
   [[nodiscard]] VaultResult<std::optional<std::uint64_t>> coverage(
       const Submitter& submitter, const evidence::StreamKey& stream, const std::string& nonce);
 
-  /// Writes the summaries of refusals whose interval is over, or all of them before closing.
+  /// Writes refusals without a tenant that waited for their log, and the summaries of refusals
+  /// whose interval is over, or all of both before closing.
   [[nodiscard]] VaultResult<void> summarize(bool all);
   /// Writes the checkpoints that are due, or one for every ledger with an entry that no checkpoint
   /// covers yet, before closing. It also records the end of the log of refusals without a tenant.
@@ -138,10 +143,15 @@ class Ingestor {
   [[nodiscard]] TenantStore* store(std::string_view tenant_id);
   /// Refusals no tenant could be assigned to.
   [[nodiscard]] RejectionLog& unattributed() noexcept { return *unattributed_; }
-  /// Why a refusal could last not be written there. The refusals are counted all the same.
+  /// Why a refusal could last not be recorded there. That one only had to wait is no reason.
   [[nodiscard]] const std::optional<VaultError>& unattributed_problem() const noexcept {
     return unattributed_problem_;
   }
+  /// Refusals without a tenant that are in no log yet, because another program held its lock. They
+  /// were answered already, and a program that is killed now loses them. At most 256.
+  [[nodiscard]] std::size_t refusals_waiting() const noexcept { return unwritten_.size(); }
+  /// Refusals without a tenant that will be in no log: too many waited, or the program ended first.
+  [[nodiscard]] std::uint64_t refusals_left_out() const noexcept { return left_out_; }
   /// The tenants whose last batch was refused for want of room, each with the quota that was used
   /// up. A tenant leaves the list when one of its batches is taken. It is for the log of the
   /// service: a collector is told only `storage_unavailable`, as for a passing outage.
@@ -240,6 +250,12 @@ class Ingestor {
                                                           const std::optional<Conflict>& conflict);
   [[nodiscard]] VaultResult<IngestOutcome> refuse_unattributed(
       const Submitter& submitter, const Refused& refused, std::optional<std::string_view> received);
+  /// The log of refusals without a tenant under its lock and up to date. After
+  /// store_for_many_tenants() the lock is tried once, except in the last upkeep.
+  [[nodiscard]] VaultResult<std::unique_ptr<FileLock>> begin_unattributed(bool last);
+  /// Writes refusals that waited, the oldest first. The caller holds the lock of their log.
+  [[nodiscard]] VaultResult<void> write_unwritten(bool last);
+  void say_left_out(VaultErrorCode code);
 
   /// After an error of a write or a read, the state in memory is no longer known to be what is on
   /// disk. The tenant is closed until recovery has looked at it.
@@ -266,6 +282,13 @@ class Ingestor {
   std::uint64_t blocked_bytes_ = 0;
   std::unique_ptr<RejectionLog> unattributed_;
   std::optional<VaultError> unattributed_problem_;
+  struct Unwritten {
+    Refusal refusal;
+    evidence::UtcTime refused_at;
+  };
+  std::deque<Unwritten> unwritten_;
+  std::uint64_t left_out_ = 0;
+  std::uint64_t told_left_out_ = 0;
   std::map<std::string, std::string, std::less<>> without_room_;
   evidence::UtcTime unattributed_noted_at_;
   std::map<std::string, Watches, std::less<>> watches_;

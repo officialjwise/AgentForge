@@ -378,31 +378,32 @@ export function identity(env: Environment) {
   };
 }
 export type Identity = ReturnType<typeof identity>;
-const connection = [
-  "EVIDENCE_COMMAND",
-  "EVIDENCE_SOCKET",
-  "EVIDENCE_VAULT_ID",
-  "EVIDENCE_SERVICE_ID",
-  "EVIDENCE_KEY_FILE",
-] as const;
-// How the customer API reaches the vault, or nothing while there is none.
-export function evidence(env: Environment) {
+// The store knows the two processes as two services, and its records show which of them asked.
+const speakers = {
+  api: ["EVIDENCE_SERVICE_ID", "EVIDENCE_KEY_FILE"],
+  relay: ["EVIDENCE_RELAY_SERVICE_ID", "EVIDENCE_RELAY_KEY_FILE"],
+} as const;
+// How a process reaches the vault, or nothing while there is none.
+export function evidence(env: Environment, process: keyof typeof speakers = "api") {
   const stage = stageOf(env);
-  const get = reader(env, stage, "api");
+  const get = reader(env, stage, process);
+  const [as, file_of] = speakers[process],
+    connection = ["EVIDENCE_COMMAND", "EVIDENCE_SOCKET", "EVIDENCE_VAULT_ID", as, file_of] as const;
   if (get("EVIDENCE_STORE") === "none") return;
   // Nobody has decided yet where a vault runs outside of a workstation, or who keeps its keys.
   if (deployed(stage)) invalid("EVIDENCE_STORE");
   const [program, socket, vault, service, file] = connection.map((name) => get(name));
   if (!program || !socket || !vault || !service || !file)
     return invalid(...connection.filter((name) => !get(name)));
-  if (!new RegExp("^svc_" + suffix + "$").test(service)) invalid("EVIDENCE_SERVICE_ID");
-  // A stopping process waits for a read that has begun.
-  if (get("SHUTDOWN_MS") <= evidenceLimits.place + evidenceLimits.call) invalid("SHUTDOWN_MS");
+  if (!new RegExp("^svc_" + suffix + "$").test(service)) invalid(as);
+  // The API waits for a read that has begun before it stops. The relay finishes what it does anyway.
+  if (process === "api" && get("SHUTDOWN_MS") <= evidenceLimits.place + evidenceLimits.call)
+    invalid("SHUTDOWN_MS");
   let signer: Signer;
   try {
     signer = openKey(service, file);
   } catch {
-    return invalid("EVIDENCE_KEY_FILE");
+    return invalid(file_of);
   }
   return { program, socket, vault, signer };
 }

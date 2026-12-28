@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { external, uuid } from "../src/common/ids";
 import type { Connection } from "../src/vault/client";
 import type { Json } from "../src/vault/document";
-import { raw, signer } from "../src/vault/keys";
+import { raw, signer, type Signer } from "../src/vault/keys";
 const fake = pathToFileURL(resolve(__dirname, "../../test/fake-vault.mjs")).href;
 export interface Behaviour {
   // Only for requests that contain these words. Without them for every request.
@@ -49,6 +49,12 @@ export interface Recorded {
   readonly outcome_code: string | null;
   readonly evidence_ids: readonly string[] | null;
 }
+export interface HeldCase {
+  tenant: string;
+  versions: { version: string; digest: string; status: string; [member: string]: Json }[];
+  conflict: string | null;
+  [member: string]: unknown;
+}
 // A signed request as it arrived.
 export interface Received {
   readonly request: { readonly [member: string]: Json } & {
@@ -56,6 +62,8 @@ export interface Received {
     readonly access_id: string;
     readonly tenant_id: string;
     readonly case_id: string;
+    readonly service_id: string;
+    readonly scope_version: string;
     readonly query: { readonly [member: string]: Json };
   };
   readonly signature: { readonly value: string };
@@ -77,19 +85,21 @@ export function fakeVault() {
   writeFileSync(at("client"), `#!${process.execPath}\nimport(${JSON.stringify(fake)});\n`, {
     mode: 0o700,
   });
-  const { privateKey } = generateKeyPairSync("ed25519");
-  const mine = signer(external("svc"), privateKey);
+  // The customer API and the relay are two services with a key each.
+  const speakers = [1, 2].map(() => {
+    const { privateKey } = generateKeyPairSync("ed25519");
+    return signer(external("svc"), privateKey);
+  });
+  const [api, relay] = speakers as [Signer, Signer];
   const verified: Record<string, number | null> = {};
   const name = "vault-test-" + uuid();
   let vault: Record<string, unknown> = {
     vault_id: name,
-    services: [
-      {
-        service_id: mine.service,
-        key_id: mine.id,
-        public_key: raw(privateKey).toString("base64url"),
-      },
-    ],
+    services: speakers.map(({ service, id, key }) => ({
+      service_id: service,
+      key_id: id,
+      public_key: raw(key).toString("base64url"),
+    })),
     started: Date.now(),
     verified,
   };
@@ -101,10 +111,13 @@ export function fakeVault() {
     program: at("client"),
     socket: at("vault.sock"),
     vault: name,
-    signer: mine,
+    signer: api,
   };
+  // What it holds about each case, by the ID of the case.
+  const scopes = () => lines<Record<string, HeldCase>>("scopes.json")[0] ?? {};
   return {
     connection,
+    relay: { ...connection, signer: relay },
     // What it says about itself. `absent`: nobody listens.
     change,
     behave: (behaviour: Behaviour = {}) => put("behaviour.json", behaviour),
@@ -132,10 +145,10 @@ export function fakeVault() {
       readonly digest: string;
     }) {
       const { tenant_id, case_id, scope_version: version, status, purpose, digest } = scope;
-      const [scopes = {}] = lines<Record<string, { versions: Json[] }>>("scopes.json");
-      const versions = scopes[case_id]?.versions ?? [];
+      const known = scopes(),
+        versions = known[case_id]?.versions ?? [];
       put("scopes.json", {
-        ...scopes,
+        ...known,
         [case_id]: {
           tenant: tenant_id,
           versions: [...versions, { version, digest, status, purpose, resolution: "null" }],
@@ -143,6 +156,13 @@ export function fakeVault() {
           terms: scope.scope,
         },
       });
+    },
+    scopes,
+    // What no vault does by itself: as if it had been restored from a copy, or changed by somebody.
+    tamper: (change: (scopes: Record<string, HeldCase>) => void) => {
+      const known = scopes();
+      change(known);
+      put("scopes.json", known);
     },
     ledger: () => lines<Recorded>("custody.jsonl"),
     received: () => lines<Received>("received.jsonl"),

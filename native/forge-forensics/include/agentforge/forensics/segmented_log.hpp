@@ -39,6 +39,9 @@ struct LogOptions {
   /// The key of a signed log (custody and registry): it signs new entries, and every entry read
   /// must carry its signature. Null for the other logs. Outlives the log.
   const VaultKey* key = nullptr;
+  /// Keep a hash of every line that was verified or written, and hold each line that is read again
+  /// against it. For a program that keeps the log open for a long time. About 40 bytes an entry.
+  bool remember_lines = false;
   // A member that may be left out has an initializer, or compilers on Linux warn about it.
   // NOLINTBEGIN(readability-redundant-member-init)
   /// Ends of this log that something durable outside it names: an anchored checkpoint, or another
@@ -113,15 +116,30 @@ class SegmentedLog {
   /// Makes every entry up to head() durable, also the ones another process wrote.
   [[nodiscard]] VaultResult<void> sync();
 
-  /// Reads one entry again and checks it against its own hashes.
+  /// Reads one entry again and checks it against its own hashes. With remember_lines it must also
+  /// be the very line that was verified at that place: log_changed when it is not, and
+  /// found_changed() is true from then on.
   [[nodiscard]] VaultResult<LogEntry> read(const EntryLocation& location) const;
   /// The same for a run of entries. Both ends lie in one segment, as the entries of one append do.
   [[nodiscard]] VaultResult<std::vector<LogEntry>> read_run(const EntryLocation& first,
                                                             const EntryLocation& last) const;
+  /// Reads the entry at a position again, as read() does. Only with remember_lines: without it, or
+  /// when the log has no such entry, invalid_argument.
+  [[nodiscard]] VaultResult<LogEntry> read_at(std::uint64_t position) const;
 
+  /// A line that was read again was not the one that was verified. It stays true: whoever keeps the
+  /// log open asks this after the reads, because the error itself may have become a refusal.
+  [[nodiscard]] bool found_changed() const noexcept { return found_changed_; }
+  /// How many lines are remembered.
+  [[nodiscard]] std::size_t remembered_lines() const noexcept { return lines_.size(); }
   [[nodiscard]] std::string segment_path(std::uint64_t segment) const;
 
  private:
+  /// A verified line: where it begins in its segment, and the hash of its bytes.
+  struct Line {
+    std::uint64_t offset = 0;
+    evidence::Sha256Digest hash;
+  };
   SegmentedLog(VaultFileSystem& files, LogOptions options, LogHead head)
       : files_(&files), options_(std::move(options)), head_(head), synced_head_(head) {}
 
@@ -138,6 +156,11 @@ class SegmentedLog {
   [[nodiscard]] VaultResult<void> open_segment();
   [[nodiscard]] VaultResult<void> flush();
   [[nodiscard]] VaultResult<LogEntry> decode_again(std::string_view line,
+                                                   const EntryLocation& location) const;
+  /// Remembers a line at the end of what is remembered. Lines come in the order of the log.
+  [[nodiscard]] VaultResult<void> remember(std::string_view line, std::uint64_t segment,
+                                           std::uint64_t offset);
+  [[nodiscard]] VaultResult<void> check_remembered(std::string_view line,
                                                    const EntryLocation& location) const;
   [[nodiscard]] VaultResult<LogEntry> build_entry(const LogHead& head,
                                                   evidence::JsonValue body) const;
@@ -157,6 +180,10 @@ class SegmentedLog {
   std::unique_ptr<AppendFile> file_;
   std::optional<TailDamage> damage_;
   bool stopped_ = false;
+  std::vector<Line> lines_;
+  /// Index in lines_ of the first line of each segment.
+  std::vector<std::size_t> first_lines_;
+  mutable bool found_changed_ = false;
 };
 
 }  // namespace agentforge::forensics

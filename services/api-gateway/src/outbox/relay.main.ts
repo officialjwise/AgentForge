@@ -1,15 +1,18 @@
-// The second process of the control plane. It publishes events, delivers email, removes what has expired
-// and does the administration's work in the background. None of these waits for the others.
+// The second process of the control plane. It publishes events, delivers email, removes what has expired,
+// does the administration's work in the background and tells the evidence store what each case may look
+// at. None of these waits for the others.
 import { setTimeout as delay } from "node:timers/promises";
 import { Smtp } from "@agentforge/email";
 import { workers } from "../admin/worker/workers";
 import { Vault } from "../common/crypto";
 import { logger } from "../common/logging";
-import { configuration, delivery, operations, reason, verify } from "../config/config";
+import { configuration, delivery, evidence, operations, reason, verify } from "../config/config";
 import { pool } from "../db/transaction";
 import { Signs } from "../health/signs";
 import { Courier } from "../mail/courier";
 import { Broker } from "../messaging/nats";
+import { EvidenceVault } from "../vault/client";
+import { Registrations } from "../vault/registrations";
 import { tidy } from "./housekeeping";
 import { Relay } from "./relay";
 const hour = 3600000;
@@ -21,6 +24,7 @@ async function main() {
   verify(process.env, "relay");
   const cfg = configuration(process.env, "relay"),
     post = delivery(process.env),
+    store = evidence(process.env, "relay"),
     log = logger(),
     db = pool(cfg),
     broker = new Broker(cfg);
@@ -57,9 +61,16 @@ async function main() {
     const vault = new Vault(cfg.mailSecrets);
     work.push(run("mail", new Courier(db, vault, new Smtp(post.server), post.sender, log)));
   } else log.warn({ event: "mail.delivery_off" });
+  const keeper = store && new EvidenceVault(store, log);
+  if (keeper) {
+    void keeper.start();
+    const { service } = store.signer;
+    work.push(run("scopes", new Registrations(db, cfg, keeper, service, log)));
+  } else log.warn({ event: "evidence.store_off" });
   try {
     await Promise.all(work);
   } finally {
+    await keeper?.stop();
     await signs.stop();
     await Promise.all([broker.close(), db.end()]);
   }
