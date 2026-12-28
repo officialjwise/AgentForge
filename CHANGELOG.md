@@ -6,6 +6,15 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, sixteenth slice: leaving an organization in the live app
+
+- Settings → Account's Leave now says "You left <name>" once the server has agreed. Before, the row
+  only disappeared. An owner has to invite the person again for them to return.
+- Leaving the organization whose page is open behind the Settings dialog goes to the organization
+  choice, because that page can no longer be read.
+- The leave action is now tested: the question before anything is sent, the request, the last
+  owner's refusal and the personal workspace, which has no Leave.
+
 ### The file of an approved export belongs to the Phase 2C gate
 
 - Prompts 03, 04 and 02c and the register (DC-EVD-035) say that the file of an approved evidence

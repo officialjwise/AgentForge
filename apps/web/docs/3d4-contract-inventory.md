@@ -114,7 +114,7 @@ Checked one by one against the schemas, not the prose (private script; summary h
 | `GET /orgs/{org_id}/members`, `GET .../members/{user_id}` | Members list and detail | drawn |
 | `PATCH .../members/{user_id}` | Change role (`If-Match`) | drawn; `policy.self_elevation` shares the "not allowed" state |
 | `DELETE .../members/{user_id}` | Remove member | drawn (no test yet) |
-| `POST /orgs/{org_id}/leave` | Leave organization | drawn (no test yet) |
+| `POST /orgs/{org_id}/leave` | Leave organization | live (3D-4 slice 16): Settings → Account, after a question; "You left"; the last owner's refusal; leaving the open organization goes to the organization choice; tested |
 | `GET/POST /orgs/{org_id}/teams`, `GET .../teams/{team_id}` | Teams list, create, detail | drawn |
 | `PATCH .../teams/{team_id}` | Rename, describe a team | not drawn |
 | `DELETE .../teams/{team_id}` | Delete a team | not drawn |
