@@ -1,5 +1,5 @@
-// @vitest-environment node
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -88,7 +88,7 @@ describe("apiProxyRewrites", () => {
     expect(apiProxyRewrites("http://localhost:3001")).toEqual([
       { source: API_PROXY_SOURCE, destination: "http://localhost:3001/api/:path*" },
     ]);
-    for (const path of ["/apis/v1/me", "/admin/v1/me", "/support/v1/access", "/x/api/v1/me"])
+    for (const path of ["/apis/v1/me", "/livez", "/other/v1/me", "/x/api/v1/me"])
       expect(forwarded(path), path).toBe(false);
   });
 
@@ -111,10 +111,7 @@ describe("apiProxyRewrites", () => {
   });
 
   it("passes on every address of the customer contract", () => {
-    const file = new URL(
-      "../../../../packages/contracts/openapi/control-plane.v1.json",
-      import.meta.url,
-    );
+    const file = join(process.cwd(), "../../packages/contracts/openapi/control-plane.v1.json");
     const { paths } = JSON.parse(readFileSync(file, "utf8")) as { paths: object };
     const own = Object.keys(paths).filter((p) => p.startsWith("/api/"));
     expect(own.length).toBeGreaterThan(70);

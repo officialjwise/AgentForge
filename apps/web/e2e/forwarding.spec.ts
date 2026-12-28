@@ -86,21 +86,22 @@ test("an ordinary address arrives unchanged, and only /api is passed on", async 
 });
 
 test("no written path leaves the prefix", async ({ baseURL }) => {
+  // /livez is a real address of the API outside the prefix.
   const paths = [
-    `${PREFIX}/../admin/v1/me`,
-    `${PREFIX}/%2e%2e/admin/v1/me`,
-    `${PREFIX}/..%2fadmin/v1/me`,
-    `${PREFIX}/%2e%2e%2fadmin/v1/me`,
-    `${PREFIX}/%252e%252e%252fadmin/v1/me`,
-    `${PREFIX}/x/..%2f..%2fadmin/v1/me`,
-    `${PREFIX}/v1/..%2f..%2f..%2fadmin/v1/me`,
-    `${PREFIX}/..%5cadmin/v1/me`,
-    `${PREFIX}\\..\\admin`,
-    `${PREFIX}/..\\admin`,
-    `${PREFIX}/..;/admin/v1/me`,
+    `${PREFIX}/../livez`,
+    `${PREFIX}/%2e%2e/livez`,
+    `${PREFIX}/..%2flivez`,
+    `${PREFIX}/%2e%2e%2flivez`,
+    `${PREFIX}/%252e%252e%252flivez`,
+    `${PREFIX}/x/..%2f..%2flivez`,
+    `${PREFIX}/v1/..%2f..%2f..%2flivez`,
+    `${PREFIX}/..%5clivez`,
+    `${PREFIX}\\..\\livez`,
+    `${PREFIX}/..\\livez`,
+    `${PREFIX}/..;/livez`,
     `/${PREFIX}/x`,
-    `/${PREFIX}/../admin/v1/me`,
-    `http://127.0.0.1${PREFIX}/../admin/v1/me`,
+    `/${PREFIX}/../livez`,
+    `http://127.0.0.1${PREFIX}/../livez`,
   ];
   for (const path of paths) {
     const status = await raw(baseURL!, path);
