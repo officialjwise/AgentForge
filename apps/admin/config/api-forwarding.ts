@@ -1,13 +1,13 @@
 /**
  * What the console's server passes on (docs/api/staff-console-integration.md, "The web server in
- * between"). The browser talks only to the console; its server forwards exactly two prefixes and
- * changes nothing in them:
+ * between"). The browser talks only to the console; its server forwards exactly two prefixes:
  *
  * - `/admin/v1` to the administration API;
  * - `/support/v1` to the customer API, which serves the few addresses support may read there.
  *
- * No other address of the customer API is reachable through the console. The fixture preview
- * forwards nothing, so sample data and a real API never meet.
+ * No other address of the customer API is reachable through the console. Browsers tidy a path before
+ * they send it, an attacker does not, so only plain segments are forwarded (`SEGMENT`). The fixture
+ * preview forwards nothing, so sample data and a real API never meet.
  *
  * Both origins come from server-side variables that are read when the configuration loads. They are
  * never inlined into client code and have no NEXT_PUBLIC_ form. Only an origin is accepted: a
@@ -22,6 +22,13 @@ const FORWARDED = [
   { prefix: "/admin/v1", variable: ADMIN_ORIGIN_VARIABLE },
   { prefix: "/support/v1", variable: SUPPORT_ORIGIN_VARIABLE },
 ] as const;
+
+/**
+ * One path segment as both APIs use it: letters, digits, `_`, `-` and `~`, with single dots between
+ * them. No percent-encoding, backslash or `..`, so nothing is left for an API to decode or resolve
+ * into an address outside the prefix.
+ */
+const SEGMENT = String.raw`[\w~-]+(?:\.[\w~-]+)*`;
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -76,6 +83,6 @@ export function apiRewrites(
         throw new Error(`An integrated build needs ${variable} (see apps/admin/.env.example).`);
       return [];
     }
-    return [{ source: `${prefix}/:path*`, destination: `${origin}${prefix}/:path*` }];
+    return [{ source: `${prefix}/:path(${SEGMENT})*`, destination: `${origin}${prefix}/:path*` }];
   });
 }

@@ -82,7 +82,7 @@ pnpm --filter @agentforge/admin lint
 pnpm --filter @agentforge/admin typecheck
 pnpm --filter @agentforge/admin test
 pnpm --filter @agentforge/admin build:preview && pnpm --filter @agentforge/admin test:e2e   # serves on 3301
-AF_ADMIN_API_ORIGIN=http://127.0.0.1:9 AF_ADMIN_SUPPORT_API_ORIGIN=http://127.0.0.1:9 \
+AF_ADMIN_API_ORIGIN=http://127.0.0.1:3398 AF_ADMIN_SUPPORT_API_ORIGIN=http://127.0.0.1:3399 \
   pnpm --filter @agentforge/admin build && pnpm --filter @agentforge/admin test:integrated    # serves on 3302
 ```
 

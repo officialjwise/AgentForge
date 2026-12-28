@@ -10,9 +10,9 @@ import { ALL_STAFF_ROLES, answerStaffSession, documentOverflow, PREFS_KEY, watch
 
 /**
  * The integrated build (AF_E2E_TARGET=integrated, `pnpm build`): no fixture data, no persona
- * selector, no preview tools and no silent fallback. Build it with both API origins set to
- * http://127.0.0.1:9, where nothing listens: these tests prove what the console does with an answer
- * or without one. They prove nothing about the administration API.
+ * selector, no preview tools and no silent fallback. Build it with the two API origins of README.md
+ * ("Checks"), where nothing listens: these tests prove what the console does with an answer or
+ * without one. They prove nothing about the administration API.
  */
 const APP = fileURLToPath(new URL("..", import.meta.url));
 

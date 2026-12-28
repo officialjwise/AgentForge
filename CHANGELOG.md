@@ -17,9 +17,9 @@ releasable artifacts exist; until then entries are grouped by phase.
 - Signing out ends the session with one request, then opens the identity provider's page when the API
   names one. If nothing confirms it, the console says that the person may still be signed in.
 - `/auth/sign-in` explains why a sign-in failed, and `/auth/signed-out` works without a session.
-- The console's server passes on `/admin/v1` and `/support/v1` and nothing else. `pnpm build` stops
-  without `AF_ADMIN_API_ORIGIN` and `AF_ADMIN_SUPPORT_API_ORIGIN`. The fixture preview passes on
-  nothing.
+- The console's server passes on `/admin/v1` and `/support/v1` and nothing else, and only paths of
+  plain segments: no encoded slash or dot reaches an API. `pnpm build` stops without
+  `AF_ADMIN_API_ORIGIN` and `AF_ADMIN_SUPPORT_API_ORIGIN`. The fixture preview passes on nothing.
 - The sign-in pages no longer promise a passkey at every sign-in: the staff realm also accepts a code
   from an authenticator app.
 

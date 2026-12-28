@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
+import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ADMIN_ORIGIN_VARIABLE,
@@ -53,11 +55,54 @@ describe("parseApiOrigin", () => {
 });
 
 describe("apiRewrites", () => {
-  it("forwards the two prefixes, unchanged, and nothing else", () => {
-    expect(apiRewrites(BOTH, { required: true })).toEqual([
-      { source: "/admin/v1/:path*", destination: "http://127.0.0.1:3002/admin/v1/:path*" },
-      { source: "/support/v1/:path*", destination: "http://127.0.0.1:3001/support/v1/:path*" },
+  const rules = apiRewrites(BOTH, { required: true });
+  /** As Next.js matches a rewrite. */
+  const forwarded = (path: string) =>
+    rules.some(({ source }) => getPathMatch(source, { strict: true })(path));
+
+  it("forwards the two prefixes, each to its own API", () => {
+    expect(rules.map((r) => r.destination)).toEqual([
+      "http://127.0.0.1:3002/admin/v1/:path*",
+      "http://127.0.0.1:3001/support/v1/:path*",
     ]);
+    for (const path of ["/api/v1/me", "/admin/v2/me", "/admin", "/support/v1x", "/support/v2/x"])
+      expect(forwarded(path), path).toBe(false);
+  });
+
+  it("forwards only plain path segments", () => {
+    for (const tail of [
+      "../api",
+      "%2e%2e/api",
+      "..%2fapi",
+      "%2e%2e%2fapi",
+      "..%5capi",
+      "..\\api",
+      "..;/api",
+      "a/./b",
+      "a/..",
+      "a%00",
+      "a//b",
+      ".",
+    ])
+      for (const prefix of ["/admin/v1", "/support/v1"])
+        expect(forwarded(`${prefix}/${tail}`), `${prefix}/${tail}`).toBe(false);
+  });
+
+  it("forwards every address of both contracts", () => {
+    const id = "01a2b3c4d5e6f7g8h9j0kmnpqr";
+    const paths = ["administration", "support"].flatMap((name) => {
+      const file = new URL(
+        `../../../../packages/contracts/openapi/${name}.v1.json`,
+        import.meta.url,
+      );
+      return Object.keys((JSON.parse(readFileSync(file, "utf8")) as { paths: object }).paths);
+    });
+    const staff = paths.filter((p) => /^\/(admin|support)\/v1\//.test(p));
+    expect(staff.length).toBeGreaterThan(40);
+    for (const path of staff) {
+      const real = path.replace("{setting_key}", "a_b.c_d").replace(/\{\w+\}/g, `sup_${id}`);
+      expect(forwarded(real), real).toBe(true);
+    }
   });
 
   it("stops a production build that lacks either origin, and lets everything else run", () => {
