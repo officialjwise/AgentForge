@@ -533,6 +533,49 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     assert.equal(registrations(p.tenant_id, q.case_id).length, 1);
     assert.equal((await get(q, "/evidence")).status, 200);
   });
+  await t.test("somebody else at the vault keeps an organization waiting", async () => {
+    const one = "/evidence/" + other.held.an_evidence_id,
+      q = await inquiry(other);
+    await see(q, { source_ids: [other.held.collector_id, "second"] });
+    await control("lock", other.tenant_id);
+    try {
+      // Nobody can write into its log now, so whatever is new there would be a mistake.
+      const lines = ledger(other.tenant_id).length;
+      for (const path of ["/evidence", one, "/custody"]) {
+        const asked = (await accesses(f, other)).length;
+        saysNothing(await get(other, path));
+        const mine = await last(other);
+        assert.equal(ending(mine), "failed lock_timeout exited 4", path);
+        assert.deepEqual([mine.refusal_custody_id, mine.open, mine.due], [null, false, false]);
+        // The vault keeps no record of this, so ours has to be there, once.
+        assert.equal((await accesses(f, other)).length, asked + 1);
+        assert.equal((await get(p, path === one ? "/evidence" : path)).status, 200);
+      }
+      const known = (await told(f, other)).length;
+      assert.equal(await settle(), 1);
+      const [answer, ...more] = (await told(f, other)).slice(known);
+      assert.deepEqual(more, []);
+      const { case_id, operation, result, code, custody_id } = answer!;
+      assert.deepEqual(
+        [case_id, operation, answer!.try, answer!.revision, result, code, custody_id],
+        [q.case_id, "case_scope.register", 1, 2, "failed", "lock_timeout", null],
+      );
+      assert.equal(ledger(other.tenant_id).length, lines);
+      assert.equal(registrations(other.tenant_id, q.case_id).length, 1);
+      // It is only busy. What it has verified stays verified.
+      await ready();
+    } finally {
+      await control("unlock", other.tenant_id);
+    }
+    assert.equal((await get(other, one)).status, 200);
+    // The pause after the try still counts. Until then nobody reads for this case.
+    saysNothing(await get(q, "/evidence"));
+    assert.equal(ending(await last(q)), "refused scope_unconfirmed null null");
+    await due(q.case_id);
+    await register(q.case_id);
+    assert.equal(registrations(other.tenant_id, q.case_id).length, 2);
+    assert.equal((await get(q, one)).status, 200);
+  });
   await t.test("a log that changes after the vault has verified it", async () => {
     const one = "/evidence/" + other.held.an_evidence_id;
     await ready();

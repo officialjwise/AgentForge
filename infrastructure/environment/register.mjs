@@ -349,7 +349,7 @@ export const groups = [
         ...test,
         value: "An absolute path",
         about:
-          "For `joint`: a program that takes `crash`, `stop`, `freeze`, `thaw` or `start`, does that to the vault's process and comes back when it is done. With `damage` or `mend` and an organization it changes one stored digit of that organization, or puts it back.",
+          "For `joint`: a program that takes `crash`, `stop`, `freeze`, `thaw` or `start`, does that to the vault's process and comes back when it is done. With `damage` or `mend` and an organization it changes one stored digit of that organization, or puts it back. With `lock` or `unlock` it takes the lock of that organization, or lets go of it.",
       },
       VAULT_FACTS: {
         ...test,
