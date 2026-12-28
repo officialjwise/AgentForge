@@ -65,7 +65,7 @@ pnpm --filter @agentforge/ui test && pnpm --filter @agentforge/ui typecheck
 pnpm --filter @agentforge/web lint && pnpm --filter @agentforge/web typecheck \
   && pnpm --filter @agentforge/web test && pnpm --filter @agentforge/web build:preview
 pnpm --filter @agentforge/web test:e2e
-AF_WEB_API_ORIGIN=http://127.0.0.1:9 pnpm --filter @agentforge/web build:integrated && pnpm --filter @agentforge/web test:isolation
+AF_WEB_API_ORIGIN=http://127.0.0.1:3399 pnpm --filter @agentforge/web build:integrated && pnpm --filter @agentforge/web test:isolation
 # and, after any packages/ui change:
 pnpm --filter @agentforge/website lint && pnpm --filter @agentforge/website typecheck \
   && pnpm --filter @agentforge/website test && pnpm --filter @agentforge/website build

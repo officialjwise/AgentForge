@@ -6,6 +6,12 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4: the customer app passes on plain addresses only
+
+- The server of `apps/web` passes on a path under `/api` only when each part of it is plain: letters,
+  digits, `_`, `-`, `~` and single dots inside. An encoded slash, an encoded dot or a backslash is not
+  found here and reaches no API. Every address of the customer contract still passes.
+
 ### The limits of Phases 3A and 3B, measured on main (2026-12-28)
 
 - Speed, start and memory of the customer API are within their limits, also for a list of evidence from the
