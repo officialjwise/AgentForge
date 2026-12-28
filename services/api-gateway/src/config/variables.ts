@@ -74,6 +74,8 @@ const admin: readonly Service[] = ["admin"];
 // Both processes that answer requests. Each reads the value for itself.
 const servers: readonly Service[] = ["api", "admin"];
 const relay: readonly Service[] = ["relay"];
+// The two processes that talk to the evidence store, each with a key of its own.
+const readers: readonly Service[] = ["api", "relay"];
 const everywhere: readonly Service[] = ["api", "admin", "relay", "migrate"];
 const integer = (
   group: Group,
@@ -113,8 +115,8 @@ const key = (
   source: "generated",
 });
 // One of the values that belong together: all of them are needed once a store is chosen.
-const connection = (kind: "id" | "path", about: string) =>
-  ({ kind, group: "Evidence", services: api, about, source: "local", optional: true }) as const;
+const connection = (kind: "id" | "path", about: string, services = readers) =>
+  ({ kind, group: "Evidence", services, about, source: "local", optional: true }) as const;
 // A period that only the owner decides. The limit is what the column in the database can hold, the same
 // for every one of them. It catches a wrong unit and is no statement about which values are allowed.
 const undecided = (about: string, services = admin): Integer & Optional => ({
@@ -680,11 +682,11 @@ export const variables = {
   EVIDENCE_STORE: {
     kind: "choice",
     group: "Evidence",
-    services: api,
+    services: readers,
     values: ["none", "command"],
     default: "none",
     about:
-      "Where evidence is read from. none: nowhere, and every request for evidence is refused. command: through the client program of a vault on this machine. Local development only, with made-up data. The five values below are needed then.",
+      "Where evidence is read from. none: nowhere, and every request for evidence is refused. command: through the client program of a vault on this machine. Local development only, with made-up data. The values below are needed then.",
     source: "default",
   } as Choice<"none" | "command">,
   EVIDENCE_COMMAND: connection("path", "The client program of the vault."),
@@ -696,10 +698,22 @@ export const variables = {
   EVIDENCE_SERVICE_ID: connection(
     "id",
     "As which service the vault knows the customer API (svc_...).",
+    api,
   ),
   EVIDENCE_KEY_FILE: connection(
     "path",
     "The private key that signs requests to the vault. A file that only the user of the process can read. `pnpm evidence:keys` makes one.",
+    api,
+  ),
+  EVIDENCE_RELAY_SERVICE_ID: connection(
+    "id",
+    "As which service the vault knows the relay process, which tells it what each case may look at (svc_...).",
+    relay,
+  ),
+  EVIDENCE_RELAY_KEY_FILE: connection(
+    "path",
+    "The private key of the relay process for its requests to the vault. Never the one of the customer API.",
+    relay,
   ),
 } as const satisfies Record<string, Variable>;
 export type Name = keyof typeof variables;

@@ -73,8 +73,8 @@ function main(args: readonly string[]) {
     const service = there.length ? kept(key, about) : make(key, about);
     console.log(`${title}: ${there.length ? "kept" : "made"} ${key}`);
     console.log(JSON.stringify(service));
-    if (name === "api")
-      console.log(`EVIDENCE_SERVICE_ID=${service.service_id}\nEVIDENCE_KEY_FILE=${key}`);
+    const variable = name === "api" ? "EVIDENCE_" : "EVIDENCE_RELAY_";
+    console.log(`${variable}SERVICE_ID=${service.service_id}\n${variable}KEY_FILE=${key}`);
   }
 }
 try {

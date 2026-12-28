@@ -21,9 +21,11 @@ constexpr std::size_t kMaxDepth = 128;
 // longer than a path.
 constexpr std::size_t kMaxPatternSubject = 8'192;
 
-// The two patterns behind which the contracts put a number and a time. The second one is only the
-// beginning: the schemas differ in how they write the fraction.
-constexpr std::string_view kDecimalPattern = "[1-9][0-9]{0,19}";
+// The patterns behind which the contracts put a number, from 1 and from 0, and a time. A number is
+// the whole text: a name that ends in one, as a scope of a report does, is no number. The pattern
+// of a time is only its beginning: the schemas differ in how they write the fraction.
+constexpr std::array<std::string_view, 2> kDecimalPatterns{"^[1-9][0-9]{0,19}$",
+                                                           "^(0|[1-9][0-9]{0,19})$"};
 constexpr std::string_view kTimePattern = "^[0-9]{4}-[0-9]{2}-[0-9]{2}T";
 
 constexpr std::array<std::string_view, 7> kAnnotations{"$schema",     "$id",   "$comment", "title",
@@ -260,7 +262,7 @@ class JsonSchema::Compiler {
     } catch (const std::regex_error&) {
       fail("pattern");
     }
-    if (text->find(kDecimalPattern) != std::string::npos) {
+    if (std::ranges::find(kDecimalPatterns, *text) != kDecimalPatterns.end()) {
       node.meaning = Meaning::decimal_u64;
     } else if (text->starts_with(kTimePattern)) {
       node.meaning = Meaning::utc_time;

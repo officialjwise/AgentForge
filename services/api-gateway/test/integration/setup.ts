@@ -218,7 +218,7 @@ export async function setup(options: Options = {}) {
     assert.ok(rowCount, statement);
     return rows;
   };
-  // The evidence store confirms the scope a case has now. Nothing in the application does this yet.
+  // As if the evidence store had confirmed the scope a case has now. The relay asks it for that.
   const confirm = (id: string) =>
     beyond("UPDATE control.cases SET registered_revision=scope_revision WHERE id=$1", [
       internal("case", id),

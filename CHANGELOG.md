@@ -6,6 +6,56 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### The vault hears what each case may look at (2026-12-26)
+
+- The relay tells the evidence vault every revision of the scope of a case, in order, with a key of its own.
+  Until the vault has confirmed the newest one, no evidence is read for the case. **No real vault is
+  connected**; this is tested against a made-up one.
+- Both sides are compared once a day and when the relay starts. When they disagree, the case stops and the
+  log has `security.evidence_scope_differs`. Nothing is repaired by itself: the
+  [operations page](docs/operations/control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees)
+  says how a person goes on.
+- Each try that the vault refused, or whose end nobody knows, stays on record with its number and its code,
+  also when the vault has no record of it.
+- A case for which the relay cannot prepare a request waits, longer each time, and holds up no other one. The
+  log has `evidence.scope_not_prepared`.
+- Two new settings, `EVIDENCE_RELAY_SERVICE_ID` and `EVIDENCE_RELAY_KEY_FILE`; the relay now reads the
+  other `EVIDENCE_*` settings of the vault too. Migration 0027.
+
+### Phase 2C, first parts: the offline verifier, the alteration suite and signing in the collector (2026-12-26)
+
+- `forge-evidence-verify` reads one export bundle and one trust file and says `pass`, `fail` or
+  `incomplete`. It opens no connection, reads no clock, uses no model and does not link the vault
+  ([ADR-0053](docs/adr/ADR-0053-offline-verifier-and-trust-file.md)). On an untouched export of the
+  development vault it passes only with `--allow-warnings`.
+- The trust file (`trust.v1`) says which keys the reader trusts, the expected tenant, any pinned
+  checkpoints and, where the reader knows it, the hash of the expected export. The registry of reason
+  codes has 17 more codes at its end, 66 in all; ADR-0025 gives the new number.
+- A suite of 51 cases, with the expected verdict and reasons of each. Three cases are listed as not
+  detected: a vault that signs changed statements of its own in both of its ledgers, and two ways in
+  which the holder of the export key alone leaves the newest records off. These two are found when the
+  trust file names the expected export.
+- The collector can sign evidence batches with a key of its own and write them as files. Sending them
+  signed over the network is blocked until a transport version carries a signature.
+- Tested on macOS arm64, and on Linux x86-64 in the hosted jobs. The provenance graph, the timeline and the end-to-end run in the lab are not
+  part of this. What ran and what did not: [the evidence record](docs/evidence/phase-2c/README.md).
+
+### Phase 3D-4, sixteenth slice: leaving an organization in the live app
+
+- Settings → Account's Leave now says "You left <name>" once the server has agreed. Before, the row
+  only disappeared. An owner has to invite the person again for them to return.
+- Leaving the organization whose page is open behind the Settings dialog goes to the organization
+  choice, because that page can no longer be read.
+- The leave action is now tested: the question before anything is sent, the request, the last
+  owner's refusal and the personal workspace, which has no Leave.
+
+### The file of an approved export belongs to the Phase 2C gate
+
+- Prompts 03, 04 and 02c and the register (DC-EVD-035) say that the file of an approved evidence
+  export is checked at the Phase 2C gate, because it needs that phase's export primitive and offline
+  verifier. Asking for an export and the approval by a different person stay in the Phase 3 gate.
+- Nothing changes in the API: it makes no export file, and a test shows it. Documents only.
+
 ### The staff can see how the evidence vault is (2026-12-26)
 
 - `getEvidenceHealth` and the list of services now say whether the evidence vault is `working`,
@@ -14,6 +64,20 @@ releasable artifacts exist; until then entries are grouped by phase.
   answer in the last 24 hours. No organization, case or person is named.
 - **No real vault is connected**, and without one the answer is `not_connected` as before. Tested with
   a made-up vault. Migration 0026.
+
+### Phase 3D-4, fifteenth slice: pages that are not available yet, in the live app
+
+- The preview has workspace pages at seventeen addresses that no service provides yet: tasks,
+  conversations, agents, artifacts, plugins, repositories, code changes, reviews, tests,
+  environments, findings, investigations, evidence, timeline, deployments, logs and monitoring. In
+  the live app each now opens in the organization's frame with "Not available yet". The page says
+  what it will show and what has to be connected first, and links to Projects. It has no sample
+  rows and no control that would do nothing.
+- Evidence, investigations and timeline wait for the evidence vault's connection. Until then they
+  show nothing from the vault, not even an empty list. Environments points to each project's own
+  environments, which work now.
+- Records below these addresses (a task, an evidence item) and any other address stay not found.
+  The sidebar still links only the pages that work.
 
 ### Phase 3D-4, fourteenth slice: Recent activity in the live app
 
