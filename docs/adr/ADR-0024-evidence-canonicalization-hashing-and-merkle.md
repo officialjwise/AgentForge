@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (Phase 2A, 2026-12-21). Implemented and merged into `main` on 2026-12-22 (PR #21, `cdbef49`), with hosted CI passed ([evidence record](../evidence/phase-2a/README.md), section 10). Phase 2A is not formally accepted |
+| Status | Proposed (Phase 2A, 2026-12-21). Implemented and merged into `main` on 2026-12-22 (PR #21, `cdbef49`), with hosted CI passed ([evidence record](../evidence/phase-2a/README.md), section 10). Phase 2A is [accepted for development only](../planning/current.md#accepted-for-development-only) since 2026-12-26; this record is still Proposed |
 | Date | 2026-12-21 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 2A Claude Code session |
 | Finalize in | Phase 2A, before Phase 2B stores any evidence: once evidence exists, a change is a new profile or tag version, never an edit |
