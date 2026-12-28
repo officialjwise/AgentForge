@@ -43,6 +43,14 @@ VaultResult<Bytes> read_file(VaultFileSystem& files, const std::string& path,
   return content;
 }
 
+VaultResult<Bytes> read_file_or(VaultFileSystem& files, const std::string& path,
+                                std::size_t max_bytes, VaultErrorCode finding, std::string detail) {
+  auto content = read_file(files, path, max_bytes);
+  return content || content.error().code == VaultErrorCode::lock_timeout
+             ? std::move(content)
+             : vault_fail<Bytes>(finding, std::move(detail));
+}
+
 VaultResult<void> write_new_file(VaultFileSystem& files, const std::string& directory,
                                  const std::string& name, ByteView content) {
   const std::string final_path = directory + "/" + name;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -40,7 +41,11 @@ struct OpenedVault {
   /// See RecoveredVault.
   std::vector<MovedEnd> moved;
 };
+/// Puts something in front of the file system that a vault is opened on, before the vault reads
+/// anything through it: a time limit, for one.
+using FileSystemWrapper =
+    std::function<std::unique_ptr<VaultFileSystem>(std::unique_ptr<VaultFileSystem>)>;
 [[nodiscard]] VaultResult<OpenedVault> open_vault(const std::string& root, Sources sources,
-                                                  Tool tool);
+                                                  Tool tool, const FileSystemWrapper& wrap = {});
 
 }  // namespace agentforge::forensics

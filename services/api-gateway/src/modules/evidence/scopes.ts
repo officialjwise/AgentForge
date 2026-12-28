@@ -188,6 +188,12 @@ export async function appendScope(
       s.decision.policy_version,
     ],
   );
+  // The relay process tells the evidence store. It learns of this only when all of it is committed.
+  await s.tx.query(
+    `INSERT INTO control.vault_cases (case_id,tenant_id) VALUES ($1,$2)
+ ON CONFLICT (case_id) DO UPDATE SET due_at=now()`,
+    [id, s.tenant],
+  );
 }
 export const wireScope = (r: ScopeRow) => ({
   revision: r.revision,

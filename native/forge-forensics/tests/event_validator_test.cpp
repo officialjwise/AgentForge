@@ -125,6 +125,50 @@ TEST(JsonSchemaTest, WhatItCannotCheckItDoesNotAccept) {
   }
 }
 
+/// Both number patterns stand for 64 bits, which they cannot say themselves.
+TEST(JsonSchemaTest, ANumberIsTheWholeText) {
+  constexpr std::string_view kTooLarge = R"("18446744073709551616")";
+  for (const std::string_view schema :
+       {R"({"pattern":"^[1-9][0-9]{0,19}$"})", R"({"pattern":"^(0|[1-9][0-9]{0,19})$"})"}) {
+    EXPECT_EQ(problem(schema, R"("18446744073709551615")"), "") << schema;
+    EXPECT_NE(problem(schema, kTooLarge), "") << schema;
+  }
+  // The name of a scope in a verification report ends in a number and is none.
+  constexpr std::string_view kScope = R"({"pattern":"^(stream|continuity):.+/[1-9][0-9]{0,19}$"})";
+  EXPECT_EQ(problem(kScope, R"("stream:src-a/1")"), "");
+  EXPECT_NE(problem(kScope, R"("stream:src-a/")"), "");
+}
+
+/// A contract that wrote a number in a third way would lose the check of its size without a word.
+TEST(JsonSchemaTest, TheContractsWriteNumbersInTwoWays) {
+  constexpr std::string_view kBegin = R"("pattern": ")";
+  std::size_t numbers = 0;
+  for (const std::string directory : {"schemas/evidence", "schemas/sensor"}) {
+    for (const auto& name : names_in(directory)) {
+      if (!name.ends_with(".schema.json")) {
+        continue;
+      }
+      auto path = directory;
+      path += '/';
+      path += name;
+      const auto text = contract_text(path);
+      for (auto place = text.find(kBegin); place != std::string::npos;
+           place = text.find(kBegin, place + 1)) {
+        const auto from = place + kBegin.size();
+        const auto pattern = text.substr(from, text.find('"', from) - from);
+        if (pattern.find("{0,19}") == std::string::npos ||
+            pattern == "^(stream|continuity):.+/[1-9][0-9]{0,19}$") {
+          continue;
+        }
+        EXPECT_TRUE(pattern == "^[1-9][0-9]{0,19}$" || pattern == "^(0|[1-9][0-9]{0,19})$")
+            << name << ": " << pattern;
+        ++numbers;
+      }
+    }
+  }
+  EXPECT_GT(numbers, 100U);
+}
+
 // ---- The contracts --------------------------------------------------------------------------
 
 class EventValidatorTest : public ::testing::Test {

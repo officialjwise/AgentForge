@@ -42,6 +42,13 @@ struct FileStatus {
   /// The low nine bits of the mode.
   std::uint32_t permissions{0};
   bool owned_by_process_user{false};
+  /// What tells one state of a file from another without reading it: the volume and the file's
+  /// number on it, and when its content and its attributes last changed, in nanoseconds. A process
+  /// without administrator rights cannot set the change time back. All 0 for a missing file.
+  std::uint64_t device{0};
+  std::uint64_t file_number{0};
+  std::int64_t modified_ns{0};
+  std::int64_t changed_ns{0};
 };
 
 struct VolumeInfo {
@@ -143,6 +150,11 @@ class VaultFileSystem {
 /// Reads a whole file of at most `max_bytes`; invalid_argument when it is longer.
 [[nodiscard]] VaultResult<Bytes> read_file(VaultFileSystem& files, const std::string& path,
                                            std::size_t max_bytes);
+/// read_file for a file that must be there whole: a failure says `finding` and `detail`. Only
+/// lock_timeout is passed on, because time that ran out says nothing about the file.
+[[nodiscard]] VaultResult<Bytes> read_file_or(VaultFileSystem& files, const std::string& path,
+                                              std::size_t max_bytes, VaultErrorCode finding,
+                                              std::string detail);
 /// Writes a new file completely: temporary name, flush, publish, flush of the directory.
 [[nodiscard]] VaultResult<void> write_new_file(VaultFileSystem& files, const std::string& directory,
                                                const std::string& name, ByteView content);

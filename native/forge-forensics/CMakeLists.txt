@@ -33,9 +33,24 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${export_redacti
 configure_file(cmake/embedded_schemas.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/embedded_schemas.cpp"
                @ONLY)
 
+# The contracts alone: whether an event or an envelope fits its schema. No storage and no part of the
+# vault, so the offline verifier (Phase 2C) uses the same rules without linking the vault.
+add_library(
+  agentforge_forge_forensics_contracts STATIC
+  "${CMAKE_CURRENT_BINARY_DIR}/embedded_schemas.cpp"
+  src/event_validator.cpp
+  src/json_schema.cpp)
+add_library(agentforge::forge_forensics_contracts ALIAS agentforge_forge_forensics_contracts)
+target_include_directories(agentforge_forge_forensics_contracts
+                           PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+                           PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(
+  agentforge_forge_forensics_contracts
+  PUBLIC agentforge::evidence_integrity
+  PRIVATE agentforge::warnings agentforge::sanitizers)
+
 add_library(
   agentforge_forge_forensics STATIC
-  "${CMAKE_CURRENT_BINARY_DIR}/embedded_schemas.cpp"
   src/access.cpp
   src/access_door.cpp
   src/access_reads.cpp
@@ -43,12 +58,12 @@ add_library(
   src/config.cpp
   src/custody.cpp
   src/custody_state.cpp
+  src/deadline_file_system.cpp
   src/directories.cpp
   src/disposition.cpp
   src/enrolling.cpp
   src/enrollment.cpp
   src/envelope_builder.cpp
-  src/event_validator.cpp
   src/evidence_ledger.cpp
   src/export.cpp
   src/export_files.cpp
@@ -58,11 +73,11 @@ add_library(
   src/ids.cpp
   src/ingestor.cpp
   src/ingestor_upkeep.cpp
-  src/json_schema.cpp
   src/keystore.cpp
   src/layout.cpp
   src/ledger_anchor.cpp
   src/ledger_state.cpp
+  src/log_watch.cpp
   src/merkle_paths.cpp
   src/object_store.cpp
   src/placement.cpp
@@ -87,7 +102,8 @@ target_include_directories(agentforge_forge_forensics
                            PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(
   agentforge_forge_forensics
-  PUBLIC agentforge::evidence_access agentforge::evidence_export agentforge::evidence_ledger agentforge::evidence_integrity
+  PUBLIC agentforge::forge_forensics_contracts
+         agentforge::evidence_access agentforge::evidence_export agentforge::evidence_ledger agentforge::evidence_integrity
          agentforge::event_processing
   PRIVATE OpenSSL::Crypto agentforge::warnings agentforge::sanitizers)
 
@@ -115,6 +131,7 @@ add_executable(
   tests/checkpoint_test.cpp
   tests/custody_state_test.cpp
   tests/custody_test.cpp
+  tests/deadline_file_system_test.cpp
   tests/disposition_test.cpp
   tests/envelope_builder_test.cpp
   tests/event_validator_test.cpp
@@ -123,6 +140,7 @@ add_executable(
   tests/ingestor_test.cpp
   tests/isolation_test.cpp
   tests/ledger_state_test.cpp
+  tests/log_watch_test.cpp
   tests/posix_file_system_test.cpp
   tests/recovery_test.cpp
   tests/registry_test.cpp
@@ -165,9 +183,12 @@ gtest_discover_tests(
   DISCOVERY_TIMEOUT 60
   PROPERTIES LABELS crash-matrix TIMEOUT 600)
 
+add_subdirectory(bundle)
+add_subdirectory(verifier)
 add_subdirectory(tooling)
 add_subdirectory(server)
 add_subdirectory(cli)
+add_subdirectory(access-service)
 add_subdirectory(fuzz)
 if(AGENTFORGE_BUILD_BENCHMARKS)
   add_subdirectory(bench)

@@ -7,6 +7,7 @@ import {
   FolderKanban,
   LogOut,
   Plus,
+  SearchCheck,
   Settings,
 } from "lucide-react";
 import Link from "next/link";
@@ -27,14 +28,21 @@ import { useLiveSession, useRead } from "../settings/shared";
 import { signedInName } from "../signed-in";
 
 /**
- * The live workspace's sidebar: Projects, Recent activity for those who may read the audit trail,
- * the organization's active projects, and the account menu.
+ * The live workspace's sidebar: Projects, Investigations for those who may read or open a case or
+ * read an old one, Recent activity for those who may read the audit trail, the organization's active
+ * projects, and the account menu.
  * Pages that no service provides yet (tasks, agents, plugins and the rest) are not linked here; they
  * arrive with their phases. Search is not drawn until there is something to search.
  */
 
 /** How many active projects the sidebar lists. */
 export const SIDEBAR_PROJECTS = 6;
+
+/**
+ * Any of these leads to Investigations. An owner may open a case without being able to read one, and
+ * would otherwise have no way to the page.
+ */
+const INVESTIGATIONS_FOR = ["case.read", "case.create", "case.handover.read"];
 
 export function LiveSidebar({
   membership: m,
@@ -55,6 +63,7 @@ export function LiveSidebar({
   const home = `/${m.slug}`;
   const projects = `${home}/projects`;
   const activity = `${home}/activity`;
+  const cases = `${home}/investigations`;
   const suffix = placement.drawer ? "drawer" : "side";
   return (
     <>
@@ -78,6 +87,15 @@ export function LiveSidebar({
             current={pathname === projects || pathname.startsWith(`${projects}/`)}
             onNavigate={placement.onNavigate}
           />
+          {INVESTIGATIONS_FOR.some((action) => allows(m, action)) ? (
+            <NavItem
+              href={cases}
+              label="Investigations"
+              icon={<SearchCheck size={20} aria-hidden="true" className="flex-none" />}
+              current={pathname === cases || pathname.startsWith(`${cases}/`)}
+              onNavigate={placement.onNavigate}
+            />
+          ) : null}
           {allows(m, "audit.read") ? (
             <NavItem
               href={activity}

@@ -50,6 +50,8 @@ class MemoryFileSystem final : public SpoolFileSystem {
   Result<void> rename(const std::string& from, const std::string& to) override;
   Result<void> remove(const std::string& path) override;
   Result<void> sync_directory(const std::string& path) override;
+  /// No mutation in the sense of the fault plan. A crash gives every lock back.
+  Result<std::unique_ptr<FileLock>> try_lock(const std::string& path) override;
 
   // Fault injection and the crash model.
   void fail_from(std::size_t operation, bool torn_append = false);
@@ -77,6 +79,8 @@ class MemoryFileSystem final : public SpoolFileSystem {
   };
   class File;
   friend class File;
+  class Lock;
+  friend class Lock;
 
   [[nodiscard]] Result<void> begin_mutation(const char* kind, bool* torn = nullptr);
   [[nodiscard]] Inode* find(const std::string& path);
@@ -94,6 +98,9 @@ class MemoryFileSystem final : public SpoolFileSystem {
   bool torn_append_{false};
   bool fail_once_{false};
   std::vector<std::string> log_;
+  /// The inodes that are locked, with the number of their lock.
+  std::map<std::size_t, std::size_t> locks_;
+  std::size_t next_lock_{1};
 };
 
 }  // namespace agentforge::sensor::spool::testing

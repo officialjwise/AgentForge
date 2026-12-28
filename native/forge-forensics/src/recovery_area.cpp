@@ -97,9 +97,13 @@ VaultResult<void> RecoveryArea::move_end(const SegmentedLog& log) {
 
 VaultResult<void> RecoveryArea::confirm(const std::string& name, ByteView bytes) {
   const auto path = directory_ + "/" + name;
-  const auto there = read_file(*files_, path, bytes.size());
-  if (!there || !std::ranges::equal(there.value(), bytes)) {
-    return vault_fail<void>(VaultErrorCode::log_corrupt, "recovery area: " + name);
+  const std::string detail = "recovery area: " + name;
+  const auto there = read_file_or(*files_, path, bytes.size(), VaultErrorCode::log_corrupt, detail);
+  if (!there) {
+    return pass_on<void>(there.error());
+  }
+  if (!std::ranges::equal(there.value(), bytes)) {
+    return vault_fail<void>(VaultErrorCode::log_corrupt, detail);
   }
   auto file = files_->open_append(path);
   if (!file) {

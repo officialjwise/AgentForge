@@ -178,9 +178,10 @@ template <typename T>
   if (!status.value().exists) {
     return vault_fail<void>(VaultErrorCode::vault_incomplete, "VAULT_FORMAT is missing");
   }
-  const auto content = read_file(files, layout.format_file(), kMaxFormatBytes);
+  const auto content = read_file_or(files, layout.format_file(), kMaxFormatBytes,
+                                    VaultErrorCode::vault_format_invalid, "VAULT_FORMAT");
   if (!content) {
-    return vault_fail<void>(VaultErrorCode::vault_format_invalid, "VAULT_FORMAT");
+    return pass_on<void>(content.error());
   }
   const std::string text(content.value().begin(), content.value().end());
   if (text == std::string(kVaultFormat) + "\n") {
@@ -449,6 +450,7 @@ VaultResult<LogOptions> Vault::log_options(LogKind kind, std::optional<std::stri
   options.directory = std::move(directory);
   options.segment_bytes = config_.segment_bytes;
   options.key = evidence::ledger::is_signed(kind) ? &keys_.custody : nullptr;
+  options.remember_lines = remember_lines_;
   return VaultResult<LogOptions>::success(std::move(options));
 }
 

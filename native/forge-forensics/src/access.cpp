@@ -19,6 +19,7 @@
 #include "agentforge/forensics/ids.hpp"
 #include "agentforge/forensics/object_store.hpp"
 #include "agentforge/forensics/release.hpp"
+#include "agentforge/forensics/retention.hpp"
 
 namespace agentforge::forensics {
 namespace {
@@ -29,7 +30,6 @@ using access::AccessRefusal;
 using evidence::JsonValue;
 
 constexpr std::string_view kAccess = "access";
-constexpr std::string_view kDeadlineExceeded = "call_deadline_exceeded";
 constexpr std::string_view kOtherTenant = "the request was signed for another tenant";
 
 /// What the development tool asks is for the tenant whose store it opened.
@@ -267,6 +267,11 @@ class ServedCall {
     return unrecorded(std::move(refused));
   }
 
+  /// An operation that this entry does not serve. Recorded as every refusal of a call is.
+  [[nodiscard]] AccessAnswer not_served_here() {
+    return refuse(refusal(AccessErrorCode::operation_unsupported, "this entry serves reads only"));
+  }
+
  private:
   [[nodiscard]] static AccessAnswer unrecorded(AccessRefusal refused) {
     return {.refusal = std::move(refused)};
@@ -370,8 +375,12 @@ class ServedCall {
     return {.refusal = std::move(refused), .custody_id = custody_id_of(stored.value().entry)};
   }
 
-  /// A statement of the control plane becomes a record.
+  /// A statement of the control plane becomes a record. Like a read, a statement that comes to
+  /// this point after the time limit of its call is refused, and the refusal is recorded.
   [[nodiscard]] AccessAnswer state_fact(CustodyEntry entry) {
+    if (deadline_ <= now()) {
+      return refuse(refusal(AccessErrorCode::limit_exceeded, "the call took too long"));
+    }
     const auto stored = append(std::move(entry));
     if (!stored) {
       return without_custody(stored.error());
@@ -413,6 +422,13 @@ class ServedCall {
     auto found = find(view());
     if (!found) {
       return refuse(found.error());
+    }
+    // A program that stays open looks at the files once more. What was read lies between two
+    // looks under one lock, and an attempt is recorded only for what was shown to be intact.
+    if (options_->still_intact) {
+      if (auto intact = options_->still_intact(*store_); !intact) {
+        return unrecorded(refusal_of(intact.error()));
+      }
     }
     if (deadline_ <= now()) {
       return refuse(refusal(AccessErrorCode::limit_exceeded, "the call took too long"));
@@ -484,6 +500,11 @@ class ServedCall {
     entry.details = JsonValue::object({{"scope_digest", digest.to_string()},
                                        {"case_scope", case_scope_to_json(query.case_scope)},
                                        {"resolution", std::move(resolution)}});
+    // Finding out that no other tenant has the case can take long. A registration that comes to
+    // this point after the time limit of its call is refused like a read, on record.
+    if (deadline_ <= now()) {
+      return refuse(refusal(AccessErrorCode::limit_exceeded, "the call took too long"));
+    }
     const auto stored = append(std::move(entry));
     if (!stored) {
       return without_custody(stored.error());
@@ -652,6 +673,18 @@ VaultResult<std::string> encode_access_response(const AccessContext& context,
   return VaultResult<std::string>::success(std::move(text).value());
 }
 
+namespace {
+
+/// Kind read or state in operations.json: nothing but a custody record of the read is appended.
+[[nodiscard]] bool only_reads(const access::AccessQuery& query) noexcept {
+  return std::holds_alternative<access::EvidenceListQuery>(query) ||
+         std::holds_alternative<access::EvidenceGetQuery>(query) ||
+         std::holds_alternative<access::CustodyHistoryQuery>(query) ||
+         std::holds_alternative<access::CaseScopeGetQuery>(query);
+}
+
+}  // namespace
+
 AccessAnswer EvidenceAccess::serve(const AccessCall& call) {
   const auto unavailable = [](const VaultError& error) {
     return AccessAnswer{.refusal = refusal_of(error)};
@@ -670,10 +703,18 @@ AccessAnswer EvidenceAccess::serve(const AccessCall& call) {
       return unavailable(synced.error());
     }
   }
+  if (options_.still_intact) {
+    if (auto intact = options_.still_intact(*store_); !intact) {
+      return unavailable(intact.error());
+    }
+  }
   ServedCall served(*store_, options_, call.context);
   if (served.is_replay()) {
     return served.reject(
         refusal(AccessErrorCode::request_replayed, "the attempt or its key was used before"));
+  }
+  if (options_.reads_only && !only_reads(call.query)) {
+    return served.not_served_here();
   }
   return std::visit(served, call.query);
 }
@@ -691,7 +732,9 @@ VaultResult<bool> EvidenceAccess::finish(const AccessContext& context, const Acc
     return VaultResult<bool>::failure(lock.error());
   }
   if (failure.empty() && store_->vault().sources().clock->now_utc() >= *answer.release_until) {
-    failure = kDeadlineExceeded;
+    // All of the answer was written, and only then was it too late. The caller is told to discard
+    // it, and the record must not read as if nothing had left the vault.
+    failure = kSentAfterDeadline;
   }
   const bool completed = failure.empty();
   const auto recorded = record_outcome(*store_, answer.release_position,

@@ -967,6 +967,10 @@ test("the command that makes the keys keeps what is there and shows nothing priv
   assert.ok(api.test_only);
   assert.equal(openKey(api.service_id, join(to, "api.pem")).id, api.key_id);
   assert.match(first.stdout, new RegExp("EVIDENCE_SERVICE_ID=" + api.service_id));
+  const relay = load<{ service_id: string }>(join(to, "relay.public.json"));
+  assert.notEqual(relay.service_id, api.service_id);
+  assert.match(first.stdout, new RegExp("EVIDENCE_RELAY_SERVICE_ID=" + relay.service_id));
+  assert.match(first.stdout, /^EVIDENCE_RELAY_KEY_FILE=.*relay\.pem$/m);
   const second = command("--directory", to);
   assert.equal(second.status, 0);
   assert.match(second.stdout, /Customer API: kept/);
@@ -1029,6 +1033,21 @@ test("the settings name a vault completely, on a workstation only, or not at all
   refused({ EVIDENCE_STORE: "directory" }, "EVIDENCE_STORE");
   // A server never reads a made-up vault, whatever else is set.
   refused({ NODE_ENV: "production", TEST_AUTH: undefined }, "EVIDENCE_STORE");
+  // The relay is a service of its own. The settings of the API do not make it one.
+  assert.throws(() => settings(all, "relay"), /EVIDENCE_RELAY_SERVICE_ID, EVIDENCE_RELAY_KEY_FILE/);
+  const own = {
+    ...all,
+    EVIDENCE_RELAY_SERVICE_ID: external("svc"),
+    EVIDENCE_RELAY_KEY_FILE: at,
+    // It finishes what it does before it ends, however long that is.
+    SHUTDOWN_MS: "9000",
+  };
+  assert.equal(settings(own, "relay")!.signer.service, own.EVIDENCE_RELAY_SERVICE_ID);
+  assert.equal(settings({ ...own, EVIDENCE_STORE: "none" }, "relay"), undefined);
+  assert.throws(
+    () => settings({ ...own, EVIDENCE_RELAY_KEY_FILE: join(nothing, "none.pem") }, "relay"),
+    /EVIDENCE_RELAY_KEY_FILE/,
+  );
 });
 
 test("a moment is written as the contract writes it", () => {
