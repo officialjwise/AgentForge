@@ -31,7 +31,7 @@ function Unavailable({ problem, pathname }: { problem: Problem; pathname: string
         {refused ? (
           <SignInLink returnTo={pathname}>Sign in with another account</SignInLink>
         ) : (
-          <Button variant="primary" size="lg" onClick={reloadSession}>
+          <Button variant="primary" onClick={reloadSession}>
             Try again
           </Button>
         )}

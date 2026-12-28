@@ -51,7 +51,7 @@ export function AuthMessage({
 /** A page link, not a router link: signing in leaves the console and must never be prefetched. */
 export function SignInLink({ returnTo, children }: { returnTo?: string; children: ReactNode }) {
   return (
-    <a href={signInHref(returnTo)} {...buttonProps({ variant: "primary", size: "lg" })}>
+    <a href={signInHref(returnTo)} {...buttonProps({ variant: "primary" })}>
       <LogIn size={16} aria-hidden="true" /> {children}
     </a>
   );
