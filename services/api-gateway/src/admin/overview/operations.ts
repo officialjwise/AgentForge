@@ -120,20 +120,32 @@ export const getEvidenceHealth = {
   path: "/admin/v1/evidence-health",
   summary: "See whether evidence is kept",
   description:
-    "About the working of the evidence store, never about its content. No store is connected yet, so everything that it would have to say is null. Until then the platform's own records wait here.",
+    "About the working of the evidence store, never about its content or about who asked for it. Everything that is not known is null, and without a store that is all of it. The platform's own records wait here until a store takes them.",
   duty: "evidence.health.read",
   response: named(
     "EvidenceHealth",
     record({
       checked_at: time,
-      store: record({
-        state: oneOf("not_connected", "working", "degraded", "down"),
-        // How far behind it is, in seconds.
-        ingestion_lag: nullable(count),
-        last_verified_at: nullable(time),
-        // The share of sources without a gap, in percent.
-        coverage: nullable(integer(0, 100)),
-      }),
+      store: record(
+        {
+          state: oneOf("not_connected", "working", "degraded", "down"),
+          // How far behind it is, in seconds.
+          ingestion_lag: nullable(count),
+          // When the organization that waits longest for the next full verification had its last one. Null
+          // as well when one of them had none since the store was started.
+          last_verified_at: nullable(time),
+          // The share of sources without a gap, in percent.
+          coverage: nullable(integer(0, 100)),
+          // Organizations that it has not verified lately. No evidence is read for them until it has.
+          unverified: nullable(count),
+          // Questions about evidence in the last 24 hours that failed at the store, that it was too busy
+          // for, or of which nobody knows how they ended.
+          unanswered_last_day: nullable(count),
+        },
+        // They came later, and an answer that was published once gets no further member that has to be
+        // there. This version always sends them.
+        ["unverified", "unanswered_last_day"],
+      ),
       // Ceremonies, role grants and emergency accesses that are to become evidence.
       submissions: record({
         waiting: count,

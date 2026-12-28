@@ -269,6 +269,7 @@ test("a service is as well as its own signs say", async (t) => {
 
 test("what does not exist yet has a phase and no number", async (t) => {
   const f = await office(t);
+  await f.root.query("DELETE FROM control.evidence_store_state");
   const pavel = await f.colleague(["platform_auditor"], "Pavel Auditor"),
     sunny = await f.colleague(["customer_support_agent"], "Sunny Support");
   const { services } = (await sunny.as("GET", "/admin/v1/services")).json;
@@ -303,6 +304,8 @@ test("what does not exist yet has a phase and no number", async (t) => {
     ingestion_lag: null,
     last_verified_at: null,
     coverage: null,
+    unverified: null,
+    unanswered_last_day: null,
   });
   assert.deepEqual(health.submissions, {
     waiting: Number(rows[0]!.waiting),
@@ -318,6 +321,123 @@ test("what does not exist yet has a phase and no number", async (t) => {
   assert.deepEqual([anchor.last_sequence, anchor.entries_since], [Number(head!.seq), 0]);
   await f.root.query("DELETE FROM platform.audit_anchors");
   assert.equal((await sunny.as("GET", url)).code, "auth.forbidden");
+});
+
+test("the evidence store is as well as the customer API last found it", async (t) => {
+  const f = await office(t);
+  await idle(f);
+  const pavel = await f.colleague(["platform_auditor"], "Pavel Auditor"),
+    sunny = await f.colleague(["customer_support_agent"], "Sunny Support");
+  const db = uncounted(pool(configuration(process.env))),
+    api = new Signs(db, "customer_api", quiet);
+  t.after(() => db.end());
+  await api.start();
+  const verified = new Date(Date.now() - 60 * minute);
+  // What the customer API wrote down, and how many seconds ago.
+  const found = (row: object) => {
+    const { ago, usable, listens, unverified, at } = {
+      ...{ ago: 0, usable: true, listens: true, unverified: 0, at: verified },
+      ...row,
+    };
+    return f.beyond(
+      `INSERT INTO control.evidence_store_state (vault_id,looked_at,usable,listens,unverified,verified_at)
+ VALUES ('vault-office',now()-$1*interval '1 second',$2,$3,$4,$5) ON CONFLICT (one) DO UPDATE SET
+ looked_at=excluded.looked_at,usable=$2,listens=$3,unverified=$4,verified_at=$5 RETURNING 1`,
+      [ago, usable, listens, unverified, at],
+    );
+  };
+  const [counted] = await f.beyond(
+    `SELECT count(*)::int AS n FROM control.evidence_access_outcomes WHERE finished_at>now()-interval '1 day'
+ AND (outcome='unknown' OR code='vault_busy' OR (outcome='failed' AND process_end IS NOT NULL))`,
+  );
+  // The same word in both places, with a reason unless all is well, and nothing beyond these members.
+  async function says(state: string, note: RegExp | null, numbers: [Date | null, number | null]) {
+    const { services } = (await sunny.as("GET", "/admin/v1/services")).json,
+      one = services.find((s: any) => s.key === "evidence_store");
+    assert.deepEqual([one.state, one.phase, one.queues], [state, null, []]);
+    if (note) assert.match(one.note, note);
+    else assert.equal(one.note, null);
+    const answer = (await pavel.as("GET", "/admin/v1/evidence-health")).json;
+    assert.deepEqual(answer.store, {
+      state,
+      ingestion_lag: null,
+      last_verified_at: numbers[0]?.toISOString() ?? null,
+      coverage: null,
+      unverified: numbers[1],
+      unanswered_last_day: counted!.n,
+    });
+    assert.ok(!JSON.stringify([services, answer]).includes("vault-office"));
+  }
+  await found({});
+  await says("working", null, [verified, 0]);
+  // It has two looks to miss before anybody worries.
+  await found({ ago: 140 });
+  await says("working", null, [verified, 0]);
+  await found({ ago: 160 });
+  await says("down", /Nobody has looked/, [null, null]);
+  await found({ unverified: 2 });
+  await says("degraded", /not verified every organization/, [verified, 2]);
+  await found({ unverified: 1, at: null });
+  await says("degraded", /not verified every organization/, [null, 1]);
+  await found({ listens: false });
+  await says("degraded", /does not take/, [verified, 0]);
+  await found({ usable: false, listens: false, unverified: null, at: null });
+  await says("down", /does not answer, it is not the one .+ more time than/, [null, null]);
+  // Who asks it is not there, so nobody knows how it is.
+  await found({});
+  await api.stop();
+  await says("down", /customer API is down/, [null, null]);
+  await f.root.query("DELETE FROM control.evidence_store_state");
+  await f.root.query("DELETE FROM control.processes");
+  // The administration can neither write what it shows nor look behind the number.
+  const admin = uncounted(pool(shared));
+  t.after(() => admin.end());
+  for (const statement of [
+    "INSERT INTO control.evidence_store_state (vault_id,usable,listens,unverified) VALUES ('x',true,true,0)",
+    "UPDATE control.evidence_store_state SET usable=true",
+    "DELETE FROM control.evidence_store_state",
+    "SELECT vault_id FROM control.evidence_store_state",
+    "SELECT outcome FROM control.evidence_access_outcomes",
+  ])
+    await assert.rejects(admin.query(statement), { code: "42501" }, statement);
+  // And the customer API cannot use the way around the organizations that the number takes.
+  await assert.rejects(db.query("SELECT control.unanswered_evidence_questions()"), {
+    code: "42501",
+  });
+});
+
+test("a release that runs before its migration says so, and shows the rest", async (t) => {
+  const f = await office(t);
+  const pavel = await f.colleague(["platform_auditor"], "Pavel Auditor");
+  const table = "control.evidence_store_state",
+    [last] = await f.beyond("SELECT * FROM control.migrations ORDER BY name DESC LIMIT 1");
+  await f.beyond("DELETE FROM control.migrations WHERE name=$1 RETURNING 1", [last!.name]);
+  try {
+    await f.root.query(`ALTER TABLE ${table} RENAME TO evidence_store_later`);
+    try {
+      const { status, json } = await pavel.as("GET", "/admin/v1/services");
+      assert.equal(status, 200, JSON.stringify(json));
+      const note = (key: string) => {
+        const { state, note } = json.services.find((s: any) => s.key === key);
+        return [state, note];
+      };
+      assert.deepEqual(note("database"), ["degraded", "Its tables do not fit this release."]);
+      const unsure = "Nobody can tell. The tables do not fit this release.";
+      assert.deepEqual(note("evidence_store"), ["down", unsure]);
+      const health = await pavel.as("GET", "/admin/v1/evidence-health");
+      assert.equal(health.status, 200, JSON.stringify(health.json));
+      const { state, ...rest } = health.json.store;
+      assert.equal(state, "down");
+      assert.deepEqual([...new Set(Object.values(rest))], [null]);
+    } finally {
+      await f.root.query("ALTER TABLE control.evidence_store_later RENAME TO evidence_store_state");
+    }
+  } finally {
+    await f.beyond(
+      "INSERT INTO control.migrations (name,digest,applied_at) VALUES ($1,$2,$3) RETURNING 1",
+      [last!.name, last!.digest, last!.applied_at],
+    );
+  }
 });
 
 test("no answer of the administration can carry evidence or tell where it is", () => {

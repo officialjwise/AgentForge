@@ -10,7 +10,7 @@
 | Title | Collector-side signing in ForgeSensor, W3C PROV-inspired provenance graph, deterministic timeline with partial order and clock uncertainty, offline verification CLI, controlled alteration suite, live sensor end to end in the authorized lab |
 | Status | **Planned** |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
-| Revision / date | 1.0, 2026-12-06 |
+| Revision / date | 1.0, 2026-12-06; amended 2026-12-27 (a written decision of 27 December 2026, taken under the owner's authority, recorded in coordination records not yet published): section 18 names what moved here from the Phase 3 gate |
 | Parent phase | [Phase 2: ForgeForensics foundation](02-forgeforensics.md) (also read it; it owns the phase exit gate) |
 | Prerequisites | 2B **Verified**; Phase 1 exit gate **Verified** (live sensor, 1D transport); Daniel's instruction to start 2C |
 | Estimated sessions | 2 to 3 (session 1: collector-side signing, verifier core, alteration suite; session 2: provenance graph and timeline; session 3: lab end to end, cross-platform verification, benchmarks, evidence) |
@@ -350,6 +350,7 @@ ssh -o BatchMode=yes -o ConnectTimeout=10 agentforge-lab 'pgrep -a forge- || ech
 - [ ] Verifier link check and isolation run recorded (PASS, or BLOCKED or NOT RUN with the reason); exit codes match the documentation.
 - [ ] Lab end to end on the exact commit: live events from the known synthetic workload are ingested, preserved, exported, verified (`pass`) and reconstructed in a timeline and graph that match the workload expectations; wrong-tenant and invalid-signature submissions are rejected with typed reasons; the induced gap is reported as `incomplete` with `sequence_gap_declared`.
 - [ ] The lab export verifies on the Mac with report, timeline and graph digests identical to the lab's.
+- [ ] What moved here from the [Phase 3 gate](03-identity-control-plane.md#17-phase-3-exit-gate-from-claudemd-section-11-verbatim-in-substance) works through the customer API: the case timeline (3B-F16), verification runs and reports (3B-F18), and the file of an approved export (3B-F19, DC-EVD-035 in the [register](../docs/planning/deferred-capabilities.md)). The file is made only after a different person approved it, is redacted, has a custody record and verifies offline. Until this passes, the API makes no export file.
 - [ ] Cleanup verified: no AgentForge BPF programs or links remain, no forge processes, run directory handled as Daniel decided.
 - [ ] Benchmarks recorded with methodology.
 - [ ] ADR, docs, threat model, traceability, evidence and changelog updated; PR merged with SHA recorded.
