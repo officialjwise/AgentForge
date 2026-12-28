@@ -147,7 +147,8 @@ class RecordMapper {
     }
     const auto id = text_in(*workload, "id");
     if (!id.has_value() || !record_->collector_id.has_value()) {
-      // A redaction takes the ID out and leaves how it was found: not at all, or in the map.
+      // A redaction takes the ID out and leaves whether it was found in the map. One that was found
+      // through /proc then looks like one that was not found, and counts as unresolved.
       const bool is_taken_out =
           record_->is_redacted && text_in(*workload, "resolution_method") == "static_cgroup_map";
       result_.processes.back().has_unresolved_workload = !is_taken_out;

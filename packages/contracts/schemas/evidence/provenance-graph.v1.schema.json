@@ -713,7 +713,7 @@
           }
         },
         "has_unresolved_workload": {
-          "description": "By the verified records when one of them names the process, also only as a parent. A redacted export leaves out a workload that was found, and does not count it as unresolved.",
+          "description": "By the verified records when one of them names the process, also only as a parent. In a redacted export one that was found in the map of the sensor does not count as unresolved. One that was found only through /proc does, because the record does not tell it from one that was not found.",
           "type": "boolean"
         }
       }

@@ -157,8 +157,8 @@ The author had written down what the samples should say, from ADR-0055 and the m
 |---|---|---|
 | The endpoint of a connection that failed stood in the graph and in the drawing, without any relation | A failed attempt reached nothing, as a failed file call uses nothing. Only the timeline shows it | Reading |
 | A path that was left out was called relative to the working directory | Nobody can see that of a hidden path: null | Reading |
-| In a redacted export the workload of the process was called unresolved | It had been found, and the redaction took it out. The record still says how it was looked up, so only one that was not found counts as unresolved | Reading |
-| In a redacted export the other end of a connection was called unknown | It was taken out: `remote_side_redacted` | A search for more faults of this kind, through every field that the redaction takes out |
+| In a redacted export the workload of the process was called unresolved | It had been found in the map of the sensor, and the redaction took it out. The record still says so, and it no longer counts as unresolved. One that was found only through `/proc` still does, because a redacted record does not tell it from one that was not found | Reading |
+| In a redacted export the other end of a connection was called unknown | `remote_side_redacted`: the record does not show it, and it may not show either whether the sensor knew it | A search for more faults of this kind, through every field that the redaction takes out |
 
 None of them made an unverified record count as a verified one. Each has a test on the engine and one through the whole path, from the records in a bundle to the documents. The 12 samples of this run were not kept. They are made again by the corrected program, and none is changed by hand.
 

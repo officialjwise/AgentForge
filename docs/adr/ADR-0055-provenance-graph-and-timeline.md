@@ -47,7 +47,7 @@ Other changes can still take it away:
 - A verified exec, connect or relation is completed by verified records only.
 - When a relation has records of both kinds, the verified ones alone decide its status, confidence and time.
 - Every node, and every name, exec and exit of a process, says whether a verified record states it. That a workload could not be resolved is taken from verified records alone as soon as one of them names the process, also only as a parent.
-- What a redaction took out is not called unknown or unresolved. A redacted record still says how its workload was looked up: one that was found has no node and does not count as unresolved, and one that was not found still does. A hidden path is not called a relative one, and a connection without its address has the reason `remote_side_redacted`.
+- What a redaction took out is not called unknown or unresolved where the record still tells the two apart. A workload that was found in the map of the sensor has no node in a redacted export and does not count as unresolved. One that was found only through `/proc` does count, because a redacted record does not tell it from one that was not found. A hidden path is not called a relative one. A connection without its address has the reason `remote_side_redacted` in a redacted export: the record does not show the other end, and it may not show either whether the sensor knew it.
 - In the timeline they have lanes of their own. The undecided parts are listed once for all entries and once for the verified ones.
 - They fill no gap and end no silence of a stream that has verified records.
 
@@ -96,7 +96,7 @@ A file node is a path as a program asked for it, not the file behind it. There i
 
 **No rule looks at how close in time two records are.**
 
-Failed calls, connections that were never established and events without a mapping give no edge, and no file or endpoint either. They are listed with the reason, so nothing disappears silently.
+Failed calls, connections that were never established and events without a mapping give no edge, and no file or endpoint either. They are listed with the reason, so nothing disappears silently. So is a connect whose connection another event of the same socket shows (`part_of_an_established_connection`): that event supports the relation, and the connect is not among its records.
 
 ### 3. The timeline
 

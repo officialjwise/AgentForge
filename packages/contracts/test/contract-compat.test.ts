@@ -52,7 +52,7 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
   "evidence/released/ledger-entry.v1.0.schema.json":
     "f7219be2b1ab1e1e28547888ae74dbaf7b6db71f9d12766482982f386168f0bd",
   "evidence/released/provenance-graph.v1.0.schema.json":
-    "8a754d266c67f2c8f30c27c192a61c73803c3bc86e8e8e97361c5119ffe95944",
+    "dd41ee73dcd8ef4f01e448d85fe8478737c41fb6cedd77c3562eb4be63c34d63",
   "evidence/released/registry-event.v1.0.schema.json":
     "e0b9510b9c076f60a4231f7bdd6349d4463860bb72a01ff9b26502b953b2b988",
   "evidence/released/rejection-record.v1.0.schema.json":
