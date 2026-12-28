@@ -6,7 +6,7 @@ import { Alert, Button, Dialog, TextAreaField, buttonProps } from "@agentforge/u
 import { settleApproval, type Approval, type Verdict } from "@/api/approvals";
 import type { Problem } from "@/api/problem";
 import { sessionLost } from "@/api/session";
-import { oneLine, refusal, textError } from "@/lib/approval-words";
+import { oneLine, refusal, textError, unanswered } from "@/lib/approval-words";
 import { signInHref } from "@/lib/sign-in";
 import { personName } from "./Approvals";
 import { Reference } from "./reading";
@@ -39,7 +39,9 @@ export function DecisionDialog({
   confirmFirst,
   minutes,
   open,
+  busy,
   onClose,
+  onSend,
   onDone,
   onProblem,
 }: {
@@ -50,23 +52,27 @@ export function DecisionDialog({
   /** For how many minutes a second factor counts. */
   minutes: number;
   open: boolean;
+  /** A decision is on its way. The page knows it too, because Escape can hide this dialog. */
+  busy: boolean;
   /** `stale`: the request may not be what the page shows. */
   onClose: (stale: boolean) => void;
+  onSend: () => void;
   onDone: (approval: Approval) => void;
-  /** Escape hides the dialog even while a decision is on its way. A problem brings it back. */
+  /** Refused, or no answer. The page shows a hidden dialog again. */
   onProblem: () => void;
 }) {
   const titleId = useId();
   const pathname = usePathname();
   const [text, setText] = useState("");
   const [touched, setTouched] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  // An attempt got no answer. It stays so until the request is read again.
+  const [unsure, setUnsure] = useState(false);
   const [last, setLast] = useState<{ text: string; key: string } | null>(null);
 
   const words = VERDICT[verdict];
   const asked = personName(approval.requested_by);
-  const refused = problem ? refusal(problem) : null;
+  const refused = problem ? refusal(problem, unsure) : null;
   const confirm = refused ? refused.next === "confirm" : confirmFirst;
   const error = touched ? textError(verdict, text) : undefined;
 
@@ -80,13 +86,13 @@ export function DecisionDialog({
     const said = oneLine(text);
     const key = last?.text === said ? last.key : crypto.randomUUID();
     setLast({ text: said, key });
-    setBusy(true);
+    onSend();
     setProblem(null);
     const result = await settleApproval({ id: approval.id, verdict, text: said, key });
     if (result.ok) return onDone(result.data);
     if (sessionLost(result.problem)) return;
+    if (unanswered(result.problem)) setUnsure(true);
     setProblem(result.problem);
-    setBusy(false);
     onProblem();
   }
 

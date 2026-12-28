@@ -69,11 +69,14 @@ function why(a: Approval, me: string): string {
 function Decision({
   approval: a,
   session,
+  running,
   onDecide,
   onAgain,
 }: {
   approval: Approval;
   session: StaffSession;
+  /** A decision is on its way, so no second one can start. */
+  running: boolean;
   onDecide: (verdict: Verdict) => void;
   onAgain: () => void;
 }) {
@@ -95,6 +98,7 @@ function Decision({
                 <Button
                   key={verdict}
                   variant={verdict === "approve" ? "primary" : "secondary"}
+                  pending={running}
                   onClick={() => onDecide(verdict)}
                 >
                   {VERDICT[verdict].button}
@@ -102,6 +106,7 @@ function Decision({
               ))}
             </div>
           ) : null}
+          {running ? <p role="status">Your decision is on its way…</p> : null}
           <p className="muted">Can be decided until {formatUtc(a.expires_at)}.</p>
         </PanelBody>
       </Panel>
@@ -233,6 +238,7 @@ function Request({ id, session }: { id: string; session: StaffSession }) {
   const [loaded, readAgain] = useRead(() => getApproval(id));
   const [answer, setAnswer] = useState<Approval | null>(null);
   const [opening, setOpening] = useState<Opening | null>(null);
+  const [running, setRunning] = useState(false);
 
   function again() {
     setAnswer(null);
@@ -286,18 +292,30 @@ function Request({ id, session }: { id: string; session: StaffSession }) {
           confirmFirst={opening.confirmFirst}
           minutes={Math.floor(window_seconds / 60)}
           open={opening.open}
+          busy={running}
           onClose={(stale) => (stale ? again() : show(false))}
+          onSend={() => setRunning(true)}
           onDone={(next) => {
+            setRunning(false);
             setAnswer(next);
             show(false);
           }}
-          onProblem={() => show(true)}
+          onProblem={() => {
+            setRunning(false);
+            show(true);
+          }}
         />
       ) : null}
       {answer ? <Answered approval={answer} /> : null}
       <div className="split">
         <div className="stack">
-          <Decision approval={a} session={session} onDecide={decide} onAgain={again} />
+          <Decision
+            approval={a}
+            session={session}
+            running={running}
+            onDecide={decide}
+            onAgain={again}
+          />
           {a.changes.length > 0 ? <Changes changes={a.changes} /> : null}
         </div>
         <Facts approval={a} />

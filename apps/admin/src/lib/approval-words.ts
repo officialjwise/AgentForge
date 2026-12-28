@@ -95,8 +95,26 @@ const LAPSED: Record<string, string> = {
     "What it is about has changed since somebody asked. It has to be asked for again.",
 };
 
-/** A decision that was refused or got no answer. Decided by `code` and `reason` only. */
-export function refusal(problem: Problem): Words & { next: Next } {
+/** The API may have made the decision, or may still be making it. Only its answer is missing. */
+export const unanswered = ({ status, code }: Problem) =>
+  status === 0 || status >= 500 || code === "idempotency.in_progress";
+
+/**
+ * What to say about a decision that was refused or got no answer. `unsure`: an earlier attempt got
+ * no answer. A later refusal then says nothing about that one, which may already count.
+ */
+export function refusal(problem: Problem, unsure: boolean): Words & { next: Next } {
+  if (unsure && !unanswered(problem))
+    return {
+      next: "read",
+      title: "Your first attempt is not confirmed",
+      body: "The console cannot tell whether your first attempt counts. Read the request again.",
+    };
+  return refused(problem);
+}
+
+/** Decided by `code` and `reason` only. */
+function refused(problem: Problem): Words & { next: Next } {
   const { code, reason = "", status } = problem;
   if (code === "auth.step_up_required")
     return {

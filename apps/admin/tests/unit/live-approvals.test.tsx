@@ -277,6 +277,40 @@ describe("deciding", () => {
     expect(third).not.toBe(first);
   });
 
+  it.each([
+    [429, "rate_limit.exceeded"],
+    [401, "auth.step_up_required"],
+    [403, "auth.csrf_invalid"],
+    [403, "approval.invalid"],
+    [409, "resource.conflict"],
+  ])("does not let a later %i %s speak for an attempt without an answer", async (status, code) => {
+    let first = true;
+    serve({
+      [`GET ${PATH}`]: () => json(ONE),
+      [`POST ${PATH}/approve`]: () => {
+        const answer = first
+          ? problem(502, "dependency.unavailable")
+          : problem(status, code, { reason: "target_changed" });
+        first = false;
+        return answer;
+      },
+    });
+    await openRequest();
+    await press("Approve");
+    await press("Approve", dialog());
+    await press("Send it again", dialog());
+    expect(dialog().textContent).toContain(
+      "The console cannot tell whether your first attempt counts. Read the request again.",
+    );
+    expect(dialog().textContent).not.toContain("Nothing has changed");
+    // The only way on is to read where the request stands.
+    const reads = sent.filter((s) => s.call.startsWith("GET")).length;
+    await press("Read it again", dialog());
+    await screen.findByRole("heading", { level: 1, name: ONE.title });
+    expect(sent.filter((s) => s.call.startsWith("GET"))).toHaveLength(reads + 1);
+    expect(posts()).toHaveLength(2);
+  });
+
   it("reads the request again after somebody else decided it", async () => {
     let state: Approval["state"] = "proposed";
     serve({
@@ -309,7 +343,7 @@ describe("deciding", () => {
     expect(posts()).toHaveLength(1);
   });
 
-  it("brings a hidden dialog back when the decision was refused", async () => {
+  it("lets no second decision start while a hidden one is on its way", async () => {
     let answer: (r: Response) => void = () => {};
     serve({
       [`GET ${PATH}`]: () => json(ONE),
@@ -321,17 +355,24 @@ describe("deciding", () => {
     // What Escape does in a browser.
     act(() => (dialog() as HTMLDialogElement).close());
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("Your decision is on its way…")).toBeTruthy();
+    await press("Reject");
+    await press("Approve");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(posts()).toHaveLength(1);
     await act(async () => answer(problem(403, "policy.separation_of_duties")));
     expect((await screen.findByRole("dialog")).textContent).toContain(
       "Somebody else has to decide",
     );
+    expect(dialog().textContent).toContain("Approve this request?");
+    expect(screen.queryByText("Your decision is on its way…")).toBeNull();
   });
 });
 
 describe("the words", () => {
   it("say that nothing has changed only when the API refused", () => {
     const words = (status: number, code: string) =>
-      refusal({ status, code, retryable: false, reference: "" });
+      refusal({ status, code, retryable: false, reference: "" }, false);
     for (const [status, code] of [
       [0, ""],
       [500, "internal.error"],
