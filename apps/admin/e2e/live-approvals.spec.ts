@@ -77,7 +77,7 @@ test("a request is opened from the list and approved with one request", async ({
   expect(sent).toEqual([
     {
       path: `/admin/v1/approvals/${ONE.id}/approve`,
-      key: expect.stringMatching(/^[0-9a-f-]{36}$/) as string,
+      key: expect.stringMatching(/^[0-9a-f-]{36}$/),
       csrf: "browser-test",
       body: { comment: "Agreed." },
     },
