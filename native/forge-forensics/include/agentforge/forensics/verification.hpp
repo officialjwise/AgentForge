@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -70,5 +71,39 @@ struct TenantVerification {
                                                             const std::string& tenant_id,
                                                             VerificationScope scope,
                                                             const Actor& actor);
+
+/// The same for a store that is open and verified as TenantStore::open verifies: the report
+/// describes its logs, every object is read when the scope says so, and the custody ledger records
+/// the result. The caller holds the tenant's lock, and has read what other processes wrote.
+[[nodiscard]] VaultResult<TenantVerification> verify_open_tenant(TenantStore& store,
+                                                                 VerificationScope scope,
+                                                                 const Actor& actor);
+
+/// verify_open_tenant in steps, by the same code, for a program that keeps a store open and has
+/// other work in between. The caller holds the tenant's lock when it makes this, for every step and
+/// for the end. In between it may release the lock; whenever it takes it again it first reads what
+/// other processes wrote.
+///
+/// The report describes the logs as they were at the beginning and the objects they named then.
+/// What arrives in between is left to the next verification.
+class SteppedVerification {
+ public:
+  /// The store outlives this.
+  SteppedVerification(TenantStore& store, VerificationScope scope);
+  ~SteppedVerification();
+  SteppedVerification(const SteppedVerification&) = delete;
+  SteppedVerification& operator=(const SteppedVerification&) = delete;
+  SteppedVerification(SteppedVerification&&) = delete;
+  SteppedVerification& operator=(SteppedVerification&&) = delete;
+
+  /// Reads the objects of one more batch. false: none was left.
+  [[nodiscard]] VaultResult<bool> step();
+  /// The verdict with its report and its custody record. Called once, after the last step.
+  [[nodiscard]] VaultResult<TenantVerification> finish(const Actor& actor);
+
+ private:
+  class Work;
+  std::unique_ptr<Work> work_;
+};
 
 }  // namespace agentforge::forensics

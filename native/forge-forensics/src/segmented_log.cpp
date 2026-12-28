@@ -12,6 +12,7 @@
 
 #include "agentforge/evidence/encoding.hpp"
 #include "agentforge/evidence/json.hpp"
+#include "agentforge/forensics/object_store.hpp"
 
 namespace agentforge::forensics {
 namespace {
@@ -304,6 +305,9 @@ VaultResult<void> SegmentedLog::accept_line(std::string_view line, bool ends_ope
     return VaultResult<void>::success();
   }
   const auto& stored = *line_entry;
+  if (auto kept = remember(line, segment_, size_); !kept) {
+    return kept;
+  }
   if (visitor) {
     if (auto visited = visitor(stored); !visited) {
       return visited;
@@ -447,11 +451,17 @@ VaultResult<std::vector<StoredEntry>> SegmentedLog::append(
   if (auto written = file_->append(evidence::as_bytes(text)); !written) {
     return Appended::failure(std::move(written).error());
   }
-  stopped_ = false;
   for (auto& stored : entries) {
+    const auto line =
+        std::string_view(text).substr(static_cast<std::size_t>(stored.location.offset),
+                                      static_cast<std::size_t>(stored.location.length));
     stored.location.segment = segment_;
     stored.location.offset += size_;
+    if (auto kept = remember(line, segment_, stored.location.offset); !kept) {
+      return Appended::failure(std::move(kept).error());
+    }
   }
+  stopped_ = false;
   size_ += text.size();
   head_ = head;
   return Appended::success(std::move(entries));
@@ -466,6 +476,50 @@ VaultResult<void> SegmentedLog::sync() {
   return synced;
 }
 
+VaultResult<void> SegmentedLog::remember(std::string_view line, std::uint64_t segment,
+                                         std::uint64_t offset) {
+  if (!options_.remember_lines) {
+    return VaultResult<void>::success();
+  }
+  auto hash = object_hash(evidence::as_bytes(line));
+  if (!hash) {
+    return VaultResult<void>::failure(std::move(hash).error());
+  }
+  while (first_lines_.size() < segment) {
+    first_lines_.push_back(lines_.size());
+  }
+  lines_.push_back(Line{.offset = offset, .hash = hash.value()});
+  return VaultResult<void>::success();
+}
+
+VaultResult<void> SegmentedLog::check_remembered(std::string_view line,
+                                                 const EntryLocation& location) const {
+  if (!options_.remember_lines) {
+    return VaultResult<void>::success();
+  }
+  const auto hash = object_hash(evidence::as_bytes(line));
+  if (!hash) {
+    return VaultResult<void>::failure(hash.error());
+  }
+  bool same = false;
+  if (location.segment >= 1 && location.segment <= first_lines_.size()) {
+    const auto segment = static_cast<std::size_t>(location.segment);
+    const auto begin = lines_.begin() + static_cast<std::ptrdiff_t>(first_lines_[segment - 1]);
+    const auto end = segment < first_lines_.size()
+                         ? lines_.begin() + static_cast<std::ptrdiff_t>(first_lines_[segment])
+                         : lines_.end();
+    const auto found = std::ranges::lower_bound(begin, end, location.offset, {}, &Line::offset);
+    same = found != end && found->offset == location.offset && found->hash == hash.value();
+  }
+  if (!same) {
+    found_changed_ = true;
+    return vault_fail<void>(VaultErrorCode::log_changed, options_.log_id + ": " +
+                                                             at(location.segment, location.offset) +
+                                                             ": not the line that was verified");
+  }
+  return VaultResult<void>::success();
+}
+
 VaultResult<LogEntry> SegmentedLog::read(const EntryLocation& location) const {
   auto bytes = files_->read_range(segment_path(location.segment), location.offset,
                                   static_cast<std::size_t>(location.length));
@@ -475,8 +529,41 @@ VaultResult<LogEntry> SegmentedLog::read(const EntryLocation& location) const {
   return decode_again(std::string(bytes.value().begin(), bytes.value().end()), location);
 }
 
+VaultResult<LogEntry> SegmentedLog::read_at(std::uint64_t position) const {
+  if (position == 0 || position > lines_.size()) {
+    return vault_fail<LogEntry>(
+        VaultErrorCode::invalid_argument,
+        options_.log_id + ": entry " + std::to_string(position) + " is not remembered");
+  }
+  const auto index = static_cast<std::size_t>(position - 1);
+  const auto behind = std::ranges::upper_bound(first_lines_, index);
+  const auto segment = static_cast<std::uint64_t>(behind - first_lines_.begin());
+  // A line ends where the next one of its segment begins, and the last one with its segment.
+  const bool last =
+      index + 1 == lines_.size() || (behind != first_lines_.end() && *behind == index + 1);
+  std::uint64_t end = last ? size_ : lines_[index + 1].offset;
+  if (last && segment != segment_) {
+    const auto file = files_->status(segment_path(segment));
+    if (!file) {
+      return VaultResult<LogEntry>::failure(file.error());
+    }
+    end = file.value().size;
+  }
+  const auto offset = lines_[index].offset;
+  if (end <= offset) {
+    found_changed_ = true;
+    return vault_fail<LogEntry>(
+        VaultErrorCode::log_changed,
+        options_.log_id + ": " + at(segment, offset) + ": the line is gone");
+  }
+  return read({.segment = segment, .offset = offset, .length = end - offset - 1});
+}
+
 VaultResult<LogEntry> SegmentedLog::decode_again(std::string_view line,
                                                  const EntryLocation& location) const {
+  if (auto same = check_remembered(line, location); !same) {
+    return VaultResult<LogEntry>::failure(std::move(same).error());
+  }
   auto entry = evidence::ledger::decode_entry(options_.kind, line);
   if (entry) {
     auto consistent = is_consistent(options_.kind, entry.value());

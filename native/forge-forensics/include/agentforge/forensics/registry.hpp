@@ -157,6 +157,13 @@ class Registry {
     return collector_events_;
   }
 
+  /// How long refresh() and append() wait for the registry's lock from now on, instead of what is
+  /// returned.
+  [[nodiscard]] std::chrono::milliseconds wait_for_lock_at_most(
+      std::chrono::milliseconds longest) noexcept {
+    return std::exchange(options_.lock_timeout, longest);
+  }
+
   /// Reads what another process appended since, under the registry's lock, and makes it durable.
   /// log_tail_damaged when the log now ends with a damaged line.
   [[nodiscard]] VaultResult<void> refresh();

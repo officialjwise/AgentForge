@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 
+#include "agentforge/forensics/deadline_file_system.hpp"
 #include "agentforge/forensics/ids.hpp"
 
 /// forge-evidence: the development vault's command line. Everything but main() is library code, so
@@ -35,10 +36,12 @@ enum class ToolStatus : std::uint8_t {
 [[nodiscard]] ToolStatus evidence_tool_main(std::span<const std::string_view> given,
                                             std::istream& in, std::ostream& out, std::ostream& err);
 /// The same with a given clock, random source and identifiers in place of the system's. A test
-/// uses it to let time pass inside one call.
+/// uses it to let time pass inside one call. `now` is the time that the limit of `access` is held
+/// against, the steady clock when it is empty; a test can end the limit at an exact look at a file.
 [[nodiscard]] ToolStatus evidence_tool_main(std::span<const std::string_view> given,
                                             std::istream& in, std::ostream& out, std::ostream& err,
-                                            const Sources& sources);
+                                            const Sources& sources,
+                                            const DeadlineFileSystem::Now& now = {});
 [[nodiscard]] std::string evidence_tool_usage();
 
 }  // namespace agentforge::forensics

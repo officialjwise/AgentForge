@@ -58,6 +58,7 @@ add_library(
   src/config.cpp
   src/custody.cpp
   src/custody_state.cpp
+  src/deadline_file_system.cpp
   src/directories.cpp
   src/disposition.cpp
   src/enrolling.cpp
@@ -76,6 +77,7 @@ add_library(
   src/layout.cpp
   src/ledger_anchor.cpp
   src/ledger_state.cpp
+  src/log_watch.cpp
   src/merkle_paths.cpp
   src/object_store.cpp
   src/placement.cpp
@@ -129,6 +131,7 @@ add_executable(
   tests/checkpoint_test.cpp
   tests/custody_state_test.cpp
   tests/custody_test.cpp
+  tests/deadline_file_system_test.cpp
   tests/disposition_test.cpp
   tests/envelope_builder_test.cpp
   tests/event_validator_test.cpp
@@ -137,6 +140,7 @@ add_executable(
   tests/ingestor_test.cpp
   tests/isolation_test.cpp
   tests/ledger_state_test.cpp
+  tests/log_watch_test.cpp
   tests/posix_file_system_test.cpp
   tests/recovery_test.cpp
   tests/registry_test.cpp
@@ -184,6 +188,7 @@ add_subdirectory(verifier)
 add_subdirectory(tooling)
 add_subdirectory(server)
 add_subdirectory(cli)
+add_subdirectory(access-service)
 add_subdirectory(fuzz)
 if(AGENTFORGE_BUILD_BENCHMARKS)
   add_subdirectory(bench)

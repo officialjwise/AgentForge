@@ -52,6 +52,10 @@ class TenantStore {
   [[nodiscard]] static VaultResult<std::unique_ptr<TenantStore>> open(Vault& vault,
                                                                       const std::string& tenant_id,
                                                                       RejectionLimits limits = {});
+  /// open() for a caller that holds the tenant's lock already and keeps it for what follows, so
+  /// that no other writer comes between the verification and that.
+  [[nodiscard]] static VaultResult<std::unique_ptr<TenantStore>> open_locked(
+      Vault& vault, const std::string& tenant_id, RejectionLimits limits = {});
   /// The same without the two last checks, for recovery, which repairs what they find. The caller
   /// holds the tenant's lock.
   [[nodiscard]] static VaultResult<std::unique_ptr<TenantStore>> open_unfinished(
@@ -83,6 +87,14 @@ class TenantStore {
   /// missing that a batch needs and no disposition removed. What no entry counts is remembered as
   /// orphan bytes.
   [[nodiscard]] VaultResult<void> check_objects();
+  /// What open() checks beside the entries themselves, again, for a store that stayed open: the
+  /// newest checkpoint the anchor holds now, the entries that checkpoints name in each log, what
+  /// the logs name of each other, and the objects by name and size. The caller holds the lock and
+  /// has refreshed. Needs a vault that remembers verified lines (Vault::remember_verified_lines).
+  ///
+  /// It asks for more than open() in one point: the anchor must still hold the checkpoint that the
+  /// ledger's last checkpoint entry names. anchor_invalid when it does not.
+  [[nodiscard]] VaultResult<void> check_again();
   /// A disposition, with its batch, that the custody ledger holds and the evidence ledger does not
   /// name yet: a crash came between the two.
   [[nodiscard]] std::optional<std::pair<std::string, Disposition>> pending_disposition() const;

@@ -55,6 +55,12 @@ class LedgerAnchor final : public evidence::AnchorSink {
   /// another checkpoint, or when a stored file is altered.
   [[nodiscard]] evidence::Result<evidence::AnchorReceipt> anchor(
       const evidence::SignedCheckpoint& checkpoint) override;
+  /// The same with the vault's own error, which can say what evidence::Error has no code for:
+  /// lock_timeout, when the time of a call ran out. That says nothing about the anchor.
+  [[nodiscard]] VaultResult<evidence::AnchorReceipt> store(
+      const evidence::SignedCheckpoint& checkpoint);
+  /// What anchor() makes of an error of store().
+  [[nodiscard]] static evidence::Error error_of_anchor(const VaultError& error);
 
   /// The checkpoint with the highest position, read again from the directory and checked: its form,
   /// its ledger, its name and its signature. anchor_invalid when any of them is wrong.
@@ -67,8 +73,6 @@ class LedgerAnchor final : public evidence::AnchorSink {
         directory_(options_.directory + "/" + options_.tenant_id) {}
 
   [[nodiscard]] VaultResult<std::optional<std::string>> read_text(const std::string& name) const;
-  [[nodiscard]] VaultResult<evidence::AnchorReceipt> store(
-      const evidence::SignedCheckpoint& checkpoint);
 
   VaultFileSystem* files_;
   Options options_;

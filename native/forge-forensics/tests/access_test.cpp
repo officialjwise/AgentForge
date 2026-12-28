@@ -482,7 +482,9 @@ TEST_F(AccessTest, EachReleaseGetsOneOutcome) {
   const auto in_time = ask(list());
   sources_->advance(1);
   EXPECT_FALSE(finish(late).value());
-  EXPECT_EQ(text(custody("access").back(), "outcome_code"), "call_deadline_exceeded");
+  EXPECT_EQ(text(custody("access").back(), "phase"), "release_failed");
+  EXPECT_EQ(text(custody("access").back(), "outcome_code"), "response_sent_after_deadline")
+      << "the program around this wrote all of it, so the record must not say that nothing left";
   EXPECT_TRUE(finish(in_time).value());
   EXPECT_TRUE(store().custody().state().open_releases().empty());
 }
@@ -496,10 +498,132 @@ TEST_F(AccessTest, ARefusalNeedsNoOutcome) {
   EXPECT_EQ(custody().size(), records);
 }
 
+// An entry that serves reads only: forge-accessd. What states or registers something goes to the
+// command, and here it is refused on record, before it changed anything.
+TEST_F(AccessTest, AnEntryForReadsRefusesEverythingElseOnRecord) {
+  options_.reads_only = true;
+  EXPECT_EQ(ask(list()).code(), "");
+  EXPECT_EQ(ask({.operation = "custody.history", .query = testing::history_query()}).code(), "");
+  EXPECT_EQ(ask({.operation = "case_scope.get", .query = JsonValue::object({})}).code(), "");
+  const auto served = ask(list());
+  const auto before = custody().size();
+  const auto ledger_before = store().ledger().log().head();
+
+  const auto wider = scope_of(testing::kCaseA, 2, {"src-a", "src-b"});
+  expect_refused_with(registration(wider), "operation_unsupported");
+  EXPECT_EQ(text(custody("access").back(), "phase"), "release_refused");
+  EXPECT_EQ(text(custody("access").back(), "outcome_code"), "operation_unsupported");
+  expect_refused_with({.operation = "custody.record_outcome",
+                       .query = JsonValue::object({{"target_access_id", served.context.access_id},
+                                                   {"target_attempt", 1},
+                                                   {"phase", "release_failed"},
+                                                   {"outcome_code", "caller_disconnected"},
+                                                   {"observed_at_utc", "2026-03-01T12:50:00Z"}}),
+                       .as_service = true},
+                      "operation_unsupported");
+
+  EXPECT_EQ(custody().size(), before + 2) << "the two refusals, and nothing they asked for";
+  EXPECT_EQ(store().ledger().log().head(), ledger_before);
+  // The scope of the case is the one it had.
+  EXPECT_EQ(ask(list()).code(), "");
+  // And the release that the statement named is still open: nothing was stated about it.
+  EXPECT_FALSE(store().custody().state().open_releases().empty());
+}
+
+// What a program that keeps the store open asks before anything is read: are the files still the
+// verified ones? The question is asked under the lock that the reading shares.
+TEST_F(AccessTest, WhenTheFilesAreNotTheVerifiedOnesNothingIsReadOrRecorded) {
+  int asked = 0;
+  options_.still_intact = [&asked](TenantStore& /*store*/) {
+    ++asked;
+    return VaultResult<void>::success();
+  };
+  EXPECT_EQ(ask(list()).code(), "");
+  EXPECT_EQ(asked, 2) << "before anything is read, and again before the attempt is recorded";
+  const auto before = custody().size();
+
+  options_.still_intact = [&asked](TenantStore& /*store*/) {
+    ++asked;
+    return vault_fail<void>(VaultErrorCode::log_changed, "a test");
+  };
+  const auto refused = ask(list());
+
+  EXPECT_EQ(asked, 3) << "the first look ended the call";
+  EXPECT_EQ(refused.code(), "vault_unverified");
+  EXPECT_TRUE(refused.answer.result.is_null());
+  EXPECT_FALSE(refused.answer.release_until.has_value());
+  EXPECT_EQ(custody().size(), before) << "a vault that may be damaged is not written";
+}
+
+// The files can change while the answer is read. The second look is under the same lock as the
+// first, after the reading and before the attempt goes on record.
+TEST_F(AccessTest, AChangeWhileTheAnswerIsReadIsFoundBeforeTheAttemptIsRecorded) {
+  ASSERT_EQ(ask(list()).code(), "");
+  const auto before = custody().size();
+  int asked = 0;
+  options_.still_intact = [&asked](TenantStore& /*store*/) {
+    return ++asked == 1 ? VaultResult<void>::success()
+                        : vault_fail<void>(VaultErrorCode::log_changed, "a test");
+  };
+
+  const auto refused = ask(list());
+
+  EXPECT_EQ(asked, 2);
+  EXPECT_EQ(refused.code(), "vault_unverified");
+  EXPECT_TRUE(refused.answer.result.is_null()) << "what was read does not leave";
+  EXPECT_FALSE(refused.answer.release_until.has_value());
+  EXPECT_EQ(custody().size(), before) << "no attempt was recorded";
+
+  // What does not read is asked once: nothing lies between two looks.
+  asked = 0;
+  options_.still_intact = [&asked](TenantStore& /*store*/) {
+    ++asked;
+    return VaultResult<void>::success();
+  };
+  static_cast<void>(ask({.operation = "case_scope.get", .query = JsonValue::object({})}));
+  EXPECT_EQ(asked, 1);
+}
+
 TEST_F(AccessTest, ACallThatIsTooLateReleasesNothing) {
   options_.deadline_seconds = 0;
   expect_refused_with(list(), "limit_exceeded");
   EXPECT_EQ(text(custody("access").back(), "phase"), "release_refused");
+}
+
+// The time limit holds for what does not read as well: nothing is registered or stated late.
+TEST_F(AccessTest, AStatementThatIsTooLateIsNotRecordedAsMade) {
+  const auto open = ask(list());
+  ASSERT_EQ(open.code(), "");
+  const auto registrations = custody("case_scope_registered").size();
+  const auto outcomes = store().custody().state().open_releases().size();
+  ASSERT_EQ(outcomes, 1U);
+  options_.deadline_seconds = 0;
+
+  expect_refused_with(registration(scope_of(kCaseA, 2, {"src-a", "src-b"})), "limit_exceeded");
+  EXPECT_EQ(custody("case_scope_registered").size(), registrations);
+
+  expect_refused_with(
+      {.operation = "custody.record_access",
+       .query = JsonValue::object({{"evidence_ids", texts(ids_of(1))},
+                                   {"access_kind", "cached_metadata"},
+                                   {"occurred_at_utc", "2026-03-01T12:49:59.25Z"}})},
+      "limit_exceeded");
+  EXPECT_NE(text(custody("access").back(), "phase"), "access_recorded");
+
+  expect_refused_with({.operation = "custody.record_outcome",
+                       .query = JsonValue::object({{"target_access_id", open.context.access_id},
+                                                   {"target_attempt", 1},
+                                                   {"phase", "release_failed"},
+                                                   {"outcome_code", "caller_restarted"},
+                                                   {"observed_at_utc", "2026-03-01T12:50:00Z"}}),
+                       .as_service = true},
+                      "limit_exceeded");
+  EXPECT_EQ(store().custody().state().open_releases().size(), 1U) << "the attempt has no outcome";
+
+  // In time, each of them is taken.
+  options_.deadline_seconds = kReleaseDeadlineSeconds;
+  EXPECT_EQ(ask(registration(scope_of(kCaseA, 2, {"src-a", "src-b"}))).code(), "");
+  EXPECT_EQ(custody("case_scope_registered").size(), registrations + 1);
 }
 
 TEST_F(AccessTest, AnAbandonedReleaseIsClosedAsNotKnown) {
