@@ -6,6 +6,31 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3D-4, nineteenth slice: opening, closing and changing a case
+
+- `/{org}/investigations/new` opens a case with a title, a purpose, its evidence sources and an
+  optional period. Opening one does not put a person in it, so somebody who cannot read the case
+  afterwards is told that it is open and who adds people. The menu links Investigations for those who
+  may open a case, too.
+- A case can be closed with a reason. Its scope can be changed with a reason, against the revision
+  that was read; after somebody else's change the page reads the newer scope and keeps the person's
+  own edits. A limit to single records is kept and said, since the page cannot change it yet.
+- People can be added to a case, given another role and removed. Nobody can add themselves or change
+  their own role. Removing the last lead says what follows.
+- Each control appears only when the case's own permissions allow it. Changing the scope or the
+  people asks for a second factor before anything is typed, unless one is recent.
+- Not in the app yet: choosing sources from a list, limiting a case to single records, renaming a
+  case and the history of its scope.
+
+### Phase 3D-4, eighteenth slice: old cases from a personal workspace
+
+- Investigations also lists the cases that reach back into the time when the organization was
+  somebody's personal workspace, for those the API lets read them. They are closed to everybody.
+- The person whose workspace it was can ask to open one, with a lead and a reason. An owner can ask
+  once that person has left; before, the refusal says why.
+- A security administrator who neither asked nor would lead the case can approve or reject.
+- A title is shown only when the API gives it. The page says when nobody can approve.
+
 ### Phase 2C, first parts: the offline verifier, the alteration suite and signing in the collector (2026-12-26)
 
 - `forge-evidence-verify` reads one export bundle and one trust file and says `pass`, `fail` or
