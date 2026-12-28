@@ -201,7 +201,7 @@ The other 1,633 ended earlier, because no manifest could be read; none of them w
 | Case timeline, verification runs and the file of an approved export through the customer API (3B-F16, F18, F19), which moved here from the Phase 3 gate | NOT STARTED. [Prompt 02c, section 18](../../../prompts/02c-provenance-timeline-verifier.md#18-acceptance-criteria-and-definition-of-done) makes them conditions of the Phase 2C gate |
 | Linux arm64 | NOT RUN |
 | Time and memory for large bundles (NFR-FOR-003) | NOT RUN |
-| Fuzzing of the graph, the drawing and the timeline | NOT RUN with the fuzz programs, which stop at the verdict. The review found the gap and sent 10,000 random altered bundles through this code, without a fault (section 5). A later change extends the fuzz program, before the Phase 2C gate |
+| Fuzzing of the graph, the drawing and the timeline | NOT RUN with the fuzz programs, which stop at the verdict. The review found the gap. Of its 10,000 random altered bundles, 8,367 reached this code, without a fault (section 5). A later change extends the fuzz program, before the Phase 2C gate |
 | Fuzzing of the verifier with altered bundles, for long enough to say something | NOT RUN. At least 20,000 inputs beyond the stored seeds are owed before the Phase 2C gate, with the program that also makes the graph, the drawing and the timeline. Today's program checks a bundle and nothing more. In run 3 the hosted job reached 138 inputs in its minute, 65 of them the stored seeds, and none had more than one edit; in run 4, with up to 16 edits, 186 inputs, in run 5, 243, and in run 6, 183, of which 66 are the start each time (section 7) |
 
 ## 7. Hosted runs
