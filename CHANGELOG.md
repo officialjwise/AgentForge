@@ -6,6 +6,14 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Status pages: what is accepted for development only (2026-12-28)
+
+- [One table](docs/planning/current.md#accepted-for-development-only) says for 2A, 2B, 3A, 3B, 3C and 4A
+  when each was accepted, for which commit, and what is missing. The other status pages point to it.
+  Several of them still said that 2A, 2B, 3A, 3B and 4A were not accepted.
+- The acceptance is for development with made-up data. It covers neither staging nor production, and it
+  does not pass the gate of Phase 2 or of Phase 3.
+
 ### Phase 3D-4: the customer app passes on plain addresses only
 
 - The server of `apps/web` passes on a path under `/api` only when each part of it is plain: letters,
