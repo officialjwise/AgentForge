@@ -159,6 +159,7 @@ One JSON object per line, without tokens, addresses, names or request bodies. Ev
 | `evidence.state_not_noted` | The staff cannot see how the vault is, because that could not be written down. Reading evidence goes on |
 | `evidence.statement`, `evidence.statement_open` | The vault was told that nobody knows how a release ended, or could not be told |
 | `security.evidence_scope_differs` | The vault and the API disagree about the scope of a case. The case shows no evidence until a person has looked at it. [What to do](../../docs/operations/control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees) |
+| `evidence.organization_not_enrolled` | The vault does not know the organization of a case yet. The case waits and shows no evidence. [What to do](../../docs/operations/control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees) |
 | `evidence.store_off` | The relay knows no vault, so no scope is confirmed |
 | `mail.failed`, `relay.dead_lettered` | A message or event was given up |
 | `platform.finding` | The administration's audit trail, its anchors, a copy or an account does not fit. [What to do](../../docs/operations/control-plane-operations.md#findings) |

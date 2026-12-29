@@ -30,10 +30,11 @@ const ok = (a, status = 200) => {
   assert.equal(a.status, status, JSON.stringify(a.json));
   return a.json;
 };
-const [server, own, second] = [
+const [server, own, second, late] = [
   "example-build-server",
   "example-own-machine",
   "example-second-machine",
+  "example-late-machine",
 ];
 
 test("an evidence vault that stays", async (t) => {
@@ -215,6 +216,32 @@ test("an evidence vault that stays", async (t) => {
     assert.deepEqual([confirmed - before.confirmed, sourced - before.sourced], [20, 20]);
     assert.deepEqual([bad.failed, bad.late, bad.stopped], [0, 0, 0]);
   });
+  await t.test(
+    "an organization that is added later shows its evidence without a repair",
+    async () => {
+      const later = await now.f.seeded(founder);
+      await now.f.join(later, admin, "security_admin");
+      await now.f.join(later, lead, "member");
+      const c = { who: lead, url: await open(admin, later.url, { source_ids: [late] }) };
+      await appoint(c.url);
+      // The vault does not know it yet. Its case waits and is not stopped.
+      const { failed, stopped } = now.metrics;
+      assert.equal(await now.settle(), 1);
+      assert.deepEqual([now.metrics.failed - failed, now.metrics.stopped - stopped], [1, 0]);
+      await refused(c);
+      assert.equal(await vault.add(later.tenant_id, "A later one", late), true);
+      // A relay that starts asks again at once.
+      await running();
+      now = await both();
+      await now.settle();
+      assert.deepEqual([now.metrics.stopped, now.metrics.failed, now.metrics.late], [0, 0, 0]);
+      assert.equal(await confirmed(c), true);
+      const { data } = ok(await get(c, "/evidence?limit=100"));
+      assert.equal(data.length, 60);
+      c.record = data[5].evidence_id;
+      for (const path of reads(c)) ok(await get(c, path));
+    },
+  );
 
   // What there is before the restart: the record in each way, and its whole history.
   const cases = [managed, personal],
