@@ -69,7 +69,7 @@ func script(t *testing.T, text string) exec.Spec {
 	}
 }
 
-func execute(t *testing.T, spec exec.Spec, s *seen) exec.Process {
+func execute(t *testing.T, spec exec.Spec, s exec.Observer) exec.Process {
 	t.Helper()
 	p, err := Executor{}.Start(spec, s)
 	must(t, err)

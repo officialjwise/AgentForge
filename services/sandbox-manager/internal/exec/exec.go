@@ -11,8 +11,8 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 )
 
-// DefaultGrace is how long a process has to end after a graceful cancel (4A-F10).
-const DefaultGrace = 10 * time.Second
+// DefaultGrace is how long a process has to end after a graceful cancel or its time limit (4B-F07).
+const DefaultGrace = 5 * time.Second
 
 // ErrUnknown says that a program may have run and that nobody can say how it ended.
 var ErrUnknown = errors.New("nobody can say what became of the program")

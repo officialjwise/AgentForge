@@ -358,8 +358,10 @@ func (s *supervisor) watch(w *waiting) error {
 		stop.look(now)
 		// The clock of the system can run on while this waits, so it never waits for long.
 		pause := lookEvery
-		if left := limit - now; left > 0 {
-			pause = min(pause, left)
+		for _, next := range []time.Duration{limit, stop.kill} {
+			if next > now {
+				pause = min(pause, next-now)
+			}
 		}
 		select {
 		case lost = <-ended:

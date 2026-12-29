@@ -25,7 +25,7 @@ States: `accepted`, `provisioning`, `ready`, `running`, `stopping`, `exited` (wi
 | R4 | `provisioning` | `ready` | Adapter event `prepared` | Current attempt | The attempt stays `dispatched` until the process starts |
 | R5 | `provisioning`, `ready` | `failed` | Adapter event `not_started`, or a definite refusal of the start | Current attempt | Attempt `not_started` |
 | R6 | `ready` | `running` | Adapter event `process_started` | Current attempt | Attempt `started`; `run.process.started` |
-| R7 | `provisioning`, `ready`, `running` | `stopping` | `CancelRun`, or adapter event `stopping` at the wall timeout | Caller authorized for the run, or timeout fired | Stored first, then the cancel command with its mode; grace default 10 s |
+| R7 | `provisioning`, `ready`, `running` | `stopping` | `CancelRun`, or adapter event `stopping` at the wall timeout | Caller authorized for the run, or timeout fired | Stored first, then the cancel command with its mode; grace default 5 s |
 | R8 | `running` | `exited` | Adapter event `process_exited` | Current attempt | `result` = `succeeded` (exit 0) or `failed`; attempt `finished`; `run.process.exited` |
 | R9 | `stopping` | `exited` | Adapter event `process_exited` or `not_started` | Current attempt | `result` = `cancelled`, `timed_out` or `killed`. If the process had ended by itself before the stop reached it, the result says so: `succeeded` or `failed` |
 | R10 | `provisioning`, `ready`, `running`, `stopping` | `lost` | Worker stream closed, or no heartbeat for 30 s, or the broker restarted | None | Attempt `lost` |

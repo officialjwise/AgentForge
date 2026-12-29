@@ -30,10 +30,10 @@ import (
 const Guarantee = "Trusted local execution, no isolation. Processes have every right of the user that runs the worker."
 
 const (
-	defaultTimeout = time.Hour
-	defaultOutput  = 10 << 20 // Of both outputs together.
-	maxOutput      = 64 << 20
-	streamOutput   = 16 << 20 // Of each output.
+	defaultTimeout = 10 * time.Minute // 4B-F08
+	streamOutput   = 16 << 20         // Of each output (4B-F09).
+	// maxOutput counts both outputs together, as the limit of a run does. It is also the default.
+	maxOutput = 2 * streamOutput
 )
 
 // Config starts a local backend.
@@ -179,9 +179,9 @@ func (a *Adapter) Capabilities(context.Context) (domain.CapabilityReport, error)
 			unsupported("limit.cpu_millis"), unsupported("limit.memory_bytes"), unsupported("limit.pids"),
 			unsupported("limit.disk_bytes"), unsupported("limit.open_files"),
 			{Key: "limit.output_bytes", Status: domain.Available, Enforcement: domain.Enforced, EvidenceRef: own,
-				Note: "Output above the limit is dropped and reported as truncated."},
+				Note: "Counts both outputs together, 32 MiB by default. Each output has a limit of 16 MiB of its own. A quarter of the sum is reserved for each. What exceeds a limit is dropped and reported as truncated."},
 			{Key: "limit.wall_timeout_ms", Status: domain.Available, Enforcement: domain.Enforced, EvidenceRef: own,
-				Note: reach()},
+				Note: "10 minutes by default. The sleep of the machine counts. Holds also without the worker, as long as the supervisor lives. " + reach()},
 			{Key: "network.egress_deny", Status: domain.Unsupported, Enforcement: domain.NotEnforced, Note: "The network is open."},
 			{Key: "fs.confined", Status: domain.Unsupported, Enforcement: domain.NotEnforced,
 				Note: "The file API stays in the workspace. A process does not have to."},
@@ -469,7 +469,7 @@ func (a *Adapter) run(at *attempt, req domain.StartRequest, spec domain.RunSpec,
 		Run: req.Run, Attempt: id, Folder: folder,
 		Program: program, Argv: spec.Command.Argv, Dir: filepath.Join(dir, spec.Command.WorkingDirectory),
 		Env:     environment(a.config.Path, home, temporary, spec.Command.Environment),
-		Timeout: defaultTimeout, Grace: a.config.Grace, OutputLimit: defaultOutput, StreamLimit: streamOutput,
+		Timeout: defaultTimeout, Grace: a.config.Grace, OutputLimit: maxOutput, StreamLimit: streamOutput,
 	}
 	if t := spec.Limits.WallTimeoutMS; t != nil {
 		process.Timeout = time.Duration(t.Value) * time.Millisecond
@@ -601,7 +601,7 @@ func (o *observer) finish(folder string) {
 		if err != nil {
 			continue
 		}
-		ref, err := o.a.artifacts.PutAll(o.tenant, "application/octet-stream", io.LimitReader(file, maxOutput))
+		ref, err := o.a.artifacts.PutAll(o.tenant, "application/octet-stream", io.LimitReader(file, streamOutput))
 		file.Close()
 		if err == nil && ref.Size > 0 {
 			o.add(domain.AttemptEvent{Kind: domain.ArtifactCreated, Artifact: &ref, Artifacts: "process." + stream})
