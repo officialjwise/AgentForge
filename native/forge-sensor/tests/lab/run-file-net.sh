@@ -511,7 +511,10 @@ if [[ "$mode" == "file-net-capacity" ]]; then
   measures="$run_dir/capacity-measures.json"
   python3 -I "$here/capacity-measures.py" figures --run-dir "$run_dir" \
     --configuration "$configuration" >"$measures" || log "the step's measures could not be computed"
-  isolation='.control.events_from_control_cgroup == 0 and .control.events_outside_workload_cgroup == 0'
+  # A control that never started has no cgroup: then no event outside the workload's is all there is to
+  # show, and the record says that the control is incomplete. One in the workload's own cgroup fails.
+  isolation='.control | .events_outside_workload_cgroup == 0 and
+    (.events_from_control_cgroup == 0 or (.cgroup_id == null and .exit != null and .exit != 0))'
   # The pretty stream has no cgroup IDs to check.
   [[ "$format" == pretty ]] && isolation=true
   set +e

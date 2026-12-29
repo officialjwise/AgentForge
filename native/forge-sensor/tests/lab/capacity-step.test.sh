@@ -7,8 +7,9 @@
 # reaches capacity-step.json, and that a fault of a measure is seen. It measures nothing.
 # Portable: bash 3.2 or later, jq and python3. Run: bash native/forge-sensor/tests/lab/capacity-step.test.sh
 #
-# Scenarios: 1 a good I1 step; 2 a good I2 step; 3 an event of the control's cgroup fails the step;
-# 4 a slow control, a missing time file and a missing reading leave an incomplete record.
+# Scenarios: 1 a good I1 step; 2 a good I2 step; 3 an event of the control's or of any other cgroup,
+# and a control in the workload's cgroup, fail the step; 4 a slow control, one that never starts, a
+# missing time file and a missing reading leave an incomplete record.
 set -euo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -64,6 +65,10 @@ while [[ "$1" != -- ]]; do
   shift
 done
 shift
+case "$STEP_RULE:$unit" in
+  control_refused*:*-control) echo "Failed to start transient scope unit" >&2; exit 1 ;;
+  control_same_cgroup*:*-control) unit="${unit%-control}" ;;
+esac
 mkdir -p "$STEP_WORK/cgroup/$unit.scope"
 echo "0::/$unit.scope" >"$STEP_WORK/proc/self/cgroup"
 exec "$@"
@@ -137,6 +142,7 @@ if program == "af_lab_workload":
             time.sleep(0.02)
         done = 20 if rule == "control_slow" else 30
         print(json.dumps(fixture.control_record(start, clock(), operations=done)))
+        sys.exit(3 if rule == "control_same_cgroup_failed" else 0)
     else:
         time.sleep(0.2)
         print(json.dumps(fixture.load_record(start, clock())))
@@ -155,6 +161,8 @@ elif program == "forge_sensor_smoke":
     events = fixture.events(cgroup)
     if rule == "control_event":
         events[7]["cgroup_id"] = key(run_dir / "control.pre", "cgroup_id")
+    if rule in ("other_event", "control_refused_event"):
+        events[7]["cgroup_id"] = "1"
     if configuration == "I1":
         pathlib.Path(option("--events-out")).write_text(fixture.json_lines(events))
     else:
@@ -245,12 +253,32 @@ check "I1: an event of the control's cgroup fails the step" \
 step I2 control_event
 check "I2: an event of the control's cgroup fails the step" \
   '.exit == 1 and .step.control.events_from_control_cgroup == 1' "$record"
+for configuration in I1 I2; do
+  step "$configuration" other_event
+  check "$configuration: an event of a third cgroup fails the step" \
+    '.exit == 1 and .step.control.events_from_control_cgroup == 0
+     and .step.control.events_outside_workload_cgroup == 1' "$record"
+done
+for rule in control_same_cgroup:0 control_same_cgroup_failed:3; do
+  step I1 "${rule%:*}"
+  check "a control in the workload's own cgroup fails the step (its exit: ${rule#*:})" \
+    ".exit == 1 and .step.control.cgroup_id != null and .step.control.events_from_control_cgroup == null
+     and .step.control.events_outside_workload_cgroup == 0 and .step.control.exit == ${rule#*:}" "$record"
+done
+step I1 control_refused_event
+check "a control that never starts does not excuse an event outside the workload's cgroup" \
+  '.exit == 1 and .step.control.cgroup_id == null
+   and .step.control.events_outside_workload_cgroup == 1' "$record"
 ledger_end 3
 
 ledger_begin 4
 step I1 control_slow
 check "a control with two thirds of its pairs: the harness passes, the repetition is invalid" \
   '.exit == 0 and .reasons == ["control_incomplete"]' "$record"
+step I1 control_refused
+check "a control that never starts: the harness passes, the repetition is invalid" \
+  '.exit == 0 and .reasons == ["control_incomplete"] and .step.control.cgroup_id == null
+   and .step.control.events_outside_workload_cgroup == 0' "$record"
 step I2 no_times
 check "no delivery times: invalid" '.exit == 0 and .reasons == ["latency_incomplete"]' "$record"
 step I1 no_reading
