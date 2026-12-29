@@ -57,13 +57,17 @@ function Answered({ approval }: { approval: Approval }) {
   );
 }
 
+/** The decisions of the API's answer that this console knows. A newer API may offer more. */
+const offered = (a: Approval) => a.can.filter((verdict) => Object.hasOwn(VERDICT, verdict));
+
 function why(a: Approval, me: string): string {
   if (a.requested_by.staff_id === me)
     return "You asked for this, so somebody else has to decide it.";
   if (a.subject?.staff_id === me) return "This is about you, so somebody else has to decide it.";
-  return a.can.length > 0
+  if (a.can.length === 0) return "Your roles do not let you decide this request.";
+  return offered(a).length > 0
     ? "Look at the change and the reason first."
-    : "Your roles do not let you decide this request.";
+    : "This console does not know the decision that the administration API offers here.";
 }
 
 function Decision({
@@ -92,9 +96,9 @@ function Decision({
                 : "Nobody else could approve it, so it is held back."}
             </Alert>
           ) : null}
-          {a.can.length > 0 ? (
+          {offered(a).length > 0 ? (
             <div className="actions">
-              {a.can.map((verdict) => (
+              {offered(a).map((verdict) => (
                 <Button
                   key={verdict}
                   variant={verdict === "approve" ? "primary" : "secondary"}

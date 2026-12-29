@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Approval } from "@/api/approvals";
 import { resetSession } from "@/api/session";
+import { VERDICT } from "@/components/live/DecisionDialog";
 import { LiveConsole } from "@/components/live/LiveConsole";
 import { outcome, refusal, textError } from "@/lib/approval-words";
 import { approval, json, problem, SESSION, staffMe } from "./live-answers";
@@ -148,6 +149,24 @@ describe("one request", () => {
       expect(names).toEqual(can.map((c) => words[c]));
       view.unmount();
     }
+  });
+
+  it("leaves out a decision that this console does not know", async () => {
+    const newer = "postpone" as Approval["can"][number];
+    serve({ [`GET ${PATH}`]: () => json(approval({ can: ["reject", newer] })) });
+    await openRequest();
+    const main = within(screen.getByRole("main"));
+    expect(main.getAllByRole("button").map((b) => b.textContent)).toEqual(["Reject"]);
+  });
+
+  it("does not blame the roles when it knows no decision that is offered", async () => {
+    const newer = "postpone" as Approval["can"][number];
+    serve({ [`GET ${PATH}`]: () => json(approval({ can: [newer] })) });
+    await openRequest();
+    const main = within(screen.getByRole("main"));
+    expect(main.queryAllByRole("button")).toEqual([]);
+    expect(main.getByText(/does not know the decision/)).toBeTruthy();
+    expect(main.queryByText(/Your roles do not let you/)).toBeNull();
   });
 
   it("asks nothing for an address that no request can have", async () => {
@@ -391,6 +410,13 @@ describe("the words", () => {
     for (const state of states)
       expect(outcome({ state } as Approval).body, state).not.toContain("has been made");
     expect(outcome({ state: "executed" }).body).toContain("has been made");
+  });
+
+  it("do not call every unfinished change failed, nor promise that approving finishes it", () => {
+    const { body } = outcome({ state: "approved" });
+    expect(body).toContain("A second invitation can wait for some hours");
+    expect(body).toContain("If another change stays like this, its last step failed");
+    expect(VERDICT.approve.effect).toContain("finishes a few changes afterwards");
   });
 
   it("count a text as the API does", () => {

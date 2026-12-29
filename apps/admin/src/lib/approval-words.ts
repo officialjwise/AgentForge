@@ -51,7 +51,7 @@ export function outcome(a: Pick<Approval, "state">): Words & { tone: "success" |
       return {
         tone: "info",
         title: "Approved, but not finished",
-        body: "The last step happens at the sign-in service, usually within seconds. Read the request again to see whether it is done. If it stays like this, the step failed and the same can be asked for again.",
+        body: "The last step happens at the sign-in service, usually within seconds. A second invitation can wait for some hours, until the first one is over. Read the request again to see whether it is done. If another change stays like this, its last step failed, and the same can be asked for again.",
       };
     case "rejected":
       return { tone: "success", title: "Rejected", body: "Nothing was changed." };

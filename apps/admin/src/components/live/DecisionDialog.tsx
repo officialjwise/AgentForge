@@ -15,7 +15,7 @@ export const VERDICT: Record<Verdict, { button: string; title: string; effect: s
   approve: {
     button: "Approve",
     title: "Approve this request?",
-    effect: "The change is made at once, or not at all.",
+    effect: "The change is made right away. The sign-in service finishes a few changes afterwards.",
   },
   reject: {
     button: "Reject",
