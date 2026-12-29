@@ -126,7 +126,7 @@ function refused(problem: Problem): Words & { next: Next } {
     return {
       next: "read",
       title: "Somebody signed in again in this browser",
-      body: "Nothing has changed. Read the request again, then decide.",
+      body: "Nothing has changed. Read the request again. The console then also checks who is signed in.",
     };
   if (code === "idempotency.in_progress")
     return {

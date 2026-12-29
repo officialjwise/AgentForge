@@ -61,6 +61,13 @@ function Answered({ approval }: { approval: Approval }) {
 const offered = (a: Approval) => a.can.filter((verdict) => Object.hasOwn(VERDICT, verdict));
 
 function why(a: Approval, me: string): string {
+  // The API offers nothing to anybody then, but closes the request only a little later.
+  if (a.can.length === 0 && Date.parse(a.expires_at) <= Date.now())
+    return "The time to decide it is over.";
+  if (a.state === "cooling_off" && a.requested_by.staff_id === me)
+    return a.can.includes("cancel")
+      ? "You asked for this alone. You can withdraw it until it happens."
+      : "You asked for this alone.";
   if (a.requested_by.staff_id === me)
     return "You asked for this, so somebody else has to decide it.";
   if (a.subject?.staff_id === me) return "This is about you, so somebody else has to decide it.";

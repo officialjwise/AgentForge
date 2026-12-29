@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { Alert, Button, Dialog, TextAreaField, buttonProps } from "@agentforge/ui/react";
 import { settleApproval, type Approval, type Verdict } from "@/api/approvals";
 import type { Problem } from "@/api/problem";
-import { sessionLost } from "@/api/session";
+import { reloadSession, sessionLost } from "@/api/session";
 import { oneLine, refusal, textError, unanswered } from "@/lib/approval-words";
 import { signInHref } from "@/lib/sign-in";
 import { personName } from "./Approvals";
@@ -77,6 +77,9 @@ export function DecisionDialog({
   const error = touched ? textError(verdict, text) : undefined;
 
   function close() {
+    // Somebody signed in again, perhaps somebody else. The whole page then belongs to the former
+    // session: only a new check gives the person, the roles and the token that counts.
+    if (!busy && problem?.code === "auth.csrf_invalid") return reloadSession();
     onClose(!busy && (refused?.next === "read" || refused?.next === "send"));
   }
 

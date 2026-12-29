@@ -169,6 +169,41 @@ describe("one request", () => {
     expect(main.queryByText(/Your roles do not let you/)).toBeNull();
   });
 
+  it("does not say that somebody else decides what one person does alone", async () => {
+    const own = { requested_by: { staff_id: SESSION.staff.id, name: SESSION.staff.name } };
+    const held = approval({
+      ...own,
+      class: "B",
+      mode: "single_operator",
+      state: "cooling_off",
+      held_until: "2026-12-29T09:00:00Z",
+      can: ["cancel"],
+    });
+    serve({ [`GET ${PATH}`]: () => json(held) });
+    await openRequest();
+    const main = screen.getByRole("main");
+    expect(main.textContent).toContain("You asked for this alone. You can withdraw it until");
+    expect(main.textContent).not.toContain("somebody else has to decide");
+  });
+
+  it("does not blame the roles when the time to decide is over", async () => {
+    const fromNow = (ms: number) => new Date(Date.now() + ms).toISOString();
+    at.pathname = `/approvals/${ONE.id}`;
+    for (const [expires_at, said, unsaid] of [
+      [fromNow(-30_000), "The time to decide it is over.", "Your roles do not let you"],
+      [fromNow(60_000), "Your roles do not let you", "The time to decide it is over."],
+    ] as const) {
+      resetSession();
+      serve({ [`GET ${PATH}`]: () => json(approval({ can: [], expires_at })) });
+      const view = render(<LiveConsole />);
+      await screen.findByRole("heading", { level: 1, name: ONE.title });
+      const text = screen.getByRole("main").textContent;
+      expect(text).toContain(said);
+      expect(text).not.toContain(unsaid);
+      view.unmount();
+    }
+  });
+
   it("asks nothing for an address that no request can have", async () => {
     serve({});
     await open("/approvals/APR-1051");
@@ -328,6 +363,54 @@ describe("deciding", () => {
     await screen.findByRole("heading", { level: 1, name: ONE.title });
     expect(sent.filter((s) => s.call.startsWith("GET"))).toHaveLength(reads + 1);
     expect(posts()).toHaveLength(2);
+  });
+
+  it.each([
+    ["at once", 0],
+    ["after an attempt without an answer", 1],
+  ])("checks who is signed in after a sign-in elsewhere, %s", async (_, unanswered) => {
+    let other = false;
+    let tries = 0;
+    const somebody = { id: `stf_${"4".repeat(26)}`, name: "Fourth Person" };
+    const own = { requested_by: { staff_id: SESSION.staff.id, name: SESSION.staff.name } };
+    serve({
+      "GET /admin/v1/auth/session": () =>
+        json(
+          other
+            ? { ...SESSION, staff: { ...SESSION.staff, ...somebody }, csrf_token: "token-2" }
+            : SESSION,
+        ),
+      "GET /admin/v1/me": () => json({ ...staffMe("platform_owner"), ...(other ? somebody : {}) }),
+      [`GET ${PATH}`]: () =>
+        json(approval({ ...own, can: other ? ["approve", "reject"] : ["cancel"] })),
+      [`POST ${PATH}/cancel`]: () => {
+        if (tries++ < unanswered) return problem(502, "dependency.unavailable");
+        other = true;
+        return problem(403, "auth.csrf_invalid");
+      },
+      [`POST ${PATH}/approve`]: () => json(approval({ ...own, state: "executed", can: [] })),
+    });
+    await openRequest();
+    expect(screen.getByRole("main").textContent).toContain("You asked for this");
+    await press("Withdraw");
+    await press("Withdraw", dialog());
+    if (unanswered) await press("Send it again", dialog());
+    const before = posts().length;
+    await press("Read it again", dialog());
+
+    // The new person, their view of the request, and nothing sent by itself.
+    await screen.findByRole("heading", { level: 1, name: ONE.title });
+    expect(document.body.textContent).toContain("Fourth Person");
+    expect(screen.getByRole("main").textContent).not.toContain("You asked for this");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(posts()).toHaveLength(before);
+    expect(posts().every((p) => p.csrf === "token-1")).toBe(true);
+
+    await press("Approve");
+    await press("Approve", dialog());
+    expect(posts()).toHaveLength(before + 1);
+    expect(posts().at(-1)).toMatchObject({ call: `POST ${PATH}/approve`, csrf: "token-2" });
+    expect(screen.getByText("The change has been made.")).toBeTruthy();
   });
 
   it("reads the request again after somebody else decided it", async () => {

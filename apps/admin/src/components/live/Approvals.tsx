@@ -93,7 +93,7 @@ export function Approvals() {
     <div className="stack">
       <PageTitle
         title="Approvals"
-        lede="Changes that somebody has asked for and somebody else decides. Nobody approves their own request."
+        lede="Changes that somebody has asked for. Usually somebody else decides. While one person runs the platform alone, some of them happen after a waiting time instead."
       />
       <Panel aria-labelledby="approvals-list" className="panel-flush">
         <h2 id="approvals-list" className="af-sr-only">
