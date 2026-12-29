@@ -36,7 +36,7 @@ cat >"$lab/run-file-net.sh" <<'STEP'
 # sampler is killed), broken (no JSON), and
 # rate, seconds, ring or config (the record is of another repetition), control, latency or measures
 # (incomplete) and old (a record without these members). SHIM_RUNS is where the run directories go.
-# With SHIM_PASSWORD the first call asks for a password as sudo does.
+# SHIM_STEP_S is how long a step takes. With SHIM_PASSWORD the first call asks for a password as sudo does.
 [[ -t 0 ]] || { echo "run-file-net: refusing: needs an interactive terminal for sudo (use ssh -t)" >&2; exit 2; }
 configuration=I1
 rate=0
@@ -64,6 +64,12 @@ if [[ -n "${SHIM_PASSWORD:-}" && "$n" -eq 1 ]]; then
 fi
 run_dir="${SHIM_RUNS:-$SHIM_WORK/runs}/$n"
 mkdir -p "$run_dir"
+for name in summary.json events.ndjson health.ndjson lifecycle.ndjson latency.ndjson; do
+  echo "stand-in" >"$run_dir/$name"
+done
+now() { python3 -c 'import datetime; print(datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%S.%f000Z"))' 2>/dev/null; }
+from="$(now)"
+[[ -z "${SHIM_STEP_S:-}" ]] || sleep "$SHIM_STEP_S"
 echo "[harness] run directory: $run_dir"
 rule="$(awk -v n="$n" '$1 == n {print $2}' "$SHIM_WORK/rules")"
 [[ "$rule" != fail ]] || exit 1
@@ -85,9 +91,9 @@ case "$rule" in
   config) change='.configuration = (if .configuration == "I1" then "I2" else "I1" end)' ;;
   *) change=. ;;
 esac
-jq -c --argjson rate "$rate" --argjson seconds "$seconds" --argjson ring "$ring" \
+jq -c --arg from "$from" --arg to "$(now)" --argjson rate "$rate" --argjson seconds "$seconds" --argjson ring "$ring" \
   "(.requested_rate_per_second = \$rate | .requested_seconds = \$seconds | .ring_bytes = \$ring | .workload_target_opens = \$rate * 10
-  | .offered_opens = \$rate * 10) | $change" "$SHIM_WORK/fixtures/$configuration.json" >"$run_dir/capacity-step.json"
+  | .offered_opens = \$rate * 10 | .window = {cpu_start: {utc: \$from}, drain_end: {utc: \$to}, cpu_end: {utc: \$to}}) | $change" "$SHIM_WORK/fixtures/$configuration.json" >"$run_dir/capacity-step.json"
 echo "[harness] done $n"
 STEP
 cat >"$work/bin/uname" <<'STUB'

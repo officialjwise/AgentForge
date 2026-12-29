@@ -99,11 +99,6 @@ with open(name, "x") as file:
     json.dump({"label": label, "verdict": "FAIL" if label in faults else "PASS"}, file)
 sys.exit(1 if label in faults else 0)
 '''
-FINAL = '''import json, os, sys
-a = dict(zip(sys.argv[1::2], sys.argv[2::2]))
-json.dump({"pilot": json.load(open(a["--series"] + "/pilot.json"))["status"],
-           "transfer": json.load(open(a["--mac"] + "/transfer.json"))["mac"]["verified"]}, open(a["--out"], "w"))
-'''
 JUDGE = '''import json, os, sys
 records, classified, ring, commit = sys.argv[1:]
 assert json.load(open(classified))["class"] and os.path.exists(records + "/capacity-step.json")
@@ -150,10 +145,9 @@ class Bench(unittest.TestCase):
         shutil.copy(HERE / "pilot-burst.sh", tools)
         (self.root / "judge.py").write_text(JUDGE)
         for name in ("pilot-start.py", "pilot-records.py", "toolchain-record.py", "run-pilot.sh",
-                     "capacity-pilot-lib.sh", "capacity-classify.jq"):
+                     "capacity-pilot-lib.sh", "capacity-classify.jq", "pilot-final.py"):
             shutil.copy(HERE / name, self.mac / "tools")
         (self.mac / "tools" / "clock-guard.py").write_text(CLOCK)
-        (self.mac / "tools" / "pilot-final.py").write_text(FINAL)
         self.state = {"battery": BATTERY, "heat": HEAT, "kernel": KERNEL, "settings": " lowpowermode         0\n",
                       "log": log_line(90, "Using Batt") + log_line(45, "Using AC"), "ioreg": "",
                       "vm": 'VMState="running"\n', "names": "launchd\nnode\nVBoxHeadless\n",
@@ -409,6 +403,7 @@ class Quiet(Bench):
 
 class Rehearsal(Bench):
     def test_whole_way(self):
+        self.environment["SHIM_STEP_S"] = "0.7"
         code, screen = self.run_start("rehearsal")
         self.assertEqual(code, 0, screen[-3000:])
         out = self.out()
@@ -440,7 +435,17 @@ class Rehearsal(Bench):
         self.assertTrue(transfer["mac"]["verified"])
         self.assertEqual(transfer["lab"]["manifest_sha256"], transfer["mac"]["manifest_sha256"])
         self.assertEqual(len(transfer["lab"]["directories"]), 1 + 12 + 2)
-        self.assertEqual(self.read("pilot-final.json"), {"pilot": "complete", "transfer": True})
+        final = self.read("pilot-final.json")
+        self.assertEqual((final["purpose"], final["status"], len(final["rows"]), final["usable"]),
+                         ("rehearsal", "complete", 12, False))
+        met = {rule["rule"]: rule["met"] for rule in final["acceptance"]}
+        for text in ("the series is complete", "every start condition held", "every repetition passed the clock guard",
+                     "every repetition's raw record", "every repetition passed the harness", "the programs did not"):
+            self.assertEqual([value for rule, value in met.items() if rule.startswith(text)], [True], text)
+        # What the Mac's sampler wrote is what the final record reads: nothing of it is unknown or missing.
+        self.assertEqual([reason for row in final["rows"] for reason in row["host_limited_reasons"]
+                          if reason.get("host") != "lab"], [])
+        self.assertEqual(final["host_samples"]["guest_steal"] is not None, sys.platform == "linux")
         self.assertEqual(self.read("toolchain-verdict.json")["unchanged"], True)
         listed = {}
         for line in (out / "MANIFEST-mac.sha256").read_text().splitlines():
@@ -471,7 +476,8 @@ class AfterFaults(Bench):
         (self.mac / "clock-faults").write_text("2-judge")
         code, _ = self.run_start("rehearsal")
         self.assertEqual(code, 1)
-        self.assertEqual(self.read("pilot-final.json"), {"pilot": "stopped_clock_guard", "transfer": True})
+        self.assertEqual(self.read("pilot-final.json")["status"], "stopped_clock_guard")
+        self.assertTrue(self.read("transfer.json")["mac"]["verified"])
         self.assertEqual((self.read("state.json")["series_exit"], len(self.read("state.json")["also"])), (1, 1))
 
     def test_bursts(self):
@@ -494,7 +500,7 @@ class AfterFaults(Bench):
         code, screen = self.run_start("rehearsal")
         self.assertEqual(code, 1)
         self.assertEqual(screen.count("no answer: no snapshot after repetition 2"), 2)
-        self.assertEqual(self.read("pilot-final.json")["pilot"], "stopped_clock_guard")
+        self.assertEqual(self.read("pilot-final.json")["status"], "stopped_clock_guard")
 
     def test_copy_faults_and_finish(self):
         self.config["lab_checks"] = []
@@ -526,7 +532,9 @@ fi'''))
         code, _ = self.run_start("rehearsal")
         self.assertEqual(code, 1)
         self.assertEqual((self.read("state.json")["series_exit"], self.read("state.json")["ssh_exit"]), (None, 255))
-        self.assertEqual(self.read("pilot-final.json"), {"pilot": "interrupted", "transfer": True})
+        final = self.read("pilot-final.json")
+        self.assertEqual((final["status"], len(final["rows"]), final["unfinished"]["number"]), ("interrupted", 2, 3))
+        self.assertTrue(self.read("transfer.json")["mac"]["verified"])
 
 
 class Records(unittest.TestCase):

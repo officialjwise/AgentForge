@@ -241,7 +241,29 @@ check "I2: a fresh collector and receiver, beside the delivery's own counts" \
   '.step.delivery | (.collector_certificate_sha256 | length) == 64 and .receiver_recovered_entries == 0
    and .first_sequence == "1" and .receiver_events == "100" and .drained == true' "$record"
 digest="$(jq -r .step.delivery.collector_certificate_sha256 "$record")"
+cp -- "$record" "$work/first.json"
 step I2 ""
+# The final record of a series (pilot-final.py) reads this step's fields by their names.
+python3 -I - "$here/pilot-final.py" "$work/first.json" "$record" >"$work/final-row.json" <<'FINAL'
+import importlib.util
+import json
+import sys
+
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("pilot_final", sys.argv[1])
+final = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(final)
+steps = [json.load(open(path))["step"] for path in sys.argv[2:]]
+row = final.row_record({**steps[1], "result": "valid", "classification": {}}, [], [])
+row["window_read"] = [reason for reason in row["host_limited_reasons"] if reason["what"] == "window"] == []
+row["not_fresh"] = final.not_fresh(steps)
+json.dump(row, sys.stdout)
+FINAL
+check "I2: the final record finds every figure of a step" \
+  '.window_read and .throughput_per_second > 0 and .loader_cpu_ns != null and .receiver_cpu_ns != null
+   and .control_share == 1 and .latency.send_to_ack.p50 == 2000000 and .latency.append_to_ack.p95 != null
+   and .queue_high_watermark != null and .time_at_capacity_ms != null and (.losses | length) > 15
+   and .not_fresh == ["stream nonce"]' "$work/final-row.json"
 check "I2: another step has another certificate" \
   "(.step.delivery.collector_certificate_sha256 | length == 64 and . != \"$digest\")" "$record"
 ledger_end 2
