@@ -72,7 +72,8 @@ cp -R "${1#agentforge-lab:}" "$last" || exit 1
 LAB_STUBS = {
     "hostname": 'cat "$SHIM_LAB/facts/hostname"',
     "systemctl": 'cat "$SHIM_LAB/facts/updates"',
-    "pgrep": 'cat "$SHIM_LAB/facts/packages"',
+    "pgrep": '''[ "$*" = "-a -x apt|apt-get|dpkg|unattended-upgr" ] || exit 2
+grep . "$SHIM_LAB/facts/packages"''',
     "cat": '''[ "$1" = /proc/sys/kernel/random/boot_id ] && exec /bin/cat "$SHIM_LAB/facts/boot_id"
 exec /bin/cat "$@"''',
     "awk": '''for last; do :; done
@@ -81,7 +82,11 @@ exec /usr/bin/awk "$@"''',
     "uname": 'case "$1" in -s) echo Linux ;; -m) cat "$SHIM_LAB/facts/architecture" ;; *) cat "$SHIM_LAB/facts/kernel" ;; esac',
     "df": 'echo Avail; cat "$SHIM_LAB/facts/free"',
 }
-FACTS = {"hostname": "agentforge-lab", "updates": "inactive\ninactive", "packages": "0", "boot_id": "b-1",
+# As pgrep -a shows them in the lab (2026-12-29): the first waits for the shutdown and updates nothing.
+WAITING = ("668 /usr/bin/python3 /usr/share/unattended-upgrades/unattended-upgrade-shutdown "
+           "--wait-for-signal")
+UPGRADE = "701 /usr/bin/python3 /usr/bin/unattended-upgrade"
+FACTS = {"hostname": "agentforge-lab", "updates": "inactive\ninactive", "packages": WAITING, "boot_id": "b-1",
          "swap": "0", "architecture": "aarch64", "kernel": "6.8.0-155-generic", "free": str(12 << 30)}
 CLOCK = '''import json, os, sys
 arguments = sys.argv[1:]
@@ -212,7 +217,12 @@ class Readings(unittest.TestCase):
     def test_listed_programs(self):
         listed = start.listed_programs
         self.assertEqual(listed(["launchd", "node", "VBoxHeadless", "Clang", "ldap"], ["node server.js"]), [])
-        for name in sorted(start.LISTED):
+        # The list of the pre-registration, written out: a name that is lost from the program must fail.
+        names = ["com.docker.backend", "Docker Desktop", "Google Chrome", "Safari", "firefox", "WhatsApp", "clang",
+                 "clang++", "clang-tidy", "cc1plus", "ld", "ninja", "cmake", "ctest"]
+        self.assertEqual(start.LISTED, set(names))
+        self.assertEqual(start.LISTED_NODE, {"vitest", "vitest.mjs", "tsc", "playwright", "next"})
+        for name in names:
             self.assertEqual(listed([name], []), [name])
         self.assertEqual(listed(["VBoxHeadless", "VBoxHeadless"], []), ["a second VBoxHeadless"])
         for command, name in (("node /x/.bin/tsc -p .", "tsc"), ("node /x/vitest.mjs run", "vitest.mjs"),
@@ -282,7 +292,10 @@ class Conditions(Bench):
             ("lab", "free", str(11 * gib - 1), ["lab_free_gib"]),
             ("lab", "swap", "1024", ["lab_swap_kib"]),
             ("lab", "updates", "inactive\nactive", ["lab_updates"]),
-            ("lab", "packages", "1", ["lab_package_programs"]),
+            ("lab", "packages", UPGRADE, ["lab_package_programs"]),
+            ("lab", "packages", f"{WAITING}\n{UPGRADE}", ["lab_package_programs"]),
+            ("lab", "packages", "702 apt-get install x", ["lab_package_programs"]),
+            ("lab", "packages", "703 /usr/bin/dpkg --configure -a", ["lab_package_programs"]),
             ("lab", "extra", "1", ["lab_check_extra-check.sh"]),
         ]
         for host, name, text, expected in faults:
@@ -340,6 +353,37 @@ class Quiet(Bench):
         self.assertNotIn("password", screen)
         self.assertFalse((self.lab / "count").exists())
 
+    def test_no_package_program(self):
+        # No unattended-upgrades at all: pgrep finds nothing and ends with 1.
+        (self.lab / "facts" / "packages").write_text("")
+        self.assertEqual(self.run_start("check")[0], 0)
+        stub = self.lab / "bin" / "pgrep"
+        stub.write_text("#!/bin/sh\nexit 3\n")
+        self.assertEqual(self.run_start("check")[0], 3)
+
+    def test_old_sample(self):
+        # The sampler gives samples for 100 s and then ends: the time starts anew and never fills.
+        ticks = iter(range(0, 100_000))
+        sample = {"listed_programs": [], "pressure_level": 1, "power": "AC", "low_power_mode": 0,
+                  "heat_warning": False, "cpu_others_percent": 1.0}
+
+        class Last:
+            count = 0
+
+            def __get__(self, instance, owner=None):
+                Last.count = min(Last.count + 1, 100)
+                return samples[Last.count]
+        samples = [{**sample, "utc": str(number)} for number in range(101)]
+        sampler = type("Sampler", (), {"last": Last()})()
+        conditions = start.Conditions(self.root / "c.json", "pilot", COMMIT)
+        real = start.time
+        start.time = type("Time", (), {"sleep": staticmethod(lambda _: None), "monotonic": staticmethod(lambda: next(ticks))})
+        try:
+            self.assertFalse(start.wait_quiet(sampler, conditions))
+        finally:
+            start.time = real
+        self.assertEqual([entry["reasons"] for entry in conditions.record["quiet"]["not_quiet_samples"]], [["no sample"]])
+
     def test_starts_anew(self):
         times = iter(range(0, 1000))
         sampler = type("Sampler", (), {"count": 0})()
@@ -376,7 +420,10 @@ class Rehearsal(Bench):
         self.assertEqual(len(calls), 13)
         self.assertEqual((state["series_exit"], state["ssh_exit"], len(state["also"])), (0, 0, 2))
         self.assertEqual(state["also"][0], str(runs / "1"))
-        self.assertEqual((out / "burst-4194304-judge.txt").read_text(), f"go\njudged 4194304 {COMMIT}\n")
+        judge = hashlib.sha256((self.root / "judge.py").read_bytes()).hexdigest()
+        self.assertEqual((out / "burst-4194304-judge.txt").read_text(), f"go\njudge script {judge}\njudged 4194304 {COMMIT}\n")
+        self.assertIn({"value": f"script {judge}", "name": "burst_judge"},
+                      [{"value": entry["value"], "name": entry["name"]} for entry in self.read("conditions.json")["checks"]])
         self.assertTrue((out / "lab" / "1" / "burst-judge.txt").exists())
         series = json.loads((out / "lab" / os.path.basename(state["series"]) / "pilot.json").read_text())
         self.assertEqual((series["purpose"], series["status"], series["rounds"], series["seconds_per_repetition"]),

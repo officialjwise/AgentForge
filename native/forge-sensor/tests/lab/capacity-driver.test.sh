@@ -106,6 +106,11 @@ expect_eq "unreadable record: the repetition has its row" \
 drive "1 replace" "" "${short[@]}"
 expect_eq "a program replaced during the series is seen" "$(get '[.programs_unchanged, .status] | @csv')" 'false,"complete"'
 echo linux/af_lab_workload >"$build/native/forge-sensor/linux/af_lab_workload"
+drive "1 nosampler" "" "${short[@]}"
+expect_eq "a host sampler that was killed is started again, once" \
+  "$(get .status):$(grep -c 'starting it again' "$log")" complete:1
+expect_eq "a host sampler that was killed: samples up to the end" \
+  "$(jq -s --slurpfile starts "$dir/starts.ndjson" '.[-1].utc[0:19] >= $starts[-1].started_utc[0:19]' "$dir/host-lab.ndjson")" true
 ledger_end 2
 
 ledger_begin 3

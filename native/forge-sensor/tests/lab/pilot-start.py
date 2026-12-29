@@ -56,6 +56,7 @@ QUIET_LIMIT_S = 5400
 CLOCK_TIMEOUT_S = 120
 SUMMARY_WAIT_S = 60
 SAMPLE_S = 10
+SAMPLE_GAP_S = 20
 OTHER_CPU_LIMIT = 200.0
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", LAB]
 
@@ -216,10 +217,13 @@ class MacSampler(threading.Thread):
         due = time.monotonic()
         while True:
             due += SAMPLE_S
-            if self.stopping.wait(max(0.0, due - time.monotonic())):
+            last = self.stopping.wait(max(0.0, due - time.monotonic()))
+            try:
                 self.sample()
+            except Exception as error:  # pylint: disable=broad-except # one lost sample, not all later ones
+                say(f"no sample of the Mac: {error}")
+            if last:
                 return
-            self.sample()
 
     def stop(self):
         self.stopping.set()
@@ -289,7 +293,10 @@ echo "boot_id=$(cat /proc/sys/kernel/random/boot_id)"
 echo "free_bytes=$(df -B1 --output=avail / | tail -n 1 | tr -d ' ')"
 echo "swap_kib=$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo)"
 echo "updates=$(systemctl is-active apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service | sort -u | tr '\n' ' ' | sed 's/ $//')"
-echo "package_programs=$(pgrep -c -x 'apt|apt-get|dpkg|unattended-upgr')"
+# unattended-upgrade-shutdown waits for the shutdown all the time and updates nothing; its short name is
+# the same as that of a real run.
+running="$(pgrep -a -x 'apt|apt-get|dpkg|unattended-upgr')"; [ $? -le 1 ] || running="pgrep failed"
+echo "package_programs=$(printf '%s' "$running" | grep -v -E '^[0-9]+ (/usr/bin/)?python3 /usr/share/unattended-upgrades/unattended-upgrade-shutdown --wait-for-signal$' | tr '\n' ';')"
 cd "$checkout" && echo "commit=$(git rev-parse HEAD)" && echo "changed_files=$(git status --porcelain | wc -l | tr -d ' ')"
 echo "plan=$(bash native/forge-sensor/tests/lab/run-pilot.sh --plan | sha256sum | cut -d ' ' -f 1)"
 cd "$build/native/forge-sensor" && sha256sum linux/forge_sensor_smoke linux/af_lab_workload forge_sensor_lab_check receiver/forge-sensor-test-receiver receiver/forge-sensor-receiver-export tls/forge-dev-pki | sed 's/^/digest=/'
@@ -361,7 +368,8 @@ def check_conditions(config, out, conditions):
           free is not None and free >= LAB_FREE_GIB * GIB)
     check("lab_swap_kib", facts.get("swap_kib"), "0", facts.get("swap_kib") == "0")
     check("lab_updates", facts.get("updates"), "inactive", facts.get("updates") == "inactive")
-    check("lab_package_programs", facts.get("package_programs"), "0", facts.get("package_programs") == "0")
+    packages = facts.get("package_programs")
+    check("lab_package_programs", "none" if packages == "" else packages, "none", packages == "")
     check("lab_commit", facts.get("commit"), config["commit"], facts.get("commit") == config["commit"])
     check("lab_changed_files", facts.get("changed_files"), "0", facts.get("changed_files") == "0")
     plan = hashlib.sha256(output("bash", str(HERE / "run-pilot.sh"), "--plan").encode()).hexdigest()
@@ -382,6 +390,8 @@ def check_conditions(config, out, conditions):
             except subprocess.TimeoutExpired:
                 code = None
         check(f"lab_check_{name}", f"exit {code}, script {sha256(path)}", "exit 0", code == 0)
+    if conditions.record["purpose"] == "rehearsal":
+        check("burst_judge", f"script {sha256(config['burst_judge'])}", "recorded", True)
     code = clock_tool("snapshot", "--out", str(out / "clock-start.json"))
     check("clock_snapshot", f"exit {code}", "exit 0", code == 0)
 
@@ -398,7 +408,7 @@ def clock_tool(*arguments):
 def wait_quiet(sampler, conditions):
     """Until QUIET_S in a row were quiet; False when that did not happen within QUIET_LIMIT_S."""
     say(f"waiting for {QUIET_S // 60} quiet minutes in a row. Nothing to do for you; please leave the Mac alone.")
-    begin = since = time.monotonic()
+    begin = since = seen_at = time.monotonic()
     started, restarts, seen = now(), [], None
     said = begin
     while True:
@@ -406,7 +416,7 @@ def wait_quiet(sampler, conditions):
         sample = sampler.last
         at = time.monotonic()
         if sample is not None and sample is not seen:
-            seen = sample
+            seen, seen_at = sample, at
             reasons = not_quiet(sample)
             if reasons:
                 if since is not None:
@@ -416,6 +426,10 @@ def wait_quiet(sampler, conditions):
             elif since is None:
                 since, started = at, sample["utc"]
                 say("quiet again; the time starts anew")
+        elif since is not None and at - seen_at > SAMPLE_GAP_S:
+            say(f"not quiet: no sample for {SAMPLE_GAP_S} s")
+            since = None
+            restarts.append({"utc": now(), "reasons": ["no sample"]})
         done = since is not None and at - since >= QUIET_S and seen is not None
         if done or at - begin >= QUIET_LIMIT_S:
             conditions.record["quiet"] = {"from": started if done else None, "to": now(), "ok": done,
@@ -477,7 +491,7 @@ class Answers(threading.Thread):
                                ring, self.config["commit"]], capture_output=True, text=True, timeout=120,
                               check=False, stdin=subprocess.DEVNULL)
         decision = {0: "go", 10: "next"}.get(done.returncode, "stop")
-        text = f"{decision}\n{done.stdout}{done.stderr}"
+        text = f"{decision}\njudge script {sha256(self.config['burst_judge'])}\n{done.stdout}{done.stderr}"
         (self.out / f"burst-{ring}-judge.txt").write_text(text, encoding="utf-8")
         say(f"burst with a ring of {ring} bytes: {decision}")
         put_in_lab(text, target)

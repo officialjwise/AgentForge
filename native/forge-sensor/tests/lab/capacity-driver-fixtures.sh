@@ -32,7 +32,8 @@ done
 cat >"$lab/run-file-net.sh" <<'STEP'
 #!/usr/bin/env bash
 # Stand-in for run-file-net.sh. The file rules in SHIM_WORK has lines "<call number> <rule>": fail, pacing,
-# class, nocounts, hang (never ends by itself), replace (a program changes), broken (no JSON), and
+# class, nocounts, hang (never ends by itself), replace (a program changes), nosampler (the host
+# sampler is killed), broken (no JSON), and
 # rate, seconds, ring or config (the record is of another repetition), control, latency or measures
 # (incomplete) and old (a record without these members). SHIM_RUNS is where the run directories go.
 # With SHIM_PASSWORD the first call asks for a password as sudo does.
@@ -72,6 +73,7 @@ case "$rule" in
   nocounts) change='del(.workload_elapsed_ns)' ;;
   hang) echo "[harness] hanging in $n"; sleep 60; exit 1 ;;
   replace) echo "another program" >"$build/native/forge-sensor/linux/af_lab_workload"; change=. ;;
+  nosampler) pkill -KILL -f "pilot-records.py sample --out-dir $HOME/"; change=. ;;
   broken) echo '{"schema": ' >"$run_dir/capacity-step.json"; exit 0 ;;
   rate) change='.requested_rate_per_second = 777' ;;
   seconds) change='.requested_seconds += 1' ;;

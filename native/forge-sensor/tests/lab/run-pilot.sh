@@ -195,6 +195,12 @@ set +e
 pilot_status=interrupted
 summary_written=0
 samplers=()
+sampler=""
+start_sampler() {
+  python3 -I "$here/pilot-records.py" sample --out-dir "$pilot_dir" </dev/null >/dev/null 2>>"$pilot_dir/sampler.err" &
+  sampler=$!
+  samplers+=("$sampler")
+}
 stop_samplers() {
   [[ ${#samplers[@]} -gt 0 ]] || return 0
   kill -TERM "${samplers[@]}" 2>/dev/null
@@ -242,6 +248,11 @@ capacity_pilot_disk_ok() {
     stop_reason="free space ${free_bytes:-unknown} bytes is below $min_free_bytes"
     log "$stop_reason; stopping before the next repetition"
     return 1
+  fi
+  # A sampler that ended costs the repetitions it missed (host_limited), not the rest of the series.
+  if ! kill -0 "$sampler" 2>/dev/null; then
+    log "the host sampler had ended; starting it again"
+    start_sampler
   fi
 }
 
@@ -355,8 +366,7 @@ capacity_pilot_step() {
 }
 
 log "pilot directory: $pilot_dir"
-python3 -I "$here/pilot-records.py" sample --out-dir "$pilot_dir" </dev/null >/dev/null 2>"$pilot_dir/sampler.err" &
-samplers+=($!)
+start_sampler
 if command -v vmstat >/dev/null; then
   vmstat -n -t 10 </dev/null >"$pilot_dir/vmstat.txt" 2>&1 &
   samplers+=($!)
