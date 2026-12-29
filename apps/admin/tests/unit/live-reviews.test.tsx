@@ -254,7 +254,7 @@ describe("reviewing", () => {
     await fill("follow_up");
     expect(within(dialog()).getByRole("textbox", { name: "What remains to be done" })).toBeTruthy();
     await record();
-    expect(screen.getByRole("main").textContent).toContain("It starts nothing by itself");
+    expect(screen.getByRole("main").textContent).toContain("it starts nothing by itself");
   });
 
   it("asks for the second factor with a way back to the reviews", async () => {
@@ -380,6 +380,60 @@ describe("reviewing", () => {
     );
     expect(screen.queryByText("Your review is on its way…")).toBeNull();
   });
+
+  describe("while the view changes", () => {
+    /** Sends a review, closes its dialog as Escape does, and goes to the other view and back. */
+    async function leaveAndReturn(answer: () => Response, back = true) {
+      let arrive: () => void = () => {};
+      serve({
+        [LIST]: () => page([ONE, TWO]),
+        [COMPLETE]: () => new Promise<Response>((resolve) => (arrive = () => resolve(answer()))),
+      });
+      at.search = "";
+      let view!: ReturnType<typeof render>;
+      await act(async () => {
+        view = render(<LiveConsole />);
+      });
+      await screen.findByRole("button", { name: START });
+      await fill();
+      await record();
+      act(() => (dialog() as HTMLDialogElement).close());
+      for (const search of back ? ["view=completed", "view=open"] : ["view=completed"]) {
+        at.search = search;
+        await act(async () => view.rerender(<LiveConsole />));
+        await screen.findByText("Make a setting stricter");
+        expect(screen.getByText("Your review is on its way…")).toBeTruthy();
+      }
+      return () => act(async () => arrive());
+    }
+
+    it("still says that no confirmation arrived, and lets no second review start", async () => {
+      const arrive = await leaveAndReturn(() => problem(502, "dependency.unavailable"));
+      for (const button of within(screen.getByRole("main")).getAllByRole("button", {
+        name: /^Review/,
+      }))
+        await act(async () => {
+          fireEvent.click(button);
+        });
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(posts()).toHaveLength(1);
+      await arrive();
+      expect(within(dialog()).getByText("No confirmation arrived")).toBeTruthy();
+      expect(posts()).toHaveLength(1);
+      // The same review again is the same one for the API.
+      await press("Send it again", dialog());
+      expect(posts()[1]!.key).toBe(posts()[0]!.key);
+    });
+
+    it("still says what was recorded, in the other view too", async () => {
+      const arrive = await leaveAndReturn(() => json(review(DONE)), false);
+      await arrive();
+      const answer = screen.getByText("Reviewed: Suspend a member of staff");
+      expect(document.activeElement?.contains(answer)).toBe(true);
+      expect(screen.queryByText("Your review is on its way…")).toBeNull();
+      expect(posts()).toHaveLength(1);
+    });
+  });
 });
 
 describe("the words", () => {
@@ -398,7 +452,9 @@ describe("the words", () => {
   it("show what this console does not know as the API wrote it", () => {
     expect(actionWords("staff.new_thing")).toBe("staff new thing");
     expect(kindWords("new_kind")).toBe("new kind");
-    expect(reviewed({ result: "later" as Review["result"] }).title).toBe("Answered");
+    expect(
+      reviewed({ action: "staff.suspend", result: "later" as Review["result"] }).body,
+    ).toContain("does not know");
   });
 
   it("count a note as the API does", () => {

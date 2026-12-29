@@ -66,19 +66,25 @@ export const resultWords = (
     ? RESULT[result as ReviewResult]
     : { label: result.replace(/_/g, " "), tone: "neutral" };
 
-/** What the API's answer to a review means. */
+/** What the API's answer to a review means. It names what was reviewed: the page may show others. */
 export const reviewed = ({
+  action,
   result,
-}: Pick<Review, "result">): Words & { tone: "success" | "info" } =>
-  result === "in_order"
-    ? { tone: "success", title: "Reviewed", body: "It is recorded as in order." }
-    : result === "follow_up"
-      ? {
-          tone: "info",
-          title: "Reviewed, and something remains to be done",
-          body: "Your note is recorded. It starts nothing by itself: somebody has to do what it says.",
-        }
-      : { tone: "info", title: "Answered", body: "The API recorded no result that is known here." };
+}: Pick<Review, "action" | "result">): Words & { tone: "success" | "info" } => {
+  const title = `Reviewed: ${actionWords(action)}`;
+  if (result === "in_order") return { tone: "success", title, body: "It is recorded as in order." };
+  if (result === "follow_up")
+    return {
+      tone: "info",
+      title,
+      body: "Something remains to be done. Your note is recorded, but it starts nothing by itself: somebody has to do what it says.",
+    };
+  return {
+    tone: "info",
+    title,
+    body: "The API recorded a result that this console does not know.",
+  };
+};
 
 export function noteError(note: string): string | undefined {
   const length = lengthOf(note);

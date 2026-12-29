@@ -100,7 +100,6 @@ function Row({
   own,
   sending,
   waiting,
-  answered,
   onReview,
 }: {
   review: Review;
@@ -110,18 +109,11 @@ function Row({
   sending: boolean;
   /** Another review is on its way, so none can start here. */
   waiting: boolean;
-  /** Reviewed on this page just now. */
-  answered: boolean;
   onReview: () => void;
 }) {
   const result = r.result ? resultWords(r.result) : null;
   return (
     <li>
-      {answered ? (
-        <div className="live-pad">
-          <Answered {...reviewed(r)} />
-        </div>
-      ) : null}
       <div className="row-link row-wrap">
         <div className="row-main">
           <p className="row-title">{actionWords(r.action)}</p>
@@ -179,19 +171,21 @@ interface Opening {
 
 function ReviewList({
   view,
-  session,
-  onStale,
+  me,
+  answers,
+  running,
+  onReview,
 }: {
   view: ReviewView;
-  session: StaffSession;
-  /** Things may not be as the list shows them, so it has to be read from the start. */
-  onStale: () => void;
+  /** The staff ID of the person who is signed in. */
+  me: string;
+  /** What the API answered to the reviews of this page. The list is not read again for it. */
+  answers: Record<string, Review>;
+  /** The ID of the review that is on its way. */
+  running: string | null;
+  onReview: (review: Review) => void;
 }) {
   const { rows, busy, problem, more, again } = usePages((cursor) => listReviews(view, cursor));
-  // What the API answered to the reviews of this page. The list is not read again for it.
-  const [answers, setAnswers] = useState<Record<string, Review>>({});
-  const [opening, setOpening] = useState<Opening | null>(null);
-  const [running, setRunning] = useState(false);
   const nothing = rows.length === 0;
   if (nothing && busy) return <Loading what="reviews" />;
   if (nothing && problem)
@@ -202,54 +196,17 @@ function ReviewList({
         {VIEWS[view].empty}
       </EmptyState>
     );
-  const { fresh_until: fresh, window_seconds } = session.step_up;
-  const show = (open: boolean) => setOpening((now) => now && { ...now, open });
-  const start = (review: Review) =>
-    setOpening({
-      count: (opening?.count ?? 0) + 1,
-      review,
-      confirmFirst: !fresh || Date.parse(fresh) <= Date.now(),
-      open: true,
-    });
   return (
     <>
-      {/* Before the answer: a dialog has to be closed before anything outside it can take the focus. */}
-      {opening ? (
-        <ReviewDialog
-          key={opening.count}
-          review={opening.review}
-          confirmFirst={opening.confirmFirst}
-          minutes={Math.floor(window_seconds / 60)}
-          open={opening.open}
-          busy={running}
-          onClose={(stale) => (stale ? onStale() : show(false))}
-          onSend={() => setRunning(true)}
-          onDone={(next) => {
-            setRunning(false);
-            setAnswers((before) => ({ ...before, [opening.review.id]: next }));
-            show(false);
-          }}
-          onProblem={() => {
-            setRunning(false);
-            show(true);
-          }}
-        />
-      ) : null}
-      {running ? (
-        <p role="status" className="live-pad">
-          Your review is on its way…
-        </p>
-      ) : null}
       <ul className="row-list">
         {rows.map((r) => (
           <Row
             key={r.id}
             review={answers[r.id] ?? r}
-            own={r.actor?.staff_id === session.staff.id}
-            sending={running && opening?.review.id === r.id}
-            waiting={running && opening?.review.id !== r.id}
-            answered={Object.hasOwn(answers, r.id)}
-            onReview={() => start(r)}
+            own={r.actor?.staff_id === me}
+            sending={running === r.id}
+            waiting={running !== null && running !== r.id}
+            onReview={() => onReview(r)}
           />
         ))}
       </ul>
@@ -266,12 +223,32 @@ function ReviewList({
   );
 }
 
-/** What was done at once or by one person alone, for somebody else to look at afterwards. */
+/**
+ * What was done at once or by one person alone, for somebody else to look at afterwards.
+ *
+ * The dialog and what is on its way belong to the page, not to one view: somebody can close the
+ * dialog and change the view before the answer arrives.
+ */
 export function Reviews({ session }: { session: StaffSession }) {
   const router = useRouter();
   const wanted = useSearchParams().get("view");
   const view = REVIEW_VIEWS.find((v) => v === wanted) ?? "open";
   const [reading, setReading] = useState(0);
+  const [answers, setAnswers] = useState<Record<string, Review>>({});
+  const [answer, setAnswer] = useState<Review | null>(null);
+  const [opening, setOpening] = useState<Opening | null>(null);
+  const [running, setRunning] = useState(false);
+  const { fresh_until: fresh, window_seconds } = session.step_up;
+  const show = (open: boolean) => setOpening((now) => now && { ...now, open });
+  function start(review: Review) {
+    setAnswer(null);
+    setOpening({
+      count: (opening?.count ?? 0) + 1,
+      review,
+      confirmFirst: !fresh || Date.parse(fresh) <= Date.now(),
+      open: true,
+    });
+  }
   return (
     <div className="stack">
       <PageTitle
@@ -283,6 +260,35 @@ export function Reviews({ session }: { session: StaffSession }) {
         }
         lede="Some things happen at once, or one person does them alone. Somebody else looks at them here afterwards."
       />
+      {/* Before the answer: a dialog has to be closed before anything outside it can take the focus. */}
+      {opening ? (
+        <ReviewDialog
+          key={opening.count}
+          review={opening.review}
+          confirmFirst={opening.confirmFirst}
+          minutes={Math.floor(window_seconds / 60)}
+          open={opening.open}
+          busy={running}
+          onClose={(stale) => {
+            show(false);
+            // Things may not be as the list shows them, so it is read from the start.
+            if (stale) setReading((n) => n + 1);
+          }}
+          onSend={() => setRunning(true)}
+          onDone={(next) => {
+            setRunning(false);
+            setAnswers((before) => ({ ...before, [opening.review.id]: next }));
+            setAnswer(next);
+            show(false);
+          }}
+          onProblem={() => {
+            setRunning(false);
+            show(true);
+          }}
+        />
+      ) : null}
+      {running ? <p role="status">Your review is on its way…</p> : null}
+      {answer ? <Answered key={answer.id} {...reviewed(answer)} /> : null}
       <Panel aria-labelledby="reviews-list" className="panel-flush">
         <h2 id="reviews-list" className="af-sr-only">
           Reviews, newest first
@@ -298,8 +304,10 @@ export function Reviews({ session }: { session: StaffSession }) {
           <ReviewList
             key={`${view} ${reading}`}
             view={view}
-            session={session}
-            onStale={() => setReading((n) => n + 1)}
+            me={session.staff.id}
+            answers={answers}
+            running={running && opening ? opening.review.id : null}
+            onReview={start}
           />
         </TabPanel>
       </Panel>
