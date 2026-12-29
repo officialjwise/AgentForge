@@ -45,12 +45,17 @@ jq -c --slurpfile i2 "$work/fixtures/I2.json" '. + ($i2[0] | {requested_seconds,
   >"$work/fixtures/I1.json"
 cat >"$lab/run-file-net.sh" <<'STEP'
 #!/usr/bin/env bash
-# Stand-in for run-file-net.sh. STUB_RULES has lines "<call number> <fail|pacing|class|nocounts>".
+# Stand-in for run-file-net.sh. STUB_RULES has lines "<call number> <rule>": fail, pacing,
+# class, nocounts, hang (never ends by itself), replace (a program changes), broken (no JSON), and
+# rate, seconds, ring or config (the record is of another repetition).
 [[ -t 0 ]] || { echo "run-file-net: refusing: needs an interactive terminal for sudo (use ssh -t)" >&2; exit 2; }
 configuration=I1
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --rate) rate="$2"; shift 2 ;;
+    --seconds) seconds="$2"; shift 2 ;;
+    --ring-bytes) ring="$2"; shift 2 ;;
+    --build-dir) build="$2"; shift 2 ;;
     --delivery) configuration=I2; shift ;;
     *) shift 2 ;;
   esac
@@ -67,9 +72,17 @@ case "$rule" in
   pacing) change='.offered_opens -= 100' ;;
   class) change='.sensor_counters.reconciliation.pipeline = false' ;;
   nocounts) change='del(.workload_elapsed_ns)' ;;
+  hang) echo "[harness] hanging in $n"; sleep 60; exit 1 ;;
+  replace) echo "another program" >"$build/native/forge-sensor/linux/af_lab_workload"; change=. ;;
+  broken) echo '{"schema": ' >"$run_dir/capacity-step.json"; exit 0 ;;
+  rate) change='.requested_rate_per_second = 777' ;;
+  seconds) change='.requested_seconds += 1' ;;
+  ring) change='.ring_bytes = 262144' ;;
+  config) change='.configuration = (if .configuration == "I1" then "I2" else "I1" end)' ;;
   *) change=. ;;
 esac
-jq -c --argjson rate "$rate" "(.requested_rate_per_second = \$rate | .workload_target_opens = \$rate * 10
+jq -c --argjson rate "$rate" --argjson seconds "$seconds" --argjson ring "$ring" \
+  "(.requested_rate_per_second = \$rate | .requested_seconds = \$seconds | .ring_bytes = \$ring | .workload_target_opens = \$rate * 10
   | .offered_opens = \$rate * 10) | $change" "$STUB_WORK/fixtures/$configuration.json" >"$run_dir/capacity-step.json"
 echo "[harness] done $n"
 STEP
@@ -149,6 +162,7 @@ expect_eq "whole plan: free space before every repetition" "$(get '[.rows[].free
 expect_eq "whole plan: a clock verdict for each run directory" \
   "$(get '[.rows[] | .clock_guard.verdict == "pass" and .clock_guard.after.run_dir == .run_dir and .clock_guard.after.number == .number and .clock_guard.before.phase == "before"] | [all, length] | @csv')" "true,30"
 expect_eq "whole plan: programs by digest, unchanged" "$(get '[.programs_unchanged, (.programs_start | length), (.programs_start == .programs_end)] | @csv')" "true,6,true"
+expect_eq "whole plan: 30 starts, none unfinished" "$(wc -l <"$dir/starts.ndjson" | tr -d ' '):$(get .unfinished)" 30:null
 expect_eq "whole plan: no invalid reason" "$(get '[.rows[].invalid_reasons[]] | length')" 0
 ledger_end 1
 
@@ -160,6 +174,15 @@ expect_eq "failed step: status" "$(get .status)" stopped_failed
 expect_eq "failed step: reason" "$(get .stop_reason)" "repetition 2: the step ended with exit 1"
 expect_eq "failed step: rows" "$(get '[.rows[] | .result, .step_exit] | @csv')" '"valid",0,"failed",1'
 expect_eq "failed step: row says why" "$(get '.rows[1].invalid_reasons | @csv')" '"step_failed"'
+drive "2 broken" "" "${short[@]}"
+expect_eq "unreadable record: exit, status" "$rc:$(get .status)" "1:stopped_failed"
+expect_eq "unreadable record: reason" "$(get .stop_reason)" "repetition 2: the step's record is not readable"
+expect_eq "unreadable record: the repetition has its row" \
+  "$(get '.rows[1] | [.number, .rate, .configuration, .result, .step_exit, .invalid_reasons[]] | @csv')" \
+  '2,1000,"I2","failed",0,"record_unreadable"'
+drive "1 replace" "" "${short[@]}"
+expect_eq "a program replaced during the series is seen" "$(get '[.programs_unchanged, .status] | @csv')" 'false,"complete"'
+echo linux/af_lab_workload >"$build/native/forge-sensor/linux/af_lab_workload"
 ledger_end 2
 
 ledger_begin 3
@@ -210,16 +233,30 @@ drive "1 class
 2 nocounts" "" "${short[@]}"
 expect_eq "class and missing counts are named, not pacing" "$(get '[.rows[] | select(.result == "invalid") | .invalid_reasons | join("+")] | @csv')" '"class_invalid","pacing_unknown"'
 expect_eq "each is repeated once" "$(get '[.rows[] | .round] | @csv')" '"1","1","extra","extra"'
+for what in rate seconds ring config; do
+  drive "2 $what" "" "${short[@]}"
+  expect_eq "a record of another $what: invalid, named" \
+    "$(get '.rows[1] | [.rate, .configuration, .result, (.invalid_reasons | index("record_mismatch") != null)] | @csv')" \
+    '1000,"I2","invalid",true'
+  expect_eq "a record of another $what: not counted as valid, nor as pacing" \
+    "$(get '.cells[1] | [.configuration, .valid, .invalid, .invalid_pacing_only] | @csv')" '"I2",1,1,0'
+done
+drive "1 class
+2 nocounts" "" "${short[@]}"
 expect_eq "neither counts as pacing" "$(get '[.cells[].invalid_pacing_only] | add')" 0
 ledger_end 5
 
 ledger_begin 6
 # 6. The connection is lost during the series: the summary says interrupted, the rows are kept.
-kill_at="[harness] done 1"
-drive "" "" "${short[@]}"
+kill_at="[harness] hanging in 2"
+drive "2 hang" "" "${short[@]}"
 kill_at=""
 expect_eq "hang-up: status" "$(get .status)" interrupted
 expect_eq "hang-up: reason" "$(get .stop_reason)" "signal HUP"
+expect_eq "hang-up: the finished repetition is kept" "$(get '[.rows[] | .number, .result] | @csv')" '1,"valid"'
+expect_eq "hang-up: the repetition cut off is named" \
+  "$(get '.unfinished | [.number, .round, .rate, .configuration] | @csv')" '2,"1",1000,"I2"'
+expect_eq "hang-up: when it started" "$(get '.unfinished.started_utc | test("^20[0-9-]{8}T[0-9:]{8}Z$")')" true
 expect_eq "hang-up: header and rows are files of their own" \
   "$(jq -r .purpose "$dir/series.json"):$([[ -f "$dir/rows.ndjson" ]] && echo rows)" "rehearsal:rows"
 ledger_end 6

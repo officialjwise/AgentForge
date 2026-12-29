@@ -158,7 +158,11 @@ mkdir -p -- "$HOME/agentforge-lab-runs"
 mkdir -m 0700 -- "$pilot_dir"
 mkdir -m 0700 -- "$pilot_dir/clock"
 rows="$pilot_dir/rows.ndjson"
+# A line before each repetition runs, a row after it: a start without a row is the repetition that an
+# interruption cut off, whatever ended the driver.
+starts="$pilot_dir/starts.ndjson"
 : >"$rows"
+: >"$starts"
 capacity_pilot_plan "$rates" "$rounds" >"$pilot_dir/plan.txt"
 jq -n --rawfile plan "$pilot_dir/plan.txt" --arg stamp "$stamp" --arg purpose "$purpose" \
   --arg host "$(hostname)" --arg kernel "$(uname -r)" --arg arch "$(uname -m)" \
@@ -193,12 +197,13 @@ write_summary() {
   programs_end="$(programs_json)" || programs_end=null
   capacity_pilot_cells_json >"$pilot_dir/cells.ndjson"
   jq -n --slurpfile series "$pilot_dir/series.json" --slurpfile rows "$rows" \
-    --slurpfile cells "$pilot_dir/cells.ndjson" --arg status "$pilot_status" \
+    --slurpfile cells "$pilot_dir/cells.ndjson" --slurpfile starts "$starts" --arg status "$pilot_status" \
     --arg reason "$stop_reason" --arg finished "$(date -u +%Y%m%dT%H%M%SZ)" \
     --argjson programs "$programs_end" '
     $series[0] + {status: $status, stop_reason: (if $reason == "" then null else $reason end),
      finished_utc: $finished, programs_end: $programs,
-     programs_unchanged: ($programs == $series[0].programs_start), cells: $cells, rows: $rows}' \
+     programs_unchanged: ($programs == $series[0].programs_start), cells: $cells,
+     unfinished: ([$starts[] | select(.number as $n | all($rows[]; .number != $n))] | first), rows: $rows}' \
     >"$pilot_dir/pilot.json.tmp" &&
     mv -- "$pilot_dir/pilot.json.tmp" "$pilot_dir/pilot.json" && summary_written=1
 }
@@ -257,8 +262,14 @@ capacity_pilot_clock_before() {
   if [[ "$status" -ne 0 ]]; then
     stop_reason="clock guard before repetition $repetition: $(jq -r .verdict <<<"$clock_before")"
     log "$stop_reason; stopping before it runs"
+    return "$status"
   fi
-  return "$status"
+  if ! jq -nc --arg number "$repetition" --arg round "$1" --arg rate "$2" --arg config "$3" \
+    --arg utc "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '{number: ($number | tonumber), round: $round,
+      rate: ($rate | tonumber), configuration: $config, started_utc: $utc}' >>"$starts"; then
+    stop_reason="repetition $repetition: its start could not be written"
+    return 1
+  fi
 }
 
 # shellcheck disable=SC2317,SC2329,SC2034 # the results are read by capacity_pilot_run
@@ -280,13 +291,18 @@ capacity_pilot_step() {
     result=failed
     reasons='["step_failed"]'
     stop_reason="repetition $repetition: the step ended with exit $status"
-    [[ ! -s "$step" ]] || step_fields="$(jq -c . "$step" 2>/dev/null)" || step_fields='{}'
+    [[ ! -s "$step" ]] || step_fields="$(jq -c -e 'objects' "$step" 2>/dev/null)" || step_fields='{}'
+  elif ! step_fields="$(jq -c -e 'objects' "$step" 2>/dev/null)"; then
+    # The step says it succeeded and left no record: the series stops, and the row says so.
+    result=failed
+    step_fields='{}'
+    reasons='["record_unreadable"]'
+    stop_reason="repetition $repetition: the step's record is not readable"
   else
     classification="$(capacity_classify "$step")"
     pacing="$(capacity_pacing "$step" "$pacing_tolerance_ppm")"
-    step_fields="$(jq -c . "$step")"
     reasons="$(jq -c -n --argjson step "$step_fields" --argjson classification "$classification" \
-      --argjson pacing "$pacing" -f "$here/capacity-pilot-reasons.jq")" || reasons='["class_invalid"]'
+      --argjson pacing "$pacing" --argjson asked "{\"rate\":$rate,\"configuration\":\"$config\",\"seconds\":$seconds,\"ring_bytes\":$ring_bytes}" -f "$here/capacity-pilot-reasons.jq")" || reasons='["class_invalid"]'
     if [[ "$reasons" == "[]" ]]; then result=valid; else result=invalid; fi
   fi
   if [[ "$clock_ok" -ne 0 ]]; then
@@ -306,7 +322,7 @@ capacity_pilot_step() {
     --argjson classification "$classification" --argjson pacing "$pacing" \
     --argjson before "$clock_before" --argjson after "$clock_answer" '
     $step + {number: ($number | tonumber), purpose: $purpose, round: $round, rate: ($rate | tonumber),
-     configuration: ($step.configuration // $config), configuration_requested: $config,
+     configuration: $config, configuration_recorded: $step.configuration,
      run_dir: $dir, step_exit: ($status | tonumber), result: $result, invalid_reasons: $reasons,
      free_bytes_before: ($free | tonumber),
      clock_guard: {verdict: $after.verdict, before: $before, after: $after},

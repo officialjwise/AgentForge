@@ -660,8 +660,6 @@ TEST_F(CollectorRuntimeTest, ExportsTheSpoolsCommitStateCountersOfARun) {
   EXPECT_FALSE(receiver_failed());
 }
 
-// Health 1.4 (DEC-1D-122 D4, DC-SEN-050): the stopped record follows the drain, so the last health
-// record shows what was delivered, and says how the drain ended; no other record carries it.
 // 1D-P: with samples on, every durable ACK of a run has one, readable after close(); off, the
 // default, there is none. The runtime announces the sender and the bridge once each.
 TEST_F(CollectorRuntimeTest, HandsOutTheDeliverySamplesOfARunAndAnnouncesItsThreads) {
@@ -692,8 +690,12 @@ TEST_F(CollectorRuntimeTest, HandsOutTheDeliverySamplesOfARunAndAnnouncesItsThre
     }
     EXPECT_EQ(run.announced(), (std::vector<std::string>{"bridge", "sender"}));
   }
+  stop_receiver();
+  EXPECT_FALSE(receiver_failed());
 }
 
+// Health 1.4 (DEC-1D-122 D4, DC-SEN-050): the stopped record follows the drain, so the last health
+// record shows what was delivered, and says how the drain ended; no other record carries it.
 TEST_F(CollectorRuntimeTest, TheStoppedRecordFollowsTheDrainAndCarriesItsOutcome) {
   start_receiver();
   CollectorRun run(collector_files(), connector(), kWait);
