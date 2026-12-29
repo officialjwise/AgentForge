@@ -43,6 +43,7 @@
 #include "agentforge/sensor/sequence.hpp"
 #include "agentforge/sensor/spool/file_system.hpp"
 #include "agentforge/sensor/spool/spool.hpp"
+#include "agentforge/sensor/thread_role.hpp"
 #include "agentforge/sensor/tls/tls.hpp"
 #include "agentforge/sensor/transport/backoff.hpp"
 #include "agentforge/sensor/transport/batcher.hpp"
@@ -142,6 +143,8 @@ struct DeliveryRuntimeOptions {
   std::chrono::milliseconds status_interval{250};
   /// Changes to the sender options derived from the configuration (tests use faster timings).
   std::function<void(sender::SenderOptions&)> adjust_sender;
+  /// Measurement only (1D-P): called on the sender and bridge threads when they start.
+  ThreadStartHook on_thread_start;
 };
 
 class DeliveryRuntime {
@@ -226,6 +229,10 @@ class DeliveryRuntime {
   [[nodiscard]] const DeliveryMetricsProvider& health() const noexcept { return output_->health(); }
   /// The sender's status; an idle status before pipeline_options().
   [[nodiscard]] sender::SenderStatus sender_status() const;
+  /// Measurement only (1D-P): the sender's delivery samples (SenderOptions::delivery_samples, set
+  /// through DeliveryRuntimeOptions::adjust_sender); none when that is 0, the default, or before
+  /// pipeline_options(). Read after stop(), it holds every durable ACK of the run.
+  [[nodiscard]] sender::DeliverySamples delivery_samples() const;
   /// The spool's usage (spool::Spool::usage()), from any thread, before or after close(): its
   /// counters are cumulative since the spool opened. Read after stop(), it holds every durable
   /// acknowledgment and quarantine of the run, among them the commit-state counters (P-d, I-3,

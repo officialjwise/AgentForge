@@ -29,6 +29,7 @@
 #include "agentforge/sensor/normalizer.hpp"
 #include "agentforge/sensor/result.hpp"
 #include "agentforge/sensor/sequence.hpp"
+#include "agentforge/sensor/thread_role.hpp"
 
 namespace agentforge::sensor {
 
@@ -76,6 +77,8 @@ struct PipelineOptions {
   /// that fails does not call it (nothing was delivered). Empty (the default): no call, and
   /// drain_outcome stays null.
   std::function<std::optional<DrainOutcome>()> stop_drain;
+  /// Measurement only (1D-P): called on the consumer and producer threads when they start.
+  ThreadStartHook on_thread_start;
 
   /// Options from a validated configuration.
   [[nodiscard]] static PipelineOptions from_config(const SensorConfig& config);

@@ -246,6 +246,13 @@ class Sender::Session {
     bool current_boot{false};
     /// The clock time the BATCH was written (DC-SEN-028's deadline counts from it).
     std::uint64_t sent_ns{0};
+    /// What a delivery sample needs besides; set only while samples are kept.
+    std::uint64_t send_start_ns{0};
+    std::uint64_t stream_epoch{0};
+    std::uint64_t first_sequence{0};
+    std::uint64_t last_sequence{0};
+    std::uint32_t event_count{0};
+    bool loss_marker{false};
   };
   /// A durable ACK's latency sample, taken when the spool applies the acknowledgment.
   struct AckSample {
@@ -285,8 +292,11 @@ class Sender::Session {
   [[nodiscard]] std::optional<SessionEnd> on_message(const BatchV1& /*batch*/);
   void on_delivery(const InFlight& entry, const AckV1& ack);
   void on_rejection(const InFlight& entry, AckReason reason);
-  void settle(const spool::RecordId& id, Settle kind,
-              std::optional<AckSample> sample = std::nullopt);
+  /// Returns the spool's answer; nullopt when the call failed and waits for a retry.
+  std::optional<spool::AckOutcome> settle(const spool::RecordId& id, Settle kind,
+                                          std::optional<AckSample> sample = std::nullopt);
+  void sample_delivery(const InFlight& entry, std::uint64_t acked_ns, bool duplicate,
+                       std::optional<spool::AckOutcome> answer);
   void retry_settlements();
   void note_other_stream(const StreamIdentity& other);
   void publish_window();
@@ -544,12 +554,26 @@ Sender::Session::Flow Sender::Session::send_record(const spool::SpoolRecord& rec
     ending_ = SessionEnd::limits_exceeded;
     return Flow{.wait = true, .end = std::nullopt};
   }
+  const std::uint64_t send_start_ns = sender_.samples_deliveries() ? now() : 0;
   if (auto end = write_frame(frame.value()); end.has_value()) {
     return Flow{.wait = false, .end = end};
   }
-  in_flight_.push_back(InFlight{record.meta.id, batch_id_of(record.meta.id), frame_bytes, events,
-                                record.meta.created_monotonic_ns,
-                                record.meta.boot_id == sender_.live_stream().boot_id, now()});
+  InFlight entry{record.meta.id,
+                 batch_id_of(record.meta.id),
+                 frame_bytes,
+                 events,
+                 record.meta.created_monotonic_ns,
+                 record.meta.boot_id == sender_.live_stream().boot_id,
+                 now()};
+  if (sender_.samples_deliveries()) {
+    entry.send_start_ns = send_start_ns;
+    entry.stream_epoch = record.meta.stream_epoch;
+    entry.first_sequence = record.meta.first_sequence;
+    entry.last_sequence = record.meta.last_sequence;
+    entry.event_count = record.meta.event_count;
+    entry.loss_marker = loss;
+  }
+  in_flight_.push_back(entry);
   in_flight_bytes_ += frame_bytes;
   sender_.update([loss, frame_bytes](SenderStatus& current) {
     ++current.batches_sent;
@@ -731,8 +755,12 @@ std::optional<SessionEnd> Sender::Session::on_message(const BatchV1& /*batch*/) 
 
 void Sender::Session::on_delivery(const InFlight& entry, const AckV1& ack) {
   if (ack.durable) {
-    settle(entry.id, Settle::acknowledge,
-           AckSample{entry.created_monotonic_ns, now(), entry.current_boot});
+    const std::uint64_t acked_ns = now();
+    const auto answer = settle(entry.id, Settle::acknowledge,
+                               AckSample{entry.created_monotonic_ns, acked_ns, entry.current_boot});
+    if (sender_.samples_deliveries()) {
+      sample_delivery(entry, acked_ns, ack.status == AckStatus::duplicate, answer);
+    }
   } else {
     // Spec section 8.3: frees the window only; the record stays pending until a durable
     // acknowledgment. The spool counts it and changes nothing on disk: a failure needs no retry.
@@ -777,8 +805,8 @@ void Sender::Session::on_rejection(const InFlight& entry, AckReason reason) {
   settle(entry.id, Settle::quarantine);
 }
 
-void Sender::Session::settle(const spool::RecordId& id, Settle kind,
-                             std::optional<AckSample> sample) {
+std::optional<spool::AckOutcome> Sender::Session::settle(const spool::RecordId& id, Settle kind,
+                                                         std::optional<AckSample> sample) {
   const auto settled = kind == Settle::quarantine ? sender_.spool_.quarantine(id)
                                                   : sender_.spool_.acknowledge(id, true);
   if (settled.has_value()) {
@@ -787,7 +815,7 @@ void Sender::Session::settle(const spool::RecordId& id, Settle kind,
       sender_.record_spool_ack(sample->created_monotonic_ns, sample->acked_ns,
                                sample->current_boot);
     }
-    return;
+    return settled.value();
   }
   // The record stays pending (spool review section 4): retried, never treated as delivered.
   if (retries_.empty()) {
@@ -796,6 +824,26 @@ void Sender::Session::settle(const spool::RecordId& id, Settle kind,
   retries_.push_back(Retry{id, kind, sample});
   sender_.update([](SenderStatus& current) { ++current.settle_failures; });
   publish_window();
+  return std::nullopt;
+}
+
+void Sender::Session::sample_delivery(const InFlight& entry, std::uint64_t acked_ns, bool duplicate,
+                                      std::optional<spool::AckOutcome> answer) {
+  DeliverySample sample;
+  sample.id = entry.id;
+  sample.stream_epoch = entry.stream_epoch;
+  sample.first_sequence = entry.first_sequence;
+  sample.last_sequence = entry.last_sequence;
+  sample.event_count = entry.event_count;
+  sample.loss_marker = entry.loss_marker;
+  sample.current_boot = entry.current_boot;
+  sample.duplicate = duplicate;
+  sample.created_ns = entry.created_monotonic_ns;
+  sample.send_start_ns = entry.send_start_ns;
+  sample.sent_ns = entry.sent_ns;
+  sample.acked_ns = acked_ns;
+  sample.spool_answer = answer;
+  sender_.record_delivery(sample);
 }
 
 void Sender::Session::retry_settlements() {
@@ -898,6 +946,9 @@ Result<std::unique_ptr<Sender>> Sender::create(SenderOptions options, spool::Spo
       options.resync_interval < least || options.settle_retry_interval < least) {
     return fail<Created>(ErrorCode::invalid_argument, "timeouts must be at least 1 ms");
   }
+  if (options.delivery_samples > kMaxDeliverySamples) {
+    return fail<Created>(ErrorCode::invalid_argument, "delivery_samples is above its bound");
+  }
   auto backoff = transport::Backoff::create(options.backoff);
   if (!backoff.has_value()) {
     return fail<Created>(ErrorCode::invalid_argument, "the backoff options are out of range");
@@ -920,6 +971,7 @@ Sender::Sender(ConstructionKey /*key*/, SenderOptions options, spool::Spool& spo
       spool_ack_window_(options_.latency_window, options_.latency_window_samples) {
   status_.live_stream = live_stream_;
   status_.settle_on_coverage = options_.settle_on_coverage;
+  delivery_samples_.samples.reserve(options_.delivery_samples);
 }
 
 Sender::~Sender() { stop(std::chrono::milliseconds{0}); }
@@ -934,7 +986,10 @@ Result<void> Sender::start() {
     started_ = true;
   }
   try {
-    thread_ = std::thread([this] { run(); });
+    thread_ = std::thread([this] {
+      announce_thread(options_.on_thread_start, kSenderThreadRole);
+      run();
+    });
   } catch (const std::system_error& error) {
     return fail<void>(ErrorCode::start_failed,
                       std::string("the sender thread could not start: ") + error.what());
@@ -988,6 +1043,20 @@ void Sender::record_spool_ack(std::uint64_t created_monotonic_ns, std::uint64_t 
   }
   spool_ack_window_.add(acked_ns, acked_ns - created_monotonic_ns);
   ++status_.spool_ack_latency_samples;
+}
+
+void Sender::record_delivery(const DeliverySample& sample) {
+  const std::lock_guard lock(mutex_);
+  if (delivery_samples_.samples.size() >= options_.delivery_samples) {
+    ++delivery_samples_.not_kept;
+    return;
+  }
+  delivery_samples_.samples.push_back(sample);
+}
+
+DeliverySamples Sender::delivery_samples() const {
+  const std::lock_guard lock(mutex_);
+  return delivery_samples_;
 }
 
 SenderStatus Sender::status() const {

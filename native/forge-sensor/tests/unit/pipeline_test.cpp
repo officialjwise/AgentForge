@@ -8,11 +8,13 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <span>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -461,6 +463,64 @@ class Reservations {
   std::vector<std::uint64_t> epochs_;
   std::vector<std::size_t> failing_;
 };
+
+// 1D-P: the pipeline announces each of its two threads once, on that thread, before it works; the
+// consumer is the one that calls the sink. The output is the same with and without the hook.
+class ThreadNotingSink final : public EventSink {
+ public:
+  Result<SinkAck> submit(std::span<const NormalizedEvent> events) override {
+    {
+      const std::lock_guard lock(mutex_);
+      thread_ = std::this_thread::get_id();
+    }
+    return inner_.submit(events);
+  }
+  Result<void> flush(Deadline deadline) override { return inner_.flush(deadline); }
+  [[nodiscard]] std::thread::id thread() const {
+    const std::lock_guard lock(mutex_);
+    return thread_;
+  }
+  [[nodiscard]] std::vector<NormalizedEvent> events() const { return inner_.events(); }
+
+ private:
+  mutable std::mutex mutex_;
+  std::thread::id thread_;
+  InMemorySink inner_;
+};
+
+TEST(PipelineThreads, AreAnnouncedOnceWithTheirRoleAndChangeNoOutput) {
+  std::mutex mutex;
+  std::map<std::string, std::vector<std::thread::id>> started;
+  std::vector<std::vector<NormalizedEvent>> outputs;
+  for (const bool hooked : {false, true}) {
+    auto options = test::default_options();
+    if (hooked) {
+      options.on_thread_start = [&](std::string_view role) {
+        const std::lock_guard lock(mutex);
+        started[std::string(role)].push_back(std::this_thread::get_id());
+      };
+    }
+    auto noting = std::make_unique<ThreadNotingSink>();
+    const ThreadNotingSink* sink = noting.get();
+    auto rig = make_rig({}, options, std::move(noting));
+    ASSERT_NE(rig, nullptr);
+    ASSERT_TRUE(rig->pipeline->start().has_value());
+    ASSERT_TRUE(rig->pipeline->wait_until_idle(kIdleTimeout));
+    if (hooked) {
+      const std::lock_guard lock(mutex);
+      ASSERT_EQ(started.size(), 2U);
+      ASSERT_EQ(started["consumer"].size(), 1U);
+      ASSERT_EQ(started["producer"].size(), 1U);
+      EXPECT_EQ(started["consumer"].front(), sink->thread());
+      EXPECT_NE(started["producer"].front(), sink->thread());
+      EXPECT_NE(started["producer"].front(), std::this_thread::get_id());
+    }
+    rig->pipeline->stop();
+    outputs.push_back(sink->events());
+  }
+  EXPECT_EQ(outputs[0].size(), 14U);
+  EXPECT_EQ(outputs[0], outputs[1]);
+}
 
 TEST(PipelineSinkHooks, PollRunsWhileNoEventArrives) {
   auto hooks = std::make_unique<HookSink>();

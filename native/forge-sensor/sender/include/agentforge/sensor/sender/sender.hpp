@@ -49,6 +49,7 @@
 #include "agentforge/sensor/result.hpp"
 #include "agentforge/sensor/sender/latency_window.hpp"
 #include "agentforge/sensor/spool/spool.hpp"
+#include "agentforge/sensor/thread_role.hpp"
 #include "agentforge/sensor/transport/backoff.hpp"
 #include "agentforge/sensor/transport/connection.hpp"
 #include "agentforge/sensor/transport/protocol_error.hpp"
@@ -109,6 +110,52 @@ struct SenderOptions {
   /// SenderStatus::spool_ack_latency and the most samples it holds.
   std::chrono::milliseconds latency_window{60'000};
   std::size_t latency_window_samples{16'384};
+  /// Measurement only (1D-P): the most durable ACKs whose times Sender::delivery_samples() keeps,
+  /// at most kMaxDeliverySamples. Their memory is reserved at create(), so a sample never
+  /// allocates. 0, the default, keeps none and reads no additional time.
+  std::size_t delivery_samples{0};
+  /// Measurement only (1D-P): called on the sender thread when it starts.
+  ThreadStartHook on_thread_start;
+};
+
+/// The bound of SenderOptions::delivery_samples.
+inline constexpr std::size_t kMaxDeliverySamples = std::size_t{1} << 20U;
+
+/// The times of one durable ACK, on the Clock's monotonic time: one per ACK, taken when it
+/// arrives, whatever the spool answers. Settlement by HELLO_ACK coverage is not an ACK and gives
+/// none.
+struct DeliverySample {
+  /// The spool record ID, which is the batch ID.
+  spool::RecordId id;
+  std::uint64_t stream_epoch{0};
+  std::uint64_t first_sequence{0};
+  std::uint64_t last_sequence{0};
+  /// Events in the batch, lifecycle records included; for a loss marker, events lost.
+  std::uint32_t event_count{0};
+  bool loss_marker{false};
+  /// The record was written in the live stream's boot: created_ns is comparable with the rest.
+  bool current_boot{false};
+  /// The ACK's status was duplicate.
+  bool duplicate{false};
+  /// The record's creation (spool append), just before and just after its BATCH was written, and
+  /// the receipt of the ACK. send_start_ns is the start of a send latency; the acknowledgment
+  /// deadline counts from sent_ns.
+  std::uint64_t created_ns{0};
+  std::uint64_t send_start_ns{0};
+  std::uint64_t sent_ns{0};
+  std::uint64_t acked_ns{0};
+  /// What the spool answered to the acknowledgment; nullopt when the call failed (it is retried,
+  /// and the sample stays as it is).
+  std::optional<spool::AckOutcome> spool_answer;
+
+  friend bool operator==(const DeliverySample&, const DeliverySample&) = default;
+};
+
+struct DeliverySamples {
+  /// In the order the ACKs arrived.
+  std::vector<DeliverySample> samples;
+  /// Durable ACKs not kept, because SenderOptions::delivery_samples were already held.
+  std::uint64_t not_kept{0};
 };
 
 enum class SenderState : std::uint8_t {
@@ -286,6 +333,10 @@ class Sender {
 
   [[nodiscard]] SenderStatus status() const;
 
+  /// A copy of the samples taken so far (SenderOptions::delivery_samples). A sample is added
+  /// before its ACK is counted in SenderStatus::durable_acks.
+  [[nodiscard]] DeliverySamples delivery_samples() const;
+
  private:
   class Session;
   friend class Session;
@@ -323,6 +374,8 @@ class Sender {
   /// A durable acknowledgment the spool applied: one spool_ack_latency sample, or an exclusion.
   void record_spool_ack(std::uint64_t created_monotonic_ns, std::uint64_t acked_ns,
                         bool current_boot);
+  [[nodiscard]] bool samples_deliveries() const noexcept { return options_.delivery_samples > 0; }
+  void record_delivery(const DeliverySample& sample);
 
   SenderOptions options_;
   spool::Spool& spool_;
@@ -345,6 +398,8 @@ class Sender {
   SenderStatus status_;
   /// Under mutex_.
   LatencyWindow spool_ack_window_;
+  /// Under mutex_; its capacity is options_.delivery_samples from construction on.
+  DeliverySamples delivery_samples_;
   /// Serializes stop() callers around the join.
   std::mutex stop_mutex_;
   std::thread thread_;

@@ -6,10 +6,12 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -400,12 +402,27 @@ class CollectorRun {
                std::optional<std::chrono::milliseconds> stop_drain = std::nullopt)
       : file_system_(file_system), connector_(connector), stop_drain_(stop_drain) {}
 
+  // SenderOptions::delivery_samples of the run; before start().
+  void sample_deliveries(std::size_t kept) { delivery_samples_ = kept; }
+  // The roles of the threads the runtime announced, sorted.
+  [[nodiscard]] std::vector<std::string> announced() const {
+    const std::lock_guard lock(announced_mutex_);
+    std::vector<std::string> sorted = announced_;
+    std::sort(sorted.begin(), sorted.end());
+    return sorted;
+  }
+
   // False, with a test failure, when a part fails to open or start.
   bool start() {
     DeliveryRuntimeOptions options;
+    options.on_thread_start = [this](std::string_view role) {
+      const std::lock_guard lock(announced_mutex_);
+      announced_.emplace_back(role);
+    };
     options.stop_timeout = 2s;
     options.status_interval = 5ms;
-    options.adjust_sender = [](sender::SenderOptions& sender) {
+    options.adjust_sender = [this](sender::SenderOptions& sender) {
+      sender.delivery_samples = delivery_samples_;
       sender.poll_slice = 5ms;
       sender.write_timeout = 2s;
     };
@@ -480,6 +497,9 @@ class CollectorRun {
   MemoryFileSystem& file_system_;
   transport::Connector& connector_;
   std::optional<std::chrono::milliseconds> stop_drain_;
+  std::size_t delivery_samples_{0};
+  mutable std::mutex announced_mutex_;
+  std::vector<std::string> announced_;
   std::unique_ptr<FakeClock> clock_ = harness::fixture_clock();
   transport::RandomBatchIdSource ids_;
   transport::OpenSslRandomSource random_;
@@ -642,6 +662,38 @@ TEST_F(CollectorRuntimeTest, ExportsTheSpoolsCommitStateCountersOfARun) {
 
 // Health 1.4 (DEC-1D-122 D4, DC-SEN-050): the stopped record follows the drain, so the last health
 // record shows what was delivered, and says how the drain ended; no other record carries it.
+// 1D-P: with samples on, every durable ACK of a run has one, readable after close(); off, the
+// default, there is none. The runtime announces the sender and the bridge once each.
+TEST_F(CollectorRuntimeTest, HandsOutTheDeliverySamplesOfARunAndAnnouncesItsThreads) {
+  start_receiver();
+  for (const std::size_t kept : {std::size_t{0}, std::size_t{1024}}) {
+    CollectorRun run(collector_files(), connector());
+    run.sample_deliveries(kept);
+    ASSERT_TRUE(run.start());
+    const auto [stream, last] = run.finish_source();
+    ASSERT_GT(last, 0U);
+    ASSERT_TRUE(run.runtime().drain(kWait));
+    run.close();
+    const auto taken = run.runtime().delivery_samples();
+    const auto acks = run.runtime().sender_status().durable_acks;
+    ASSERT_GT(acks, 0U);
+    EXPECT_EQ(taken.not_kept, 0U);
+    EXPECT_EQ(taken.samples.size(), kept == 0 ? 0U : acks);
+    std::uint64_t next = 1;
+    for (const auto& sample : taken.samples) {
+      EXPECT_EQ(sample.stream_epoch, stream.stream_epoch);
+      EXPECT_EQ(sample.first_sequence, next) << "the batches follow each other without a gap";
+      EXPECT_EQ(sample.event_count, sample.last_sequence - sample.first_sequence + 1);
+      EXPECT_EQ(sample.spool_answer, std::optional<spool::AckOutcome>(spool::AckOutcome::applied));
+      next = sample.last_sequence + 1;
+    }
+    if (kept > 0) {
+      EXPECT_EQ(next, last + 1) << "up to the last number issued";
+    }
+    EXPECT_EQ(run.announced(), (std::vector<std::string>{"bridge", "sender"}));
+  }
+}
+
 TEST_F(CollectorRuntimeTest, TheStoppedRecordFollowsTheDrainAndCarriesItsOutcome) {
   start_receiver();
   CollectorRun run(collector_files(), connector(), kWait);

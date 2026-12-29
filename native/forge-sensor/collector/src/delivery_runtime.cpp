@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "agentforge/sensor/error.hpp"
+#include "agentforge/sensor/thread_role.hpp"
 
 namespace agentforge::sensor::collector {
 namespace {
@@ -200,6 +201,7 @@ Result<std::unique_ptr<DeliveryRuntime>> DeliveryRuntime::open(const SensorConfi
   if (!sender_options.has_value()) {
     return Result<Created>::failure(sender_options.error());
   }
+  sender_options.value().on_thread_start = options.on_thread_start;
   if (options.adjust_sender) {
     options.adjust_sender(sender_options.value());
   }
@@ -293,7 +295,10 @@ Result<void> DeliveryRuntime::start() {
   }
   started_ = true;
   try {
-    bridge_ = std::thread([this] { bridge(); });
+    bridge_ = std::thread([this] {
+      announce_thread(options_.on_thread_start, kBridgeThreadRole);
+      bridge();
+    });
   } catch (const std::system_error&) {
     sender_->stop(std::chrono::milliseconds{0});
     stopped_ = true;
@@ -399,6 +404,11 @@ sender::SenderStatus DeliveryRuntime::sender_status() const {
     return sender::SenderStatus{};
   }
   return sender_->status();
+}
+
+sender::DeliverySamples DeliveryRuntime::delivery_samples() const {
+  const std::lock_guard lock(mutex_);
+  return sender_ == nullptr ? sender::DeliverySamples{} : sender_->delivery_samples();
 }
 
 spool::SpoolUsage DeliveryRuntime::spool_usage() const { return output_->spool().usage(); }

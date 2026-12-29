@@ -9,7 +9,10 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -341,6 +344,55 @@ class Receiver {
   int discarded_{0};
 };
 
+/// A connection whose writes take `cost_ns` of the fake clock, so that the time before a write and
+/// the time after it differ by a known amount.
+class CostlyWrites final : public transport::Connection {
+ public:
+  CostlyWrites(std::unique_ptr<transport::Connection> inner, FakeClock& clock,
+               std::uint64_t cost_ns)
+      : inner_(std::move(inner)), clock_(clock), cost_ns_(cost_ns) {}
+
+  [[nodiscard]] Result<std::size_t, transport::ConnectionError> read_some(
+      std::span<std::uint8_t> out, std::chrono::milliseconds timeout) override {
+    return inner_->read_some(out, timeout);
+  }
+  [[nodiscard]] Result<void, transport::ConnectionError> write_all(
+      std::span<const std::uint8_t> bytes, std::chrono::milliseconds timeout) override {
+    clock_.advance(cost_ns_);
+    return inner_->write_all(bytes, timeout);
+  }
+  void close() noexcept override { inner_->close(); }
+  [[nodiscard]] const std::string& peer_identity() const noexcept override {
+    return inner_->peer_identity();
+  }
+
+ private:
+  std::unique_ptr<transport::Connection> inner_;
+  FakeClock& clock_;
+  std::uint64_t cost_ns_;
+};
+
+class CostlyConnector final : public transport::Connector {
+ public:
+  CostlyConnector(transport::Connector& inner, FakeClock& clock, std::uint64_t cost_ns)
+      : inner_(inner), clock_(clock), cost_ns_(cost_ns) {}
+
+  [[nodiscard]] Result<std::unique_ptr<transport::Connection>, transport::ConnectionError> connect(
+      std::chrono::milliseconds timeout) override {
+    auto opened = inner_.connect(timeout);
+    if (!opened.has_value()) {
+      return opened;
+    }
+    return Result<std::unique_ptr<transport::Connection>, transport::ConnectionError>::success(
+        std::make_unique<CostlyWrites>(std::move(opened).value(), clock_, cost_ns_));
+  }
+
+ private:
+  transport::Connector& inner_;
+  FakeClock& clock_;
+  std::uint64_t cost_ns_;
+};
+
 spool::SpoolOptions spool_options(std::string directory = "/spool") {
   spool::SpoolOptions options;
   options.directory = std::move(directory);
@@ -388,6 +440,16 @@ class SenderTest : public ::testing::Test {
     ASSERT_TRUE(sender_->start().has_value());
   }
 
+  /// As start(), with writes that take `cost_ns` of the clock.
+  void start_with_write_cost(std::uint64_t cost_ns, SenderOptions options) {
+    costly_ = std::make_unique<CostlyConnector>(*connector_, clock_, cost_ns);
+    auto created =
+        Sender::create(std::move(options), *spool_, *costly_, clock_, random_, live_stream());
+    ASSERT_TRUE(created.has_value()) << created.error().message;
+    sender_ = std::move(created).value();
+    ASSERT_TRUE(sender_->start().has_value());
+  }
+
   /// Appends `count` live batches of two events each, sequences from 1.
   std::vector<Stored> append_live(std::size_t count, std::uint8_t first_seed = 1) {
     std::vector<Stored> stored;
@@ -430,6 +492,7 @@ class SenderTest : public ::testing::Test {
   Receiver receiver_{network_};
   FakeClock clock_{boot_of('0'), kStartNs, std::nullopt};
   FixedRandom random_{0};
+  std::unique_ptr<transport::Connector> costly_;
   std::unique_ptr<Sender> sender_;
 };
 
@@ -536,6 +599,188 @@ TEST_F(SenderTest, ExcludesRecordsOfAnotherBootFromSpoolAckLatency) {
   EXPECT_EQ(current.durable_acks, 1U);
   EXPECT_EQ(current.spool_ack_latency_samples, 0U);
   EXPECT_EQ(current.spool_ack_latency.samples, 0U);
+}
+
+SenderOptions sampling_options(std::size_t samples = 16) {
+  auto options = sender_options();
+  options.delivery_samples = samples;
+  return options;
+}
+
+// 1D-P: one sample per durable ACK, with the time before the write, after it, and at the ACK. The
+// HELLO is the first write, so batch n (from 0) is written from kStartNs + (n + 1) * cost.
+TEST_F(SenderTest, DeliverySamplesHoldTheTimesAroundTheWriteAndAtTheAck) {
+  constexpr std::uint64_t kCost = 1'000'000;
+  const auto stored = append_live(3);
+  start_with_write_cost(kCost, sampling_options());
+  ASSERT_TRUE(receiver().open());
+  const auto received = receiver().batches(3);
+  ASSERT_EQ(received.size(), 3U);
+  ASSERT_TRUE(eventually([&] { return status().batches_sent == 3; }));
+  std::uint64_t acked = kStartNs + 4 * kCost;
+  std::vector<std::uint64_t> acked_at;
+  for (const auto& batch : received) {
+    clock().advance(5'000'000);
+    acked += 5'000'000;
+    acked_at.push_back(acked);
+    receiver().ack(batch.batch.batch_id);
+    ASSERT_TRUE(eventually([&] { return status().durable_acks == acked_at.size(); }));
+  }
+
+  const DeliverySamples taken = sender().delivery_samples();
+  EXPECT_EQ(taken.not_kept, 0U);
+  ASSERT_EQ(taken.samples.size(), 3U);
+  for (std::size_t index = 0; index < 3; ++index) {
+    DeliverySample expected;
+    expected.id = stored[index].id;
+    expected.stream_epoch = 3;
+    expected.first_sequence = stored[index].first;
+    expected.last_sequence = stored[index].last;
+    expected.event_count = 2;
+    expected.current_boot = true;
+    expected.created_ns = 1000;
+    expected.send_start_ns = kStartNs + (index + 1) * kCost;
+    expected.sent_ns = kStartNs + (index + 2) * kCost;
+    expected.acked_ns = acked_at[index];
+    expected.spool_answer = spool::AckOutcome::applied;
+    EXPECT_EQ(taken.samples[index], expected) << "sample " << index;
+  }
+  // The meaning of spool_ack_latency does not change: spool creation to the ACK.
+  EXPECT_EQ(status().spool_ack_latency.max_ns, std::optional<std::uint64_t>(acked - 1000));
+}
+
+// What the receiver gets, the counters, spool_ack_latency and the acknowledgment deadline (which
+// counts from the time after the write) are the same with and without samples; without them, the
+// default, none is kept.
+TEST_F(SenderTest, DeliverySamplesChangeNothingElse) {
+  constexpr std::uint64_t kCost = 700'000'000;
+  struct Observed {
+    std::vector<std::string> payloads;
+    std::uint64_t ack_timeouts{0};
+    std::uint64_t batches_sent{0};
+    std::uint64_t bytes_sent{0};
+    std::uint64_t durable_acks{0};
+    std::uint64_t latency_samples{0};
+    std::optional<std::uint64_t> latency_max;
+    bool closed_early{false};
+    bool operator==(const Observed&) const = default;
+  };
+  std::vector<Observed> runs;
+  for (const std::size_t samples : {std::size_t{0}, std::size_t{16}}) {
+    const std::uint64_t begin = clock().monotonic_ns();
+    open_spool(spool_options("/spool-" + std::to_string(samples)));
+    append_live(1);
+    auto options = sampling_options(samples);
+    options.ack_timeout = 1500ms;
+    start_with_write_cost(kCost, options);
+    Observed seen;
+    ASSERT_TRUE(receiver().open());
+    auto first = receiver().batch();
+    ASSERT_TRUE(first.has_value());
+    seen.payloads.push_back(first->payload);
+    ASSERT_TRUE(eventually([&] { return status().batches_sent == 1; }));
+    // 1.4 s after the write ended, 2.1 s after it began: a deadline from the start would pass.
+    clock().advance(1'400'000'000);
+    seen.closed_early = receiver().closed(kQuiet);
+    clock().advance(100'000'000);
+    EXPECT_TRUE(receiver().closed());
+    ASSERT_TRUE(eventually([&] { return status().ack_timeouts == 1; }));
+    ASSERT_TRUE(receiver().open());
+    auto resent = receiver().batch();
+    ASSERT_TRUE(resent.has_value());
+    seen.payloads.push_back(resent->payload);
+    receiver().ack(resent->batch.batch_id);
+    ASSERT_TRUE(eventually([&] { return status().durable_acks == 1; }));
+    const auto current = status();
+    seen.ack_timeouts = current.ack_timeouts;
+    seen.batches_sent = current.batches_sent;
+    seen.bytes_sent = current.bytes_sent;
+    seen.durable_acks = current.durable_acks;
+    seen.latency_samples = current.spool_ack_latency_samples;
+    ASSERT_TRUE(current.spool_ack_latency.max_ns.has_value());
+    seen.latency_max = *current.spool_ack_latency.max_ns - begin;
+    EXPECT_FALSE(seen.closed_early);
+    runs.push_back(std::move(seen));
+    // The resent batch gives one sample, of the send that was acknowledged.
+    EXPECT_EQ(sender().delivery_samples().samples.size(), samples == 0 ? 0U : 1U);
+    EXPECT_EQ(sender().delivery_samples().not_kept, 0U);
+    sender().stop(0ms);
+    EXPECT_TRUE(receiver().closed());
+  }
+  EXPECT_EQ(runs[0], runs[1]);
+}
+
+TEST_F(SenderTest, DeliverySamplesAreBoundedAndCountWhatIsNotKept) {
+  append_live(3);
+  start(sampling_options(2));
+  ASSERT_TRUE(receiver().open());
+  const auto received = receiver().batches(3);
+  ASSERT_EQ(received.size(), 3U);
+  for (const auto& batch : received) {
+    receiver().ack(batch.batch.batch_id);
+  }
+  ASSERT_TRUE(eventually([&] { return status().durable_acks == 3; }));
+  const DeliverySamples taken = sender().delivery_samples();
+  ASSERT_EQ(taken.samples.size(), 2U);
+  EXPECT_EQ(taken.samples[1].id.bytes, received[1].batch.batch_id.bytes);
+  EXPECT_EQ(taken.not_kept, 1U);
+}
+
+// The sample is taken when the ACK arrives: a spool call that fails is visible in it and its
+// retry adds nothing. A duplicate is marked; coverage is not an ACK and gives none.
+TEST_F(SenderTest, DeliverySamplesShowTheSpoolsAnswerDuplicatesAndNoCoverage) {
+  const auto stored = append_live(3);
+  start(sampling_options());
+  ASSERT_TRUE(receiver().open(stored[0].last));  // the first batch is covered
+  const auto received = receiver().batches(2);
+  ASSERT_EQ(received.size(), 2U);
+  receiver().ack(received[0].batch.batch_id, AckStatus::duplicate, true);
+  ASSERT_TRUE(eventually([&] { return status().durable_acks == 1; }));
+  fs().fail_from(fs().mutating_operations());
+  receiver().ack(received[1].batch.batch_id);
+  ASSERT_TRUE(eventually([&] { return status().durable_acks == 2; }));
+  fs().stop_failing();
+  clock().advance(1'000'000'000);  // settle_retry_interval
+  ASSERT_TRUE(eventually([&] { return pending() == 0; }));
+
+  EXPECT_EQ(status().settled_by_coverage, 1U);
+  const DeliverySamples taken = sender().delivery_samples();
+  ASSERT_EQ(taken.samples.size(), 2U);
+  EXPECT_TRUE(taken.samples[0].duplicate);
+  EXPECT_EQ(taken.samples[0].spool_answer,
+            std::optional<spool::AckOutcome>(spool::AckOutcome::applied));
+  EXPECT_FALSE(taken.samples[1].duplicate);
+  EXPECT_FALSE(taken.samples[1].spool_answer.has_value());
+}
+
+TEST_F(SenderTest, NonDurableAcksGiveNoDeliverySample) {
+  append_live(1);
+  start(sampling_options());
+  ASSERT_TRUE(receiver().open());
+  const auto received = receiver().batch();
+  ASSERT_TRUE(received.has_value());
+  receiver().ack(received->batch.batch_id, AckStatus::accepted, false);
+  ASSERT_TRUE(eventually([&] { return status().non_durable_acks == 1; }));
+  EXPECT_TRUE(sender().delivery_samples().samples.empty());
+}
+
+TEST_F(SenderTest, TheSenderThreadIsAnnouncedOnceWithItsRole) {
+  std::mutex mutex;
+  std::vector<std::pair<std::string, std::thread::id>> started;
+  auto options = sender_options();
+  options.on_thread_start = [&](std::string_view role) {
+    const std::lock_guard lock(mutex);
+    started.emplace_back(std::string(role), std::this_thread::get_id());
+    throw std::runtime_error("ignored: diagnosis never stops the thread");
+  };
+  append_live(1);
+  start(options);
+  ASSERT_TRUE(receiver().open());
+  EXPECT_TRUE(receiver().batch().has_value());
+  const std::lock_guard lock(mutex);
+  ASSERT_EQ(started.size(), 1U);
+  EXPECT_EQ(started[0].first, "sender");
+  EXPECT_NE(started[0].second, std::this_thread::get_id());
 }
 
 TEST_F(SenderTest, NonDurableAcksKeepRecordsUntilAResyncSettlesThem) {
@@ -708,7 +953,7 @@ TEST_F(SenderTest, SpoolLossMarkersAreSentAsZeroEventBatchesWithIdenticalBytesOn
   ASSERT_EQ(marker.kind, spool::RecordKind::loss_marker);
   ASSERT_EQ(marker.reason, spool::LossReason::spool_budget);
 
-  start();
+  start(sampling_options(64));
   ASSERT_TRUE(receiver().open());
   const auto first = receiver().batches(stored_count + 1);
   ASSERT_EQ(first.size(), stored_count + 1);
@@ -735,6 +980,17 @@ TEST_F(SenderTest, SpoolLossMarkersAreSentAsZeroEventBatchesWithIdenticalBytesOn
   }
   EXPECT_TRUE(eventually([&] { return pending() == 0; }));
   EXPECT_TRUE(eventually([&] { return status().loss_batches_sent == 2; }));
+
+  // The marker's delivery sample says that it is one, with the range and the count it reports.
+  ASSERT_TRUE(eventually([&] { return status().durable_acks == stored_count + 1; }));
+  const DeliverySamples taken = sender().delivery_samples();
+  ASSERT_EQ(taken.samples.size(), stored_count + 1);
+  EXPECT_FALSE(taken.samples.front().loss_marker);
+  EXPECT_TRUE(taken.samples.back().loss_marker);
+  EXPECT_EQ(taken.samples.back().id, marker.id);
+  EXPECT_EQ(taken.samples.back().first_sequence, marker.first_sequence);
+  EXPECT_EQ(taken.samples.back().last_sequence, marker.last_sequence);
+  EXPECT_EQ(taken.samples.back().event_count, marker.event_count);
 }
 
 TEST_F(SenderTest, NonRetryableRejectionQuarantinesTheRecordAndCountsIt) {
@@ -1314,6 +1570,10 @@ TEST(SenderCreate, ValidatesOptions) {
 
   options = sender_options();
   options.ack_timeout = -1ms;
+  EXPECT_EQ(create(options, live_stream()).error().code, ErrorCode::invalid_argument);
+
+  options = sender_options();
+  options.delivery_samples = kMaxDeliverySamples + 1;
   EXPECT_EQ(create(options, live_stream()).error().code, ErrorCode::invalid_argument);
 }
 

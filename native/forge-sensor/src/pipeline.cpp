@@ -295,8 +295,14 @@ Result<void> SensorPipeline::start() {
   try {
     stop_producer_.store(false);
     stop_consumer_.store(false);
-    consumer_ = std::thread([this] { consume(); });
-    producer_ = std::thread([this] { produce(); });
+    consumer_ = std::thread([this] {
+      announce_thread(options_.on_thread_start, kConsumerThreadRole);
+      consume();
+    });
+    producer_ = std::thread([this] {
+      announce_thread(options_.on_thread_start, kProducerThreadRole);
+      produce();
+    });
   } catch (const std::exception& error) {
     // Thread creation failed: stop whatever started and report the failure.
     stop();
