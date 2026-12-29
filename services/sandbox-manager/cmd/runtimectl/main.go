@@ -41,6 +41,7 @@ const usage = `usage: runtimectl COMMAND [flags]
   runs cancel       -run ID [-mode graceful|terminate]
   runs cleanup      -run ID
   runs events       -run ID [-from N] [-follow]
+  runs output       -run ID [-stream stdout|stderr] [-from BYTE] [-follow]
   contract-test     -backend fake|local [-root PATH]
 
 RUNTIME_ADDRESS is the broker (http://127.0.0.1:7410), RUNTIME_TOKEN the token of a service.
@@ -124,6 +125,7 @@ func run(ctx context.Context, args []string, env func(string) string, out io.Wri
 	file := f.String("spec", "", "")
 	id := f.String("run", "", "")
 	mode := f.String("mode", "graceful", "")
+	which := f.String("stream", "stdout", "")
 	first := f.Uint64("from", 0, "")
 	follow := f.Bool("follow", false, "")
 	if err := f.Parse(rest); err != nil || f.NArg() > 0 {
@@ -191,6 +193,11 @@ func run(ctx context.Context, args []string, env func(string) string, out io.Wri
 		}
 		r, err := c.client.GetCleanupReport(ctx, request(c, &runtimev1.GetCleanupReportRequest{ScopeId: scope}))
 		return done(c, r, err)
+	case "runs output":
+		return output(ctx, c, &runtimev1.StreamRunOutputRequest{
+			RunId: *id, FromByte: *first, NoFollow: !*follow,
+			Stream: wire.Enum[runtimev1.OutputRecorded_Stream](runtimev1.OutputRecorded_Stream_value, "STREAM", *which),
+		})
 	case "runs events":
 		stream, err := c.client.StreamRunEvents(ctx, request(c, &runtimev1.StreamRunEventsRequest{RunId: *id, FromSeq: *first, NoFollow: !*follow}))
 		if err != nil {
@@ -208,6 +215,34 @@ func run(ctx context.Context, args []string, env func(string) string, out io.Wri
 		return nil
 	}
 	return errors.New(usage)
+}
+
+// output writes what a program wrote, byte for byte. If some of it is missing, the command fails after
+// writing the rest.
+func output(ctx context.Context, c command, q *runtimev1.StreamRunOutputRequest) error {
+	stream, err := c.client.StreamRunOutput(ctx, request(c, q))
+	if err != nil {
+		return said(err)
+	}
+	defer stream.Close()
+	var incomplete []error
+	for stream.Receive() {
+		m := stream.Msg()
+		if _, err := c.out.Write(m.Content); err != nil {
+			return err
+		}
+		end := m.ByteOffset + uint64(len(m.Content))
+		if m.MissingBytes > 0 {
+			incomplete = append(incomplete, fmt.Errorf("%d bytes from byte %d on are missing", m.MissingBytes, m.ByteOffset))
+		}
+		if m.Truncated {
+			incomplete = append(incomplete, fmt.Errorf("a limit was reached at byte %d, and the rest was not kept", end+m.MissingBytes))
+		}
+	}
+	if err := stream.Err(); err != nil {
+		return said(err)
+	}
+	return errors.Join(incomplete...)
 }
 
 // read reads a run spec in the form that is hashed.
@@ -242,7 +277,7 @@ func contract(ctx context.Context, kind domain.Kind, root string, out io.Writer)
 		if root, err = filepath.EvalSymlinks(root); err != nil {
 			return err
 		}
-		a, err := local.New(local.Config{State: state, Roots: []string{root}, Build: "runtimectl"})
+		a, err := local.New(local.Config{Stage: "test", State: state, Roots: []string{root}, Build: "runtimectl"})
 		if err != nil {
 			return err
 		}

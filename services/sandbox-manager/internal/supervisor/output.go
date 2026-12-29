@@ -3,9 +3,29 @@ package supervisor
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 )
+
+// OpenOutput opens what is kept of an output. The program runs as the same user and may have put something
+// else there, so nothing but a plain file is opened, and nothing that would make the worker wait.
+func OpenOutput(folder, stream string) (*os.File, error) {
+	f, err := os.OpenFile(filepath.Join(folder, stream), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = errors.New("the kept output is not a file")
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
 
 // budget shares the limit of a run between its two outputs. A quarter is kept for each of them, so that a
 // loud one does not push out the other just when that has the error message. The other half goes to

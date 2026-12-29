@@ -291,6 +291,22 @@ func (s *callers) StreamRunEvents(ctx context.Context, q *connect.Request[runtim
 	})
 }
 
+func (s *callers) StreamRunOutput(ctx context.Context, q *connect.Request[runtimev1.StreamRunOutputRequest], stream *connect.ServerStream[runtimev1.RunOutput]) error {
+	if err := wire.Known(q.Msg); err != nil {
+		return err
+	}
+	request := OutputRequest{
+		Run: q.Msg.RunId, Attempt: q.Msg.AttemptId, Stream: wire.Name[string]("STREAM", q.Msg.Stream), From: q.Msg.FromByte, Follow: !q.Msg.NoFollow,
+	}
+	return s.b.Output(ctx, from(ctx).Tenant, request, func(p Piece) error {
+		return within(ctx, s.b.Reader, func() error {
+			return stream.Send(&runtimev1.RunOutput{
+				AttemptId: p.Attempt, Stream: q.Msg.Stream, ByteOffset: p.Offset, Content: p.Content, MissingBytes: p.Missing, Truncated: p.Cut,
+			})
+		})
+	})
+}
+
 func text(s *string) string {
 	if s == nil {
 		return ""

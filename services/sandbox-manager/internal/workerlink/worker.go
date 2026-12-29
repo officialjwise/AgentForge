@@ -176,7 +176,8 @@ func Serve(ctx context.Context, stream WorkerStream, adapter backend.Adapter, ev
 func usesFiles(command *runtimev1.BrokerCommand) bool {
 	switch command.Body.(type) {
 	case *runtimev1.BrokerCommand_ReadFile, *runtimev1.BrokerCommand_ListFiles, *runtimev1.BrokerCommand_StatFile,
-		*runtimev1.BrokerCommand_CreateFile, *runtimev1.BrokerCommand_EditFile, *runtimev1.BrokerCommand_DeleteFile:
+		*runtimev1.BrokerCommand_CreateFile, *runtimev1.BrokerCommand_EditFile, *runtimev1.BrokerCommand_DeleteFile,
+		*runtimev1.BrokerCommand_ReadArtifact:
 		return true
 	}
 	return false
@@ -316,6 +317,10 @@ func (w *worker) dispatch(command *runtimev1.BrokerCommand, r *runtimev1.Command
 			list.Artifacts = append(list.Artifacts, wire.Artifact(&ref))
 		}
 		r.Detail = &runtimev1.CommandResult_Artifacts{Artifacts: list}
+		return err
+	case *runtimev1.BrokerCommand_ReadArtifact:
+		content, err := w.adapter.Artifact(ctx, c.ReadArtifact.TenantId, c.ReadArtifact.Sha256)
+		r.Detail = &runtimev1.CommandResult_ReadArtifact{ReadArtifact: &runtimev1.ReadArtifactResponse{Content: content}}
 		return err
 	case *runtimev1.BrokerCommand_ReadFile:
 		return files(c.ReadFile.WorkspaceId, func(f backend.Files) error {

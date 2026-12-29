@@ -390,6 +390,14 @@ func (l *Link) Artifacts(ctx context.Context, run string) ([]domain.ArtifactRef,
 	return refs, err
 }
 
+// Artifact takes one of the places for files, since it reads from the disk of the worker as they do.
+func (l *Link) Artifact(ctx context.Context, tenant, sha256 string) ([]byte, error) {
+	r, err := files{link: l}.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_ReadArtifact{
+		ReadArtifact: &runtimev1.ReadArtifact{TenantId: tenant, Sha256: sha256},
+	}})
+	return r.GetReadArtifact().GetContent(), err
+}
+
 func (l *Link) Cleanup(ctx context.Context, run string) (domain.CleanupReport, error) {
 	r, err := l.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_CleanupAttempts{
 		CleanupAttempts: &runtimev1.CleanupAttempts{RunId: run},

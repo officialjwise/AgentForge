@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/attemptlog"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/devfile"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/exec"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/supervisor"
@@ -83,7 +84,7 @@ func events(t *testing.T, a *Adapter, req domain.StartRequest) (all []domain.Att
 	for e := range stream {
 		all = append(all, e)
 		if e.Kind == domain.OutputRecorded && e.Artifact != nil {
-			content, err := a.artifacts.Get(req.Tenant, e.Artifact.SHA256)
+			content, err := a.Artifact(t.Context(), req.Tenant, e.Artifact.SHA256)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -91,6 +92,16 @@ func events(t *testing.T, a *Adapter, req domain.StartRequest) (all []domain.Att
 		}
 	}
 	return all, output
+}
+
+// Output is not redacted, so nothing runs where real secrets could be.
+func TestStage(t *testing.T) {
+	for _, stage := range []devfile.Stage{"", "prod", "production", "staging", "Test"} {
+		if _, err := New(Config{Stage: stage, State: t.TempDir(), Roots: []string{directory(t)}}); !domain.Is(err, domain.PolicyDenied) {
+			t.Errorf("stage %q: %v", stage, err)
+		}
+	}
+	adapter(t, Config{Stage: "dev", State: t.TempDir(), Roots: []string{directory(t)}})
 }
 
 func TestRoots(t *testing.T) {
@@ -109,17 +120,17 @@ func TestRoots(t *testing.T) {
 	}
 	for _, bad := range []string{"", ".", "relative", "/", home, filepath.Dir(home), home + "/", root + "/../" + filepath.Base(root),
 		link, file, filepath.Join(root, "missing")} {
-		if _, err := New(Config{State: t.TempDir(), Roots: []string{bad}}); !domain.Is(err, domain.LocalRootNotAuthorized) {
+		if _, err := New(Config{Stage: "test", State: t.TempDir(), Roots: []string{bad}}); !domain.Is(err, domain.LocalRootNotAuthorized) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
-	if _, err := New(Config{State: t.TempDir()}); !domain.Is(err, domain.LocalRootNotAuthorized) {
+	if _, err := New(Config{Stage: "test", State: t.TempDir()}); !domain.Is(err, domain.LocalRootNotAuthorized) {
 		t.Errorf("no root: %v", err)
 	}
-	if _, err := New(Config{State: inner, Roots: []string{root}}); !domain.Is(err, domain.LocalRootNotAuthorized) {
+	if _, err := New(Config{Stage: "test", State: inner, Roots: []string{root}}); !domain.Is(err, domain.LocalRootNotAuthorized) {
 		t.Errorf("state in a root: %v", err)
 	}
-	a := adapter(t, Config{State: t.TempDir(), Roots: []string{inner}})
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{inner}})
 	spec := domain.WorkspaceSpec{ID: domain.NewID(domain.Workspace), Tenant: domain.NewID(domain.Tenant), Trust: domain.Trusted}
 	for _, other := range []string{"", root, home, inner + "/", inner + "/x"} {
 		spec.LocalRoot = other
@@ -132,7 +143,7 @@ func TestRoots(t *testing.T) {
 // Destroying removes what this worker made, and nothing else.
 func TestDestroyKeepsWhatIsNotOurs(t *testing.T) {
 	root, outside := directory(t), directory(t)
-	a := adapter(t, Config{State: t.TempDir(), Roots: []string{root}})
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{root}})
 	spec := domain.WorkspaceSpec{ID: domain.NewID(domain.Workspace), Tenant: domain.NewID(domain.Tenant), Trust: domain.Trusted, LocalRoot: root}
 	foreign := filepath.Join(root, spec.ID)
 	if err := os.Mkdir(foreign, 0o700); err != nil {
@@ -169,7 +180,7 @@ func TestDestroyKeepsWhatIsNotOurs(t *testing.T) {
 
 func TestEnvironment(t *testing.T) {
 	t.Setenv("AGENTFORGE_SECRET", "canary-value")
-	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}})
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}})
 	req := start(t, a, workspace(t, a), func(s *domain.RunSpec) { s.Command.Environment = map[string]string{"NAME": "value"} }, "env")
 	_, output := events(t, a, req)
 	names := map[string]bool{}
@@ -186,7 +197,7 @@ func TestEnvironment(t *testing.T) {
 }
 
 func TestPrograms(t *testing.T) {
-	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}})
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}})
 	w := workspace(t, a)
 	dir := filepath.Join(w.LocalRoot, w.ID)
 	outside := filepath.Join(directory(t), "tool")
@@ -236,7 +247,7 @@ func TestPrograms(t *testing.T) {
 
 // A program with the rights of its owner is not started, wherever it lies.
 func TestSetuidProgram(t *testing.T) {
-	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}})
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}})
 	w := workspace(t, a)
 	path := filepath.Join(w.LocalRoot, w.ID, "tool")
 	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o755); err != nil {
@@ -263,7 +274,7 @@ func TestSetuidProgram(t *testing.T) {
 
 // Where nobody sees a child that left the group, the report of a run that ended normally says so too.
 func TestReportNamesWhatNobodySees(t *testing.T) {
-	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}})
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}})
 	req := start(t, a, workspace(t, a), nil, "true")
 	events(t, a, req)
 	r, err := a.Cleanup(t.Context(), req.Run)
@@ -277,7 +288,7 @@ func TestReportNamesWhatNobodySees(t *testing.T) {
 }
 
 func TestOutputLimitAndArtifacts(t *testing.T) {
-	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}})
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}})
 	w := workspace(t, a)
 	req := start(t, a, w, func(s *domain.RunSpec) { s.Limits.OutputBytes = &domain.Limit{Value: 100000, Required: true} },
 		"sh", "-c", "head -c 150000 /dev/zero")
@@ -309,7 +320,7 @@ func (s slow) Start(spec exec.Spec, o exec.Observer) (exec.Process, error) {
 // A cancel that comes before the program runs means that it never does.
 func TestCancelWhileStarting(t *testing.T) {
 	s := slow{make(chan struct{}), make(chan struct{})}
-	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}, Executor: s})
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}, Executor: s})
 	w := workspace(t, a)
 	req := start(t, a, w, nil, "touch", "ran")
 	<-s.reached
@@ -340,7 +351,7 @@ func (l late) Start(spec exec.Spec, o exec.Observer) (exec.Process, error) {
 // One that comes after the program runs, and before the worker knows it, is not lost either.
 func TestCancelJustAfterStart(t *testing.T) {
 	l := late{make(chan struct{}), make(chan struct{})}
-	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}, Executor: l})
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}, Executor: l})
 	req := start(t, a, workspace(t, a), nil, "sleep", "30")
 	<-l.reached
 	if err := a.CancelRun(t.Context(), domain.CancelRequest{Run: req.Run, Attempt: req.Attempt, Token: 1, Mode: domain.Terminate}); err != nil {
@@ -360,7 +371,7 @@ func (broken) Start(exec.Spec, exec.Observer) (exec.Process, error) { return nil
 
 // When nobody can say what became of a program, the events end without a result and nothing invents one.
 func TestLostProgram(t *testing.T) {
-	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}, Executor: broken{}})
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}, Executor: broken{}})
 	req := start(t, a, workspace(t, a), nil, "true")
 	all, _ := events(t, a, req)
 	if len(all) != 1 || all[0].Kind != domain.Prepared {
@@ -376,7 +387,7 @@ func TestLostProgram(t *testing.T) {
 
 // The home and the temporary folder of a run are its own and go with it.
 func TestHomeGoesWithTheRun(t *testing.T) {
-	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}})
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}})
 	req := start(t, a, workspace(t, a), nil, "sh", "-c", `echo x >"$HOME/file" && echo x >"$TMPDIR/file" && echo "$HOME" && echo "$TMPDIR"`)
 	all, output := events(t, a, req)
 	if e := all[len(all)-1].Exit; e == nil || e.Code != 0 {
@@ -398,7 +409,7 @@ func TestHomeGoesWithTheRun(t *testing.T) {
 
 // Removing a large tree takes long. A stop of another run does not wait for it.
 func TestStopDuringRemoval(t *testing.T) {
-	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}})
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}})
 	req := start(t, a, workspace(t, a), nil, "sleep", "30")
 	a.changing.Lock() // As DestroyWorkspace has it while it removes.
 	defer a.changing.Unlock()
@@ -422,7 +433,7 @@ func TestStopDuringRemoval(t *testing.T) {
 // A cleanup of a run that has not ended does not wait for it either. The broker asks for one when it does
 // not know what became of the run, and passes no stop on before it has the answer.
 func TestCleanupDuringRemoval(t *testing.T) {
-	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}})
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}})
 	req := start(t, a, workspace(t, a), nil, "sleep", "30")
 	a.changing.Lock()
 	defer a.changing.Unlock()
@@ -503,7 +514,7 @@ func awaits(t *testing.T, what string, ok func() bool) {
 // A worker that comes back while the program runs goes on with it: the output has no gap, and the result
 // is the true one.
 func TestWorkerComesBackToRunningProgram(t *testing.T) {
-	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
+	config := Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}}
 	_, w, req := crash(t, config, "echo before; while [ ! -e go ]; do sleep 0.02; done; echo after; exit 3")
 	b := adapter(t, config)
 	if s, err := b.Attempt(t.Context(), req.Run, req.Attempt); err != nil || s.Phase != domain.PhaseRunning {
@@ -534,7 +545,7 @@ func TestWorkerComesBackToRunningProgram(t *testing.T) {
 
 // It can stop the program too, also if it was started without the root of the workspace.
 func TestWorkerComesBackAndStops(t *testing.T) {
-	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
+	config := Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}}
 	_, _, req := crash(t, config, "exec sleep 600")
 	config.Roots = []string{directory(t)}
 	b := adapter(t, config)
@@ -554,7 +565,7 @@ func TestWorkerComesBackAndStops(t *testing.T) {
 // The program ends while no worker is there. The next one has its result from the record before anybody can
 // ask, with the whole output.
 func TestProgramEndsWithoutWorker(t *testing.T) {
-	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
+	config := Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}}
 	a, w, req := crash(t, config, "echo before; while [ ! -e go ]; do sleep 0.02; done; echo after; exit 3")
 	touch(t, w, "go")
 	awaits(t, "the result is recorded", func() bool {
@@ -580,7 +591,7 @@ func TestProgramEndsWithoutWorker(t *testing.T) {
 // If the supervisor dies as well, nobody can say how the program ended. The next worker ends what is left
 // and invents nothing.
 func TestCrash(t *testing.T) {
-	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
+	config := Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}}
 	a, w, req := crash(t, config, "exec sleep 600")
 	child := *journaled(t, a, req).Child
 	if err := syscall.Kill(child.Session, syscall.SIGKILL); err != nil { // The supervisor leads the session.
@@ -616,7 +627,7 @@ func TestCrash(t *testing.T) {
 // While something may still run that the worker cannot recognize with certainty, no other attempt starts
 // beside it, however often somebody asks.
 func TestCrashBesideUnknownSupervisor(t *testing.T) {
-	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
+	config := Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}}
 	a, _, req := crash(t, config, "exec sleep 600")
 	// The journal without the folder of the attempt: nobody finds its supervisor any more.
 	journal, err := os.ReadFile(filepath.Join(config.State, "journal.jsonl"))
@@ -665,7 +676,7 @@ func crashed(t *testing.T, config Config, group int) (run string) {
 
 // A child that outlives the process that was started counts as well.
 func TestCrashLeavesChild(t *testing.T) {
-	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
+	config := Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}}
 	first := osexec.Command("sh", "-c", "sleep 30 & sleep 0.1")
 	first.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := first.Run(); err != nil {
@@ -694,7 +705,7 @@ func TestCrashLeavesChild(t *testing.T) {
 // The number of a program that has ended can belong to another one by now. The run stays blocked, and the
 // other one stays alive.
 func TestCrashAndNumberGivenAgain(t *testing.T) {
-	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
+	config := Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}}
 	other := osexec.Command("sleep", "30")
 	other.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := other.Start(); err != nil {
@@ -732,7 +743,7 @@ func TestCrashBesideForbiddenProcess(t *testing.T) {
 			t.Skip("there is no process group of another user")
 		}
 	}
-	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
+	config := Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}}
 	run := crashed(t, config, group)
 	want := domain.CleanupItem{Kind: "process", Ref: "prc", Reason: "may_still_run"}
 	if r, err := adapter(t, config).Cleanup(t.Context(), run); err != nil || !slices.Contains(r.Retained, want) {
@@ -743,7 +754,7 @@ func TestCrashBesideForbiddenProcess(t *testing.T) {
 // A crash between the intent and the note of the process: the gate never opened, so nothing has run. That
 // is certain, and another attempt may start.
 func TestCrashWhileStarting(t *testing.T) {
-	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
+	config := Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}}
 	s := slow{make(chan struct{}), make(chan struct{})}
 	first := config
 	first.Executor = s
@@ -775,7 +786,7 @@ func TestCrashWhileStarting(t *testing.T) {
 // The directory of a workspace is not another one that takes its place while it is being opened.
 func TestWorkspaceSwappedWhileOpened(t *testing.T) {
 	root, outside := directory(t), directory(t)
-	a := adapter(t, Config{State: t.TempDir(), Roots: []string{root}})
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{root}})
 	w := workspace(t, a)
 	path := filepath.Join(root, w.ID)
 	a.openRoot = func(name string) (*os.Root, error) {
@@ -799,7 +810,7 @@ func TestWorkspaceSwappedWhileOpened(t *testing.T) {
 // The worker may be started without a root that it had before. What is there is then out of its reach.
 func TestRootTakenAway(t *testing.T) {
 	first, second := directory(t), directory(t)
-	config := Config{State: t.TempDir(), Roots: []string{first, second}}
+	config := Config{Stage: "test", State: t.TempDir(), Roots: []string{first, second}}
 	a, err := New(config)
 	if err != nil {
 		t.Fatal(err)

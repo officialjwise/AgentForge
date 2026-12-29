@@ -64,6 +64,7 @@ message CommandResult {
     CreateFileResponse create_file = 16;
     EditFileResponse edit_file = 17;
     DeleteFileResponse delete_file = 18;
+    ReadArtifactResponse read_artifact = 19;
   }
 }
 
@@ -133,6 +134,7 @@ message BrokerCommand {
     CleanupAttempts cleanup_attempts = 16;
     ListAttemptArtifacts list_artifacts = 17;
     ConfirmEvents confirm_events = 18;
+    ReadArtifact read_artifact = 19;
     ReadFileRequest read_file = 20;
     ListFilesRequest list_files = 21;
     StatFileRequest stat_file = 22;
@@ -195,6 +197,15 @@ message ConfirmEvents {
   string subscription_id = 1;
   uint64 source_seq = 2;
   bool stop = 3; // the broker wants no more events of this subscription
+}
+
+// Asks for a part of an output by its digest. Anything larger than 64 KiB is refused.
+message ReadArtifact {
+  string tenant_id = 1;
+  string sha256 = 2;
+}
+message ReadArtifactResponse {
+  bytes content = 1;
 }
 
 message CleanupAttempts {

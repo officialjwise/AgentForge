@@ -479,6 +479,36 @@ type Event struct {
 	OccurredAt  time.Time
 }
 
+// Part is a part of an output, as its event describes it.
+type Part struct {
+	Seq int64
+	events.Output
+}
+
+// Output finds the next part of an output of an attempt: the first one after an event that reaches beyond a
+// position, or ends there because of a limit. It returns nil if there is none yet.
+func (tx *Tx) Output(ctx context.Context, run, attempt, stream string, after int64, position uint64) (*Part, error) {
+	id, err1 := raw(domain.Run, run)
+	of, err2 := raw(domain.Attempt, attempt)
+	if err := errors.Join(err1, err2); err != nil {
+		return nil, err
+	}
+	p := &Part{}
+	var payload []byte
+	err := tx.QueryRow(ctx, `SELECT seq,payload FROM runtime.run_events
+ WHERE run_id=$1 AND seq>$2 AND attempt_id=$3 AND type=$4 AND payload->>'stream'=$5
+  AND ((payload->>'byte_offset')::numeric+(payload->>'byte_length')::numeric>$6::bigint
+   OR (payload->>'byte_offset')::numeric+(payload->>'byte_length')::numeric=$6::bigint AND (payload->>'truncated')::boolean)
+ ORDER BY seq LIMIT 1`, id, after, of, events.OutputRecorded, stream, int64(position)).Scan(&p.Seq, &payload)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return p, json.Unmarshal(payload, &p.Output)
+}
+
 // Events returns events of a run from a number on.
 func (tx *Tx) Events(ctx context.Context, run string, from int64, limit int) ([]Event, error) {
 	id, err := raw(domain.Run, run)

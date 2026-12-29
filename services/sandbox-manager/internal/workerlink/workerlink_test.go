@@ -102,7 +102,7 @@ func TestContractThroughTheLink(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	here, err := local.New(local.Config{State: t.TempDir(), Roots: []string{root}, Build: "test"})
+	here, err := local.New(local.Config{Stage: "test", State: t.TempDir(), Roots: []string{root}, Build: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}

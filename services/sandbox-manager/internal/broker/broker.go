@@ -13,6 +13,7 @@ import (
 
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/auth"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/devfile"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/policy"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/store"
@@ -23,6 +24,8 @@ type Config struct {
 	Store  *store.Store
 	Policy policy.DecisionVerifier
 	Log    *slog.Logger
+	// Stage is where the broker runs. The output of programs is shown in dev and test only.
+	Stage devfile.Stage
 	// ChooseFake lets the broker choose a fake backend by itself, which is for tests. Otherwise somebody
 	// has to name it, as they have to for the local one.
 	ChooseFake bool
@@ -39,6 +42,8 @@ type Config struct {
 	Health, Sweep time.Duration
 	// Count is how often the counters are logged, if they have changed.
 	Count time.Duration
+	// Reader is how long somebody who reads output may take for one part. Then the connection ends.
+	Reader time.Duration
 }
 
 const (
@@ -100,6 +105,7 @@ func Start(ctx context.Context, c Config) (*Broker, error) {
 	def(&c.Health, 10*time.Second)
 	def(&c.Sweep, 15*time.Second)
 	def(&c.Count, time.Minute)
+	def(&c.Reader, 30*time.Second)
 	if c.PerTenant <= 0 {
 		c.PerTenant = 20
 	}

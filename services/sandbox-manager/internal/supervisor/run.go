@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
@@ -64,7 +63,7 @@ func (Executor) Start(spec exec.Spec, observer exec.Observer) (exec.Process, err
 	}
 	p := &process{spec: spec, observer: observer, link: l, exited: exited, child: state.Child, done: make(chan struct{})}
 	for i, name := range Streams {
-		f, err := os.Open(filepath.Join(spec.Folder, name))
+		f, err := OpenOutput(spec.Folder, name)
 		if err != nil {
 			p.closeTails()
 			return giveUp(err)
@@ -117,7 +116,7 @@ func Attach(spec exec.Spec, child domain.Child, past Past, observer exec.Observe
 	p := &process{spec: spec, observer: observer, child: child, told: past.Stopping, done: make(chan struct{})}
 	for i, name := range Streams {
 		// If it is gone, the first look at it says that something is missing.
-		f, _ := os.Open(filepath.Join(spec.Folder, name))
+		f, _ := OpenOutput(spec.Folder, name)
 		p.tails[i] = tail{name: name, file: f, offset: past.Offset[i], over: past.Over[i]}
 	}
 	state, err := p.connect()

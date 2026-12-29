@@ -1368,7 +1368,7 @@ func realBackend(t *testing.T, change func(*Config)) (b *bench, a *local.Adapter
 	if err != nil {
 		t.Fatal(err)
 	}
-	config = local.Config{State: t.TempDir(), Roots: []string{root}, Path: []string{"/bin", "/usr/bin"}, Build: "test"}
+	config = local.Config{Stage: "test", State: t.TempDir(), Roots: []string{root}, Path: []string{"/bin", "/usr/bin"}, Build: "test"}
 	if a, err = local.New(config); err != nil {
 		t.Fatal(err)
 	}
@@ -1952,6 +1952,7 @@ func TestPermissionOfEachCall(t *testing.T) {
 		auth.Hold:            {"QuarantineWorkspace", "ReleaseWorkspace"},
 		auth.Execute:         {"CreateRun", "CancelRun", "ResumeRun"},
 		auth.ReadFiles:       {"ReadFile", "ListFiles", "StatFile"},
+		auth.ReadOutput:      {"StreamRunOutput"},
 		auth.WriteFiles:      {"CreateFile", "EditFile", "DeleteFile"},
 	} {
 		calls += len(names)
@@ -1981,6 +1982,8 @@ func TestOtherTenant(t *testing.T) {
 	refuses(t, "a resume", err, domain.NotFound)
 	err = b.b.Events(ctx, stranger, run, 0, true, func(store.Run, []store.Event) error { t.Error("events"); return nil })
 	refuses(t, "the events", err, domain.NotFound)
+	err = b.b.Output(ctx, stranger, OutputRequest{Run: run, Stream: "stdout", Follow: true}, func(Piece) error { t.Error("output"); return nil })
+	refuses(t, "the output", err, domain.NotFound)
 	_, _, err = b.b.Workspace(ctx, stranger, w)
 	refuses(t, "the workspace", err, domain.NotFound)
 	_, err = b.b.DestroyWorkspace(ctx, stranger, w, 0)
@@ -2051,7 +2054,7 @@ func TestLocalRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := local.New(local.Config{State: t.TempDir(), Roots: []string{root}, Path: []string{"/bin", "/usr/bin"}, Build: "test"})
+	a, err := local.New(local.Config{Stage: "test", State: t.TempDir(), Roots: []string{root}, Path: []string{"/bin", "/usr/bin"}, Build: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}

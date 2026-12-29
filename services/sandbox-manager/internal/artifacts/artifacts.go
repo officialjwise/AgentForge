@@ -14,6 +14,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"syscall"
 
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/workspacefs"
@@ -145,16 +146,36 @@ func (s *Store) sync(dir string) error {
 	return errors.Join(f.Sync(), f.Close())
 }
 
-// Get returns content and checks it against its digest.
-func (s *Store) Get(tenant, sha string) ([]byte, error) {
+// Check says whether a tenant and a digest are well formed.
+func Check(tenant, sha string) error {
+	_, _, err := place(tenant, sha)
+	return err
+}
+
+// Get returns content of at most limit bytes and checks it against its digest.
+func (s *Store) Get(tenant, sha string, limit int64) ([]byte, error) {
 	dir, name, err := place(tenant, sha)
 	if err != nil {
 		return nil, err
 	}
-	content, err := s.root.ReadFile(dir + "/" + name)
+	file, err := s.root.OpenFile(dir+"/"+name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, domain.Errorf(domain.NotFound, "there is no such artifact")
 	}
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	switch {
+	case err != nil:
+		return nil, err
+	case !info.Mode().IsRegular():
+		return nil, domain.Errorf(domain.Internal, "a stored artifact is not a file")
+	case info.Size() > limit:
+		return nil, domain.Errorf(domain.FileTooLarge, "the artifact has more than %d bytes", limit)
+	}
+	content, err := io.ReadAll(io.LimitReader(file, limit))
 	if err != nil {
 		return nil, err
 	}
