@@ -5,7 +5,10 @@ package artifacts
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -80,6 +83,44 @@ func (s *Store) Put(tenant, mediaType string, content []byte) (domain.ArtifactRe
 		return ref, errors.Join(err, s.root.Remove(temporary))
 	}
 	return ref, s.sync(dir)
+}
+
+// PutAll stores everything that a reader has, without holding it in memory. Nothing is stored for one that
+// is empty, and the size of the reference says so.
+func (s *Store) PutAll(tenant, mediaType string, from io.Reader) (domain.ArtifactRef, error) {
+	ref := domain.ArtifactRef{ID: domain.NewID(domain.Artifact), MediaType: mediaType}
+	if _, err := domain.ParseID(domain.Tenant, tenant); err != nil {
+		return ref, err
+	}
+	folder := strings.ToLower(tenant)
+	if err := s.root.MkdirAll(folder, 0o700); err != nil {
+		return ref, err
+	}
+	temporary := folder + "/." + rand.Text()
+	f, err := s.root.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o400)
+	if err != nil {
+		return ref, err
+	}
+	hash := sha256.New()
+	size, err := io.Copy(io.MultiWriter(f, hash), from)
+	if err == nil {
+		err = f.Sync()
+	}
+	if err = errors.Join(err, f.Close()); err != nil || size == 0 {
+		return ref, errors.Join(err, s.root.Remove(temporary))
+	}
+	ref.SHA256, ref.Size = "sha256:"+hex.EncodeToString(hash.Sum(nil)), uint64(size)
+	dir, name, err := place(tenant, ref.SHA256)
+	if err == nil {
+		err = s.root.MkdirAll(dir, 0o700)
+	}
+	if err == nil {
+		err = s.root.Rename(temporary, dir+"/"+name)
+	}
+	if err != nil {
+		return ref, errors.Join(err, s.root.Remove(temporary))
+	}
+	return ref, errors.Join(s.sync("."), s.sync(folder), s.sync(dir))
 }
 
 // write makes a file and returns when its content is on disk. The name of it is not yet.

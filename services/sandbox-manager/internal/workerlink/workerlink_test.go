@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -19,8 +20,15 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	runtimev1 "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1/runtimev1connect"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/supervisor"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/workspacefs"
 )
+
+// This test program is also the supervisor of what it starts.
+func TestMain(m *testing.M) {
+	supervisor.Handle()
+	os.Exit(m.Run())
+}
 
 type service struct {
 	silence time.Duration

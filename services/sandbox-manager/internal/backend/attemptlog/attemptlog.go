@@ -34,6 +34,7 @@ type record struct {
 	Workspace string                `json:"workspace,omitempty"` // begin
 	SpecHash  string                `json:"spec_hash,omitempty"` // begin
 	Event     *domain.AttemptEvent  `json:"event,omitempty"`     // event
+	Child     *domain.Child         `json:"child,omitempty"`     // placed
 	Spec      *domain.WorkspaceSpec `json:"spec,omitempty"`      // workspace and workspace_gone
 }
 
@@ -44,7 +45,10 @@ type Attempt struct {
 	Events                               []domain.AttemptEvent
 	// Intended means that a process may have been started, even if no event says so.
 	Intended bool
-	// orphan marks an attempt of an earlier life of the worker, which cannot be observed any more.
+	// Child is the process that was about to become the program. It is written down before anything runs.
+	Child *domain.Child
+	// orphan marks an attempt that cannot be observed any more: one of an earlier life of the worker, or
+	// one that Lose was called for.
 	orphan bool
 	more   chan struct{} // Closed and replaced with every event.
 }
@@ -203,12 +207,19 @@ func (l *Log) apply(r record) error {
 			Tenant: r.Tenant, Run: r.Run, ID: r.Attempt, Workspace: r.Workspace, SpecHash: r.SpecHash,
 			Token: r.Token, more: make(chan struct{}),
 		}
-	case "intent", "event":
+	case "intent", "placed", "event":
 		if a == nil {
 			return errors.New("an unknown attempt")
 		}
 		if r.Type == "intent" {
 			a.Intended = true
+			return nil
+		}
+		if r.Type == "placed" {
+			if r.Child == nil {
+				return errors.New("no process")
+			}
+			a.Child = r.Child
 			return nil
 		}
 		if r.Event == nil || r.Event.Source != uint64(len(a.Events))+1 {
@@ -249,6 +260,9 @@ func (l *Log) compact(path string) error {
 		})
 		if a.Intended {
 			records = append(records, record{Type: "intent", Run: a.Run, Attempt: a.ID})
+		}
+		if a.Child != nil {
+			records = append(records, record{Type: "placed", Run: a.Run, Attempt: a.ID, Child: a.Child})
 		}
 		for _, e := range a.Events {
 			records = append(records, record{Type: "event", Run: a.Run, Attempt: a.ID, Event: &e})
@@ -361,6 +375,31 @@ func (l *Log) Intend(attempt string) error {
 	return l.store(record{Type: "intent", Run: a.Run, Attempt: attempt})
 }
 
+// Place records which process is about to become the program. Nothing runs before this returns.
+func (l *Log) Place(attempt string, child domain.Child) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	a := l.attempts[attempt]
+	if a == nil {
+		return unknown()
+	}
+	return l.store(record{Type: "placed", Run: a.Run, Attempt: attempt, Child: &child})
+}
+
+// Lose says that nobody can observe the attempt any more. Whoever follows its events is told by their end.
+// It is not stored, since after a restart the same holds for every attempt that has not ended.
+func (l *Log) Lose(attempt string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	a := l.attempts[attempt]
+	if a == nil || a.over() {
+		return
+	}
+	a.orphan = true
+	close(a.more)
+	a.more = make(chan struct{})
+}
+
 func unknown() error {
 	return domain.Errorf(domain.NotFound, "this backend does not know the attempt")
 }
@@ -374,7 +413,7 @@ func (l *Log) Append(attempt string, event domain.AttemptEvent) (domain.AttemptE
 		return event, unknown()
 	}
 	n := len(a.Events)
-	if n > 0 && a.Events[n-1].Kind.Last() {
+	if n > 0 && a.Events[n-1].Kind.Last() || a.orphan && a.Intended {
 		return event, domain.Errorf(domain.InvalidTransition, "the attempt has ended")
 	}
 	event.Source, event.OccurredAt = uint64(n)+1, time.Now().UTC().Truncate(time.Millisecond)

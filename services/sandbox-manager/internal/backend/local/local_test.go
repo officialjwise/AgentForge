@@ -14,7 +14,14 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/attemptlog"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/exec"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/supervisor"
 )
+
+// This test program is also the supervisor of what it starts.
+func TestMain(m *testing.M) {
+	supervisor.Handle()
+	os.Exit(m.Run())
+}
 
 func directory(t *testing.T) string {
 	t.Helper()
@@ -235,7 +242,8 @@ func TestOutputLimitAndArtifacts(t *testing.T) {
 	all, output := events(t, a, req)
 	exit := all[len(all)-1].Exit
 	whole := all[len(all)-2]
-	if len(output) != 100000 || !exit.OutputTruncated || whole.Kind != domain.ArtifactCreated || whole.Artifact.Size != 100000 {
+	// A quarter of the limit stays reserved for the other output.
+	if len(output) != 75000 || !exit.OutputTruncated || whole.Kind != domain.ArtifactCreated || whole.Artifact.Size != 75000 {
 		t.Errorf("%d bytes, %+v, %+v", len(output), exit, whole)
 	}
 	spec := domain.RunSpec{WorkspaceID: w.ID, Trust: domain.Trusted, RequiredIsolation: domain.TrustedLocalNone, Command: domain.Command{Argv: []string{"true"}}}
@@ -253,27 +261,96 @@ type slow struct{ reached, go_ chan struct{} }
 func (s slow) Start(spec exec.Spec, o exec.Observer) (exec.Process, error) {
 	close(s.reached)
 	<-s.go_
-	return exec.Basic{}.Start(spec, o)
+	return supervisor.Executor{}.Start(spec, o)
 }
 
-// A cancel either comes before the process or finds it. It is never lost in between.
+// A cancel that comes before the program runs means that it never does.
 func TestCancelWhileStarting(t *testing.T) {
 	s := slow{make(chan struct{}), make(chan struct{})}
 	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}, Executor: s})
-	req := start(t, a, workspace(t, a), nil, "sleep", "20")
+	w := workspace(t, a)
+	req := start(t, a, w, nil, "touch", "ran")
 	<-s.reached
-	cancelled := make(chan error)
-	go func() {
-		cancelled <- a.CancelRun(t.Context(), domain.CancelRequest{Run: req.Run, Attempt: req.Attempt, Token: 1, Mode: domain.Terminate})
-	}()
-	time.Sleep(50 * time.Millisecond)
-	close(s.go_)
-	if err := <-cancelled; err != nil {
+	// It has to return although the start is still under way.
+	if err := a.CancelRun(t.Context(), domain.CancelRequest{Run: req.Run, Attempt: req.Attempt, Token: 1, Mode: domain.Graceful}); err != nil {
 		t.Fatal(err)
 	}
+	close(s.go_)
+	all, _ := events(t, a, req)
+	if last := all[len(all)-1]; last.Kind != domain.NotStarted || !last.Cancelled {
+		t.Errorf("%+v", last)
+	}
+	if _, err := os.Lstat(filepath.Join(w.LocalRoot, w.ID, "ran")); err == nil {
+		t.Error("the program ran after its cancel")
+	}
+}
+
+// late is an executor that a cancel overtakes when the program runs already.
+type late struct{ reached, go_ chan struct{} }
+
+func (l late) Start(spec exec.Spec, o exec.Observer) (exec.Process, error) {
+	p, err := supervisor.Executor{}.Start(spec, o)
+	close(l.reached)
+	<-l.go_
+	return p, err
+}
+
+// One that comes after the program runs, and before the worker knows it, is not lost either.
+func TestCancelJustAfterStart(t *testing.T) {
+	l := late{make(chan struct{}), make(chan struct{})}
+	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}, Executor: l})
+	req := start(t, a, workspace(t, a), nil, "sleep", "30")
+	<-l.reached
+	if err := a.CancelRun(t.Context(), domain.CancelRequest{Run: req.Run, Attempt: req.Attempt, Token: 1, Mode: domain.Terminate}); err != nil {
+		t.Fatal(err)
+	}
+	close(l.go_)
 	all, _ := events(t, a, req)
 	if last := all[len(all)-1]; last.Exit == nil || last.Exit.Result() != domain.Killed {
 		t.Errorf("%+v", last)
+	}
+}
+
+// broken is an executor that loses its program.
+type broken struct{}
+
+func (broken) Start(exec.Spec, exec.Observer) (exec.Process, error) { return nil, exec.ErrUnknown }
+
+// When nobody can say what became of a program, the events end without a result and nothing invents one.
+func TestLostProgram(t *testing.T) {
+	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}, Executor: broken{}})
+	req := start(t, a, workspace(t, a), nil, "true")
+	all, _ := events(t, a, req)
+	if len(all) != 1 || all[0].Kind != domain.Prepared {
+		t.Errorf("%+v", all)
+	}
+	if s, err := a.Attempt(t.Context(), req.Run, req.Attempt); err != nil || s.Phase != domain.PhaseIndeterminate {
+		t.Errorf("%+v %v", s, err)
+	}
+	if _, err := a.ResumeRun(t.Context(), following(req)); !domain.Is(err, domain.OutcomeUnknown) {
+		t.Errorf("a second program beside one that may still run: %v", err)
+	}
+}
+
+// The home and the temporary folder of a run are its own and go with it.
+func TestHomeGoesWithTheRun(t *testing.T) {
+	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}})
+	req := start(t, a, workspace(t, a), nil, "sh", "-c", `echo x >"$HOME/file" && echo x >"$TMPDIR/file" && echo "$HOME" && echo "$TMPDIR"`)
+	all, output := events(t, a, req)
+	if e := all[len(all)-1].Exit; e == nil || e.Code != 0 {
+		t.Fatalf("%+v", all[len(all)-1])
+	}
+	folders := strings.Fields(output)
+	if len(folders) != 2 {
+		t.Fatalf("%q", output)
+	}
+	for _, folder := range folders {
+		if !within(a.config.State, folder) {
+			t.Errorf("%s is not in the folder of the worker", folder)
+		}
+		if _, err := os.Lstat(folder); err == nil {
+			t.Errorf("%s is still there", folder)
+		}
 	}
 }
 
@@ -388,7 +465,8 @@ func TestCrash(t *testing.T) {
 	}
 }
 
-// crashed writes the journal of a worker that crashed while a process of this group ran, and returns its run.
+// crashed writes the journal of a worker of 4A that crashed while a process of this group ran, and returns
+// its run.
 func crashed(t *testing.T, config Config, group int) (run string) {
 	t.Helper()
 	log, err := attemptlog.Open(config.State)
@@ -397,7 +475,7 @@ func crashed(t *testing.T, config Config, group int) (run string) {
 	}
 	req := domain.StartRequest{Tenant: domain.NewID(domain.Tenant), Run: domain.NewID(domain.Run), Attempt: domain.NewID(domain.Attempt), Token: 1}
 	_, _, begun := log.Begin(req, 1)
-	_, recorded := log.Append(req.Attempt, domain.AttemptEvent{Kind: domain.ProcessStarted, Process: "prc", PID: int64(group), BootID: bootID()})
+	_, recorded := log.Append(req.Attempt, domain.AttemptEvent{Kind: domain.ProcessStarted, Process: "prc", PID: int64(group), BootID: supervisor.BootID()})
 	if err := errors.Join(begun, log.Intend(req.Attempt), recorded, log.Close()); err != nil {
 		t.Fatal(err)
 	}
@@ -429,6 +507,36 @@ func TestCrashLeavesChild(t *testing.T) {
 		} else if time.Now().After(end) {
 			t.Fatalf("after its end: %+v %v", r, err)
 		}
+	}
+}
+
+// The number of a program that has ended can belong to another one by now. The run stays blocked, and the
+// other one stays alive.
+func TestCrashAndNumberGivenAgain(t *testing.T) {
+	config := Config{State: t.TempDir(), Roots: []string{directory(t)}}
+	other := osexec.Command("sleep", "30")
+	other.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := other.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer other.Wait()
+	defer other.Process.Kill()
+	log, err := attemptlog.Open(config.State)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := domain.StartRequest{Tenant: domain.NewID(domain.Tenant), Run: domain.NewID(domain.Run), Attempt: domain.NewID(domain.Attempt), Token: 1}
+	_, _, begun := log.Begin(req, 1)
+	child := domain.Child{PID: other.Process.Pid, Start: "1", Session: 1, Boot: supervisor.BootID()}
+	if err := errors.Join(begun, log.Intend(req.Attempt), log.Place(req.Attempt, child), log.Close()); err != nil {
+		t.Fatal(err)
+	}
+	want := domain.CleanupItem{Kind: "process", Ref: req.Attempt, Reason: "may_still_run"}
+	if r, err := adapter(t, config).Cleanup(t.Context(), req.Run); err != nil || !slices.Contains(r.Retained, want) {
+		t.Errorf("%+v %v", r, err)
+	}
+	if err := other.Process.Signal(syscall.Signal(0)); err != nil {
+		t.Errorf("the other program: %v", err)
 	}
 }
 

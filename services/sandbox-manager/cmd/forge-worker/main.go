@@ -20,6 +20,7 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/fake"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/local"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/supervisor"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/workerlink"
 )
 
@@ -31,6 +32,7 @@ func (l *list) String() string     { return strings.Join(*l, ",") }
 func (l *list) Set(s string) error { *l = append(*l, s); return nil }
 
 func main() {
+	supervisor.Handle() // This program is also the supervisor of its runs.
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

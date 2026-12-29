@@ -39,6 +39,9 @@ const (
 	stderrFile = "stderr"
 )
 
+// Streams are the outputs, by the names of their files.
+var Streams = [2]string{stdoutFile, stderrFile}
+
 const (
 	// lookEvery is how often the clock is read. A timer of the system does not count its sleep.
 	lookEvery = 250 * time.Millisecond
@@ -70,6 +73,9 @@ var able atomic.Bool
 // and does not return then. Every program with a local backend calls it before anything else. Without it
 // nothing can be started: a program that does not know the arguments would do its own work again.
 func Handle() { HandleWith(Hooks{}) }
+
+// Able says whether this program has called Handle, so that it can start programs.
+func Able() bool { return able.Load() }
 
 // HandleWith is Handle for test programs.
 func HandleWith(h Hooks) {
@@ -135,13 +141,8 @@ type State struct {
 
 func (s State) final() bool { return s.Phase == Ended || s.Phase == NotStarted }
 
-// Child is the process at the gate, which is later the program. Its number is also that of its group.
-type Child struct {
-	PID     int    `json:"pid"`
-	Start   string `json:"start"`   // When it began, as the system counts it.
-	Session int    `json:"session"` // The number of the supervisor.
-	Boot    string `json:"boot"`    // The start of the machine. Empty if the system does not say.
-}
+// Child is the process at the gate, which is later the program.
+type Child = domain.Child
 
 // Stream is what became of one output.
 type Stream struct {

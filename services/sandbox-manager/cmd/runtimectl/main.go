@@ -23,6 +23,7 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	runtimev1 "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1"
 	rpc "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1/runtimev1connect"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/supervisor"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/wire"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/workerlink"
 )
@@ -46,6 +47,7 @@ RUNTIME_ADDRESS is the broker (http://127.0.0.1:7410), RUNTIME_TOKEN the token o
 A trusted local backend has no isolation`
 
 func main() {
+	supervisor.Handle() // This program is also the supervisor of its runs.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if err := run(ctx, os.Args[1:], os.Getenv, os.Stdout); err != nil {

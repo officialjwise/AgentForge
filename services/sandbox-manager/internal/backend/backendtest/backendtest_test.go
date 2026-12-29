@@ -1,6 +1,7 @@
 package backendtest_test
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -8,7 +9,14 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/fake"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/local"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/supervisor"
 )
+
+// This test program is also the supervisor of what it starts.
+func TestMain(m *testing.M) {
+	supervisor.Handle()
+	os.Exit(m.Run())
+}
 
 func suite(t *testing.T, h backendtest.Harness) {
 	for _, c := range backendtest.Cases() {

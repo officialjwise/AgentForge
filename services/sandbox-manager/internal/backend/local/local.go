@@ -3,9 +3,9 @@
 package local
 
 import (
-	"bytes"
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	osexec "os/exec"
@@ -22,6 +22,7 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/attemptlog"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/exec"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/supervisor"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/workspacefs"
 )
 
@@ -30,8 +31,9 @@ const Guarantee = "Trusted local execution, no isolation. Processes have every r
 
 const (
 	defaultTimeout = time.Hour
-	defaultOutput  = 10 << 20
+	defaultOutput  = 10 << 20 // Of both outputs together.
 	maxOutput      = 64 << 20
+	streamOutput   = 16 << 20 // Of each output.
 )
 
 // Config starts a local backend.
@@ -67,8 +69,19 @@ type Adapter struct {
 
 // attempt is one that this process of the worker started. mu guards it.
 type attempt struct {
-	process   exec.Process
-	cancelled bool
+	process exec.Process
+	// stop is how it is to be stopped. It is empty if nobody asked.
+	stop domain.CancelMode
+}
+
+// ask stops the attempt, also one that has no process yet. The caller holds mu.
+func (at *attempt) ask(mode domain.CancelMode) {
+	if at.stop != domain.Terminate {
+		at.stop = mode
+	}
+	if at.process != nil {
+		at.process.Stop(at.stop)
+	}
 }
 
 var _ backend.Adapter = (*Adapter)(nil)
@@ -111,7 +124,10 @@ func New(config Config) (*Adapter, error) {
 		config.Grace = exec.DefaultGrace
 	}
 	if config.Executor == nil {
-		config.Executor = exec.Basic{}
+		if !supervisor.Able() {
+			return nil, errors.New("this program cannot start others: it does not call supervisor.Handle")
+		}
+		config.Executor = supervisor.Executor{}
 	}
 	log, err := attemptlog.Open(config.State)
 	if err != nil {
@@ -131,10 +147,7 @@ func New(config Config) (*Adapter, error) {
 func (a *Adapter) Close() error {
 	a.mu.Lock()
 	for _, at := range a.live {
-		at.cancelled = true
-		if at.process != nil {
-			at.process.Stop(domain.Terminate)
-		}
+		at.ask(domain.Terminate)
 	}
 	a.mu.Unlock()
 	a.running.Wait()
@@ -159,7 +172,7 @@ func (a *Adapter) Capabilities(context.Context) (domain.CapabilityReport, error)
 			Key: key, Status: domain.Unsupported, Enforcement: domain.NotEnforced, Note: "This backend sets no such limit.",
 		}
 	}
-	const own = "services/sandbox-manager/internal/exec/exec_test.go"
+	const own = "services/sandbox-manager/internal/supervisor/supervisor_test.go"
 	return domain.CapabilityReport{
 		SchemaVersion: "1.0",
 		Capabilities: []domain.Capability{
@@ -427,17 +440,17 @@ func (a *Adapter) run(at *attempt, req domain.StartRequest, spec domain.RunSpec,
 		refuse(domain.CodeOf(err))
 		return
 	}
-	private := a.private(id)
-	home, temporary := filepath.Join(private, "home"), filepath.Join(private, "tmp")
-	if err := errors.Join(os.MkdirAll(home, 0o700), os.MkdirAll(temporary, 0o700)); err != nil {
+	home, temporary, folder := filepath.Join(a.private(id), "home"), filepath.Join(a.private(id), "tmp"), a.folder(id)
+	if err := errors.Join(os.MkdirAll(home, 0o700), os.MkdirAll(temporary, 0o700), os.MkdirAll(folder, 0o700)); err != nil {
 		refuse(domain.Internal)
 		return
 	}
-	o := &observer{add: add, artifacts: a.artifacts, tenant: req.Tenant, process: domain.NewID(domain.Process), ready: make(chan struct{})}
+	o := &observer{a: a, at: at, attempt: id, add: add, tenant: req.Tenant, process: domain.NewID(domain.Process), ready: make(chan struct{})}
 	process := exec.Spec{
+		Run: req.Run, Attempt: id, Folder: folder,
 		Program: program, Argv: spec.Command.Argv, Dir: filepath.Join(dir, spec.Command.WorkingDirectory),
 		Env:     environment(a.config.Path, home, temporary, spec.Command.Environment),
-		Timeout: defaultTimeout, Grace: a.config.Grace, OutputLimit: defaultOutput,
+		Timeout: defaultTimeout, Grace: a.config.Grace, OutputLimit: defaultOutput, StreamLimit: streamOutput,
 	}
 	if t := spec.Limits.WallTimeoutMS; t != nil {
 		process.Timeout = time.Duration(t.Value) * time.Millisecond
@@ -446,39 +459,59 @@ func (a *Adapter) run(at *attempt, req domain.StartRequest, spec domain.RunSpec,
 		process.OutputLimit = int64(l.Value)
 	}
 
-	// From here to the start nothing may interrupt: either the cancel came before, or it finds the
-	// process.
-	a.mu.Lock()
-	if at.cancelled {
-		a.mu.Unlock()
-		add(domain.AttemptEvent{Kind: domain.NotStarted, Cancelled: true})
-		return
-	}
 	if err := a.log.Intend(id); err != nil {
-		a.mu.Unlock()
 		return // The journal failed. The worker reports itself as unavailable.
 	}
-	at.process, err = a.config.Executor.Start(process, o)
+	running, err := a.config.Executor.Start(process, o)
+	if errors.Is(err, exec.ErrUnknown) {
+		a.log.Lose(id)
+		return
+	}
+	a.mu.Lock()
+	stop := at.stop
+	if err == nil {
+		at.process = running
+		if stop != "" {
+			running.Stop(stop) // Asked for between the last look and now.
+		}
+	}
 	a.mu.Unlock()
 	if err != nil {
-		refuse(domain.Internal)
+		if stop != "" {
+			add(domain.AttemptEvent{Kind: domain.NotStarted, Cancelled: true})
+		} else {
+			refuse(domain.Internal)
+		}
 		return
 	}
 	recorded := add(domain.AttemptEvent{
-		Kind: domain.ProcessStarted, Process: o.process, PID: int64(at.process.PID()), BootID: bootID(),
+		Kind: domain.ProcessStarted, Process: o.process, PID: int64(running.Child().PID), BootID: running.Child().Boot,
 	})
 	close(o.ready)
 	if !recorded {
 		// A process that cannot be recorded must not go on.
-		at.process.Stop(domain.Terminate)
+		running.Stop(domain.Terminate)
 	}
-	exit := at.process.Wait()
-	o.finish()
+	exit, err := running.Wait()
+	if err != nil {
+		a.log.Lose(id)
+		return
+	}
+	// Nothing of it is left that could still want them. Whatever cannot be removed is left to the cleanup,
+	// which reports it.
+	os.RemoveAll(home)
+	os.RemoveAll(temporary)
+	o.finish(folder)
 	add(domain.AttemptEvent{Kind: domain.ProcessExited, Process: o.process, Exit: &exit})
 }
 
 func (a *Adapter) private(attempt string) string {
 	return filepath.Join(a.config.State, "attempts", attempt)
+}
+
+// folder is where the supervisor of an attempt keeps what it knows.
+func (a *Adapter) folder(attempt string) string {
+	return filepath.Join(a.private(attempt), "supervisor")
 }
 
 // environment is all that a process gets: nothing of the worker's own (4A-F16). A run may replace
@@ -498,15 +531,27 @@ func environment(path []string, home, temporary string, wanted map[string]string
 
 // observer turns what the executor sees into events. Its calls come one at a time.
 type observer struct {
-	add       func(domain.AttemptEvent) bool
-	artifacts *artifacts.Store
-	tenant    string
-	process   string
-	ready     chan struct{} // Closed when the start is recorded, so that nothing comes before it.
-	whole     [2]bytes.Buffer
+	a       *Adapter
+	at      *attempt
+	attempt string
+	add     func(domain.AttemptEvent) bool
+	tenant  string
+	process string
+	ready   chan struct{} // Closed when the start is recorded, so that nothing comes before it.
 }
 
-var streams = [2]string{"stdout", "stderr"}
+var errStopped = errors.New("a stop was asked for")
+
+// Placed is the last moment at which a stop means that nothing has run.
+func (o *observer) Placed(child domain.Child) error {
+	o.a.mu.Lock()
+	stop := o.at.stop
+	o.a.mu.Unlock()
+	if stop != "" {
+		return errStopped
+	}
+	return o.a.log.Place(o.attempt, child)
+}
 
 func (o *observer) Output(stream string, offset uint64, content []byte, truncated bool) {
 	<-o.ready
@@ -514,14 +559,13 @@ func (o *observer) Output(stream string, offset uint64, content []byte, truncate
 		Kind: domain.OutputRecorded, Process: o.process, Stream: stream, Offset: offset, Length: uint64(len(content)), Truncated: truncated,
 	}
 	if len(content) > 0 {
-		ref, err := o.artifacts.Put(o.tenant, "application/octet-stream", content)
+		ref, err := o.a.artifacts.Put(o.tenant, "application/octet-stream", content)
 		if err != nil {
 			// The bytes are lost, and the event says so by having no artifact.
 			event.Truncated = true
 		} else {
 			event.Artifact = &ref
 		}
-		o.whole[slices.Index(streams[:], stream)].Write(content)
 	}
 	o.add(event)
 }
@@ -532,12 +576,15 @@ func (o *observer) Stopping(cause domain.StopCause) {
 }
 
 // finish stores each stream as one artifact.
-func (o *observer) finish() {
-	for i, stream := range streams {
-		if o.whole[i].Len() == 0 {
+func (o *observer) finish(folder string) {
+	for _, stream := range supervisor.Streams {
+		file, err := os.Open(filepath.Join(folder, stream))
+		if err != nil {
 			continue
 		}
-		if ref, err := o.artifacts.Put(o.tenant, "application/octet-stream", o.whole[i].Bytes()); err == nil {
+		ref, err := o.a.artifacts.PutAll(o.tenant, "application/octet-stream", io.LimitReader(file, maxOutput))
+		file.Close()
+		if err == nil && ref.Size > 0 {
 			o.add(domain.AttemptEvent{Kind: domain.ArtifactCreated, Artifact: &ref, Artifacts: "process." + stream})
 		}
 	}
@@ -553,10 +600,7 @@ func (a *Adapter) CancelRun(_ context.Context, req domain.CancelRequest) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if at := a.live[req.Attempt]; at != nil {
-		at.cancelled = true
-		if at.process != nil {
-			at.process.Stop(req.Mode)
-		}
+		at.ask(req.Mode)
 	}
 	return nil // One that has ended needs no stop.
 }
@@ -639,22 +683,30 @@ func (a *Adapter) ended(run string) ([]attemptlog.Attempt, error) {
 	return attempts, nil
 }
 
-// leftover says whether a process that an earlier life of the worker started may still run, and names
-// it, or its attempt if there is no name. Only the answer that nobody is in its group counts as its end:
-// a number that was given out again blocks, and so does any other error.
+// leftover says whether a process that nobody follows any more may still run, and names it, or its attempt
+// if there is no name. Only the answer that nobody is in its group counts as its end: a number that was
+// given out again blocks, and so does any other error.
 func leftover(at attemptlog.Attempt) (ref string, there bool) {
 	if at.Phase() != domain.PhaseIndeterminate {
 		return "", false
 	}
+	ref = at.ID
+	var started *domain.AttemptEvent
 	for _, e := range at.Events {
-		if e.Kind != domain.ProcessStarted {
-			continue
+		if e.Kind == domain.ProcessStarted {
+			started, ref = &e, e.Process
 		}
-		if now := bootID(); now != "" && e.BootID != "" && now != e.BootID {
-			return "", false // The machine was restarted since, so nothing of it is left at all.
-		}
-		// The whole group, since a child can outlive the process that was started.
-		return e.Process, !errors.Is(syscall.Kill(-int(e.PID), 0), syscall.ESRCH)
 	}
-	return at.ID, true // It crashed between the intent and the start. Without a number nobody can look.
+	if at.Child != nil {
+		return ref, supervisor.Look(*at.Child) != supervisor.Gone
+	}
+	if started == nil {
+		return ref, true // It crashed between the intent and the start. Without a number nobody can look.
+	}
+	// A journal of 4A, which has only the number.
+	if now := supervisor.BootID(); now != "" && started.BootID != "" && now != started.BootID {
+		return "", false // The machine was restarted since, so nothing of it is left at all.
+	}
+	// The whole group, since a child can outlive the process that was started.
+	return ref, !errors.Is(syscall.Kill(-int(started.PID), 0), syscall.ESRCH)
 }

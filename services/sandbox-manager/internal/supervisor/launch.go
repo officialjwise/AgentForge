@@ -51,7 +51,7 @@ func (l *link) next(within time.Duration) (State, error) {
 // launch starts a supervisor in the folder of an attempt and gives it its order. The supervisor does not
 // open the gate before it hears so. exited closes when the supervisor is gone.
 func launch(dir string, order Order) (l *link, exited <-chan struct{}, err error) {
-	if !able.Load() {
+	if !Able() {
 		return nil, nil, errors.New("this program cannot be a supervisor: it does not call supervisor.Handle")
 	}
 	for _, text := range append(append([]string{order.Program, order.Dir}, order.Argv...), order.Env...) {

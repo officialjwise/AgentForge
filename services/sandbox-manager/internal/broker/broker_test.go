@@ -27,7 +27,14 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/policy"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/statemachine"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/store"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/supervisor"
 )
+
+// This test program is also the supervisor of what it starts.
+func TestMain(m *testing.M) {
+	supervisor.Handle()
+	os.Exit(m.Run())
+}
 
 // simple is a bench with one fake backend and one workspace.
 func simple(t *testing.T, change func(*Config)) (b *bench, a *fake.Adapter, c *cable, workspace string) {
@@ -1234,7 +1241,11 @@ func TestProcessOfCrashedWorker(t *testing.T) {
 	first := b.reaches(run, statemachine.RunRunning).Last
 	// The state folder as a crash leaves it: it has the start of the process, and nobody waits for the end.
 	state := t.TempDir()
-	if err := os.CopyFS(state, os.DirFS(config.State)); err != nil {
+	journal, err := os.ReadFile(filepath.Join(config.State, "journal.jsonl"))
+	if err == nil {
+		err = os.WriteFile(filepath.Join(state, "journal.jsonl"), journal, 0o600)
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	c.cut()

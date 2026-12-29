@@ -186,7 +186,7 @@ func launched(t *testing.T, dir string, order Order) *started {
 	t.Cleanup(func() {
 		l.conn.Close()
 		if f, err := ReadRecord(dir, testRun, testAttempt); err == nil && f.Child != nil && f.Result == nil {
-			f.Child.End(5 * time.Second)
+			End(*f.Child, 5*time.Second)
 		}
 	})
 	return &started{t: t, dir: dir, link: l, exited: exited}
@@ -349,7 +349,7 @@ func TestGateStaysClosed(t *testing.T) {
 		if f, err := ReadRecord(dir, testRun, testAttempt); err != nil || !f.NotStarted || f.Opened {
 			t.Errorf("%+v %v", f, err)
 		}
-		if st.Child.Look() != Gone {
+		if Look(st.Child) != Gone {
 			t.Error("the child is left")
 		}
 	})
@@ -490,7 +490,7 @@ func TestTimeLimitWithoutWorker(t *testing.T) {
 			}
 			<-s.exited
 			f, err := ReadRecord(dir, testRun, testAttempt)
-			if err != nil || f.Result == nil || f.Result.Cause != domain.ByTimeout || f.Child.Look() != Gone {
+			if err != nil || f.Result == nil || f.Result.Cause != domain.ByTimeout || Look(*f.Child) != Gone {
 				t.Errorf("%+v %v", f, err)
 			}
 		})
@@ -537,7 +537,7 @@ func TestSupervisorKilledAtEachPoint(t *testing.T) {
 			} else {
 				lock.Close()
 			}
-			until(t, "the end of the child", func() bool { return s.child.Look() == Gone })
+			until(t, "the end of the child", func() bool { return Look(s.child) == Gone })
 		})
 	}
 }
@@ -555,7 +555,7 @@ func TestProgramOutlivesSupervisor(t *testing.T) {
 		t.Fatalf("the program holds the lock of its supervisor: %v", err)
 	}
 	lock.Close()
-	if s.child.Look() != There {
+	if Look(s.child) != There {
 		t.Fatal("the program is not recognized")
 	}
 	// A process with the same number that is not ours is left alone.
@@ -564,18 +564,19 @@ func TestProgramOutlivesSupervisor(t *testing.T) {
 	} {
 		other := s.child
 		change(&other)
-		if other.Look() != Unsure || other.End(time.Second) || !alive(s.child.PID) {
+		if Look(other) != Unsure || End(other, time.Second) || !alive(s.child.PID) {
 			t.Errorf("another %s: taken for ours", what)
 		}
 	}
 	other := s.child
 	other.Boot = "another"
-	if other.Look() != Gone {
+	if Look(other) != Gone {
 		t.Error("a process from before a restart of the machine cannot be there")
 	}
-	if !s.child.End(5*time.Second) || alive(s.child.PID) {
+	if !End(s.child, 5*time.Second) {
 		t.Error("the group did not end")
 	}
+	until(t, "the system reaps it", func() bool { return !alive(s.child.PID) })
 }
 
 // Everything in the group ends with the program, and before there is a result.

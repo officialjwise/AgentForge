@@ -255,7 +255,7 @@ func (s *supervisor) place() (w *waiting, err error) {
 
 	out := &outputs{budget: newBudget(s.order.OutputLimit, s.order.StreamLimit), changed: func() { s.change(func(*State) {}) }}
 	out.pipes = [2]*os.File{mine[1], mine[2]}
-	for i, name := range []string{stdoutFile, stderrFile} {
+	for i, name := range Streams {
 		f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err != nil {
 			return nil, err

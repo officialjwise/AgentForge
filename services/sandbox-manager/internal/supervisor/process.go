@@ -24,11 +24,6 @@ func identify(pid int) (Child, error) {
 	return Child{PID: pid, Start: start, Session: session, Boot: BootID()}, err
 }
 
-// Same says whether two descriptions mean the same process. What the system did not say is never equal.
-func (c Child) Same(other Child) bool {
-	return c.PID > 0 && c.Start != "" && c.Boot != "" && c.Session > 0 && c == other
-}
-
 // Presence is what can be seen of the group of a child.
 type Presence int
 
@@ -44,7 +39,7 @@ const (
 
 // Look says whether anything of the group of a child is left. A number alone proves nothing, since the
 // system gives it out again. So the session of every member is compared, and the start of the child itself.
-func (c Child) Look() Presence {
+func Look(c Child) Presence {
 	if boot := BootID(); boot != "" && c.Boot != "" && boot != c.Boot {
 		return Gone // The machine was started again since.
 	}
@@ -65,9 +60,9 @@ func (c Child) Look() Presence {
 
 // End kills the group of a child whose supervisor is gone, if it is certainly the right one, and waits
 // until nothing of it is left. It returns false if that cannot be said.
-func (c Child) End(within time.Duration) bool {
+func End(c Child, within time.Duration) bool {
 	for deadline := time.Now().Add(within); ; time.Sleep(10 * time.Millisecond) {
-		switch c.Look() {
+		switch Look(c) {
 		case Gone:
 			return true
 		case Unsure:
