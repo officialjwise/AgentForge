@@ -6,6 +6,13 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Public website: the header menus stay open when clicked
+
+- Pointing at Product or Developers in the header opens its menu. The click that often follows closed
+  it again. Now that click keeps it open, and the next one closes it. The keyboard, Escape and the return
+  of focus work as before.
+- The menu test waits until the page's scripts run before its first click.
+
 ### Status pages: what is accepted for development only (2026-12-28)
 
 - [One table](docs/planning/current.md#accepted-for-development-only) says for 2A, 2B, 3A, 3B, 3C and 4A

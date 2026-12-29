@@ -3,7 +3,7 @@
 import { ChevronDown, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { Wordmark } from "@/components/brand/Logo";
 import { buttonClasses } from "@/components/ui/Button";
 import { primaryNav } from "@/content/routes";
@@ -30,6 +30,8 @@ function DesktopMenu({
 }) {
   const panelId = useId();
   const closeTimer = useRef<number | undefined>(undefined);
+  // True from the moment the mouse opens the menu by pointing until the first click on the button.
+  const openedByPointing = useRef(false);
   const active = links.some((l) => isActive(pathname, l.href));
 
   const openNow = () => {
@@ -40,18 +42,30 @@ function DesktopMenu({
     window.clearTimeout(closeTimer.current);
     closeTimer.current = window.setTimeout(() => onOpenChange(false), 140);
   };
+  // Pointing at the button opens the menu, so the click that follows must not close it again. The
+  // next click does. A key press on the button (detail 0) always switches.
+  const onButtonClick = (e: MouseEvent) => {
+    const keep = openedByPointing.current && e.detail > 0;
+    openedByPointing.current = false;
+    if (keep) openNow();
+    else onOpenChange(!open);
+  };
 
   return (
     <li
       className="relative"
-      onPointerEnter={(e) => e.pointerType === "mouse" && openNow()}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "mouse") return;
+        if (!open) openedByPointing.current = true;
+        openNow();
+      }}
       onPointerLeave={(e) => e.pointerType === "mouse" && closeSoon()}
     >
       <button
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => onOpenChange(!open)}
+        onClick={onButtonClick}
         className={cn(
           "inline-flex h-9 items-center gap-1 rounded-full px-3 text-[13.5px] transition-colors hover:bg-surface-2/70 hover:text-fg",
           open || active ? "text-fg" : "text-muted",
