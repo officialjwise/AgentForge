@@ -148,6 +148,38 @@ class AccessFixture : public VaultFixture {
     scopes_.insert_or_assign({scope.tenant_id, scope.case_id}, scope);
   }
 
+  /// Which sources of the case belong to the tenant?
+  [[nodiscard]] static Ask confirmation(std::string_view case_id = kCaseA,
+                                        std::string_view tenant = kTenantA) {
+    return {.operation = "case_scope.confirm_sources",
+            .query = JsonValue::object({}),
+            .tenant = std::string(tenant),
+            .case_id = std::string(case_id),
+            .as_service = true};
+  }
+  /// The sources of an answer in its order, each with "+" when it belongs to the tenant and "-"
+  /// when it does not.
+  [[nodiscard]] static std::vector<std::string> confirmed(const JsonValue& result) {
+    std::vector<std::string> found;
+    const auto* sources = result.find("sources");
+    if (sources == nullptr) {
+      return found;
+    }
+    for (const auto& source : *sources->if_array()) {
+      found.push_back(text(source, "source_id") +
+                      (*source.find("enrolled")->if_bool() ? "+" : "-"));
+    }
+    return found;
+  }
+  /// One more collector of a tenant, or a new version of its enrollment.
+  void enroll_with(std::string_view tenant, std::string_view collector,
+                   std::vector<std::string> sources) {
+    auto request = enrollment_request(tenant, collector, "key-of-" + std::string(collector));
+    request.source_ids = std::move(sources);
+    const auto enrolled = enroll_collector(*vault_, request, actor(), because("a test"));
+    ASSERT_TRUE(enrolled) << why(enrolled);
+  }
+
   // ---- Questions ------------------------------------------------------------------------------
 
   /// The request as its bytes arrive.

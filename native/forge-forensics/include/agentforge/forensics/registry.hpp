@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -69,6 +70,10 @@ class RegistryState {
   /// time only says that the clock went back. Null when the scope has none.
   [[nodiscard]] const PolicyVersion* policy_at(std::string_view scope,
                                                const evidence::UtcTime& time) const;
+  /// Did some version of an enrollment of a collector of this tenant list the source? Also when
+  /// the collector is suspended or revoked now, or was enrolled again without the source. Says
+  /// nothing about other tenants: two of them can have a source of the same name.
+  [[nodiscard]] bool ever_enrolled(std::string_view tenant_id, std::string_view source_id) const;
   /// Every tenant that has, or ever had, an enrollment. In byte order.
   [[nodiscard]] std::vector<std::string> tenants() const;
   /// The end of the log of unattributed rejections as last recorded here.
@@ -97,6 +102,8 @@ class RegistryState {
   std::string vault_id_;
   std::optional<evidence::Sha256Digest> configuration_hash_;
   std::map<std::pair<SubmitterType, std::string>, EnrollmentRecord> enrollments_;
+  /// By tenant. Only grows: `enrollments_` holds the newest version alone.
+  std::map<std::string, std::set<std::string, std::less<>>, std::less<>> ever_enrolled_;
   std::map<std::string, evidence::KeyRecord, std::less<>> keys_;
   std::map<std::string, ServiceKeyRecord, std::less<>> service_keys_;
   std::map<std::string, std::vector<PolicyVersion>, std::less<>> policies_;

@@ -190,6 +190,20 @@ export function queryRulesHold(request: JsonObject): boolean {
   }
 }
 
+// Is this result of case_scope.confirm_sources about the scope that the caller asked with? If not,
+// the caller learned nothing (evidence-access-v1.md, section 6, rule 6).
+export function confirmationIsAbout(scope: JsonObject, result: JsonObject): boolean {
+  const registered = asObject(result.registered);
+  const answered = asArray(result.sources).map((source) => asString(asObject(source).source_id));
+  const named = asArray(asObject(scope.scope).source_ids).map(asString);
+  return (
+    registered.scope_version === scope.scope_version &&
+    registered.scope_digest === scopeDigest(scope) &&
+    answered.length === named.length &&
+    answered.every((source, index) => source === named[index])
+  );
+}
+
 // ---- Scope registration (evidence-access-v1.md, section 5) ---------------------------------------
 
 interface Version {

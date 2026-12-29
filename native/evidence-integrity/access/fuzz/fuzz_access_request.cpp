@@ -37,9 +37,11 @@ constexpr std::string_view kKeyLabel = "control-plane-a";
 constexpr std::string_view kVault = "vault-dev-golden";
 constexpr std::string_view kReceived = "2026-03-01T12:00:01Z";
 constexpr std::string_view kService = "svc_01j0000000e008000000000001";
-constexpr std::array<std::string_view, 7> kOperations{
-    "evidence.list",  "evidence.get",          "custody.history",       "case_scope.register",
-    "case_scope.get", "custody.record_access", "custody.record_outcome"};
+constexpr std::array<std::string_view, 8> kOperations{
+    "evidence.list",          "evidence.get",
+    "custody.history",        "case_scope.register",
+    "case_scope.get",         "custody.record_access",
+    "custody.record_outcome", "case_scope.confirm_sources"};
 
 void require(bool condition) {
   if (!condition) {
@@ -97,6 +99,7 @@ struct WithinBounds {
     return case_scope_digest(query.case_scope).has_value();
   }
   bool operator()(const CaseScopeGetQuery& /*query*/) const { return true; }
+  bool operator()(const CaseScopeConfirmSourcesQuery& /*query*/) const { return true; }
 };
 
 void check_accepted(const VerifiedAccessRequest& verified) {

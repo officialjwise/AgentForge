@@ -117,7 +117,21 @@ The purpose of a case changes only with a new scope version. For the operations 
 
 **What is in scope.** A record is in scope when its tenant is the case's, its `source_id` is listed, its ingestion time is within the bounds (lower inclusive, upper exclusive), and, when ranges are given, its evidence ID is in one of them.
 
-The vault does not check that a listed source is enrolled. A scope with an unknown or mistyped `source_id` is registered like any other and finds nothing for that source.
+When a scope is registered, the vault does not check that a listed source is enrolled. A scope with an unknown or mistyped `source_id` is registered like any other and finds nothing for that source. The next operation answers that question.
+
+**Confirming the sources** (`case_scope.confirm_sources`, since minor version 1.1). The vault says which sources of the registered scope belong to the case's tenant. The query has no parameters. The scope is compared exactly, by the table above, so an answer belongs to one version of the scope.
+
+| `enrolled` | Meaning |
+|---|---|
+| true | Some version of an enrollment of a collector of this tenant listed the source. The status of the enrollment does not matter: suspended, revoked and replaced ones count |
+| false | No enrollment of this tenant ever listed it |
+
+- `sources` holds exactly the sources of the registered version, in the order of the scope.
+- true does not mean that the source belongs to this tenant only: two tenants can enroll the same name. It does not mean that the source may send now, or that it ever sent anything.
+- The vault looks only at the enrollments of the case's tenant. A source of another tenant and one that nobody has are answered alike, and nothing else, a record included, shows a difference.
+- false can become true through a later enrollment. true stays true as long as the vault's registry log is whole. A caller that was told true and later hears false for the same tenant and vault treats that as an alarm, because the log may have been replaced by an older one, and not as a change.
+- The answer releases no evidence. The vault appends no custody record for it, and `custody_id` is null. A refusal is recorded like that of every other operation.
+- As with every operation whose scope is compared, a request that names the registered version with another digest opens a conflict. Every read of the case is then refused until the conflict is resolved.
 
 **What is not in scope** is answered in one of two ways, so that an answer never shows that a record outside the case exists:
 
@@ -135,6 +149,7 @@ A caller uses a response only when **all** of these hold, and otherwise discards
 3. `access_id`, `attempt` and `operation` are those of its own request. In a refusal all three MAY be null instead, when the vault could not authenticate the request and so does not repeat what it said.
 4. For `served`: `result` satisfies the definition that `operations.json` names, each envelope satisfies `evidence/envelope.v1`, and a read names its `custody_id`.
 5. For `case_scope.register`: `registered.scope_version` and `scope_digest` are the ones it sent, unless its version was an old one repeated.
+6. For `case_scope.confirm_sources`: `registered.scope_version` and `scope_digest` are the ones it sent, and `sources` names exactly the sources of that scope. An answer that fails this says nothing: it is not a false.
 
 A refusal carries a code and, for the scope codes, the registered version. It carries no message text and no evidence data. The registry states for each code whether another attempt can help.
 
@@ -218,3 +233,10 @@ The vectors use public test keys whose seed anyone can derive: `SHA-256("agentfo
 ## 9. Versions
 
 A new operation, error code, purpose, access kind or outcome code is an addition to an open set or registry. A reader that does not know a value refuses it; it never treats it as another value or as success. A new optional field is a minor version. Everything else is a new major version with its own schema file.
+
+| Minor version | Added |
+|---|---|
+| 1.0 | Seven operations |
+| 1.1 | `case_scope.confirm_sources`, with one definition for its query and one for its result |
+
+`access_request_version` and `access_response_version` stay "1": a minor version changes no document that exists. A vault of version 1.0 answers `operation_unsupported` to the operation of 1.1.

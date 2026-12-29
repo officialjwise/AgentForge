@@ -6,6 +6,21 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### The vault confirms the sources of a case (evidence access 1.1)
+
+- A new operation of the access contract, `case_scope.confirm_sources`: for each source of a
+  registered case scope the vault says whether a collector of this organization was ever enrolled
+  with it. Suspended, revoked and replaced enrollments count
+  ([ADR-0057](docs/adr/ADR-0057-confirming-the-sources-of-a-case.md)).
+- The answer belongs to one version of the scope and releases no evidence. A source of another
+  organization is answered like one that nobody has.
+- `forge-accessd` and `forge-evidence access` serve it. The files of a vault do not change, and a
+  vault that exists already answers for its earlier enrollments too.
+- Request and response schemas 1.1. No document of version 1.0 changes, and a vault of version 1.0
+  refuses the operation as unsupported.
+- The control plane does not ask yet. For development with made-up data only. What ran is in the
+  [evidence record](docs/evidence/phase-2b/README.md#19-confirming-the-sources-of-a-case).
+
 ### Status pages: what is accepted for development only (2026-12-28)
 
 - [One table](docs/planning/current.md#accepted-for-development-only) says for 2A, 2B, 3A, 3B, 3C and 4A

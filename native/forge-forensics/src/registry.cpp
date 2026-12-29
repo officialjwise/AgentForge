@@ -291,6 +291,10 @@ VaultResult<void> RegistryState::apply_enrollment(Details details, const UtcTime
   if (auto keys = check_signing_keys(record); !keys) {
     return keys;
   }
+  // Every check has passed. A service has no tenant and no sources.
+  if (record.submitter_type == SubmitterType::collector) {
+    ever_enrolled_[record.tenant_id].insert(record.source_ids.begin(), record.source_ids.end());
+  }
   const auto id = std::pair(record.submitter_type, record.submitter_id);
   enrollments_.insert_or_assign(id, std::move(record));
   return VaultResult<void>::success();
@@ -468,6 +472,11 @@ const PolicyVersion* RegistryState::policy_at(std::string_view scope, const UtcT
     }
   }
   return in_force;
+}
+
+bool RegistryState::ever_enrolled(std::string_view tenant_id, std::string_view source_id) const {
+  const auto of_tenant = ever_enrolled_.find(tenant_id);
+  return of_tenant != ever_enrolled_.end() && of_tenant->second.contains(source_id);
 }
 
 std::vector<std::string> RegistryState::tenants() const {

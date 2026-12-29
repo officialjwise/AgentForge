@@ -225,6 +225,7 @@ constexpr auto kReasons = std::to_array<RefusalReason>({
     {"altered-query", "the signature does not verify"},
     {"altered-tenant", "the signature does not verify"},
     {"completion-stated-by-caller", "query.phase"},
+    {"confirm-sources-with-a-list", "query: unknown member"},
     {"control-character-in-reason", "access_request.reason"},
     {"duplicate-member", "json_duplicate_key"},
     {"duplicate-source", "source_ids: not sorted or not unique"},
@@ -555,6 +556,12 @@ void valid_requests(Files& files) {
                                         "case-reconciler",      std::nullopt, std::nullopt};
   reconcile.purpose = "scope_reconciliation";
   signed_request(files, "case-scope-get", "A service principal reconciles a case.", reconcile);
+  auto confirm = golden_request("case_scope.confirm_sources", JsonValue(JsonObject{}));
+  confirm.principal = reconcile.principal;
+  signed_request(files, "case-scope-confirm-sources",
+                 "A service principal asks which sources belong to the tenant. The purpose is the "
+                 "one of the scope, which is compared.",
+                 confirm);
   signed_request(
       files, "custody-record-access", "An access served without a release by the vault.",
       golden_request(
@@ -667,6 +674,12 @@ void binding_vectors(Files& files) {
   verification(files, "query-of-another-operation", "evidence.get with a list query.",
                text(sign(golden_request("evidence.get",
                                         JsonValue::object({{"limit", 10}, {"cursor", nullptr}})))),
+               "request_invalid");
+  verification(files, "confirm-sources-with-a-list",
+               "The sources are those of the registered scope. A request cannot name others.",
+               text(sign(golden_request(
+                   "case_scope.confirm_sources",
+                   JsonValue::object({{"source_ids", JsonValue::array({"sensor-golden-9"})}})))),
                "request_invalid");
   verification(files, "page-over-maximum", "A page of 101 entries.",
                text(sign(golden_request("custody.history", history_query(101, nullptr)))),
@@ -1212,6 +1225,26 @@ void response_vectors(Files& files, const JsonValue& envelope) {
                                       {"registered_digest", digest_of(golden_scope(4)).to_string()},
                                       {"offered_digest", digest_of(golden_scope(5)).to_string()},
                                       {"recorded_at_utc", "2026-03-01T11:50:00Z"}})}})));
+  const auto confirmed = [](const JsonValue& sources) {
+    return served("case_scope.confirm_sources", nullptr,
+                  JsonValue::object({{"registered", registered_scope(1)}, {"sources", sources}}));
+  };
+  const auto source = [](const std::string& source_id, bool enrolled) {
+    return JsonValue::object({{"source_id", source_id}, {"enrolled", enrolled}});
+  };
+  valid_response(files, "case-scope-confirm-sources",
+                 "One source belongs to the tenant, one does not. No custody record: no release.",
+                 confirmed(JsonValue::array(
+                     {source("sensor-golden-1", true), source("sensor-golden-2", false)})));
+  invalid_response(files, "confirm-sources-names-another-tenant",
+                   "An answer that says who else has the source.", false, [&] {
+                     JsonValue other = source("sensor-golden-1", false);
+                     other.set("tenant_id", id("tnt", 2));
+                     return confirmed(JsonValue::array({other}));
+                   }());
+  invalid_response(
+      files, "confirm-sources-without-an-answer", "A source for which nothing is said.", false,
+      confirmed(JsonValue::array({JsonValue::object({{"source_id", "sensor-golden-1"}})})));
   valid_response(files, "custody-record-access", "A fact recorded for the control plane.",
                  served("custody.record_access", custody,
                         JsonValue::object({{"recorded_custody_id", custody}, {"appended", true}})));

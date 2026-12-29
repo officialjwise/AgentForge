@@ -11,7 +11,7 @@ This folder holds AgentForge's architecture decision records (ADRs): short, numb
 
 ## Next free number
 
-**ADR-0056** onward. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0037, ADR-0038 and ADR-0054 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
+**ADR-0058** onward. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0037, ADR-0038, ADR-0054 and ADR-0056 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
 
 Prompts tell future sessions to take the next free number from this line (for example [prompt 03a](../../prompts/03a-api-foundation-persistence.md), [prompt 07a](../../prompts/07a-forgeartifacts.md), [prompt 10a](../../prompts/10a-observability.md) and [prompt 11a](../../prompts/11a-design-system-forge-web.md)). Keep it accurate:
 
@@ -77,6 +77,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0052](ADR-0052-reading-evidence-through-the-vault.md) | Reading evidence through the vault | Proposed (Phase 3B; tested against a made-up vault, no real vault is connected) | 2026-12-25 | Phase 3 gate review, after the first reads from the real vault process |
 | [ADR-0053](ADR-0053-offline-verifier-and-trust-file.md) | The offline verifier, the trust file and what a verdict means | Proposed (Phase 2C) | 2026-12-25 | Phase 2 gate review |
 | [ADR-0055](ADR-0055-provenance-graph-and-timeline.md) | The provenance graph and the timeline | Proposed (Phase 2C) | 2026-12-26 | Phase 2 gate review |
+| [ADR-0057](ADR-0057-confirming-the-sources-of-a-case.md) | The vault confirms the sources of a case | Proposed (Phase 2B) | 2026-12-28 | Phase 3 gate review, after the first confirmations by a real vault process |
 
 ADR-0003 and ADR-0034 are superseded in part, by ADR-0013 and ADR-0035. No ADR is Deprecated or Rejected.
 

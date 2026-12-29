@@ -31,7 +31,7 @@
 /// grows with the vault.
 ///
 /// What it is and is not:
-/// - It serves the operations of evidence-access-v1: the four that read, and registering a scope
+/// - It serves the operations of evidence-access-v1: the five that read, and registering a scope
 ///   and stating a custody fact (the owner's decision of 2026-12-24; serve_statements turns the
 ///   last three off). For a case with a hold in force it takes any valid scope version, as the
 ///   command does, and the hold keeps protecting everything it did. It never deletes, disposes of,

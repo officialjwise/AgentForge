@@ -552,6 +552,34 @@ TEST_F(AccessServiceTest, StartedForReadsOnlyItRefusesWhatDoesNotReadOnRecord) {
   EXPECT_EQ(text(state(), "refused"), "1");
 }
 
+TEST_F(AccessServiceTest, TheSourcesOfACaseAreConfirmedAndANewEnrollmentCountsAtTheNextCall) {
+  register_scope(scope_of(testing::kCaseA, 2, {"src-a", "src-later"}));
+  make_service({.serve_statements = false});
+  service_->start();
+  const auto custody_before = custody().size();
+  const auto answer = [this] {
+    const auto reply = give(document(confirmation()));
+    EXPECT_EQ(reply.status, ToolStatus::ok) << reply.out;
+    const auto parsed = reply.document();
+    EXPECT_TRUE(parsed.find("custody_id")->is_null());
+    return confirmed(*parsed.find("result"));
+  };
+  EXPECT_EQ(answer(), (std::vector<std::string>{"src-a+", "src-later-"}));
+  EXPECT_EQ(custody().size(), custody_before);
+
+  // Another process enrolls the source, and later its collector is revoked.
+  enroll_with(kTenantA, "col-3", {"src-later"});
+  const std::vector<std::string> both{"src-a+", "src-later+"};
+  EXPECT_EQ(answer(), both);
+  const auto revoked = set_enrollment_status(*vault_, SubmitterType::collector, "col-3",
+                                             EnrollmentStatus::revoked, actor(), because("a test"));
+  ASSERT_TRUE(revoked) << why(revoked);
+  EXPECT_EQ(answer(), both);
+
+  restart_all_on(files_->after_process_death());
+  EXPECT_EQ(answer(), both);
+}
+
 TEST_F(AccessServiceTest, WhatAnotherProcessStoredIsSeenAtTheNextCall) {
   service_->start();
   ASSERT_EQ(items(list()), 5U);
