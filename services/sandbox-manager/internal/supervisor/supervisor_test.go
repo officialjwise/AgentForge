@@ -109,17 +109,18 @@ func helper(args []string) {
 			}
 		}
 	case "escape":
-		// A child with a session of its own, which keeps the output open.
-		if len(args) == 1 {
+		// So many descendants, one below the other. Each has a session of its own and keeps the output open.
+		if n, _ := strconv.Atoi(args[1]); n > 0 {
 			attr := &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}, Sys: &syscall.SysProcAttr{Setsid: true}}
-			p, err := os.StartProcess(os.Args[0], []string{os.Args[0], "helper", "escape", "child"}, attr)
+			p, err := os.StartProcess(os.Args[0], []string{os.Args[0], "helper", "escape", strconv.Itoa(n - 1), "stay"}, attr)
 			if err != nil {
 				panic(err)
 			}
 			fmt.Println(p.Pid)
-			return
 		}
-		time.Sleep(time.Minute)
+		if len(args) > 2 {
+			time.Sleep(time.Minute)
+		}
 	}
 }
 
@@ -259,7 +260,7 @@ func start(t *testing.T, dir string, order Order) *started {
 func TestResultAndOutput(t *testing.T) {
 	s := start(t, t.TempDir(), shell("echo out; echo err >&2; exit 3"))
 	r := s.end()
-	if r.Code != 3 || r.Signal != "" || r.Cause != domain.BySelf || r.OutputHeld || r.GroupUnseen {
+	if r.Code != 3 || r.Signal != "" || r.Cause != domain.BySelf || r.OutputHeld || r.Unseen == SeesAll {
 		t.Errorf("%+v", r)
 	}
 	if s.output(stdoutFile) != "out\n" || s.output(stderrFile) != "err\n" || r.Stdout != (Stream{Produced: 4, Kept: 4}) {
@@ -597,6 +598,47 @@ func TestChildrenEnd(t *testing.T) {
 			until(t, "the end of a child", func() bool { return !alive(pid) })
 		}
 	}
+}
+
+// Descendants that left the group and the session. Linux finds them all, and there is no result before they
+// are gone. macOS does not see them: they live on, and the result says that it may be so.
+func TestEscape(t *testing.T) {
+	const deep = 3
+	s := start(t, t.TempDir(), this(t, "escape", strconv.Itoa(deep), "stay"))
+	var pids []int
+	until(t, "each has reported its child", func() bool {
+		pids = nil
+		for _, line := range strings.Fields(s.output(stdoutFile)) {
+			pid, err := strconv.Atoi(line)
+			must(t, err)
+			pids = append(pids, pid)
+		}
+		return len(pids) == deep && strings.HasSuffix(s.output(stdoutFile), "\n")
+	})
+	for _, pid := range pids {
+		defer syscall.Kill(pid, syscall.SIGKILL)
+	}
+	s.stop(domain.Terminate)
+	if r := s.end(); r.Cause != domain.ByKill || r.Unseen == SeesAll || r.OutputHeld == SeesAll {
+		t.Errorf("%+v", r)
+	}
+	for _, pid := range pids {
+		if alive(pid) == SeesAll {
+			t.Errorf("process %d is alive: %v", pid, !SeesAll)
+		}
+	}
+}
+
+// A program can run for days and leave orphans all the time. They do not pile up.
+func TestOrphansAreReaped(t *testing.T) {
+	if !SeesAll {
+		t.Skip("the first process of the system does it here")
+	}
+	s := start(t, t.TempDir(), shell("i=0; while [ $i -lt 50 ]; do (true &); i=$((i+1)); done; echo ready; exec sleep 600"))
+	until(t, "ready", func() bool { return s.output(stdoutFile) != "" })
+	until(t, "only the program is left", func() bool { return len(childrenOf(t, s.link.pid)) == 1 })
+	s.stop(domain.Terminate)
+	s.end()
 }
 
 func TestBudget(t *testing.T) {

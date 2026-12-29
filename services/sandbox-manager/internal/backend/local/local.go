@@ -181,7 +181,7 @@ func (a *Adapter) Capabilities(context.Context) (domain.CapabilityReport, error)
 			{Key: "limit.output_bytes", Status: domain.Available, Enforcement: domain.Enforced, EvidenceRef: own,
 				Note: "Output above the limit is dropped and reported as truncated."},
 			{Key: "limit.wall_timeout_ms", Status: domain.Available, Enforcement: domain.Enforced, EvidenceRef: own,
-				Note: "Applies to the process and its process group. A descendant that leaves the group is not stopped."},
+				Note: reach()},
 			{Key: "network.egress_deny", Status: domain.Unsupported, Enforcement: domain.NotEnforced, Note: "The network is open."},
 			{Key: "fs.confined", Status: domain.Unsupported, Enforcement: domain.NotEnforced,
 				Note: "The file API stays in the workspace. A process does not have to."},
@@ -196,6 +196,14 @@ func (a *Adapter) Capabilities(context.Context) (domain.CapabilityReport, error)
 		Profiles:           []domain.ProfileRef{},
 		GuaranteeStatement: Guarantee,
 	}, nil
+}
+
+// reach says what a time limit or a stop ends.
+func reach() string {
+	if supervisor.SeesAll {
+		return "Applies to the process and everything it has started, as long as its supervisor lives. After that only its process group is found."
+	}
+	return "Applies to the process and its process group. A descendant that makes a session of its own is not seen and not stopped."
 }
 
 func (a *Adapter) Health(context.Context) (domain.Health, error) {
@@ -409,9 +417,20 @@ func (a *Adapter) program(name string, files *workspacefs.FS, dir string) (strin
 		}
 	}
 	for _, c := range candidates {
-		if found, err := osexec.LookPath(c); err == nil {
-			return found, nil
+		found, err := osexec.LookPath(c)
+		if err != nil {
+			continue
 		}
+		info, err := os.Stat(found)
+		if err != nil {
+			return "", missing
+		}
+		// Such a program has the rights of its owner. Linux keeps it from gaining them in any case, macOS
+		// does not, and there an allowed program can still start one by itself.
+		if info.Mode()&(os.ModeSetuid|os.ModeSetgid) != 0 {
+			return "", domain.Errorf(domain.PolicyDenied, "a program that runs with the rights of another user is not started")
+		}
+		return found, nil
 	}
 	return "", missing
 }
@@ -648,6 +667,9 @@ func (a *Adapter) Cleanup(_ context.Context, run string) (domain.CleanupReport, 
 			forget = false
 			continue
 		}
+		if process == "" && !supervisor.SeesAll {
+			process = ran(at)
+		}
 		if process != "" {
 			// Nothing is left of its group. A child that has left the group is seen by nobody.
 			report.Retained = append(report.Retained, domain.CleanupItem{Kind: "process_outside_group", Ref: process, Reason: "cannot_be_seen"})
@@ -672,6 +694,16 @@ func (a *Adapter) Cleanup(_ context.Context, run string) (domain.CleanupReport, 
 		return report, nil
 	}
 	return report, a.log.Forget(run)
+}
+
+// ran names the process of an attempt that has ended, if there was one.
+func ran(at attemptlog.Attempt) string {
+	for _, e := range at.Events {
+		if e.Kind == domain.ProcessStarted {
+			return e.Process
+		}
+	}
+	return ""
 }
 
 // ended returns the attempts of a run, or refuses if one of them has not ended.

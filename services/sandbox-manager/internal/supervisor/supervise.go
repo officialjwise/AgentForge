@@ -50,6 +50,10 @@ func supervise(hooks Hooks) int {
 	// The end of a session or of the machine sends these to everybody. The program gets its own and ends,
 	// and that is worth recording. They are caught and not ignored, since the program would inherit that.
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM)
+	if err := adopt(); err != nil {
+		fmt.Fprintln(os.Stderr, "orphans cannot be adopted:", err)
+		return 1
+	}
 	if hooks.Clock == nil {
 		hooks.Clock = systemClock{}
 	}
@@ -195,7 +199,7 @@ func (s *supervisor) attempt() error {
 	child.close()
 	if opened {
 		// It may be the program by now. This is the end of it, and nobody can say what it did.
-		s.endGroup(child.PID)
+		s.endAll(child.PID)
 	} else {
 		syscall.Kill(child.PID, syscall.SIGKILL)
 	}
@@ -340,6 +344,9 @@ func (s *supervisor) watch(w *waiting) error {
 
 	ended := make(chan error, 1)
 	go func() { ended <- w.end() }()
+	orphans := make(chan os.Signal, 1)
+	signal.Notify(orphans, syscall.SIGCHLD)
+	defer signal.Stop(orphans)
 	stop := &stopping{s: s, pid: w.PID, cause: domain.BySelf}
 	limit := began + s.order.Timeout
 	var lost error
@@ -365,17 +372,23 @@ func (s *supervisor) watch(w *waiting) error {
 				stop.now()
 			}
 		case <-time.After(pause):
+			// A program that runs for long can leave many orphans, and each keeps its number until then.
+			select {
+			case <-orphans:
+				reapAdopted(w.PID)
+			default:
+			}
 		}
 	}
 	s.drainInputs()
 	if lost != nil {
 		// Nobody can say when the program ends. Without that there is no result that is true.
-		syscall.Kill(-w.PID, syscall.SIGKILL)
+		s.endAll(w.PID)
 		return fmt.Errorf("the program cannot be watched: %w", lost)
 	}
 	result := Result{Cause: stop.cause, Code: -1, DurationMS: (clock.Now() - began).Milliseconds(), EndedAt: time.Now().UTC()}
 	s.hooks.at("program_ended")
-	result.GroupUnseen = !s.endGroup(w.PID)
+	result.Unseen = !s.endAll(w.PID) || !SeesAll
 	status, err := reap(w.PID)
 	if err != nil {
 		return err
@@ -402,24 +415,43 @@ func (s *supervisor) watch(w *waiting) error {
 	return nil
 }
 
-// endGroup kills what is left of the group of a child that has ended and was not reaped. Until it is
-// reaped, its number belongs to it, so no signal can reach somebody else. It goes on for as long as
-// anything is left, and returns false if the system does not say.
-func (s *supervisor) endGroup(pid int) bool {
+// endAll kills everything that the program has started and that can be found: its group, and whatever this
+// process has adopted. The program itself is not reaped, so the number of the group belongs to it and no
+// signal can reach somebody else. The same holds for the adopted ones, which nobody else reaps. What an
+// adopted one has started is adopted in turn when it ends. This goes on for as long as anything is left,
+// and returns false if the system does not say.
+func (s *supervisor) endAll(program int) bool {
 	failures := 0
 	for pause := time.Millisecond; ; pause = min(2*pause, time.Second) {
-		left, err := group(pid)
-		if err != nil {
+		left, err := group(program)
+		if err != nil || len(left) > 0 {
+			syscall.Kill(-program, syscall.SIGKILL)
+		}
+		orphans, wrong := reapAdopted(program)
+		for _, pid := range orphans {
+			syscall.Kill(pid, syscall.SIGKILL)
+		}
+		if err = errors.Join(err, wrong); err != nil {
 			failures++
-		} else if len(left) == 0 {
+		} else if len(left)+len(orphans) == 0 {
 			return true
 		}
-		syscall.Kill(-pid, syscall.SIGKILL)
 		if failures > 10 {
 			return false
 		}
 		time.Sleep(pause)
 	}
+}
+
+// reapAdopted reaps the adopted ones that have ended and returns the others.
+func reapAdopted(program int) (living []int, err error) {
+	living, ended, err := adopted(program)
+	for _, pid := range ended {
+		if _, wrong := reap(pid); wrong != nil {
+			err = errors.Join(err, wrong)
+		}
+	}
+	return living, err
 }
 
 // stopping ends a program: a word, a time of grace and then force.

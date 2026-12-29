@@ -51,6 +51,11 @@ func startOf(pid int) (string, error) {
 
 // processes returns those that match and have not ended.
 func processes(match func(stat) bool) ([]stat, error) {
+	return all(func(s stat) bool { return s.state != "Z" && s.state != "X" && match(s) })
+}
+
+// all returns every process that matches, also one that has ended and was not reaped.
+func all(match func(stat) bool) ([]stat, error) {
 	proc, err := os.Open("/proc")
 	if err != nil {
 		return nil, err
@@ -73,7 +78,7 @@ func processes(match func(stat) bool) ([]stat, error) {
 		if err != nil {
 			return nil, err
 		}
-		if s.state != "Z" && s.state != "X" && match(s) {
+		if match(s) {
 			out = append(out, s)
 		}
 	}
@@ -88,6 +93,27 @@ func group(number int) ([]member, error) {
 		out = append(out, member{pid: s.pid, session: s.session, start: s.start})
 	}
 	return out, err
+}
+
+// SeesAll says whether the supervisor finds every descendant of its program, also one that left the group.
+const SeesAll = true
+
+// adopt makes this process the parent of every descendant whose own parent ends. Without it those that
+// left the group would go to the first process of the system, and nobody would find them again.
+func adopt() error { return unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) }
+
+// adopted returns the children of this process except the program, also those that have ended.
+func adopted(program int) (living, ended []int, err error) {
+	self := os.Getpid()
+	proc, err := all(func(s stat) bool { return s.parent == self && s.pid != program })
+	for _, s := range proc {
+		if s.state == "Z" || s.state == "X" {
+			ended = append(ended, s.pid)
+		} else {
+			living = append(living, s.pid)
+		}
+	}
+	return living, ended, err
 }
 
 // watchEnd returns a function that waits until a child has ended, and leaves it unreaped: its number

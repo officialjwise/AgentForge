@@ -234,6 +234,48 @@ func TestPrograms(t *testing.T) {
 	}
 }
 
+// A program with the rights of its owner is not started, wherever it lies.
+func TestSetuidProgram(t *testing.T) {
+	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}})
+	w := workspace(t, a)
+	path := filepath.Join(w.LocalRoot, w.ID, "tool")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for mode, refused := range map[os.FileMode]bool{0o755: false, 0o755 | os.ModeSetuid: true, 0o755 | os.ModeSetgid: true} {
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode() != mode {
+			t.Fatalf("the system set %v and not %v", info.Mode(), mode)
+		}
+		all, _ := events(t, a, start(t, a, w, nil, "./tool"))
+		last := all[len(all)-1]
+		if got := last.Kind == domain.NotStarted && last.ReasonCode == domain.PolicyDenied; got != refused {
+			t.Errorf("%v: %+v", mode, last)
+		}
+	}
+}
+
+// Where nobody sees a child that left the group, the report of a run that ended normally says so too.
+func TestReportNamesWhatNobodySees(t *testing.T) {
+	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}})
+	req := start(t, a, workspace(t, a), nil, "true")
+	events(t, a, req)
+	r, err := a.Cleanup(t.Context(), req.Run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := slices.ContainsFunc(r.Retained, func(i domain.CleanupItem) bool { return i.Kind == "process_outside_group" })
+	if said == supervisor.SeesAll {
+		t.Errorf("%+v", r)
+	}
+}
+
 func TestOutputLimitAndArtifacts(t *testing.T) {
 	a := adapter(t, Config{State: t.TempDir(), Roots: []string{directory(t)}})
 	w := workspace(t, a)

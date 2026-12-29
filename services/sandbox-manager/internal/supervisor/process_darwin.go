@@ -54,6 +54,14 @@ func group(number int) ([]member, error) {
 	return out, nil
 }
 
+// SeesAll says whether the supervisor finds every descendant of its program, also one that left the group.
+// macOS has nothing by which orphans could be adopted, so here it finds the group only.
+const SeesAll = false
+
+func adopt() error { return nil }
+
+func adopted(int) (living, ended []int, err error) { return nil, nil, nil }
+
 // watchEnd returns a function that waits until a child has ended, and leaves it unreaped: its number
 // stays taken until reap is called. Go has no waitid on macOS.
 func watchEnd(pid int) (wait func() error, err error) {

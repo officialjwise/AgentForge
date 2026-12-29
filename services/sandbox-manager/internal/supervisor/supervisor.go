@@ -172,8 +172,9 @@ type Result struct {
 	Stderr     Stream           `json:"stderr"`
 	// OutputHeld says that something still had an output open after the end of the group.
 	OutputHeld bool `json:"output_held,omitempty"`
-	// GroupUnseen says that the system did not tell whether the group is empty.
-	GroupUnseen bool `json:"group_unseen,omitempty"`
+	// Unseen says that something may be left that nobody can see: a child that left the group on a system
+	// without adoption, or anything at all if the system did not answer.
+	Unseen bool `json:"unseen,omitempty"`
 }
 
 // Clock counts from some moment on. It has to count the sleep of the machine and must not follow the

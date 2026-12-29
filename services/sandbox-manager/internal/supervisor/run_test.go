@@ -201,9 +201,10 @@ func TestSupervisorKilledUnderWorker(t *testing.T) {
 	until(t, "the end of the program", func() bool { return !alive(p.Child().PID) })
 }
 
-// A child that leaves the group and its session holds the output open. It must not hold the attempt open.
+// A child that leaves the group and its session holds the output open. Where nobody can end it, it must not
+// hold the attempt open.
 func TestLeavingTheGroup(t *testing.T) {
-	order := this(t, "escape")
+	order := this(t, "escape", "1")
 	spec, s := script(t, ""), observer()
 	spec.Program, spec.Argv = order.Program, order.Argv
 	p := execute(t, spec, s)
@@ -216,7 +217,7 @@ func TestLeavingTheGroup(t *testing.T) {
 	if e.Result() != domain.Succeeded || time.Since(begin) > drainFor+10*time.Second {
 		t.Errorf("%+v after %s", e, time.Since(begin))
 	}
-	if !alive(child) {
-		t.Error("it ended after all: the statements about the group have to change")
+	if alive(child) == SeesAll {
+		t.Errorf("alive: %v. The statements about what is ended have to change", !SeesAll)
 	}
 }
