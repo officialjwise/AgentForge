@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -121,7 +122,8 @@ class Bench(unittest.TestCase):
     """A Mac and a lab in a temporary directory, both in order."""
 
     def setUp(self):
-        self.root = pathlib.Path(tempfile.mkdtemp(prefix="pilot-start-test."))
+        self.root, self.screen = pathlib.Path(tempfile.mkdtemp(prefix="pilot-start-test.")), ""
+        self.start_at_once = False
         self.addCleanup(shutil.rmtree, self.root)
         self.mac, self.lab = self.root / "mac", self.root / "lab"
         subprocess.run(["bash", str(HERE / "capacity-driver-fixtures.sh"), str(self.lab)], check=True)
@@ -177,6 +179,10 @@ class Bench(unittest.TestCase):
 
     def run_start(self, *arguments):
         """Runs the start script in a terminal and types the password when asked; (exit, screen)."""
+        # The results directory is named by the second, and a second start in the same one is refused.
+        used = {path.name[:16] for path in (self.root / "results").glob("*")}
+        while not self.start_at_once and f"{datetime.datetime.now(datetime.timezone.utc):%Y%m%dT%H%M%SZ}" in used:
+            time.sleep(0.05)
         config = self.root / "config.json"
         config.write_text(json.dumps(self.config))
         command = [sys.executable, "-I", "-c", LAUNCH, str(self.mac / "tools" / "pilot-start.py"),
@@ -198,7 +204,12 @@ class Bench(unittest.TestCase):
                 os.write(terminal, PASSWORD.encode() + b"\n")
         os.close(terminal)
         _, status = os.waitpid(pid, 0)
-        return os.waitstatus_to_exitcode(status), screen.decode("utf-8", "replace")
+        self.screen = screen.decode("utf-8", "replace")
+        return os.waitstatus_to_exitcode(status), self.screen
+
+    def _formatMessage(self, msg, standardMsg):
+        """Every failed check says what the last start showed."""
+        return f"{super()._formatMessage(msg, standardMsg)}\n--- screen of the last start ---\n{self.screen[-4000:]}"
 
     def out(self):
         return pathlib.Path(sorted(glob.glob(str(self.root / "results" / "*")))[-1])
@@ -354,6 +365,21 @@ class Quiet(Bench):
         stub = self.lab / "bin" / "pgrep"
         stub.write_text("#!/bin/sh\nexit 3\n")
         self.assertEqual(self.run_start("check")[0], 3)
+        self.assertEqual([entry["name"] for entry in self.read("conditions.json")["checks"] if not entry["ok"]],
+                         ["lab_package_programs"])
+
+    def test_same_second(self):
+        # Two starts in one second: the second one ends before it does anything.
+        at = datetime.datetime.now(datetime.timezone.utc)
+        for later in range(30):
+            taken = at + datetime.timedelta(seconds=later)
+            (self.root / "results" / f"{taken:%Y%m%dT%H%M%SZ}-check").mkdir(parents=True)
+        self.start_at_once = True
+        connections = (self.mac / "ssh-calls").read_text()
+        code, screen = self.run_start("check")
+        self.assertEqual(code, 1)
+        self.assertIn("FileExistsError", screen)
+        self.assertEqual((self.mac / "ssh-calls").read_text(), connections, "it must not reach the lab")
 
     def test_old_sample(self):
         # The sampler gives samples for 100 s and then ends: the time starts anew and never fills.
@@ -505,7 +531,10 @@ class AfterFaults(Bench):
     def test_copy_faults_and_finish(self):
         self.config["lab_checks"] = []
         for fault in ('for f in "$last"/*/pilot.json; do [ ! -e "$f" ] || echo >>"$f"; done',
-                      'rm -f "$last"/*/plan.txt', 'for d in "$last"/*-capacity-pilot; do [ ! -d "$d" ] || echo >"$d/new"; done'):
+                      'rm -f "$last"/*/plan.txt',
+                      # A file and its line are gone: the copy agrees with its manifest, not with the lab's.
+                      'for m in "$last"/*/MANIFEST.sha256; do [ ! -e "$m" ] || { d=${m%/*}; rm -f "$d/plan.txt"; '
+                      'grep -v " ${d##*/}/plan.txt$" "$m" >"$m.new"; mv "$m.new" "$m"; }; done', 'for d in "$last"/*-capacity-pilot; do [ ! -d "$d" ] || echo >"$d/new"; done'):
             (self.mac / "copy-fault").write_text(fault + "\n")
             if not (self.root / "results").exists():
                 self.assertEqual(self.run_start("rehearsal")[0], 1)
@@ -513,7 +542,10 @@ class AfterFaults(Bench):
                 shutil.rmtree(self.out() / "lab")
                 self.assertEqual(self.run_start("finish", str(self.out()))[0], 1)
             with self.subTest(fault=fault):
-                self.assertFalse(self.read("transfer.json")["mac"]["verified"])
+                copy = self.read("transfer.json")["mac"]
+                self.assertFalse(copy["verified"])
+                if "grep" in fault:
+                    self.assertEqual((copy["missing"], copy["different"], copy["extra"]), ([], [], []))
         (self.mac / "copy-fault").unlink()
         shutil.rmtree(self.out() / "lab")
         self.assertEqual(self.run_start("finish", str(self.out()))[0], 0)

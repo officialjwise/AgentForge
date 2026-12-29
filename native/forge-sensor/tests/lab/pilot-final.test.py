@@ -246,6 +246,22 @@ class HostLimited(Pilot):
                 self.assertEqual(self.reasons(3 if reasons else None), reasons)
         self.assertEqual(self.result()["host_samples"]["guest_steal"], "reported")
 
+    def test_steal_goes_back(self):
+        # A counter that falls is not read as "no steal".
+        self.lab = [lab_sample(at) for at in range(0, 3021, 10)]
+        for sample in self.lab:
+            fields = sample["cpu"].split()
+            fields[8] = "40" if sample["utc"] < utc(250) else "30"
+            sample["cpu"] = " ".join(fields)
+        self.assertEqual(self.reasons(), [(4, "steal_share")])
+        self.assertIsNone(self.result()["rows"][2]["host_figures"]["steal_share"])
+
+    def test_counters_stand_still(self):
+        for sample in self.lab:
+            if utc(210) <= sample["utc"] <= utc(290):
+                sample["cpu"] = lab_sample(210)["cpu"]
+        self.assertEqual(self.reasons(), [(4, "steal_share")])
+
     def test_memory_full(self):
         for microseconds, reasons in ((640_000, []), (660_000, [(6, "memory_full_share_of_window")])):
             self.lab = [lab_sample(at) for at in range(0, 3021, 10)]
