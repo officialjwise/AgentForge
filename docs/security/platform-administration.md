@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | Version | 1.1 |
-| Status | Design approved by the owner on 2026-12-08 (DEC-PAM-02 to DEC-PAM-08, DEC-PAM-18, DEC-PAM-37, DEC-PAM-39). Phase 3C builds it as an API, tested on development machines: [what is built](#what-is-built). There is no console yet (Phase 11C), no deployment. The owner accepted Phase 3C for development only on 2026-12-25; that covers neither staging nor production. ADR-0016 and ADR-0017 are Accepted; ADR-0018 and ADR-0047 are Proposed. The final durations for production and every item in section 12 are open owner decisions |
-| Date | 2026-12-08, last changed 2026-12-24 |
+| Status | Design approved by the owner on 2026-12-08 (DEC-PAM-02 to DEC-PAM-08, DEC-PAM-18, DEC-PAM-37, DEC-PAM-39). Phase 3C builds it as an API, tested on development machines: [what is built](#what-is-built). There is no console yet (Phase 11C), no deployment. The owner accepted Phase 3C for development only on 2026-12-25; that covers neither staging nor production. ADR-0016 and ADR-0017 are Accepted; ADR-0018 and ADR-0047 are Accepted for development only, since 2026-12-29. The final durations for production and every item in section 12 are open owner decisions |
+| Date | 2026-12-08, last changed 2026-12-29 |
 | Owner | Daniel Amoako Kodua (product owner), J-Wise Tech Solutions |
 | Requirements | [SRS-AF-001](../srs/SRS-AF-001.md) section 10.35 (FR-ADM-001 to FR-ADM-030), NFR-ADM-001 to NFR-ADM-006, FR-IDN-009, FR-COM-013, CON-019, ASM-015 |
 | Decisions | [ADR-0016](../adr/ADR-0016-administration-surface-and-api-boundary.md), [ADR-0017](../adr/ADR-0017-platform-identity-roles-and-privileged-access.md), [ADR-0018](../adr/ADR-0018-platform-configuration-and-versioned-activation.md), [ADR-0047](../adr/ADR-0047-administration-entry-point.md) |
