@@ -116,7 +116,8 @@ Some steps need something that Postman alone cannot do. The description of each 
 | --- | --- | --- |
 | Registering and coming back from the sign-in page (customers 1; staff 1, 2) | It happens on the pages of the identity provider | Use a browser, then copy `code` and `state` |
 | Sending an invitation again (customers 5) | Possible once a minute | Wait a minute |
-| Evidence (customers 10) | No evidence store is connected yet | Skipped. The automated run uses the synthetic store of the tests |
+| Evidence (customers 7, 8) | They show an API without an evidence store | If you have [an evidence vault](../docs/setup/local-development.md#an-evidence-vault), stop it first: `pnpm evidence:vault stop` |
+| Evidence (customers 10) | It uses the synthetic store of the tests | Skipped. Only the automated run has that store |
 | Converting a workspace (customers 14) | It cannot be undone, so no example account does it | Register somebody new and use their token |
 | Creating a tenant (customers 15) | Only the provisioning service may | Set `PROVISIONER_CLIENT_ID=svc-dev-provisioner` in `.env` and start the API again |
 | Support asks, the customer agrees (customers 16, staff 9) | It takes both sides | Send the other side's request from the other collection |
@@ -163,7 +164,7 @@ A collection has requests and nothing else. These parts of the backend speak ano
 | Events that the relay publishes to NATS JetStream | [Event schemas](../packages/contracts/events) | `test/integration/control.test.ts`, and the suites `crash` and `outages` |
 | Emails that the relay sends by SMTP | [Message catalogue](../packages/email/src/catalogue.v1.json) | `test/integration/mail.test.ts`, `test/live/mail.test.ts` |
 | Commands for the first owner, the recovery of a lost one and the check of an exported trail | [Running the control plane](../docs/operations/control-plane-operations.md) | `test/administration/ceremonies.test.ts`, `test/administration/audit.test.ts` |
-| The exchange with an evidence store. No store is connected yet | [Evidence access](../packages/contracts/evidence-access/evidence-access-v1.md) | `test/integration/evidence.test.ts`, with a synthetic store |
+| The exchange with the evidence vault | [Evidence access](../packages/contracts/evidence-access/evidence-access-v1.md) | `test/integration/vault.test.ts` and `test/integration/scopes.test.ts` with a made-up vault, `infrastructure/environment/kept.test.mjs` with the real programs |
 | Sign-in at the identity provider, by OpenID Connect | [Realm files](../infrastructure/identity) | `infrastructure/identity/test/journeys.test.mjs`, `test/live/keycloak.test.ts` |
 
 The tests are in [services/api-gateway](../services/api-gateway) unless the path says otherwise.

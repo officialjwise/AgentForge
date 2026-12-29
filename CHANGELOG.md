@@ -6,6 +6,22 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### An evidence vault for development, and whose the sources of a case are
+
+- `pnpm evidence:vault start` makes an evidence vault on a developer's machine and connects the customer
+  API and the relay to it. It holds made-up records only, keeps them between restarts and opens no
+  network port. `status`, `stop`, `add` and `remove` go with it. Nothing outside of a workstation can
+  have a vault yet.
+- Once the vault has confirmed the scope of a case, the relay asks it which of the sources belong to the
+  organization. A personal workspace shows evidence when every source of the case is its own. Before, it
+  showed none in any case. Migration 0029 keeps the answers, and the database accepts no other word for a
+  source. In all other organizations nothing changes.
+- **`scope_confirmed` of the customer API means more in a personal workspace.** Its form is the same. It is
+  `true` only when the vault has confirmed the sources as well, so a client that shows "not confirmed yet"
+  for `false` needs no change.
+- Known issue (DC-EVD-044): a case that is opened before its organization was added to the vault stops, and a
+  person has to let it go on. No evidence is shown for it meanwhile.
+
 ### The vault confirms the sources of a case (evidence access 1.1)
 
 - A new operation of the access contract, `case_scope.confirm_sources`: for each source of a
@@ -18,7 +34,7 @@ releasable artifacts exist; until then entries are grouped by phase.
   vault that exists already answers for its earlier enrollments too.
 - Request and response schemas 1.1. No document of version 1.0 changes, and a vault of version 1.0
   refuses the operation as unsupported.
-- The control plane does not ask yet. For development with made-up data only. What ran is in the
+- For development with made-up data only. What ran is in the
   [evidence record](docs/evidence/phase-2b/README.md#19-confirming-the-sources-of-a-case).
 
 ### Status pages: what is accepted for development only (2026-12-28)

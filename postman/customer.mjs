@@ -1624,7 +1624,7 @@ export const workflows = [
     who: "adam and audrey, with a case that sara opens",
     needs: "workflows 4, 5 and 8, and the synthetic evidence store",
     leaves: "a closed case",
-    manual: "This folder is skipped. The local API has no evidence store until one is connected.",
+    manual: "This folder is skipped. It needs the synthetic evidence store of the tests.",
     only: "synthetic",
     steps: [
       {
@@ -2470,7 +2470,7 @@ export const interactive = ["finishSignIn"];
 // What a run does not have, or has in a local form only.
 export const outside = {
   "Evidence store":
-    "No real store is connected to the API yet, so every operation that needs one answers 503. The workflows show that. *Read and verify evidence* then runs with the synthetic store of the tests, which says nothing about a real one.",
+    "The run has no real store, so every operation that needs one answers 503. The workflows show that. *Read and verify evidence* then runs with the synthetic store of the tests, which says nothing about a real one.",
   "Identity provider": "The local Keycloak with the development realms.",
   "Google and GitHub":
     "Not used. `services/api-gateway/test/live/providers.test.ts` signs in with simulated ones.",

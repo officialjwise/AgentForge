@@ -14,6 +14,8 @@ import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import { place, secrets } from "../identity/store.mjs";
 
+// A failure that needs no stack trace.
+export class Stop extends Error {}
 export const root = fileURLToPath(new URL("../../", import.meta.url));
 // Keycloak holds the public half of each of these.
 export const paired = /^(STAFF_)?OIDC_\w+_KEY$/;
@@ -54,11 +56,29 @@ export function complete(file = root + ".env", template = root + ".env.example",
         ? next.replace(present, () => line)
         : next.replace(/\n*$/, "\n") + line + "\n";
     }
-    writeFileSync(file + "." + process.pid, next, { flag: "wx", mode: 0o600 });
-    renameSync(file + "." + process.pid, file);
+    replace(file, next);
   }
   closeToOthers(file);
   return { created: text === undefined, missing };
+}
+function replace(file, text) {
+  writeFileSync(file + "." + process.pid, text, { flag: "wx", mode: 0o600 });
+  renameSync(file + "." + process.pid, file);
+}
+// Gives these variables these values, where they are or at the end. Without a value their lines go. Every
+// other line stays as it is.
+export function change(file, values) {
+  const before = readFileSync(file, "utf8");
+  let text = before;
+  for (const [name, value] of Object.entries(values)) {
+    const present = new RegExp(`^${name}=.*\n?`, "gm"),
+      line = value === undefined ? "" : `${name}=${value}\n`;
+    let first = true;
+    if (present.test(text))
+      text = text.replace(present, () => (first ? ((first = false), line) : ""));
+    else text = text.replace(/\n*$/, "\n") + line;
+  }
+  if (text !== before) replace(file, text);
 }
 // `pnpm backend:test` deletes the volumes of its stack, so the name has to say what it is.
 export const disposable = (env) => /^[a-z0-9][a-z0-9-]*-test$/.test(env.COMPOSE_PROJECT_NAME ?? "");

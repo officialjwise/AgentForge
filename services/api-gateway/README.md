@@ -2,7 +2,7 @@
 
 The backend of AgentForge: one code base with an API for customers and another one for our own staff. It is written with NestJS on Fastify, PostgreSQL and NATS.
 
-**State:** it works locally and is tested. It is not deployed anywhere. The API can ask an evidence vault, which is tested against a made-up one. No real vault is connected, so every question about evidence answers `evidence.store_unavailable`.
+**State:** it works locally and is tested. It is not deployed anywhere. The API can ask an evidence vault. A developer's machine can have one with made-up data ([how](../../docs/setup/local-development.md#an-evidence-vault)). Without one, every question about evidence answers `evidence.store_unavailable`.
 
 | API | Operations | For |
 |---|---|---|

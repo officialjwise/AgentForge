@@ -368,6 +368,13 @@ export const groups = [
         about:
           "For `joint`: the two test keys that `pnpm evidence:keys --directory` made. The vault has to know both services and nobody else.",
       },
+      VAULT_PROGRAMS: {
+        source: "default",
+        needed: "`pnpm evidence:vault`",
+        value: "A folder",
+        default: "build/release/native",
+        about: "Where the programs of the evidence vault are, if they were built somewhere else.",
+      },
       VAULT_ROUNDS: {
         ...test,
         value: "3",

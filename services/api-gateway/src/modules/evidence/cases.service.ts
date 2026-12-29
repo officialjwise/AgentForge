@@ -46,7 +46,7 @@ interface Row extends Case {
 }
 const caseRoles: readonly string[] = roleNames.case;
 const columns = `c.id,c.title,c.description,c.status,c.revision,c.scope_revision,c.registered_revision,
- c.created_by,c.created_at,c.updated_at,c.closed_at,p.purpose,
+ c.sources_verified_revision,c.created_by,c.created_at,c.updated_at,c.closed_at,p.purpose,
  coalesce(u.display_name,u.name) AS creator,(SELECT count(*)::int FROM control.role_grants m
   WHERE m.scope_type='case' AND m.scope_id=c.id AND m.revoked_at IS NULL
    AND (m.valid_until IS NULL OR m.valid_until>now())) AS members`;
@@ -83,7 +83,9 @@ function wire(s: Scope, c: Row, role: Role | undefined) {
       ),
     policy_version: matrix.policy_version,
     member_count: c.members,
-    scope_confirmed: c.registered_revision === c.scope_revision,
+    scope_confirmed:
+      c.registered_revision === c.scope_revision &&
+      (!s.personal || c.sources_verified_revision === c.scope_revision),
     created_by: { user_id: external("usr", c.created_by), name: c.creator },
     created_at: c.created_at.toISOString(),
     updated_at: c.updated_at.toISOString(),

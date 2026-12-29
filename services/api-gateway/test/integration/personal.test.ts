@@ -82,7 +82,7 @@ function tools(f: Setup, store: SyntheticStore) {
       201,
     );
   // The evidence store has confirmed the scope and has found every source among those of the tenant.
-  // Nothing in the application does either yet.
+  // In the application the relay asks it for both (scopes.test.ts).
   const ready = (case_id: string) =>
     f.beyond(
       `UPDATE control.cases SET registered_revision=scope_revision,

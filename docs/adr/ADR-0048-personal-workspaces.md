@@ -33,7 +33,7 @@ So the exception needs a place of its own, and a way to grow into a team without
    | Ask for a verification | Change, delete or hold evidence |
    | Ask for an export | Approve one. Nobody can, and the answer says so: `approver_available` is false |
 
-   All of it needs a second factor. Metadata, timelines, custody records and verifications also need the evidence vault, which is not connected yet.
+   All of it needs a second factor. Metadata, timelines, custody records and verifications also need [the evidence vault](ADR-0052-reading-evidence-through-the-vault.md).
 
 5. **Only their own evidence.** A case covers whole sources and begins no earlier than the workspace. Until the vault has confirmed that every named source belongs to this tenant, no evidence can be read. A source belongs to it once it was enrolled there, also after its enrollment was suspended or revoked. What a stolen machine recorded before is still needed.
 
@@ -90,7 +90,7 @@ Whether an answer may be shown is checked a second time when the vault has answe
 
 | Item | Where |
 |---|---|
-| Confirm with the vault which sources belong to a tenant | Joint slice of Phases 2B and 3B |
+| Confirm with the vault which sources belong to a tenant | Built on 2026-12-28: [ADR-0057](ADR-0057-confirming-the-sources-of-a-case.md) and [ADR-0052](ADR-0052-reading-evidence-through-the-vault.md), decision 20 |
 | Teach the vault the limit for late records, so that pages are full and bundles respect it. Then remove the refusal of decision 9 from the API and from the database | Joint slice of Phases 2B and 3B |
 | A digest of the address remains after an account is deleted. Decide for how long | With account deletion, [OD-08](../srs/SRS-AF-001.md#14-open-owner-decisions) |
 
