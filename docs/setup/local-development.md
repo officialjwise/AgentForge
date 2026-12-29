@@ -178,13 +178,15 @@ The first start makes the vault with 60 records of `example-build-server` for No
 |---|---|
 | `pnpm evidence:vault start` | Makes the vault if there is none, and starts it. What is there already stays as it is. It checks first that this is the vault it made, with made-up data, those two services and exactly its own sources |
 | `pnpm evidence:vault status` | Shows whether it runs, and what it holds |
-| `pnpm evidence:vault add <organization> <source>` | Adds 60 made-up records of another source. The organization goes by its `slug`, and it can be one that the vault does not know yet |
+| `pnpm evidence:vault add <organization> <source>` | Adds 60 made-up records of another source. The organization goes by its `slug`, and it can be one that the vault does not know yet. Then add it before you open a case in it |
 | `pnpm evidence:vault stop` | Stops it and keeps everything |
 | `pnpm evidence:vault remove` | Shows what would be removed. With `--yes` it stops the vault and removes it for good. The two keys stay |
 
 `pnpm services:start` and `pnpm services:stop` include the vault once you have one. After a restart of your machine it does not start by itself. While it is stopped, the API refuses every request for evidence, as it does without one.
 
 After its first start the relay tells the vault about each case. Until the vault has confirmed the scope of a case, nothing is shown for it. A personal workspace also waits until every source that its case names is confirmed as its own. If you add a missing source later, start `pnpm backend:dev` again and the relay asks at once. Otherwise it asks within a day.
+
+**A new organization: add it to the vault first, then open a case in it.** The vault knows the organizations of the example data and those that you have added. When a case is opened in another one, the relay stops that case and logs `security.evidence_scope_differs`, although nothing is wrong. The case then shows no evidence, also after the organization was added. The way out is to add the organization and then let the case go on by hand, [as the operations page says](../operations/control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees). This is a known issue (DC-EVD-044 in the [register](../planning/deferred-capabilities.md)).
 
 ## Tests
 

@@ -298,6 +298,15 @@ SELECT v.tenant_id, v.case_id, v.vault_id, v.stopped_at, v.stopped_code, a.reque
 | `scope_revoked` | The vault has revoked the case for good | The control plane never does that. Find out who did. The case stays closed |
 | `not_found` | The vault has this case for another organization | This cannot happen by itself. Do not let it go on |
 
+**A case of an organization that the vault does not know yet stops as well**, with `case_not_registered`, although nothing is wrong. This is a known issue (DC-EVD-044 in the [register](../planning/deferred-capabilities.md)). It happens when a case is opened before the first source of its organization is enrolled at the vault. The number of confirmations that this vault has given for the organization tells the two apart. Take both IDs from the list above:
+
+```sql
+SELECT count(*) FROM control.vault_case_answers
+ WHERE tenant_id='<TENANT>' AND vault_id='<VAULT>' AND result='confirmed';
+```
+
+With 0 the vault has never confirmed anything for the organization, so it has lost nothing. Enroll a source for it, on a developer's machine with `pnpm evidence:vault add <organization> <source>`, and then let the case go on. With any other number the vault has lost something: go by the table.
+
 When the cause is clear and one side was put right, the administrator of the database lets the case go on. The relay then sends every revision again, beginning with the first. The vault confirms those that it has, and refuses again whatever contradicts it, so this cannot overwrite anything there:
 
 ```sql
@@ -327,7 +336,7 @@ SELECT r.case_id, r.revision, r.asked_at, a.result, a.code, a.sources_missing
  ORDER BY r.asked_at DESC LIMIT 20;
 ```
 
-Either the owner of the workspace has mistyped the name of a source, which they correct in the case, or the source was never enrolled at the vault for this workspace. The relay asks again once a day and when it starts. In other organizations a missing source changes nothing.
+Either the owner of the workspace has mistyped the name of a source, or the source was never enrolled at the vault for this workspace. In a personal workspace nobody can change the scope of a case ([ADR-0048](../adr/ADR-0048-personal-workspaces.md)). After a mistyped name, open another case with the right one. The relay asks again once a day and when it starts. In other organizations a missing source changes nothing.
 
 - **`evidence.sources_not_supported`**: the vault is older than this question. No workspace shows evidence until the vault is replaced by a newer release. The relay asks once a day.
 - **`security.evidence_source_lost`**: the vault had confirmed a source for a case of this organization and does not any more. The vault never takes a source back by itself, so treat it like a changed audit trail until you know the cause: was the vault restored from an older copy? The log line names the case that was asked about. It does not stop; in a personal workspace it shows nothing until all of its sources are confirmed. Cases that were confirmed before stay readable, and the relay asks about them again only when their scope changes. So look at the other cases of this organization yourself.

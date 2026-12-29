@@ -134,6 +134,7 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 | An operation of the contract that confirms the sources of a personal workspace | Built: decision 20 and [ADR-0057](ADR-0057-confirming-the-sources-of-a-case.md) |
 | Ask about the sources in the daily comparison as well. A loss then shows within a day, also when no scope changes | Before staging |
 | What a vault outside of a workstation needs (DC-EVD-043 in the [register](../planning/deferred-capabilities.md)) | Before staging |
+| Let a case wait, and not stop, while the vault does not know its organization yet (DC-EVD-044) | With the next change of the relay, before staging |
 
 ## Owner decisions pending
 
