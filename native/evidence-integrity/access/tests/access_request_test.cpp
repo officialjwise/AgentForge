@@ -221,8 +221,8 @@ TEST(AccessQueries, HistoryNamesTheCaseOrOneRecord) {
 }
 
 TEST(AccessQueries, TheQuestionAboutTheSourcesOfACaseHasNoParameters) {
-  const auto question = [](JsonValue query) {
-    return decoded<CaseScopeConfirmSourcesQuery>("case_scope.confirm_sources", std::move(query));
+  const auto question = [](const JsonValue& query) {
+    return decoded<CaseScopeConfirmSourcesQuery>("case_scope.confirm_sources", query);
   };
   EXPECT_TRUE(question(JsonValue::object({})).has_value());
   // The names come from the registered scope. A caller cannot ask about others.
