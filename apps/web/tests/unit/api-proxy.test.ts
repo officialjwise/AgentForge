@@ -1,5 +1,13 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiOriginError, apiProxyRewrites, parseApiOrigin } from "../../config/api-proxy";
+import {
+  API_PROXY_SOURCE,
+  ApiOriginError,
+  apiProxyRewrites,
+  parseApiOrigin,
+} from "../../config/api-proxy";
 
 describe("parseApiOrigin", () => {
   it("means no proxy when the variable is unset or blank", () => {
@@ -68,14 +76,51 @@ describe("parseApiOrigin", () => {
 });
 
 describe("apiProxyRewrites", () => {
+  /** As Next.js matches a rewrite. */
+  const forwarded = (path: string) =>
+    getPathMatch(API_PROXY_SOURCE, { strict: true })(path) !== false;
+
   it("has no rule without an origin", () => {
     expect(apiProxyRewrites(null)).toEqual([]);
   });
 
   it("covers /api only and keeps the path", () => {
     expect(apiProxyRewrites("http://localhost:3001")).toEqual([
-      { source: "/api/:path*", destination: "http://localhost:3001/api/:path*" },
+      { source: API_PROXY_SOURCE, destination: "http://localhost:3001/api/:path*" },
     ]);
+    for (const path of ["/apis/v1/me", "/livez", "/other/v1/me", "/x/api/v1/me"])
+      expect(forwarded(path), path).toBe(false);
+  });
+
+  it("passes on only plain path segments", () => {
+    for (const tail of [
+      "../admin",
+      "%2e%2e/admin",
+      "..%2fadmin",
+      "%2e%2e%2fadmin",
+      "..%5cadmin",
+      "..\\admin",
+      "..;/admin",
+      "a/./b",
+      "a/..",
+      "a%00",
+      "a//b",
+      ".",
+    ])
+      expect(forwarded(`/api/${tail}`), tail).toBe(false);
+  });
+
+  it("passes on every address of the customer contract", () => {
+    const file = join(process.cwd(), "../../packages/contracts/openapi/control-plane.v1.json");
+    const { paths } = JSON.parse(readFileSync(file, "utf8")) as { paths: object };
+    const own = Object.keys(paths).filter((p) => p.startsWith("/api/"));
+    expect(own.length).toBeGreaterThan(70);
+    for (const path of own) {
+      const real = path
+        .replace("{setting_key}", "a_b.c_d")
+        .replace(/\{\w+\}/g, "case_01a2b3c4d5e6f7g8h9j0kmnpqr");
+      expect(forwarded(real), real).toBe(true);
+    }
   });
 });
 
@@ -122,7 +167,7 @@ describe("next.config.ts", () => {
     expect(config.pageExtensions).not.toContain("preview.tsx");
     expect(config.env?.AF_WEB_FIXTURE_PREVIEW).toBe("0");
     expect(await config.rewrites?.()).toEqual([
-      { source: "/api/:path*", destination: "http://localhost:3001/api/:path*" },
+      { source: API_PROXY_SOURCE, destination: "http://localhost:3001/api/:path*" },
     ]);
   });
 
@@ -147,7 +192,7 @@ describe("next.config.ts", () => {
     const config = await load({ AF_WEB_INTEGRATED: "1", AF_WEB_API_ORIGIN: "http://127.0.0.1:9" });
     expect(config.pageExtensions).toEqual(["live.tsx", "tsx", "ts"]);
     expect(await config.rewrites?.()).toEqual([
-      { source: "/api/:path*", destination: "http://127.0.0.1:9/api/:path*" },
+      { source: API_PROXY_SOURCE, destination: "http://127.0.0.1:9/api/:path*" },
     ]);
   });
 

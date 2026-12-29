@@ -2,7 +2,7 @@
 
 The development evidence vault of ForgeForensics (Phase 2B, [prompt 02b](../../prompts/02b-ingestion-vault-custody.md)). It takes batches of evidence from enrolled collectors, checks them, stores them durably before it answers, records what happened in append-only signed logs, and gives evidence out again only for a registered case and with a custody record. The design is [ADR-0040](../../docs/adr/ADR-0040-development-evidence-vault.md).
 
-**Status:** implemented for development, not accepted, and not for real evidence. What was tested, where, and what was not is in the [evidence record of Phase 2B](../../docs/evidence/phase-2b/README.md). Section 15 of the ADR lists where the code does not follow the design yet. The timeline, the graph and the offline verifier belong to Phase 2C.
+**Status:** implemented for development, [accepted for development only](../../docs/planning/current.md#accepted-for-development-only), and not for real evidence. The offline verifier belongs to Phase 2C, which is not accepted. What was tested, where, and what was not is in the [evidence record of Phase 2B](../../docs/evidence/phase-2b/README.md). Section 15 of the ADR lists where the code does not follow the design yet. The timeline, the graph and the offline verifier belong to Phase 2C.
 
 ## What this vault guarantees
 
