@@ -4,6 +4,16 @@
 
 **Accepted for development only on 2026-12-28.** [Terms, and what is missing](../../planning/current.md#accepted-for-development-only). The rest of this paragraph is from 2026-12-21, before the merge. **Local implementation verified with the qualifications below.** Reviewed [Section 17](../../../prompts/03a-api-foundation-persistence.md#17-acceptance-criteria-and-definition-of-done) against [the conventions](../../api/conventions.md), [the first measurements](README.md) and fresh checks. Only tests and documentation changed during reconciliation.
 
+## Acceptance
+
+Accepted for development only on 28 December 2026, under the owner's written order of 25 December 2026: a phase is accepted once every acceptance item is shown on `main` and an independent reviewer has confirmed it (recorded in coordination records not yet published). It covers `main` at `b711bb59e8f718c16480bff0374102a4b29580da`. The tests are those of a gate run on that commit, whose record was not published. [A new run](../../planning/handoffs/2026-12-29-phase-3-gate.md) on `b5db479d` repeated all of them on 29 December 2026. These limits belong to the acceptance:
+
+- It covers neither staging nor production, and no real customer data.
+- N05: the headers of 19 migration files do not name all their locks, or are wrong about them. [The page about migrations](../../../services/api-gateway/migrations/README.md#which-older-tables-a-migration-locks) names them.
+- N06: while all tests ran, PostgreSQL touched its limit of 256 MiB 881 times. It was never out of memory, and no test failed.
+- N09: unit tests cover 89.85 % of the lines of the outbox, and 71.32 % of one of its files, `writer`. The target for each module is 85 %.
+- The speed was measured at `84d45dfc603ac2ed4ea31c744bfb00f33c9bb732`, not on this commit. With the new run it was measured again, on `b5db479d` itself, and every limit was met.
+
 ## On main, 2026-12-26
 
 Added after an independent check of `main` on 2026-12-25, and brought up to date after a second one on 2026-12-26. **Where this section and a later one differ, this one counts.** The later ones stay as they were written on 2026-12-21 and 2026-12-22. The service has grown from 3 migrations to 28 since then, and Phases 3B and 3C changed most of its code. The measurements were repeated on 2026-12-28 and stand [below the table](#measured-on-main-2026-12-28).
@@ -30,12 +40,14 @@ Each test below passed in the hosted run [51899050826](https://github.com/offici
 | 3A-N03 | Within the limit in both runs. One of six runs at `f37b015` came to 1.9 s of the 2 s allowed, and two more runs do not show how often that happens | [Measured](#measured-on-main-2026-12-28) |
 | 3A-N04 | Pass | The suite `crash`: 1,000 events, 0 missing, 0 duplicate IDs, 1,000 effects |
 | 3A-N05 | Within the limit in all four runs, and the history is clean. The headers of 19 files do not name all their locks, or are wrong about them. A migration on `main` never changes, so [the page about migrations](../../../services/api-gateway/migrations/README.md#which-older-tables-a-migration-locks) names them | [Measured](#measured-on-main-2026-12-28); `integration/migrations.test.ts` |
-| 3A-N06 | The API is within the limit in both runs. The containers were watched only while the speed was measured. While all tests run is open | [Measured](#measured-on-main-2026-12-28) |
+| 3A-N06 | The API is within the limit in both runs. The containers, while all tests ran at `b711bb59` and again at `b5db479d`: met with a remark both times. PostgreSQL touched its limit of 256 MiB 881 and 935 times and was never out of memory | [Measured](#measured-on-main-2026-12-28); [the gate run](../../planning/handoffs/2026-12-29-phase-3-gate.md#3a-n06-the-containers) |
 | 3A-N07 | Pass | `unit/http.ts`: "HTTP boundary, …"; `integration/signin.test.ts`: "nothing secret is logged" |
 | 3A-N08 | Within the limit in both runs | [Measured](#measured-on-main-2026-12-28) |
 | 3A-N09 | Pass for each area. One file of the outbox is below the target on its own | See below |
 
-**N09, lines covered by unit tests in that run:** errors 94.42 %, correlation 100 %, idempotency 100 %. In the outbox: `events`, `housekeeping`, `inbox` and `relay` 100 % each, `relay.main` 94.44 %, `writer` 71.32 %, which is about 90 % of the outbox as a whole. The uncovered lines of `writer` check and store the events that Phase 3B added. Every integration test that expects an event runs them, and the unit coverage does not count those.
+**N09, lines covered by unit tests in that run, at `af60870b`:** errors 94.42 %, correlation 100 %, idempotency 100 %. In the outbox: `events`, `housekeeping`, `inbox` and `relay` 100 % each, `relay.main` 94.44 %, `writer` 71.32 %, which is about 90 % of the outbox as a whole. The uncovered lines of `writer` check and store the events that Phase 3B added. Every integration test that expects an event runs them, and the unit coverage does not count those.
+
+**The same at `b711bb59`, 2026-12-28:** the numbers are the same, except for `relay.main` with 95.24 %. The outbox as a whole has 89.85 % (363 of 404 lines). [The gate report](../../planning/handoffs/2026-12-29-phase-3-gate.md#3a-n09-what-unit-tests-do-not-cover) has the percentages at `b5db479d` and lists the lines and branches that are not covered.
 
 ### Measured on main, 2026-12-28
 
