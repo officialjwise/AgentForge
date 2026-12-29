@@ -52,7 +52,7 @@ function serve(routes: Record<string, Route>) {
         csrf: request.headers.get("X-CSRF-Token"),
         body: request.method === "POST" ? await request.json() : null,
       });
-    const route = all[call];
+    const route = all[call + search] ?? all[call];
     if (!route) throw new Error(`Unexpected request: ${call}`);
     return route();
   };
@@ -307,7 +307,7 @@ describe("reviewing", () => {
     await record();
     await press("Send it again", dialog());
     expect(dialog().textContent).toContain("cannot tell whether your first attempt counts");
-    expect(dialog().textContent).not.toContain("Your review was not recorded");
+    expect(dialog().textContent).not.toContain("It has already been reviewed");
   });
 
   it("reads the list from the start after somebody else was first", async () => {
@@ -385,8 +385,11 @@ describe("reviewing", () => {
     /** Sends a review, closes its dialog as Escape does, and goes to the other view and back. */
     async function leaveAndReturn(answer: () => Response, back = true) {
       let arrive: () => void = () => {};
+      // Each view has its own list, and what is recorded moves from one to the other.
+      const recorded: Review[] = [];
       serve({
         [LIST]: () => page([ONE, TWO]),
+        [`${LIST}?state=completed&limit=25`]: () => page(recorded),
         [COMPLETE]: () => new Promise<Response>((resolve) => (arrive = () => resolve(answer()))),
       });
       at.search = "";
@@ -401,10 +404,16 @@ describe("reviewing", () => {
       for (const search of back ? ["view=completed", "view=open"] : ["view=completed"]) {
         at.search = search;
         await act(async () => view.rerender(<LiveConsole />));
-        await screen.findByText("Make a setting stricter");
+        await screen.findByText(
+          search === "view=open" ? "Make a setting stricter" : "Nobody has reviewed anything yet.",
+        );
         expect(screen.getByText("Your review is on its way…")).toBeTruthy();
       }
-      return () => act(async () => arrive());
+      return () =>
+        act(async () => {
+          recorded.push(review(DONE));
+          arrive();
+        });
     }
 
     it("still says that no confirmation arrived, and lets no second review start", async () => {
@@ -427,10 +436,15 @@ describe("reviewing", () => {
 
     it("still says what was recorded, in the other view too", async () => {
       const arrive = await leaveAndReturn(() => json(review(DONE)), false);
+      const before = reads().length;
       await arrive();
       const answer = screen.getByText("Reviewed: Suspend a member of staff");
       expect(document.activeElement?.contains(answer)).toBe(true);
       expect(screen.queryByText("Your review is on its way…")).toBeNull();
+      // The list of this view was read before the answer, so it is read once more.
+      expect(await screen.findByText(/^Reviewed by Test Person/)).toBeTruthy();
+      expect(screen.queryByText("Nobody has reviewed anything yet.")).toBeNull();
+      expect(reads()).toHaveLength(before + 1);
       expect(posts()).toHaveLength(1);
     });
   });
@@ -447,6 +461,14 @@ describe("the words", () => {
     ] as const)
       expect(words(status, code).body, code).not.toContain("Nothing has changed");
     expect(words(403, "policy.separation_of_duties").body).toContain("Nothing has changed");
+  });
+
+  it("do not say whose review counts when it has already been reviewed", () => {
+    const { body } = refusal(
+      { status: 409, code: "resource.conflict", retryable: false, reference: "" },
+      false,
+    );
+    expect(body).toBe("Who reviewed it, and with what result, is under Reviewed.");
   });
 
   it("show what this console does not know as the API wrote it", () => {
