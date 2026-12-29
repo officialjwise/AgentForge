@@ -60,6 +60,8 @@ test/joint       with the process of a real evidence vault that holds made-up da
 
 If anything fails before the end, the transaction is rolled back. A denial is the exception: its audit entry is kept.
 
+A body may have up to 1 MiB (`BODY_BYTES`), and a larger one is refused with 413 before any of these steps. The connection ends with this answer, so the API first reads what the client is still sending, and throws it away. Otherwise the client could see a closed connection instead of the answer. It reads at most 8 MiB, for at most half of `SHUTDOWN_MS` (5 s), and for 32 clients at once ([`common/unread.ts`](src/common/unread.ts)). Beyond that, the connection ends at once.
+
 In the administration, `Desk.run` stands in the place of `Access.run`. It does the same with the staff's roles, and it writes an entry for every decision, also for reading.
 
 ## Adding an operation
