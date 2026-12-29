@@ -12,9 +12,11 @@ import NotFound from "@/app/not-found";
 import { ApprovalDetail } from "./ApprovalDetail";
 import { Approvals } from "./Approvals";
 import { AuthMessage, SignIn, SignInLink } from "./LiveAuth";
-import { HIDDEN_PANELS, LiveShell } from "./LiveShell";
+import { alsoReadable, HIDDEN_PANELS, LiveShell } from "./LiveShell";
 import { NotConnected, NotInYourRoles } from "./NotConnected";
 import { Reviews } from "./Reviews";
+import { Staff } from "./Staff";
+import { StaffDetail } from "./StaffDetail";
 
 /** What the console may say about an answer that names nobody. It claims silence only for silence. */
 function unavailable(status: number) {
@@ -92,6 +94,12 @@ function PanelPage({
       <ApprovalDetail id={id} session={session} />
     );
   }
+  if (panel.id === "staff")
+    return pathname === panel.href ? (
+      <Staff />
+    ) : (
+      <StaffDetail id={pathname.slice(panel.href.length + 1)} />
+    );
   return <NotConnected panel={panel} />;
 }
 
@@ -128,7 +136,7 @@ export function LiveConsole() {
   const roles = heldRoles(state.me);
   return (
     <LiveShell me={state.me}>
-      {panelVisible(roles, panel.id) ? (
+      {panelVisible(roles, panel.id) || alsoReadable(state.me).includes(panel.id) ? (
         <PanelPage panel={panel} pathname={pathname} session={state.session} me={state.me} />
       ) : (
         <NotInYourRoles panel={panel} none={roles.length === 0} />

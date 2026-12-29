@@ -1564,6 +1564,16 @@ a.row-link:hover {
 .live-dialog {
   gap: var(--af-space-4);
 }
+.live-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--af-space-3);
+}
+.live-search > .af-field {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
 
 .prio {
   flex: none;

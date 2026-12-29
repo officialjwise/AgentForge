@@ -4,7 +4,7 @@ import { LogOut, Moon, Sun } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Avatar } from "@agentforge/ui/react";
 import type { Problem } from "@/api/problem";
-import { heldRoles, type StaffMe } from "@/api/roles";
+import { heldRoles, mayRead, type StaffMe } from "@/api/roles";
 import { signOut } from "@/api/session";
 import type { PanelId } from "@/domain/panels";
 import { ROLES } from "@/domain/roles";
@@ -15,6 +15,13 @@ import { Frame } from "../shell/Frame";
 
 /** The walkthroughs are pages of the fixture preview; the real sign-in replaces them. */
 export const HIDDEN_PANELS: readonly PanelId[] = ["walkthroughs"];
+
+/**
+ * Pages that the API lets somebody read although the rows of the matrix behind the page name none
+ * of their roles: the Security Administrator reads the staff and changes nobody.
+ */
+export const alsoReadable = (me: StaffMe): readonly PanelId[] =>
+  mayRead(me, "staff.read") ? ["staff"] : [];
 
 function roleNames(me: StaffMe): string {
   return (
@@ -96,6 +103,7 @@ export function LiveShell({ me, children }: { me: StaffMe; children: ReactNode }
       band={environment}
       roles={heldRoles(me)}
       hidden={HIDDEN_PANELS}
+      also={alsoReadable(me)}
       account={{ name, detail: roleNames(me), menu: () => <AccountMenu me={me} name={name} /> }}
     >
       {children}
