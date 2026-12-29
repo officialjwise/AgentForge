@@ -27,6 +27,9 @@
 # request is repeated once; then, or after a "fail", the series stops (stopped_clock_guard). A
 # repetition with a failed or missing judgement is invalid with the reason clock_guard.
 #
+# Host samples (pre-registration section 3, "Host"): for the time of the series pilot-records.py writes
+# the guest's CPU counters, pressure and load to host-lab.ndjson every 10 s, and vmstat to vmstat.txt.
+#
 # Output: ~/agentforge-lab-runs/<utc>-capacity-pilot/ with series.json (the header, written before
 # the first repetition), rows.ndjson (one row per repetition, written when it ends) and pilot.json
 # (header, plan, rows, cells and status), and the step directories. pilot.json is written however
@@ -122,6 +125,7 @@ esac
   refuse "--clock-timeout-s is 1 to 600"
 command -v jq >/dev/null || refuse "jq not found"
 command -v sha256sum >/dev/null || refuse "sha256sum not found"
+command -v python3 >/dev/null || refuse "python3 not found"
 commit="$(git -C "$here" rev-parse HEAD 2>/dev/null || echo unknown)"
 uncommitted="$(git -C "$here" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
 case "$purpose" in
@@ -190,8 +194,16 @@ log() { printf '[pilot] %s\n' "$*" >&2; }
 set +e
 pilot_status=interrupted
 summary_written=0
+samplers=()
+stop_samplers() {
+  [[ ${#samplers[@]} -gt 0 ]] || return 0
+  kill -TERM "${samplers[@]}" 2>/dev/null
+  wait "${samplers[@]}" 2>/dev/null
+  samplers=()
+}
 write_summary() {
   [[ "$summary_written" -eq 0 ]] || return 0
+  stop_samplers
   local programs_end
   [[ "$pilot_status" != running ]] || pilot_status=interrupted
   programs_end="$(programs_json)" || programs_end=null
@@ -208,10 +220,18 @@ write_summary() {
     mv -- "$pilot_dir/pilot.json.tmp" "$pilot_dir/pilot.json" && summary_written=1
 }
 stop_reason=""
-trap 'write_summary' EXIT
-trap 'stop_reason="signal HUP"; exit 1' HUP
-trap 'stop_reason="signal INT"; exit 1' INT
-trap 'stop_reason="signal TERM"; exit 1' TERM
+# A lost connection hangs up twice, once for the connection and once when the login shell ends: after the
+# first signal nothing may cut the summary off.
+# shellcheck disable=SC2317,SC2329 # called by the traps
+stopped_by() {
+  trap '' HUP INT TERM
+  stop_reason="signal $1"
+  exit 1
+}
+trap 'trap "" HUP INT TERM; write_summary' EXIT
+trap 'stopped_by HUP' HUP
+trap 'stopped_by INT' INT
+trap 'stopped_by TERM' TERM
 
 # The functions below are called by capacity_pilot_run.
 free_bytes=""
@@ -335,6 +355,12 @@ capacity_pilot_step() {
 }
 
 log "pilot directory: $pilot_dir"
+python3 -I "$here/pilot-records.py" sample --out-dir "$pilot_dir" </dev/null >/dev/null 2>"$pilot_dir/sampler.err" &
+samplers+=($!)
+if command -v vmstat >/dev/null; then
+  vmstat -n -t 10 </dev/null >"$pilot_dir/vmstat.txt" 2>&1 &
+  samplers+=($!)
+fi
 log "purpose=$purpose rates=$rates rounds=$rounds seconds=$seconds ring=$ring_bytes max_extra=$max_extra pacing_tolerance_ppm=$pacing_tolerance_ppm min_free_bytes=$min_free_bytes"
 capacity_pilot_run "$rates" "$rounds" "$max_extra"
 run_status=$?

@@ -29,7 +29,7 @@ check() { # check <name> <jq condition> <file>
     failed=$((failed + 1))
     ledger_failed 1
     echo "FAIL: $1" >&2
-    [[ -z "${STEP_TEST_VERBOSE:-}" ]] || cat -- "$work/case/log" >&2
+    cat -- "$work/case/log" >&2
   fi
 }
 
