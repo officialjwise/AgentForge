@@ -32,7 +32,7 @@ Everything in the left column was tested with made-up data. Apart from the publi
 - **Public website:** online, with demonstrations that are marked as concepts.
 - **Signing in** to Forge Web, with a second factor, through a local sign-in service.
 - **Organizations:** members, teams, invitations, roles and permissions, projects and environments.
-- **Activity record:** who changed what. The entries are chained, and a check finds one that was changed or removed.
+- **Activity record:** who changed what. The entries are chained, and a check finds entries that were changed or are missing in between.
 - **Cases:** open an investigation, choose who may see it, hand it over, close it.
 - **Staff API:** approvals, suspending an organization, and limited support access. The staff console can sign staff in and out.
 - **ForgeSensor:** on one Linux test machine (ARM64), it sees programs start and end, files being opened, renamed and deleted, and outgoing connections. It records facts about them, never their content.
