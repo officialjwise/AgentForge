@@ -28,7 +28,7 @@ State on 2026-12-24, after Phase 3C and the corrections that followed [its secur
 | Section 8, recovery | Built and tested with keys made for the test, all three outcomes. One contact at least has to be somebody outside of the staff | Custody, contacts and the final waiting period for production (OD-18). A recovery that waits until somebody was told, before staging ([DC-ADM-011](../planning/deferred-capabilities.md#33-platform-administration-dc-adm)) |
 | Section 9, support access | Built and tested for an organization, its teams and its projects | Runs, workspaces and attachments do not exist yet |
 | Section 10, break-glass | Built and tested on the same path | The final duration for production, the legal procedure and the wording for customers (OD-19) |
-| Section 11, audit | Built and tested: chain, offline check, anchors in a file, copies for customers, comparison | An independent target for the anchors (OD-07). What is meant as evidence waits in a table until an evidence vault is connected |
+| Section 11, audit | Built and tested: chain, offline check, anchors in a file, copies for customers, comparison | An independent target for the anchors (OD-07). What is meant as evidence waits in a table; handing it to the evidence vault is not built and is due before staging ([DC-ADM-019](../planning/deferred-capabilities.md)) |
 
 
 ## 1. Three kinds of principal

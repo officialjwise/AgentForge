@@ -2,7 +2,7 @@
 
 What was checked for identity, organizations, personal workspaces, authorization, cases, evidence access and email, with which result, and what was not checked. How to run the backend and its tests is in [Local development](../../setup/local-development.md).
 
-**State on 2026-12-23.** Phase 3B is implemented and passes all its tests on one machine, also in a fresh clone. On 2026-12-28 it was accepted for development only ([terms, and what is missing](../../planning/current.md#accepted-for-development-only)). Only a developer's computer can have a connected evidence vault, with made-up records, and no message went to a real mailbox. What has changed since, and the results of 2026-12-26, are [below](#on-main-2026-12-26). On 2026-12-28 the API read evidence from the real vault process for the first time, in [a test](#with-the-real-vault-2026-12-28) that makes a vault and removes it, and the speed was [measured again](#measurements). The owner tried GitHub and Google afterwards, on 2026-12-23 and 2026-12-24: [what passed and what is open](#trying-google-and-github-for-real).
+**State on 2026-12-23.** Phase 3B is implemented and passes all its tests on one machine, also in a fresh clone. On 2026-12-28 it was accepted for development only ([terms, and what is missing](../../planning/current.md#accepted-for-development-only)). Only a developer's computer can have a connected evidence vault, with made-up records, and no message went to a real mailbox. What has changed since, and the results of 2026-12-26, are [below](#on-main-2026-12-26). On 2026-12-28 the API read evidence from the real vault process for the first time, in [a test](#with-the-real-vault-2026-12-28) that makes a vault and removes it, and the speed was [measured again](#measurements). A vault that stays beside the local API is [tested since 2026-12-29](#with-a-vault-that-stays-2026-12-29). The owner tried GitHub and Google afterwards, on 2026-12-23 and 2026-12-24: [what passed and what is open](#trying-google-and-github-for-real).
 
 ## Results
 
@@ -51,9 +51,28 @@ In the suite `joint` the API reads evidence from the real vault process (`forge-
 | `test/joint/vault.test.ts`: two organizations | 29 | 0 | 1 |
 | `test/joint/damaged.test.ts`: one of two organizations with a changed line in its stored data | 5 | 0 | 1 |
 
-Each part skips the one test that belongs to the other part. After that run only a merge of `main` and of a correction to another test followed, and nothing changed in the API, in the vault, in the contracts or in this test. The vault is made for one run and removed after it, so **no vault stays connected**. Somebody has to make it first, so `pnpm backend:test` runs this suite only when it is named, and hosted CI does not run it.
+Each part skips the one test that belongs to the other part. After that run only a merge of `main` and of a correction to another test followed, and nothing changed in the API, in the vault, in the contracts or in this test. The vault is made for one run and removed after it. Somebody has to make it first, so `pnpm backend:test` runs this suite only when it is named, and hosted CI does not run it.
 
 A first trial on the same day failed in five tests. One failure was a fault of the API: it went on asking for an organization that the vault refused, and called the vault working. Nothing was released, and it is corrected. The other four were faults of the test. A second trial and then this run passed.
+
+### With a vault that stays, 2026-12-29
+
+A developer can keep an evidence vault beside the local API ([how](../../setup/local-development.md#an-evidence-vault)). In the suite `kept` the API and the relay run with such a vault, which the test makes in a folder of its own with made-up records. It passed at `b5db479d3b5d94b5e98224f6a88e6b1f489e66fb` on an Apple M2 with macOS, all 10 steps, with the vault's programs of `489d66df07d0b40e857ee12eeadf7eb4ae14a8e7` (Release build). The folder `native` of that commit is the same as that of the tested one. The documented [first start](../../planning/handoffs/2026-12-29-phase-3-gate.md) with `pnpm evidence:vault` passed on the same commit, in a fresh clone.
+
+The test shows:
+
+| What was shown | How |
+|---|---|
+| A record is read in every way, with its custody history, after the API and the vault were both stopped and started again | In a managed organization: its metadata, its raw part (the answer names where it lies) and its history. In a personal workspace: its metadata and its history, and the raw part is refused |
+| A second start enrolls nothing again and deletes nothing | The vault's list of who it knows, the note of what was made and the API's settings are the same before and after. Every earlier entry of the custody history is there, unchanged and in the same order |
+| Without the vault nothing is read | Before it exists, while it is stopped and after it was removed, every read that the person may ask for answers `evidence.store_unavailable` |
+| A personal workspace shows its own evidence, and nothing while one source is not confirmed | With the real answers of the vault, through the relay |
+| A vault that was changed since is not started | A third service was enrolled by hand. The command says what differs, and nothing runs |
+| Removing takes the vault and its settings, and nothing beside it | The vault's folder is gone, the keys of the two services beside it are still there, and every read is refused as before |
+
+The suites with the database passed on the same commit: 384 tests of `integration`, 191 of `administration`, and the 68 tables of `restore`. So did the [joint test](#with-the-real-vault-2026-12-28) with a vault made for one run: 30 and 5 tests, none failed. The suite `kept` needs the vault's programs, so it runs only when it is named, and hosted CI does not run it.
+
+Not shown by it: several computers or a network, staging or production, a loss of power, and a vault that has been in use for long.
 
 ## Requirements
 
@@ -201,9 +220,9 @@ The complete run for Phase 3C found a mistake in the code of this phase on 2026-
 |---|---|---|
 | Google and GitHub themselves | Partly | The steps marked NOT RUN [below](#trying-google-and-github-for-real) |
 | Email to a real mailbox | NOT RUN | A mail provider and a staging server, see [Email](../../setup/email-configuration.md) |
-| Evidence, also raw, from a vault that stays connected | BLOCKED | No environment has one. The real vault process was read only [in a test](#with-the-real-vault-2026-12-28), on one computer, with a vault made for one run |
-| Whether a source belongs to the organization whose case names it | BLOCKED | The contract with the vault has no question for it yet. Until the vault confirms it, a personal workspace shows no evidence |
+| Evidence from a vault that stays, outside of a developer's computer | BLOCKED | No staging or production exists. On one computer it is [tested](#with-a-vault-that-stays-2026-12-29), with made-up records |
 | Timelines (F16) and verification reports (F18) | For the gate of Phase 2C | Phase 2C. The API answers that the store is unavailable |
+| The decisions of this API as evidence in the vault | NOT RUN | Not built, although [section 11 of the prompt](../../../prompts/03b-identity-authorization-evidence-api.md#11-evidence-audit-and-forensic-impacts) asks for it since Phase 2B. They stand in the audit trail of each organization ([DC-EVD-041](../../planning/deferred-capabilities.md)) |
 | The file of an approved export (F19) | For the gate of Phase 2C | Phase 2C. An approved export stays without a file, and "exports" in `evidence.test.ts` shows it |
 
 ## Trying Google and GitHub for real

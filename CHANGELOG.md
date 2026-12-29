@@ -6,6 +6,17 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### The Phase 3 exit gate, a new run (2026-12-29)
+
+- Every tested item passed on `b5db479d`: all backend suites, a first start in a fresh clone with a vault that stays
+  beside the local API, the API with the real process of the evidence vault, and the speed measurements.
+  All of it with made-up data on one computer. The run before it, on `d0333daa`, had not passed: a client lost
+  the answer to a body that was too large (DC-API-001). After the correction everything was run again.
+- [The report](docs/planning/handoffs/2026-12-29-phase-3-gate.md) names each item with its test, and what was
+  not run.
+- The gate is open until the owner has reviewed the report. The owner acknowledged its residual risks for
+  development with made-up data only, and decides again before staging, production or real customers.
+
 ### The answer to a body that is too large arrives
 
 - Both APIs refuse a body above 1 MiB with 413 and end the connection. A client that was still sending
