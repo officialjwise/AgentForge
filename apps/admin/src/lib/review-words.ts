@@ -103,7 +103,8 @@ export const refusal = refusalOf({
       return {
         next: "read",
         title: "It has already been reviewed",
-        body: "Your review was not recorded. The other one is under Reviewed.",
+        // It can be the person's own: an earlier attempt that got no answer.
+        body: "Who reviewed it, and with what result, is under Reviewed.",
       };
     if (code === "policy.separation_of_duties")
       return {

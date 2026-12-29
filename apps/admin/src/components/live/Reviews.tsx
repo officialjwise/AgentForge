@@ -179,7 +179,7 @@ function ReviewList({
   view: ReviewView;
   /** The staff ID of the person who is signed in. */
   me: string;
-  /** What the API answered to the reviews of this page. The list is not read again for it. */
+  /** What the API answered to the reviews of this page. */
   answers: Record<string, Review>;
   /** The ID of the review that is on its way. */
   running: string | null;
@@ -240,6 +240,9 @@ export function Reviews({ session }: { session: StaffSession }) {
   const [running, setRunning] = useState(false);
   const { fresh_until: fresh, window_seconds } = session.step_up;
   const show = (open: boolean) => setOpening((now) => now && { ...now, open });
+  // Every review that is recorded belongs under Reviewed, so that list is read again when it is open.
+  // The list of what waits is not: it shows the answer in the row.
+  const recorded = view === "completed" ? Object.keys(answers).length : 0;
   function start(review: Review) {
     setAnswer(null);
     setOpening({
@@ -302,7 +305,7 @@ export function Reviews({ session }: { session: StaffSession }) {
         />
         <TabPanel idBase="reviews" id={view} value={view}>
           <ReviewList
-            key={`${view} ${reading}`}
+            key={`${view} ${reading} ${recorded}`}
             view={view}
             me={session.staff.id}
             answers={answers}
