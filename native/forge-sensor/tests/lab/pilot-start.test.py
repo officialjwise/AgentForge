@@ -35,6 +35,7 @@ def load(path):
 
 
 start = load(HERE / "pilot-start.py")
+toolchain = load(HERE / "toolchain-record.py")
 
 BATTERY = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; charged; 0:00 remaining present: true\n"
 HEAT = ("Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\n")
@@ -131,7 +132,10 @@ class Bench(unittest.TestCase):
             directory.mkdir(parents=True)
         shared = {name: (self.lab / "bin" / name).read_text() for name in ("git", "sha256sum")
                   if (self.lab / "bin" / name).exists()}
-        for directory, stubs in ((self.mac / "bin", {**MAC_STUBS, **shared}), (self.lab / "bin", LAB_STUBS)):
+        # The tools whose versions toolchain-record.py asks for: a real one may ask another stand-in, as
+        # Ubuntu's bpftool, a script, asks uname for the kernel.
+        tools = {name: f'echo "{name} stand-in 1.0"' for name in toolchain.TOOLS}
+        for directory, stubs in ((self.mac / "bin", {**MAC_STUBS, **shared}), (self.lab / "bin", {**LAB_STUBS, **tools})):
             for name, text in stubs.items():
                 path = directory / name
                 path.write_text(text if text.startswith("#!") else f"#!/bin/sh\n{text}\n")
