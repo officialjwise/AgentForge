@@ -123,7 +123,7 @@ PSI for CPU and I/O, PSI memory `some`, vmstat and the load average are recorded
 
 **Pilot acceptance** (whether the pilot itself is usable, not a capacity claim):
 - the series is complete: all its repetitions ran, and it was not stopped or cut off;
-- every start condition held when the series was started, the 10 quiet minutes among them;
+- every start condition held when the start script checked it, which is once before the wait for the 10 quiet minutes, and the 10 quiet minutes were reached. During that wait the script goes on checking the Mac's power, heat, memory pressure and programs, but not the free space or the lab;
 - at least 4 valid, non-`host_limited` repetitions at each point and configuration;
 - every repetition passes the harness's own checks (exit 0: a counted and marked loss is a result, not a failure) and the clock guard; a failed clock guard makes the repetition invalid with the reason `clock_guard` and stops the series. In I2 the delivery check of a capacity step reports a spool loss, a loss marked in the stream and stop-record losses as `MEASURED` lines; a spool not drained, any transport loss, a stream with a gap no marker covers, sequences that do not add up, or a stop record whose spool loss differs from the collector's still fail the repetition (exit 1), and the series stops as in section 5;
 - the toolchain did not change during the series, or the series is restarted. This includes the installed packages: the last entry of `dpkg.log` is known and the same before and after;
