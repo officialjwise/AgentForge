@@ -8,6 +8,9 @@
 // Once the store has confirmed a scope, it is asked which of the sources belong to this organization. In a
 // personal workspace nothing is read before it has said so of every one, because one person named them and
 // nobody else looked at them. Elsewhere a missing one changes nothing.
+//
+// A store that does not know an organization yet disagrees with nobody. Its cases wait until somebody has
+// enrolled a source of it there.
 import { isDeepStrictEqual } from "node:util";
 import type { Pool, PoolClient } from "pg";
 import type { Logger } from "pino";
@@ -28,6 +31,11 @@ interface Scope extends Terms {
   readonly policy_version: string;
 }
 const sourcesOf = "case_scope.confirm_sources";
+// To a registration the store says this only when it does not know the organization. A case that belongs to
+// another one is `not_found`.
+const nowhere = "case_not_registered";
+// The store cannot show that the records of an organization are intact, or its own.
+const broken = "vault_unverified";
 interface Task extends Of {
   // Names this request on both sides.
   readonly request: string;
@@ -69,7 +77,7 @@ export const differences = {
 } as const;
 // Refusals that say what the store holds. Every other one says that this request was not dealt with.
 const disagreements: readonly string[] = [
-  "case_not_registered",
+  nowhere,
   "not_found",
   "scope_conflict",
   "scope_revoked",
@@ -79,6 +87,9 @@ const disagreements: readonly string[] = [
 // Longer than any call. If the process stops in between, somebody else goes on after that.
 const lease = "30 seconds";
 const again = "1 day";
+// A case whose organization the store did not know when it was last asked, before this process began. No other
+// one has no try, no comparison and a turn that is still to come.
+const waits = "tries=0 AND compared_at IS NULL AND due_at<$1::timestamptz+$2::interval";
 const day = 86400_000;
 // What an answer says about the scope.
 function heard(outcome: Outcome, scope: Scope): Answer {
@@ -189,7 +200,12 @@ export class Registrations {
         columns + "stopped_at IS NULL AND tries=0 AND compared_at<$1 ORDER BY compared_at LIMIT 1",
         [this.since],
       );
-      return old[0];
+      if (old[0]) return old[0];
+      const { rows: waiting } = await tx.query<Of>(
+        columns + `stopped_at IS NULL AND ${waits} ORDER BY due_at LIMIT 1`,
+        [this.since, again],
+      );
+      return waiting[0];
     });
   }
   // The case before its place in the queue: whoever changes a scope locks them in this order too.
@@ -208,10 +224,10 @@ export class Registrations {
   // Counts a try and keeps everybody else away from the case meanwhile. Nothing if somebody was faster.
   private async take(tx: PoolClient, { id }: Of) {
     const { rows } = await tx.query<{ vault_id: string | null; tries: number }>(
-      `UPDATE control.vault_cases SET tries=tries+1,due_at=now()+$2::interval
- WHERE case_id=$1 AND stopped_at IS NULL AND (due_at<=now() OR (tries=0 AND compared_at<$3))
+      `UPDATE control.vault_cases SET tries=tries+1,due_at=now()+$4::interval
+ WHERE case_id=$3 AND stopped_at IS NULL AND (due_at<=now() OR (tries=0 AND compared_at<$1) OR (${waits}))
  RETURNING vault_id,tries`,
-      [id, lease, this.since],
+      [this.since, again, id, lease],
     );
     return rows[0];
   }
@@ -320,11 +336,13 @@ export class Registrations {
   }
   private async end(tx: PoolClient, task: Task, answer: Answer): Promise<Ended> {
     const { newest, confirmed, sourced } = await this.lock(tx, task),
-      { failed, held, sources } = answer,
+      { held, sources } = answer,
+      unknown = await this.unknown(tx, task, answer),
+      failed = answer.failed || unknown,
       code = answer.code ?? (await this.difference(tx, task, held!, newest));
     if (sources?.missing.length) await this.suspect(tx, task, sources.missing);
     // On record whatever has happened to the case meanwhile. The store may have no trace of it.
-    await this.record(tx, task, answer, code);
+    await this.record(tx, task, { ...answer, failed }, code);
     const { rows } = await tx.query<{ vault_id: string; stopped: boolean }>(
       `SELECT vault_id,stopped_at IS NOT NULL AS stopped FROM control.vault_cases
  WHERE case_id=$1 FOR UPDATE`,
@@ -333,6 +351,14 @@ export class Registrations {
     const { vault_id, stopped } = rows[0]!;
     // While this one waited, another one has stopped the case, or serves another store.
     if (stopped || vault_id !== this.vault.id) return "late";
+    if (unknown) {
+      // Each question leaves a line in the records of the store, which are limited. So one a day.
+      await tx.query(
+        "UPDATE control.vault_cases SET tries=0,due_at=now()+$2::interval WHERE case_id=$1",
+        [task.id, again],
+      );
+      return "failed";
+    }
     if (failed) {
       // The store takes the same revision twice, so asking again does no harm.
       await this.pause(tx, task, task.tries);
@@ -366,6 +392,26 @@ export class Registrations {
       ...[task.id, version],
     ]);
     return "confirmed";
+  }
+  // Whether the store simply does not know this organization yet. If one of its answers, about whichever case,
+  // shows that it knew it, then it has lost something, and that is a disagreement. So does an answer that its
+  // records are not intact, because somebody may have put an older copy in place since. It can mean the whole
+  // store as well. Then a case may stop although nothing is wrong, as it may when two answers cross, and never
+  // the reverse. Looked up before this answer is on record, by the cases, because the answers have no index
+  // by organization.
+  private async unknown(tx: PoolClient, task: Task, { code }: Answer) {
+    if (task.operation !== "case_scope.register" || code !== nowhere) return false;
+    const { rowCount } = await tx.query(
+      `SELECT 1 FROM control.cases c JOIN control.vault_case_answers a ON a.case_id=c.id
+ WHERE c.tenant_id=$1 AND a.vault_id=$2 AND (a.result='confirmed' OR (a.result='differs' AND a.code<>$3)
+  OR (a.result='failed' AND a.code=$4)) LIMIT 1`,
+      [task.tenant_id, this.vault.id, nowhere, broken],
+    );
+    if (rowCount) return false;
+    const case_id = external("case", task.id),
+      request_id = external("acc", task.request);
+    this.log.warn({ event: "evidence.organization_not_enrolled", case_id, request_id });
+    return true;
   }
   // Whatever belonged to an organization once belongs to it for good. If the same store says otherwise
   // later, about whichever case, somebody may have put an older copy of its records in place. That is for a

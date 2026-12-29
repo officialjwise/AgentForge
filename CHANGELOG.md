@@ -19,8 +19,9 @@ releasable artifacts exist; until then entries are grouped by phase.
 - **`scope_confirmed` of the customer API means more in a personal workspace.** Its form is the same. It is
   `true` only when the vault has confirmed the sources as well, so a client that shows "not confirmed yet"
   for `false` needs no change.
-- Known issue (DC-EVD-044): a case that is opened before its organization was added to the vault stops, and a
-  person has to let it go on. No evidence is shown for it meanwhile.
+- A case that is opened before its organization was added to the vault waits, and the relay asks again once a
+  day and when it starts. It logs `evidence.organization_not_enrolled`. Before, the relay took this for a
+  disagreement, and a person had to let the case go on (DC-EVD-044).
 
 ### The vault confirms the sources of a case (evidence access 1.1)
 
