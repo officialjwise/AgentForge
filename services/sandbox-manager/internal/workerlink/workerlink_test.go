@@ -2,6 +2,7 @@ package workerlink
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -143,7 +144,7 @@ func launch(t *testing.T, a backend.Adapter, argv ...string) domain.StartRequest
 
 // A slow reader of one attempt neither loses events nor stops the others.
 func TestSlowReader(t *testing.T) {
-	const lines = 1500 // Several times the queue.
+	const lines = 1500 // Several times the window.
 	s, address := listen(t, 0)
 	link, _ := join(t, s, address, scripted(t), 0)
 	req := launch(t, link, fake.Chatty, strconv.Itoa(lines))
@@ -173,6 +174,164 @@ func TestSlowReader(t *testing.T) {
 	}
 	if last.Kind != domain.ProcessExited || want != lines+4 {
 		t.Errorf("the events end with %s, next number %d", last.Kind, want)
+	}
+}
+
+// line is a stream without a network. The test is the broker.
+type line struct {
+	commands chan *runtimev1.BrokerCommand
+	messages chan *runtimev1.WorkerMessage
+}
+
+func (l line) Send(m *runtimev1.WorkerMessage) error {
+	l.messages <- m
+	return nil
+}
+
+func (l line) Receive() (*runtimev1.BrokerCommand, error) {
+	if c := <-l.commands; c != nil {
+		return c, nil
+	}
+	return nil, io.EOF
+}
+
+// A worker sends only as many events as the broker has room for, and none after a stop.
+func TestWindow(t *testing.T) {
+	const last = 1003 // The lines, and the three other events.
+	a := scripted(t)
+	req := launch(t, a, fake.Chatty, "1000")
+	all, err := a.Events(t.Context(), req.Run, req.Attempt, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range all { // From now on every event is there, so nothing but the window holds one back.
+	}
+	l := line{make(chan *runtimev1.BrokerCommand, 10), make(chan *runtimev1.WorkerMessage, 2*last)}
+	ended := make(chan error, 1)
+	go func() { ended <- Serve(t.Context(), l, a, time.Hour) }()
+	next := func(wait time.Duration) *runtimev1.WorkerMessage {
+		for {
+			select {
+			case m := <-l.messages:
+				if m.GetAttemptEvents() != nil || m.GetResult() != nil {
+					return m
+				}
+			case <-time.After(wait):
+				return nil
+			}
+		}
+	}
+	subscribe := func(id string, from uint64) domain.Code {
+		t.Helper()
+		l.commands <- &runtimev1.BrokerCommand{CommandId: id, Body: &runtimev1.BrokerCommand_SubscribeAttempt{
+			SubscribeAttempt: &runtimev1.SubscribeAttempt{RunId: req.Run, AttemptId: req.Attempt, FromSourceSeq: from, SubscriptionId: id},
+		}}
+		m := next(10 * time.Second).GetResult()
+		if m == nil {
+			t.Fatalf("%s: no answer before the events", id)
+		}
+		return domain.Code(m.Error.GetReason())
+	}
+	confirm := func(id string, source uint64, stop bool) {
+		l.commands <- &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_ConfirmEvents{
+			ConfirmEvents: &runtimev1.ConfirmEvents{SubscriptionId: id, SourceSeq: source, Stop: stop},
+		}}
+	}
+	// come reads the events from one number to another. After that there must be silence.
+	come := func(id string, first, end uint64) {
+		t.Helper()
+		for n := first; n <= end; n++ {
+			e := next(10 * time.Second).GetAttemptEvents()
+			if e == nil || e.SubscriptionId != id || len(e.Events) != 1 || e.Events[0].SourceSeq != n {
+				t.Fatalf("%s: %v instead of number %d", id, e, n)
+			}
+		}
+	}
+	silence := func(when string) {
+		t.Helper()
+		if m := next(200 * time.Millisecond); m != nil {
+			t.Fatalf("%s: %v", when, m)
+		}
+	}
+
+	if code := subscribe("one", 1); code != "" {
+		t.Fatal(code)
+	}
+	come("one", 1, Window)
+	silence("nothing is confirmed")
+	confirm("one", 10, false)
+	come("one", Window+1, Window+10)
+	silence("10 are confirmed")
+	confirm("one", 5, false)
+	confirm("nobody", 500, false)
+	silence("a confirmation goes back, another is for nobody")
+	if code := subscribe("one", 1); code != domain.Conflict {
+		t.Errorf("a second subscription with the same name: %q", code)
+	}
+	confirm("one", 0, true)
+	confirm("one", 500, false)
+	silence("it was stopped")
+	if code := subscribe("two", last-20); code != "" {
+		t.Fatal(code)
+	}
+	come("two", last-20, last)
+	if e := next(10 * time.Second).GetAttemptEvents(); e == nil || !e.End {
+		t.Errorf("%v instead of the end", e)
+	}
+	close(l.commands)
+	if err := <-ended; err != io.EOF {
+		t.Error(err)
+	}
+}
+
+// A worker that sends more than it may is cut off, however slow the reader is.
+func TestTooManyEvents(t *testing.T) {
+	count := func(n int, number func(int) uint64) (all []uint64) {
+		for i := range n {
+			all = append(all, number(i))
+		}
+		return all
+	}
+	for name, numbers := range map[string][]uint64{
+		"one too many":  count(Window+1, func(i int) uint64 { return uint64(i) + 1 }),
+		"far ahead":     {1, 1 << 40},
+		"the same ones": count(2*Window, func(int) uint64 { return 1 }),
+	} {
+		s, address := listen(t, 0)
+		good, err := scripted(t).Register(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream, _, err := Dial(t.Context(), address, "x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream.Send(&runtimev1.WorkerMessage{StreamSeq: 1, Body: &runtimev1.WorkerMessage_Hello{Hello: hello(good)}})
+		link := <-s.links
+		go link.Events(t.Context(), domain.NewID(domain.Run), domain.NewID(domain.Attempt), 1) // Nobody reads them.
+		command, err := stream.Receive()
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream.Send(&runtimev1.WorkerMessage{StreamSeq: 2, Body: &runtimev1.WorkerMessage_Result{
+			Result: &runtimev1.CommandResult{CommandId: command.CommandId},
+		}})
+		for i, n := range numbers {
+			e := wire.Event(domain.AttemptEvent{Source: n, Kind: domain.Prepared, OccurredAt: time.Now()})
+			stream.Send(&runtimev1.WorkerMessage{StreamSeq: uint64(i) + 3, Body: &runtimev1.WorkerMessage_AttemptEvents{
+				AttemptEvents: &runtimev1.AttemptEvents{
+					SubscriptionId: command.GetSubscribeAttempt().GetSubscriptionId(), Events: []*runtimev1.AttemptEvent{e},
+				},
+			}})
+		}
+		select {
+		case err := <-s.ended:
+			if !domain.Is(err, domain.Invalid) {
+				t.Errorf("%s: %v", name, err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Errorf("%s: the worker stays connected", name)
+		}
 	}
 }
 
