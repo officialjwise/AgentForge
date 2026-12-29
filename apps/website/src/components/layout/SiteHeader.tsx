@@ -212,7 +212,10 @@ export function SiteHeader() {
                   links={item.links}
                   pathname={pathname}
                   open={openMenu === item.label}
-                  onOpenChange={(o) => setOpenMenu(o ? item.label : null)}
+                  // A menu closes only itself: its delayed close must not close the next one.
+                  onOpenChange={(o) =>
+                    setOpenMenu((now) => (o ? item.label : now === item.label ? null : now))
+                  }
                 />
               ) : (
                 <li key={item.label}>

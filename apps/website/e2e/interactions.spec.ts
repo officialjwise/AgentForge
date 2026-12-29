@@ -105,6 +105,26 @@ test("a click on a menu that pointing has opened keeps it open", async ({
   await expect(product).toHaveAttribute("aria-expanded", "false");
 });
 
+test("moving quickly to the next menu leaves that one open", async ({
+  page,
+  isMobile,
+  viewport,
+}) => {
+  test.skip((viewport?.width ?? 1440) < 1024 || isMobile, "The narrow layout has no such menu.");
+  await page.goto("/");
+  await scriptsRun(page);
+  const product = page.getByRole("button", { name: "Product", exact: true });
+  const developers = page.getByRole("button", { name: "Developers", exact: true });
+  await product.hover();
+  await expect(product).toHaveAttribute("aria-expanded", "true");
+  await developers.hover();
+  await expect(developers).toHaveAttribute("aria-expanded", "true");
+  await expect(product).toHaveAttribute("aria-expanded", "false");
+  // Longer than the 140 ms after which the first menu closes.
+  await page.waitForTimeout(400);
+  await expect(developers).toHaveAttribute("aria-expanded", "true");
+});
+
 test("lifecycle demo is keyboard operable", async ({ page }) => {
   await page.goto("/#lifecycle");
   const first = page.getByRole("tab", { name: /Requirements/ });

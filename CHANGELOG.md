@@ -11,6 +11,7 @@ releasable artifacts exist; until then entries are grouped by phase.
 - Pointing at Product or Developers in the header opens its menu. The click that often follows closed
   it again. Now that click keeps it open, and the next one closes it. The keyboard, Escape and the return
   of focus work as before.
+- Moving quickly from one of these menus to the other no longer closes the second one.
 - The menu test waits until the page's scripts run before its first click.
 
 ### Status pages: what is accepted for development only (2026-12-28)
