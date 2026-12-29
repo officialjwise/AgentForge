@@ -22,7 +22,7 @@ The vault can answer it. Its registry says which collector belongs to which orga
 
 3. **True does not mean "only here".** Two organizations may enroll the same source name. Each gets true, and each still sees only its own records, because the organization of a record comes from the enrollment of the collector that sent it.
 
-4. **The answer never points at another organization.** The vault looks at the organization of the request only. A source of somebody else and one that nobody has get the same answer, and the records of the question are the same too.
+4. **The answer never points at another organization.** The vault looks only at the enrollments of the case's organization. A source of somebody else and one that nobody has get the same answer, and the records of the question are the same too.
 
 5. **The scope has to be the registered one, exactly.** The checks are those of a read: version, digest, purpose, no revocation, no open conflict. So a confirmation always belongs to one version of the scope. The control plane has to ask again after each change.
 

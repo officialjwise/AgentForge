@@ -325,6 +325,25 @@ TEST_F(AccessDoorTest, ATenantTheVaultDoesNotHaveLooksLikeAnUnknownCase) {
   EXPECT_EQ(text(entries.front(), "reason"), "case_not_registered");
 }
 
+TEST_F(AccessDoorTest, AServiceAsksAboutTheSourcesOfACaseOnly) {
+  enroll_service_with({public_key()});
+  const auto asked = document(confirmation());
+  EXPECT_EQ(answer_to(asked), "");
+  const auto with_case = [&asked](std::string_view value) {
+    const auto named = R"("case_id":")" + std::string(kCaseA) + '"';
+    auto changed = asked;
+    EXPECT_NE(changed.find(named), std::string::npos);
+    return changed.replace(changed.find(named), named.size(), R"("case_id":)" + std::string(value));
+  };
+  // Without a case it is no request, before anybody looks at who signed it.
+  for (const std::string_view value : {R"("")", "null", R"("case")"}) {
+    EXPECT_EQ(answer_to(with_case(value)), "request_invalid") << value;
+  }
+  // With another case it is one, and the signature does not belong to it.
+  EXPECT_EQ(answer_to(with_case('"' + std::string(testing::kCaseB) + '"')),
+            "caller_not_authenticated");
+}
+
 TEST_F(AccessDoorTest, TheAnswerToAStrangerRepeatsNothing) {
   const auto answer = encode_unauthenticated({.code = AccessErrorCode::request_expired,
                                               .detail = "for the operator only",

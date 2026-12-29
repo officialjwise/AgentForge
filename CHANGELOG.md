@@ -35,6 +35,20 @@ releasable artifacts exist; until then entries are grouped by phase.
 - For development with made-up data only. What ran is in the
   [evidence record](docs/evidence/phase-2b/README.md#19-confirming-the-sources-of-a-case).
 
+### Status pages: what is accepted for development only (2026-12-28)
+
+- [One table](docs/planning/current.md#accepted-for-development-only) says for 2A, 2B, 3A, 3B, 3C and 4A
+  when each was accepted, for which commit, and what is missing. The other status pages point to it.
+  Several of them still said that 2A, 2B, 3A, 3B and 4A were not accepted.
+- The acceptance is for development with made-up data. It covers neither staging nor production, and it
+  does not pass the gate of Phase 2 or of Phase 3.
+
+### Phase 3D-4: the customer app passes on plain addresses only
+
+- The server of `apps/web` passes on a path under `/api` only when each part of it is plain: letters,
+  digits, `_`, `-`, `~` and single dots inside. An encoded slash, an encoded dot or a backslash is not
+  found here and reaches no API. Every address of the customer contract still passes.
+
 ### Phase 3E-4, first slice: staff sign-in in the staff console
 
 - The integrated build of `apps/admin` asks the administration API who is signed in. Without a
@@ -87,6 +101,16 @@ releasable artifacts exist; until then entries are grouped by phase.
   the vault as working. Only the time of the last verification counted, and the vault keeps giving that. The API
   now reads only for organizations that the vault calls ready. The vault refused every such request, so nothing
   was released.
+
+### Phase 2C, second part: the provenance graph and the timeline (in progress)
+
+- `native/provenance-engine` makes a graph and a timeline from the records of a checked bundle
+  ([ADR-0055](docs/adr/ADR-0055-provenance-graph-and-timeline.md)). Each relation says how far it is
+  established and by which records. Closeness in time never makes one. The timeline says which order is
+  proven and marks what is not.
+- `forge-evidence-verify graph` and `timeline` write the two documents after the same checks as `verify`,
+  with the verdict as their exit status. Contracts: `provenance-graph.v1` and `timeline.v1`.
+- The first test run found a fault in the graph, which is corrected. All native tests pass on macOS arm64 and, in the hosted jobs, on Linux x86-64: [the evidence record](docs/evidence/phase-2c/README.md), sections 5 and 7.
 
 ### The vault hears what each case may look at (2026-12-26)
 
@@ -162,7 +186,7 @@ releasable artifacts exist; until then entries are grouped by phase.
   trust file names the expected export.
 - The collector can sign evidence batches with a key of its own and write them as files. Sending them
   signed over the network is blocked until a transport version carries a signature.
-- Tested on macOS arm64, and on Linux x86-64 in the hosted jobs. The provenance graph, the timeline and the end-to-end run in the lab are not
+- Tested on macOS arm64, and on Linux x86-64 in the hosted jobs. The end-to-end run in the lab is not
   part of this. What ran and what did not: [the evidence record](docs/evidence/phase-2c/README.md).
 
 ### Phase 3D-4, seventeenth slice: Investigations in the live app

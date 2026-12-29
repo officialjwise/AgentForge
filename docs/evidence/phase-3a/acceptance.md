@@ -2,7 +2,7 @@
 
 2026-12-21 · feat/3a-api-foundation · implementation 9eb01a9 · acknowledged baseline 8a1fb39 · reconciliation ee3e205 · focused verification 26e2ab2
 
-**Local implementation verified with the qualifications below. Final owner acceptance and integration are pending.** Reviewed [Section 17](../../../prompts/03a-api-foundation-persistence.md#17-acceptance-criteria-and-definition-of-done) against [the conventions](../../api/conventions.md), [the first measurements](README.md) and fresh checks. Only tests and documentation changed during reconciliation.
+**Accepted for development only on 2026-12-28.** [Terms, and what is missing](../../planning/current.md#accepted-for-development-only). The rest of this paragraph is from 2026-12-21, before the merge. **Local implementation verified with the qualifications below.** Reviewed [Section 17](../../../prompts/03a-api-foundation-persistence.md#17-acceptance-criteria-and-definition-of-done) against [the conventions](../../api/conventions.md), [the first measurements](README.md) and fresh checks. Only tests and documentation changed during reconciliation.
 
 ## On main, 2026-12-26
 

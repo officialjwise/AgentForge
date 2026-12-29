@@ -11,7 +11,7 @@ This folder holds AgentForge's architecture decision records (ADRs): short, numb
 
 ## Next free number
 
-**ADR-0054** onward. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0037 and ADR-0038 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
+**ADR-0058** onward. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0037, ADR-0038, ADR-0054 and ADR-0056 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
 
 Prompts tell future sessions to take the next free number from this line (for example [prompt 03a](../../prompts/03a-api-foundation-persistence.md), [prompt 07a](../../prompts/07a-forgeartifacts.md), [prompt 10a](../../prompts/10a-observability.md) and [prompt 11a](../../prompts/11a-design-system-forge-web.md)). Keep it accurate:
 
@@ -63,7 +63,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0035](ADR-0035-sessions-sign-in-and-online-checks.md) | Browser sessions, sign-in and online session checks | Proposed (Phase 3B) | 2026-12-22 | Phase 3B gate review; decision 4 with the production identity provider (OD-10) |
 | [ADR-0036](ADR-0036-staff-console-foundation-and-preview-isolation.md) | Staff console foundation, fixture-preview isolation and simulated decisions | Proposed (written by the Phase 3E session; acceptance is the owner's) | 2026-12-21 | Phase 3E-4 (staff sign-in and the real administration API, after 3C), Phase 11C |
 | [ADR-0039](ADR-0039-voice-interaction-customer-workspace.md) | Voice interaction in the customer workspace | Proposed (Phase 3D; merged in PR #25, acceptance is the owner's) | 2026-12-21 | Before any server-side speech, a model call from voice, or audio storage; at the latest Phase 6 and Phase 11A |
-| [ADR-0040](ADR-0040-development-evidence-vault.md) | Development evidence vault: format, append-only ledgers, retention and the read contract | Accepted for the development implementation, with conditions; production acceptance is separate (Phase 2B; the development vault is implemented and on `main`, not accepted) | 2026-12-23 | Production choices in Phase 9B |
+| [ADR-0040](ADR-0040-development-evidence-vault.md) | Development evidence vault: format, append-only ledgers, retention and the read contract | Accepted for the development implementation, with conditions; production acceptance is separate (Phase 2B; the development vault is implemented and on `main`, accepted for development only since 2026-12-25) | 2026-12-23 | Production choices in Phase 9B |
 | [ADR-0042](ADR-0042-organizations-roles-and-permission-matrix.md) | Organizations, roles and one permission matrix | Proposed (Phase 3B) | 2026-12-22 | Phase 3B gate review; Phase 5A extends it with approvals |
 | [ADR-0043](ADR-0043-one-registry-for-operations.md) | One registry for the operations of the API | Proposed (Phase 3B) | 2026-12-22 | Phase 3B gate review |
 | [ADR-0044](ADR-0044-service-identities.md) | Service identities are clients of the identity provider | Proposed (Phase 3B) | 2026-12-22 | Phase 3B gate review; first real programs in Phase 4 |
@@ -76,6 +76,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0051](ADR-0051-runtime-rpc-and-module-layout.md) | Runtime RPC, module layout, run-spec hashing and local backend guarantees | Proposed (Phase 4A) | 2026-12-24 | The review of the Phase 4A pull request |
 | [ADR-0052](ADR-0052-reading-evidence-through-the-vault.md) | Reading evidence through the vault | Proposed (Phase 3B; tested against a made-up vault, and in one test against the real process) | 2026-12-25 | Phase 3 gate review |
 | [ADR-0053](ADR-0053-offline-verifier-and-trust-file.md) | The offline verifier, the trust file and what a verdict means | Proposed (Phase 2C) | 2026-12-25 | Phase 2 gate review |
+| [ADR-0055](ADR-0055-provenance-graph-and-timeline.md) | The provenance graph and the timeline | Proposed (Phase 2C) | 2026-12-26 | Phase 2 gate review |
 | [ADR-0057](ADR-0057-confirming-the-sources-of-a-case.md) | The vault confirms the sources of a case | Proposed (Phase 2B) | 2026-12-28 | Phase 3 gate review, after the first confirmations by a real vault process |
 
 ADR-0003 and ADR-0034 are superseded in part, by ADR-0013 and ADR-0035. No ADR is Deprecated or Rejected.

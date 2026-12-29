@@ -27,7 +27,8 @@ AF_WEB_API_ORIGIN=http://localhost:3001 pnpm --filter @agentforge/web dev:integr
 ```
 
 `dev` is always the sample preview and never reaches a backend. `dev:integrated` is the live app: it
-compiles no preview route and passes every request under `/api` on to the API named by the
+compiles no preview route and passes requests under `/api` with a plain path (no encoded or written
+`..`, slash or backslash) on to the API named by the
 server-side `AF_WEB_API_ORIGIN` (an origin only; plain http only for a loopback host). Without that
 variable the development server has no proxy and `build:integrated` stops; an invalid value stops
 either. The rule lives in
@@ -60,7 +61,7 @@ preview panel. They are not authorization.
 | `src/preview` | Route records, settings locations and search, providers, the per-tab preview store |
 | `src/fixtures` | Typed sample data and the settings registry |
 | `src/lib` | Device preferences (`af-web-prefs`), formatting |
-| `e2e` | Playwright: navigation, interactions, settings, auth, journeys, accessibility (axe), responsive, isolation, private gallery |
+| `e2e` | Playwright: navigation, interactions, settings, auth, journeys, accessibility (axe), responsive, isolation, what the /api proxy lets through, private gallery |
 | `tests/unit` | Vitest unit tests |
 
 Shared primitives live in `packages/ui` (`@agentforge/ui/react`, `workspace.css`, `components.css`);
@@ -75,9 +76,9 @@ pnpm --filter @agentforge/web typecheck
 pnpm --filter @agentforge/web test
 pnpm --filter @agentforge/web build:preview
 pnpm --filter @agentforge/web test:e2e        # desktop and mobile projects, port 3201
-# an origin where nothing listens, so the isolation run never reaches a backend:
-AF_WEB_API_ORIGIN=http://127.0.0.1:9 pnpm --filter @agentforge/web build:integrated
-pnpm --filter @agentforge/web test:isolation  # proves no preview text reaches the integrated build, port 3202
+# an origin where nothing listens except e2e/forwarding.spec.ts, so no run reaches a backend:
+AF_WEB_API_ORIGIN=http://127.0.0.1:3399 pnpm --filter @agentforge/web build:integrated
+pnpm --filter @agentforge/web test:isolation  # no preview text in the integrated build; what the /api proxy lets through; port 3202
 ```
 
 Set `PLAYWRIGHT_BASE_URL` to run against a server that is already up instead.

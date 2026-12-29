@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (Phase 2A, 2026-12-21). Implemented and merged into `main` on 2026-12-22 (PR #21, `cdbef49`), with hosted CI passed ([evidence record](../evidence/phase-2a/README.md), section 10). Phase 2A is not formally accepted. Amended the same day by the Phase 2A review (sections 1, 4, 4A and 5). Amended again the same day after the owner's decisions DEC-1D-134 and DEC-1D-135: the Ed25519 baseline and the development-only grace are approved (sections 1 and 4A), and the verdict covers stream ends and scopes (section 5). Formal Phase 2A acceptance stays open. See the review record at the end |
+| Status | Proposed (Phase 2A, 2026-12-21). Implemented and merged into `main` on 2026-12-22 (PR #21, `cdbef49`), with hosted CI passed ([evidence record](../evidence/phase-2a/README.md), section 10). Phase 2A is [accepted for development only](../planning/current.md#accepted-for-development-only) since 2026-12-26; this record is still Proposed. Amended the same day by the Phase 2A review (sections 1, 4, 4A and 5). Amended again the same day after the owner's decisions DEC-1D-134 and DEC-1D-135: the Ed25519 baseline and the development-only grace are approved (sections 1 and 4A), and the verdict covers stream ends and scopes (section 5). Acceptance for production stays open. See the review record at the end |
 | Date | 2026-12-21 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 2A Claude Code session |
 | Finalize in | Phase 2A for the algorithm, key ID, key record and policy v1. Key custody (enrollment in 2C, KMS in 9B) is out of scope here |

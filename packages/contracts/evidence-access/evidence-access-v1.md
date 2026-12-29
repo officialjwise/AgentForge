@@ -128,7 +128,7 @@ When a scope is registered, the vault does not check that a listed source is enr
 
 - `sources` holds exactly the sources of the registered version, in the order of the scope.
 - true does not mean that the source belongs to this tenant only: two tenants can enroll the same name. It does not mean that the source may send now, or that it ever sent anything.
-- The vault looks at the tenant of the request only. A source of another tenant and one that nobody has are answered alike, and nothing else, a record included, shows a difference.
+- The vault looks only at the enrollments of the case's tenant. A source of another tenant and one that nobody has are answered alike, and nothing else, a record included, shows a difference.
 - false can become true through a later enrollment. true stays true as long as the vault's registry log is whole. A caller that was told true and later hears false for the same tenant and vault treats that as an alarm, because the log may have been replaced by an older one, and not as a change.
 - The answer releases no evidence. The vault appends no custody record for it, and `custody_id` is null. A refusal is recorded like that of every other operation.
 - As with every operation whose scope is compared, a request that names the registered version with another digest opens a conflict. Every read of the case is then refused until the conflict is resolved.

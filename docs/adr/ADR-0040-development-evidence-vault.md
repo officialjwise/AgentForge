@@ -493,7 +493,7 @@ Approved in principle by the owner, with mandatory guarantees (DEC-1D-163 (2)); 
 | The registered version with another digest | `scope_conflict`, and the scope-conflict record above | Reads for the case stop on both sides |
 | A case the vault does not know, or one of another tenant | `case_not_registered`; the two are indistinguishable | The control plane registers again from its own record. If that is answered `not_found`, the identifier is taken: it stops and alerts |
 
-These refusals are `release_refused` custody records (section 12.4), since the request's signature verified. The exception is `case_not_registered`: no custody ledger holds the case, so it goes to the rejection log.
+These refusals are `release_refused` custody records (section 12.4), since the request's signature verified. The exception is `case_not_registered` for a case that the request names: no custody ledger holds that case, so it goes to the rejection log. A request that names no case is not this exception. Its refusal is a `release_refused` record whose `case_id` is null. Only the vault's own tool can ask in that way, because the vault refuses a signed request without a case as `request_invalid` before it looks at the signature. (Clarified on 2026-12-28. The behaviour did not change.)
 
 *Narrowing and widening.* Narrowing: the control plane stops authorizing the removed scope when its own transaction commits, and holds all reads of the case until the vault acknowledges the new version; from that acknowledgement the vault refuses a request that names the old version, whatever its expiry. Widening takes effect only after the vault's acknowledgement.
 

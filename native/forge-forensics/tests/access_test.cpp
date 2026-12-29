@@ -568,7 +568,7 @@ TEST_F(AccessTest, AQuestionWithAnotherDigestStopsTheCase) {
   EXPECT_EQ(custody("case_scope_conflict").size(), 1U);
 }
 
-TEST_F(AccessTest, TheDevelopmentToolAsksAboutTheSourcesOfACaseOnly) {
+TEST_F(AccessTest, NobodyIsToldAboutSourcesWithoutACase) {
   DevelopmentRequest request{.operation = "case_scope.confirm_sources",
                              .case_id = std::string(kCaseA),
                              .reason = {},
@@ -576,9 +576,26 @@ TEST_F(AccessTest, TheDevelopmentToolAsksAboutTheSourcesOfACaseOnly) {
   EXPECT_EQ(confirmed(ask_as_developer(request).answer.result), Names{"src-a+"});
   // Without a case it may list everything, but there is no scope whose sources to confirm.
   request.case_id.clear();
-  EXPECT_EQ(ask_as_developer(request).code(), "case_not_registered");
+  // Each refusal is on record without a case. Only a case that a question names and the tenant does
+  // not have sends the refusal to the rejection log instead (ADR-0040, section 12.5).
+  const auto expect_refused_on_record = [this](const Served& served) {
+    EXPECT_EQ(served.code(), "case_not_registered");
+    EXPECT_TRUE(served.answer.result.is_null());
+    EXPECT_FALSE(served.answer.custody_id.empty());
+    const auto record = custody().back();
+    EXPECT_EQ(text(record, "custody_id"), served.answer.custody_id);
+    EXPECT_EQ(text(record, "phase"), "release_refused");
+    EXPECT_EQ(text(record, "outcome_code"), "case_not_registered");
+    EXPECT_TRUE(record.find("case_id")->is_null());
+  };
+  expect_refused_on_record(ask_as_developer(request));
   request.reason = "looking at a test vault";
-  EXPECT_EQ(ask_as_developer(request).code(), "case_not_registered");
+  expect_refused_on_record(ask_as_developer(request));
+  // Neither may a service. The vault's entry refuses such a request before it comes this far.
+  auto made = call(confirmation());
+  made.context.case_id.clear();
+  expect_refused_on_record(serve(made));
+  EXPECT_TRUE(rejected("access").empty());
 }
 
 // ---- Attempts --------------------------------------------------------------------------------

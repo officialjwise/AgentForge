@@ -227,6 +227,8 @@ NOT APPLICABLE. The lab was not used. The disposable PostgreSQL cluster on the M
 
 The coordinating session merged it, after an independent review of this head. Since then `main` has Protobuf contracts, so `make breaking` compares with them.
 
+**Added 2026-12-28:** Phase 4A is accepted for development only since 2026-12-26, at `193d3518` ([#81](https://github.com/officialjwise/AgentForge/pull/81)). [Terms, and what is missing](../current.md#accepted-for-development-only).
+
 ## 9. Open owner decisions
 
 All of these were decided provisionally from the approved documents, so that work could go on. The reasons are in ADR-0051.

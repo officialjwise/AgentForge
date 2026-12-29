@@ -1,0 +1,606 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence:timeline:v1",
+  "title": "AgentForge evidence timeline v1 (draft)",
+  "description": "The records of one evidence export in an order that agrees with everything the evidence proves about their order (FR-FOR-008), and what it does not prove. The order of the list is one of several possible ones. The clock of a lane orders its entries, except two of different streams with the same monotonic_ns. Any other two entries are ordered only when not_after_utc of the one is earlier than not_before_utc of the other. Every other pair is undecided. The same export, trust file, options and versions give the same bytes. Readers also enforce: positions count from 1 without gaps; every lane an entry names is in lanes; proven_after names earlier positions only.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence/released/. Written by native/provenance-engine (ADR-0055). An output and no signed evidence object: it can be larger than the canonical profile allows for a document.",
+  "type": "object",
+  "required": [
+    "engine",
+    "input",
+    "verification",
+    "records",
+    "source_kinds",
+    "timeline_version",
+    "assumptions",
+    "notes",
+    "lanes",
+    "entries",
+    "undecided",
+    "undecided_among_verified",
+    "excluded_evidence_ids",
+    "annotations"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "engine": {
+      "$ref": "#/$defs/engine"
+    },
+    "input": {
+      "$ref": "#/$defs/input"
+    },
+    "verification": {
+      "$ref": "#/$defs/verification"
+    },
+    "records": {
+      "$ref": "#/$defs/records"
+    },
+    "source_kinds": {
+      "$ref": "#/$defs/source_kinds"
+    },
+    "timeline_version": {
+      "const": "1"
+    },
+    "assumptions": {
+      "type": "object",
+      "required": ["max_skew_ms"],
+      "additionalProperties": false,
+      "properties": {
+        "max_skew_ms": {
+          "description": "How far a stated time is from the event at most, assumed by the reader for records without a bounded event time, or null. An entry that rests on it says assumed_skew.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "notes": {
+      "description": "The two limits every reader of a timeline has to know, in words.",
+      "type": "object",
+      "required": ["order", "coverage"],
+      "additionalProperties": false,
+      "properties": {
+        "order": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "coverage": {
+          "type": "string",
+          "maxLength": 1024
+        }
+      }
+    },
+    "lanes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/lane"
+      }
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entry"
+      }
+    },
+    "undecided": {
+      "description": "Parts of the list in which the evidence cannot order every pair.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/part"
+      }
+    },
+    "undecided_among_verified": {
+      "description": "The same for the verified entries alone. Others can stand between the first and the last.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/part"
+      }
+    },
+    "excluded_evidence_ids": {
+      "description": "Records that failed a check.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/evidence_id"
+      }
+    },
+    "annotations": {
+      "description": "What is known about the collection. An empty list does not show that nothing is missing.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/annotation"
+      }
+    }
+  },
+  "$defs": {
+    "decimal_u64": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    },
+    "utc_time": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "evidence_id": {
+      "type": "string",
+      "pattern": "^evd_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "boot_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "simple_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    },
+    "snake_name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    },
+    "engine": {
+      "type": "object",
+      "required": ["name", "version", "mapping_version", "rules_version"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "const": "agentforge-provenance-engine"
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "mapping_version": {
+          "description": "Raised with every change of the nodes and edges that the same records give.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,8}$"
+        },
+        "rules_version": {
+          "description": "Raised with every change of the status that the same support gives an edge.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,8}$"
+        }
+      }
+    },
+    "input": {
+      "description": "The export this was made from, and what its reader trusted.",
+      "type": "object",
+      "required": ["export_id", "export_manifest_hash", "trust_file_hash", "is_redacted"],
+      "additionalProperties": false,
+      "properties": {
+        "export_id": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "export_manifest_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "trust_file_hash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "is_redacted": {
+          "type": "boolean"
+        }
+      }
+    },
+    "verification": {
+      "description": "What the verifier said about the whole export. A document is made for every verdict: with fail, the records that failed are left out and listed.",
+      "type": "object",
+      "required": ["verdict", "findings"],
+      "additionalProperties": false,
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": ["pass", "fail", "incomplete"]
+        },
+        "findings": {
+          "description": "How often the verification gave each reason that is not verified. The report itself has the details.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["status", "reason", "count"],
+            "additionalProperties": false,
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": ["warning", "unverifiable", "failed"]
+              },
+              "reason": {
+                "$ref": "#/$defs/snake_name"
+              },
+              "count": {
+                "$ref": "#/$defs/decimal_u64"
+              }
+            }
+          }
+        }
+      }
+    },
+    "records": {
+      "description": "Records of the export by how far they can be relied on. verified: the signature of the batch, the place in it and everything derived from the record are good. unverifiable: nothing contradicts it and something could not be checked. excluded: a check failed; the record supports nothing.",
+      "type": "object",
+      "required": ["verified", "unverifiable", "excluded"],
+      "additionalProperties": false,
+      "properties": {
+        "verified": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "unverifiable": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "excluded": {
+          "$ref": "#/$defs/decimal_u64"
+        }
+      }
+    },
+    "source_kinds": {
+      "description": "Records that are not excluded, by the source_kind their event states (not_stated where it states none), the verified ones apart from the others: anybody can write an unverified record that states another kind. A synthetic event is never one that a kernel gave.",
+      "type": "object",
+      "required": ["verified", "unverifiable"],
+      "additionalProperties": false,
+      "properties": {
+        "verified": {
+          "$ref": "#/$defs/count_by_kind"
+        },
+        "unverifiable": {
+          "$ref": "#/$defs/count_by_kind"
+        }
+      }
+    },
+    "count_by_kind": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,63}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/decimal_u64"
+      }
+    },
+    "interval": {
+      "description": "A side that is null has no bound. A missing bound is never read as no error.",
+      "type": "object",
+      "required": ["from_utc", "to_utc", "basis"],
+      "additionalProperties": false,
+      "properties": {
+        "from_utc": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/utc_time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to_utc": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/utc_time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "basis": {
+          "description": "event_time: when it happened, by the source. observed_time: when the source observed it, which gives the latest moment only. assumed_skew: a distance from the stated time that the reader assumed. none: no time, or no bound on its error.",
+          "type": "string",
+          "enum": ["none", "event_time", "observed_time", "assumed_skew"]
+        }
+      }
+    },
+    "annotation": {
+      "description": "Something about what was collected, and not about what happened.",
+      "type": "object",
+      "required": [
+        "type",
+        "source_id",
+        "stream_epoch",
+        "first_sequence",
+        "last_sequence",
+        "evidence_id",
+        "standing",
+        "details"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "Open set. Now: stream_start_missing, stream_end_unknown, gap, loss_declared, loss_counted, coverage_stated, coverage_change, heartbeat_missing, heartbeat_absent, unverified_records, stream_excluded.",
+          "$ref": "#/$defs/snake_name"
+        },
+        "source_id": {
+          "$ref": "#/$defs/simple_id"
+        },
+        "stream_epoch": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "first_sequence": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_sequence": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidence_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/evidence_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "standing": {
+          "description": "Of the records this was told from. The gaps and silences of a stream are told from its verified records alone when it has any.",
+          "type": "string",
+          "enum": ["verified", "unverifiable", "excluded"]
+        },
+        "details": {
+          "description": "By type. gap and stream_start_missing, each a number of records: missing; declared_lost, which the collector signed; outside_export, which is the statement of the vault under its export key; unexplained, the rest of missing; unverifiable_at_hand, the part of missing for which there is a record that could not be verified. Such a record explains nothing, so unexplained counts it too.",
+          "type": "object"
+        }
+      }
+    },
+    "position": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "lane": {
+      "type": "object",
+      "required": [
+        "lane",
+        "ordered_by",
+        "standing",
+        "collector_id",
+        "boot_id",
+        "source_id",
+        "stream_epoch",
+        "entries",
+        "numbered_otherwise",
+        "same_moment",
+        "has_contradictory_bounds"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "lane": {
+          "$ref": "#/$defs/position"
+        },
+        "ordered_by": {
+          "description": "monotonic_time: the clock of one collector on one boot. nothing: records of one stream without that clock. Their numbers say in which order the source numbered them, which is no order in time.",
+          "type": "string",
+          "enum": ["monotonic_time", "nothing"]
+        },
+        "standing": {
+          "description": "Of all entries of the lane. Verified records share no lane with others, so these move no bound of a verified one.",
+          "type": "string",
+          "enum": ["verified", "unverifiable"]
+        },
+        "collector_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/simple_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "boot_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/boot_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/simple_id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stream_epoch": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entries": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "numbered_otherwise": {
+          "description": "How often a stream numbered two neighbours of the lane the other way round. The clock counts.",
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "same_moment": {
+          "description": "Neighbours of different streams with the same clock value. They have no order.",
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "has_contradictory_bounds": {
+          "description": "Two times of the lane contradict its proven order, so at least one bound is wrong and none of the lane is used to order it against other lanes.",
+          "type": "boolean"
+        }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "required": [
+        "position",
+        "lane",
+        "evidence_id",
+        "standing",
+        "is_redacted",
+        "source_id",
+        "stream_epoch",
+        "source_sequence",
+        "event_type",
+        "about",
+        "monotonic_ns",
+        "stated_time",
+        "not_before_utc",
+        "not_after_utc",
+        "rests_on_assumption",
+        "proven_after"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "$ref": "#/$defs/position"
+        },
+        "lane": {
+          "$ref": "#/$defs/position"
+        },
+        "evidence_id": {
+          "$ref": "#/$defs/evidence_id"
+        },
+        "standing": {
+          "type": "string",
+          "enum": ["verified", "unverifiable"]
+        },
+        "is_redacted": {
+          "type": "boolean"
+        },
+        "source_id": {
+          "$ref": "#/$defs/simple_id"
+        },
+        "stream_epoch": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "source_sequence": {
+          "$ref": "#/$defs/decimal_u64"
+        },
+        "event_type": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "about": {
+          "description": "In the words of the event, which its source chose.",
+          "type": "object",
+          "required": ["operation", "process", "object", "new_object", "result", "source_kind"],
+          "additionalProperties": false,
+          "properties": {
+            "operation": {
+              "type": ["string", "null"],
+              "maxLength": 256
+            },
+            "process": {
+              "description": "The ID of the process in the graph.",
+              "type": ["string", "null"],
+              "maxLength": 4096
+            },
+            "object": {
+              "type": ["string", "null"],
+              "maxLength": 4096
+            },
+            "new_object": {
+              "type": ["string", "null"],
+              "maxLength": 4096
+            },
+            "result": {
+              "type": ["string", "null"],
+              "maxLength": 256
+            },
+            "source_kind": {
+              "type": ["string", "null"],
+              "maxLength": 256
+            }
+          }
+        },
+        "monotonic_ns": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/decimal_u64"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stated_time": {
+          "$ref": "#/$defs/interval"
+        },
+        "not_before_utc": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/utc_time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "not_after_utc": {
+          "description": "stated_time, narrowed by the clock of the lane. Null: no bound.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/utc_time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rests_on_assumption": {
+          "description": "not_before_utc or not_after_utc comes from a distance that the reader assumed, for this entry or for another one of its lane.",
+          "type": "boolean"
+        },
+        "proven_after": {
+          "description": "Of every other lane the position of the entry that ends last among those proven to be earlier. Whatever of that lane ends no later is earlier, too. Left out when an entry before this one in the same lane says it already. In a lane ordered by nothing it can name entries of the same lane. A verified entry names verified ones only; what another entry names holds only as far as its record is true.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/position"
+          }
+        }
+      }
+    },
+    "part": {
+      "type": "object",
+      "required": ["first", "last", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "first": {
+          "$ref": "#/$defs/position"
+        },
+        "last": {
+          "$ref": "#/$defs/position"
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["intervals_overlap", "no_bound"]
+        }
+      }
+    }
+  }
+}

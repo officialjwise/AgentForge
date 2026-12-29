@@ -487,7 +487,7 @@ The two skipped tests belong to ForgeSensor. They need private lab evidence that
 - Step 32 of the lab run stays FAIL (sections 9.3 and 9.7). GCC's ASan was not run in hosted CI, and DC-VAL-007 stays open.
 - The fuzzing is a smoke run of about a minute per harness. The 10-minute sanitized runs exist for Linux ARM64 only (step 53).
 - The clock fields stay provisional (DEC-1D-120).
-- Phase 2A is not formally accepted. A merge and a green CI are not the acceptance, which is the owner's.
+- Phase 2A is not formally accepted. A merge and a green CI are not the acceptance, which is the owner's. (Added 2026-12-28: since 2026-12-26 it is accepted for development only. [Terms, and what is missing](../../planning/current.md#accepted-for-development-only).)
 
 ## 11. Corrective change of 2026-12-23
 
