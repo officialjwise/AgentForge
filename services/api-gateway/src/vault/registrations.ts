@@ -402,9 +402,9 @@ export class Registrations {
   private async unknown(tx: PoolClient, task: Task, { code }: Answer) {
     if (task.operation !== "case_scope.register" || code !== nowhere) return false;
     const { rowCount } = await tx.query(
-      `SELECT 1 FROM control.cases c JOIN control.vault_case_answers a ON a.case_id=c.id
- WHERE c.tenant_id=$1 AND a.vault_id=$2 AND (a.result='confirmed' OR (a.result='differs' AND a.code<>$3)
-  OR (a.result='failed' AND a.code=$4)) LIMIT 1`,
+      `SELECT 1 FROM control.vault_case_answers
+ WHERE case_id=ANY(ARRAY(SELECT id FROM control.cases WHERE tenant_id=$1)) AND vault_id=$2
+ AND (result='confirmed' OR (result='differs' AND code<>$3) OR (result='failed' AND code=$4)) LIMIT 1`,
       [task.tenant_id, this.vault.id, nowhere, broken],
     );
     if (rowCount) return false;

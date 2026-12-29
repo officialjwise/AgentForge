@@ -845,7 +845,8 @@ test("the evidence store hears of every scope", async (t) => {
     ] as const) {
       const p = await office(f, v);
       if (what !== "confirmed") v.behave({ about: p.tenant_id, refuses: what });
-      assert.equal(await one.settle(), 1, what);
+      // Once a scope is confirmed, the question about its sources follows at once.
+      assert.equal(await one.settle(), what === "confirmed" ? 2 : 1, what);
       assert.equal((await p.row()).stopped_code, stops ? what : null, what);
       assert.equal((await p.told()).at(-1)!.code, what === "confirmed" ? null : what);
       v.restart();
