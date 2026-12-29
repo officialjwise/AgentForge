@@ -1,12 +1,7 @@
 import type { Approval, Verdict } from "@/api/approvals";
-import type { Problem } from "@/api/problem";
+import { lengthOf, REASON_MIN, refusalOf, TEXT_MAX, type Words } from "./change-words";
 
 /** The words for a request and for what became of it. They say what the API said, never more. */
-
-export interface Words {
-  title: string;
-  body: string;
-}
 
 type Tone = "neutral" | "success" | "warning" | "danger" | "info";
 
@@ -66,27 +61,13 @@ export function outcome(a: Pick<Approval, "state">): Words & { tone: "success" |
   }
 }
 
-export const TEXT_MAX = 500;
-export const REASON_MIN = 12;
-
-/** One line: the API takes no line break and no other control character. */
-export const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
-
 export function textError(verdict: Verdict, text: string): string | undefined {
-  const length = [...oneLine(text)].length;
+  const length = lengthOf(text);
   if (verdict === "reject" && length < REASON_MIN)
     return `Write at least ${REASON_MIN} characters. Whoever asked reads them.`;
   if (length > TEXT_MAX) return `Write at most ${TEXT_MAX} characters.`;
   return undefined;
 }
-
-/**
- * - `confirm`: the person has to use the second factor again;
- * - `send`: the same decision may be sent again, and counts once;
- * - `edit`: the text has to change;
- * - `read`: only reading the request again shows where it stands.
- */
-export type Next = "confirm" | "send" | "edit" | "read";
 
 const LAPSED: Record<string, string> = {
   request_expired: "The time to decide it is over.",
@@ -95,98 +76,36 @@ const LAPSED: Record<string, string> = {
     "What it is about has changed since somebody asked. It has to be asked for again.",
 };
 
-/** The API may have made the decision, or may still be making it. Only its answer is missing. */
-export const unanswered = ({ status, code }: Problem) =>
-  status === 0 || status >= 500 || code === "idempotency.in_progress";
-
-/**
- * What to say about a decision that was refused or got no answer. `unsure`: an earlier attempt got
- * no answer. A later refusal then says nothing about that one, which may already count.
- */
-export function refusal(problem: Problem, unsure: boolean): Words & { next: Next } {
-  if (unsure && !unanswered(problem))
-    return {
-      next: "read",
-      title: "Your first attempt is not confirmed",
-      body: "The console cannot tell whether your first attempt counts. Read the request again.",
-    };
-  return refused(problem);
-}
-
-/** Decided by `code` and `reason` only. */
-function refused(problem: Problem): Words & { next: Next } {
-  const { code, reason = "", status } = problem;
-  if (code === "auth.step_up_required")
-    return {
-      next: "confirm",
-      title: "Confirm it is you",
-      body: "Nothing has changed. Your last second factor is too old for a decision.",
-    };
-  if (code === "auth.csrf_invalid")
-    return {
-      next: "read",
-      title: "Somebody signed in again in this browser",
-      body: "Nothing has changed. Read the request again. The console then also checks who is signed in.",
-    };
-  if (code === "idempotency.in_progress")
-    return {
-      next: "send",
-      title: "Your decision is still being worked on",
-      body: "Wait a moment, then send it again. It counts once.",
-    };
-  if (code === "resource.conflict")
-    return {
-      next: "read",
-      title: "It has already been decided",
-      body: "Read the request again to see by whom, and what became of it.",
-    };
-  if (code === "approval.invalid")
-    return {
-      next: "read",
-      title: "It can no longer be approved",
-      body: `${LAPSED[reason] ?? "The administration API closed the request."} Nothing has changed.`,
-    };
-  if (code === "policy.separation_of_duties")
-    return {
-      next: "read",
-      title: "Somebody else has to decide",
-      body: "You asked for this yourself. Nothing has changed.",
-    };
-  if (code === "policy.self_elevation")
-    return {
-      next: "read",
-      title: "Somebody else has to decide",
-      body: "This would give something to you. Nothing has changed.",
-    };
-  if (code === "request.validation_failed")
-    return {
-      next: "edit",
-      title: "The API did not accept the text",
-      body: "Nothing has changed. Write it without special characters, then send it again.",
-    };
-  if (status === 429)
-    return {
-      next: "send",
-      title: "Too many requests",
-      body: `Nothing has changed. Wait${
-        problem.retryAfter ? ` ${problem.retryAfter} seconds` : " a moment"
-      }, then send it again.`,
-    };
-  if (status === 0 || status >= 500)
-    return {
-      next: "send",
-      title: "No confirmation arrived",
-      body: "The console cannot tell whether your decision counts. You can send it again: it counts once. Or close this and read the request again.",
-    };
-  if (status === 403)
-    return {
-      next: "read",
-      title: "You may not decide this",
-      body: "The administration API refused it. Nothing has changed.",
-    };
-  return {
-    next: "read",
-    title: "Your decision was not accepted",
-    body: "Read the request again to see where it stands.",
-  };
-}
+/** What to say about a decision that was refused or got no answer. */
+export const refusal = refusalOf({
+  verb: "decide",
+  noun: "decision",
+  thing: "the request",
+  own: ({ code, reason = "" }) => {
+    if (code === "resource.conflict")
+      return {
+        next: "read",
+        title: "It has already been decided",
+        body: "Read the request again to see by whom, and what became of it.",
+      };
+    if (code === "approval.invalid")
+      return {
+        next: "read",
+        title: "It can no longer be approved",
+        body: `${LAPSED[reason] ?? "The administration API closed the request."} Nothing has changed.`,
+      };
+    if (code === "policy.separation_of_duties")
+      return {
+        next: "read",
+        title: "Somebody else has to decide",
+        body: "You asked for this yourself. Nothing has changed.",
+      };
+    if (code === "policy.self_elevation")
+      return {
+        next: "read",
+        title: "Somebody else has to decide",
+        body: "This would give something to you. Nothing has changed.",
+      };
+    return null;
+  },
+});

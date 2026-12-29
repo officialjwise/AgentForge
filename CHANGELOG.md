@@ -6,6 +6,15 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3E-4, third slice: reviews in the staff console
+
+- `/approvals/reviews` lists what was done at once or by one person alone, for somebody else to look at
+  afterwards, and what has been reviewed. Approvals leads there when the API lets the person read it.
+- Whoever the API allows records a result, in order or something remains to be done, with a note. One
+  press sends one review. Without a confirmation the console says that it cannot tell whether it counts.
+- A request that happens by itself after a waiting time no longer names a time until which it can be
+  decided.
+
 ### Phase 3E-4, second slice: approvals in the staff console
 
 - `/approvals` lists the requests that the API shows to this person: to decide, their own, or all. A

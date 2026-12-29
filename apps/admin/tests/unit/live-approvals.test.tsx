@@ -184,6 +184,9 @@ describe("one request", () => {
     const main = screen.getByRole("main");
     expect(main.textContent).toContain("You asked for this alone. You can withdraw it until");
     expect(main.textContent).not.toContain("somebody else has to decide");
+    // It happens at that time by itself, so nobody has until the end of the request.
+    expect(main.textContent).toContain("It happens at 2026-12-29 09:00 UTC");
+    expect(main.textContent).not.toContain("Can be decided until");
   });
 
   it("does not blame the roles when the time to decide is over", async () => {
