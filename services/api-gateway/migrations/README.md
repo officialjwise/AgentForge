@@ -39,6 +39,7 @@ A header should name the locks of its file. Many do not name all of them, and so
 | `0026` | `evidence_access_outcomes` |  | Names its index, and not the policy, which makes everybody wait |
 | `0027` | `cases`, `case_scopes` |  | Names them |
 | `0028` | `case_scopes`, `vault_case_answers`, `vault_statements` | `evidence_access_records` | Names `vault_case_answers` and `vault_statements` only |
+| `0029` | `cases`, `vault_case_answers`, `vault_case_requests` |  | Names them |
 
 Tables without a schema are in `control`. `0001`, `0002`, `0004` and `0014` lock no older table in this way.
 

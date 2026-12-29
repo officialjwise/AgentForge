@@ -516,11 +516,13 @@ const EVIDENCE_SCHEMAS = [
   "inclusion-proof",
   "key-record",
   "ledger-entry",
+  "provenance-graph",
   "registry-event",
   "rejection-record",
   "retention-policy",
   "service-key-record",
   "source-record",
+  "timeline",
   "trust",
   "verification-report",
 ] as const;

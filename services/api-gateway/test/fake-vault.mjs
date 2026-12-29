@@ -210,7 +210,8 @@ if (r.audience !== vault.vault_id || expires - issued > 10_000 || issued > recei
 if (received >= expires) refuse("request_expired", r);
 if (r.query_hash !== queryHash(r.query)) refuse("request_invalid", r);
 const operation = Object.hasOwn(operations, r.operation) && operations[r.operation];
-if (!operation) refuse("operation_unsupported", r);
+// An older one does not know every operation.
+if (!operation || vault.lacks?.includes(r.operation)) refuse("operation_unsupported", r);
 if (!ajv.getSchema(requests.$id + "#/$defs/" + operation.query)(r.query) || !queryRulesHold(r))
   refuse("request_invalid", r);
 mkdirSync(file("nonces"), { recursive: true });
@@ -338,6 +339,17 @@ const scope = checkReadScope(
 );
 if (scope.recordConflict) conflict(r.scope_version, r.scope_digest);
 if (scope.code) refuse(scope.code, r, scope.registered);
+if (r.operation === "case_scope.confirm_sources") {
+  // Unless a test says which sources an organization has, it has all of them. It leaves no record.
+  const theirs = vault.enrolled?.[r.tenant_id];
+  const sources = state.terms.source_ids.map((source_id) => ({
+    source_id,
+    enrolled: !theirs || theirs.includes(source_id),
+  }));
+  const last = registered(revive(state).versions.at(-1));
+  print(answer(r, { result: { registered: last, sources, ...behaviour.sources } }));
+  process.exit(0);
+}
 if (ledger().some((e) => e.access_id === r.access_id && e.attempt === r.attempt))
   refuse("request_replayed", r);
 const { source_ids, ingest_from_utc, ingest_until_utc, evidence_ranges } = state.terms;

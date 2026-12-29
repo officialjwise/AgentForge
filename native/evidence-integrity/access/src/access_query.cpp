@@ -228,12 +228,14 @@ Result<AccessQuery> decode_case_scope_register(const JsonValue& value) {
       CaseScopeRegisterQuery{std::move(scope).value(), std::move(resolution).value()});
 }
 
-Result<AccessQuery> decode_case_scope_get(const JsonValue& value) {
+// An operation without parameters: an empty object, and nothing in it is overlooked.
+template <typename Query>
+Result<AccessQuery> decode_empty(const JsonValue& value) {
   const detail::ObjectReader r(value, "query");
   if (auto ok = r.expect_members({}); !ok) {
     return pass_error(std::move(ok));
   }
-  return Result<AccessQuery>::success(CaseScopeGetQuery{});
+  return Result<AccessQuery>::success(Query{});
 }
 
 Result<AccessQuery> decode_record_access(const JsonValue& value) {
@@ -302,12 +304,13 @@ struct OperationDecoder {
   Result<AccessQuery> (*decode)(const JsonValue&);
 };
 
-constexpr std::array<OperationDecoder, 7> kDecoders{{
+constexpr std::array<OperationDecoder, 8> kDecoders{{
     {"evidence.list", decode_evidence_list},
     {"evidence.get", decode_evidence_get},
     {"custody.history", decode_custody_history},
     {"case_scope.register", decode_case_scope_register},
-    {"case_scope.get", decode_case_scope_get},
+    {"case_scope.get", decode_empty<CaseScopeGetQuery>},
+    {"case_scope.confirm_sources", decode_empty<CaseScopeConfirmSourcesQuery>},
     {"custody.record_access", decode_record_access},
     {"custody.record_outcome", decode_record_outcome},
 }};

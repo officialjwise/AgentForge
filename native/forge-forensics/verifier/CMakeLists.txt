@@ -22,6 +22,7 @@ add_library(
   src/contracts.cpp
   src/derivation.cpp
   src/logs.cpp
+  src/provenance_input.cpp
   src/records.cpp
   src/trust_file.cpp
   src/verifier.cpp
@@ -35,7 +36,7 @@ target_link_libraries(
   agentforge_evidence_verifier
   PUBLIC agentforge::evidence_bundle agentforge::evidence_export agentforge::evidence_integrity
   PRIVATE agentforge::evidence_access agentforge::evidence_ledger agentforge::forge_forensics_contracts
-          agentforge::warnings agentforge::sanitizers)
+          agentforge::provenance_engine agentforge::warnings agentforge::sanitizers)
 
 target_compile_definitions(agentforge_evidence_verifier PRIVATE AGENTFORGE_VERSION="${PROJECT_VERSION}")
 
@@ -55,7 +56,7 @@ if(NOT AGENTFORGE_SANITIZE AND UNIX)
       ${_check} $<TARGET_FILE:agentforge_evidence_verifier> $<TARGET_FILE:agentforge_evidence_bundle>
       $<TARGET_FILE:agentforge_forge_forensics_contracts> $<TARGET_FILE:agentforge_evidence_access>
       $<TARGET_FILE:agentforge_evidence_export> $<TARGET_FILE:agentforge_evidence_ledger>
-      $<TARGET_FILE:agentforge_evidence_integrity>)
+      $<TARGET_FILE:agentforge_evidence_integrity> $<TARGET_FILE:agentforge_provenance_engine>)
   add_test(NAME Forensics.Verify.TheNetworkCheckFindsOne COMMAND ${_check} $<TARGET_FILE:agentforge_sensor_tls>)
   set_tests_properties(Forensics.Verify.TheNetworkCheckFindsOne
                        PROPERTIES PASS_REGULAR_EXPRESSION "calls network functions")
@@ -71,6 +72,8 @@ add_executable(
   tests/alteration/bundle_editor.cpp
   tests/alteration/edit_script.cpp
   tests/bundle_test.cpp
+  tests/provenance_input_test.cpp
+  tests/sample_documents_test.cpp
   tests/sensor_to_verdict_test.cpp
   tests/trust_file_test.cpp
   tests/verifier_test.cpp
@@ -81,6 +84,7 @@ target_include_directories(
 target_link_libraries(
   evidence_verifier_tests
   PRIVATE agentforge::evidence_verifier
+          agentforge::provenance_engine
           agentforge::forge_forensics
           agentforge::forge_forensics_testing
           agentforge::evidence_testing

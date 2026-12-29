@@ -255,6 +255,8 @@ test("a request is worth something for ten seconds, once, and never leaves in an
 interface Example {
   readonly response: { readonly [member: string]: Json };
 }
+// The operations whose answer has to be about the scope that was sent.
+const names = ["case_scope.register", "case_scope.confirm_sources"];
 // The request that an example answers.
 const about = ({ response: r }: Example, changes: Partial<Question> = {}) => {
   const registered = (r.result as { registered?: Record<string, string> } | null)?.registered;
@@ -264,7 +266,7 @@ const about = ({ response: r }: Example, changes: Partial<Question> = {}) => {
       ? r.operation
       : "evidence.get") as Question["operation"],
     ...(r.access_id ? { access_id: r.access_id as string, attempt: r.attempt as number } : {}),
-    ...(r.operation === "case_scope.register" && registered
+    ...(names.includes(String(r.operation)) && registered
       ? { scope_version: registered.scope_version!, scope_digest: registered.scope_digest! }
       : {}),
     query: {},
@@ -381,6 +383,17 @@ test("an answer is used only when every rule of the contract holds", async (t) =
     assert.equal(with_scope({ scope_version: older }), "served");
     assert.equal(with_scope({ scope_version: newer }), "another_scope");
     assert.equal(with_scope({ scope_digest: "sha256:" + "0".repeat(64) }), "another_scope");
+  });
+  await t.test("whose the sources are, for exactly the scope that was sent", () => {
+    const sources = good["case-scope-confirm-sources"]!;
+    const { registered } = sources.response.result as { registered: Record<string, string> };
+    const next = (n: bigint) => String(BigInt(registered.scope_version!) + n);
+    const asked = (changes: Partial<Question>) =>
+      why(judge(0, line(sources.response), about(sources, changes)));
+    assert.equal(asked({}), "served");
+    for (const scope_version of [next(-1n), next(1n)])
+      assert.equal(asked({ scope_version }), "another_scope");
+    assert.equal(asked({ scope_digest: "sha256:" + "0".repeat(64) }), "another_scope");
   });
 });
 

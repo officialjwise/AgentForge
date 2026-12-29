@@ -1,0 +1,21 @@
+%% Evidence records and batches are not drawn. A dashed line is not observed. What rests on no verified record says: not verified.
+flowchart LR
+  about["Verdict: incomplete. Records left out: 0. Not verifiable: 18. Kinds of source of the verified records: none. Of the others: synthetic_fixture. Redacted."]
+  n1{{"collector col-1 - not verified"}}
+  n2["path ?redacted? - not verified"]
+  n3["path ?redacted? - not verified"]
+  n4["path ?redacted? - not verified"]
+  n5["path ?redacted? - not verified"]
+  n6["path ?redacted? - not verified"]
+  n7["path ?redacted? - not verified"]
+  n8(["process 4100 - not verified"])
+  n9{{"user 1000 - not verified"}}
+  n8 -.->|"used, inferred, not verified"| n2
+  n8 -.->|"used, inferred, not verified"| n3
+  n8 -.->|"used, inferred, not verified"| n4
+  n8 -.->|"used, inferred, not verified"| n5
+  n8 -.->|"used, inferred, not verified"| n6
+  n8 -.->|"used, inferred, not verified"| n7
+  n8 -.->|"associated, inferred, not verified"| n9
+  n8 -.->|"observed_by, inferred, not verified"| n1
+  n5 -.->|"derived_from, inferred, not verified"| n6

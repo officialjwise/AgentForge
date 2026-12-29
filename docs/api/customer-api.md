@@ -116,7 +116,7 @@ AgentForge's staff cannot see what belongs to an organization. If support needs 
 
 - An owner or a security administrator opens a case with a purpose and at least one evidence source. Source identifiers are typed in; there is no list of them.
 - Opening a case does not make somebody a member. A security administrator or a lead of the case adds people, never themselves. An owner who opened a case gets 404 for it until somebody adds them.
-- `scope_confirmed` says whether the evidence store has accepted the current scope. Until then nothing can be read.
+- `scope_confirmed` says whether the evidence store has accepted the current scope. In a personal workspace it also says that the store has found every source of the scope among those of this workspace. Until then nothing can be read.
 - A question about evidence can take up to nine seconds, and then ends with 503 `evidence.store_unavailable`. Never repeat it by yourself: each one is an access of its own on record. Let the person ask again.
 - Evidence records arrive with their provenance, coverage and uncertainty. Show those as well: a gap is information.
 - `withheld` on a page of evidence says how many records are left out because they may be from the time of a personal workspace. Show the number if it is not 0.

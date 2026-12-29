@@ -3,15 +3,16 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { relative, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { variables } from "../../services/api-gateway/src/config/variables.ts";
 import { providerState } from "../identity/provision.mjs";
-import { secrets } from "../identity/store.mjs";
-import { complete, disposable, paired, personal, read, root } from "./local.mjs";
+import { place, secrets } from "../identity/store.mjs";
+import { complete, disposable, paired, personal, read, root, Stop } from "./local.mjs";
 import { groups } from "./register.mjs";
 import { tables, templates } from "./render.mjs";
 import { findings } from "./scan.mjs";
 import { together } from "./together.mjs";
+import { KeptVault } from "./vault.mjs";
 
 const gateway = root + "services/api-gateway";
 const guide = "docs/setup/environment-variables.md";
@@ -19,8 +20,6 @@ const described = new Set([
   ...Object.keys(variables),
   ...groups.flatMap((g) => Object.keys(g.variables)),
 ]);
-// A failure that needs no stack trace.
-class Stop extends Error {}
 const say = (text) => console.log("\n" + text);
 const line = (name, text) => console.log("  " + name.padEnd(18) + text);
 function run(what, command, args, options = {}) {
@@ -63,14 +62,14 @@ function tools() {
   if (error) throw new Stop("Docker is not installed");
   if (status !== 0) throw new Stop("Docker is not running. Start it and run this again");
 }
-function setup() {
+async function setup() {
   tools();
   run("Installing the packages", "pnpm", ["install", "--frozen-lockfile"]);
   const { created, missing } = complete(undefined, undefined, personal());
   if (created) say("Created .env with new passwords and keys");
   else say(missing.length ? "Added to .env: " + missing.join(", ") : ".env is complete");
   build();
-  start();
+  await start();
   prepare(values(".env"));
   check([]);
   say("Ready. Next: pnpm backend:dev");
@@ -175,11 +174,124 @@ function write([flag]) {
   );
 }
 
-function start() {
+const settings = () => {
   if (!existsSync(root + ".env")) throw new Stop("There is no .env. Run: pnpm setup:dev");
+  return read(root + ".env");
+};
+async function start() {
+  settings();
   compose(".env", "up", "-d", "--wait");
   compose(".env", ...roles);
   identity("start");
+  // Only one that somebody has made.
+  if (kept().exists) await vaults.start();
+}
+
+// The evidence vault that stays, one for each local database.
+const kept = () =>
+  new KeptVault({
+    home: join(place, "vault", settings().COMPOSE_PROJECT_NAME || "agentforge-dev"),
+    native: resolve(root, process.env.VAULT_PROGRAMS || "build/release/native"),
+    keys: join(place, "evidence"),
+    settings: root + ".env",
+  });
+// An organization as this database knows it, by its slug or by the owner of a personal workspace.
+function organization({ slug = "", owner = "", ...rest }) {
+  const { status, stdout, stderr } = spawnSync(
+    "docker",
+    [
+      ...["compose", "--env-file", ".env", "-f", "infrastructure/docker/compose.dev.yaml"],
+      ...["exec", "-T", "postgres", "psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1"],
+      ...["-U", "postgres", "-d", "agentforge", "-v", "slug=" + slug, "-v", "owner=" + owner],
+    ],
+    {
+      cwd: root,
+      encoding: "utf8",
+      input: `SELECT json_build_object('id',o.tenant_id,'name',o.name) FROM control.organizations o
+ WHERE o.slug=:'slug' OR EXISTS (SELECT FROM control.personal_workspaces w
+  JOIN control.users u ON u.id=w.owner_id
+  WHERE w.organization_id=o.id AND w.ended_at IS NULL AND u.email=:'owner')
+ ORDER BY o.created_at DESC LIMIT 1;\n`,
+    },
+  );
+  if (status !== 0) throw new Stop("The database does not answer: " + stderr.trim().split("\n")[0]);
+  if (!stdout.trim()) return;
+  const { id, name } = JSON.parse(stdout),
+    { external } = createRequire(gateway + "/package.json")("./dist/common/ids.js");
+  return { tenant_id: external("tnt", id), name, ...rest };
+}
+const vaults = {
+  async start() {
+    const vault = kept();
+    vault.built();
+    if (!vault.exists) {
+      build();
+      // Keeps the keys that are there.
+      const make = ["dist/vault/keys.main.js", "--directory", vault.keys];
+      run("Making the keys", process.execPath, make, { cwd: gateway, stdio: "ignore" });
+    }
+    const { made, started } = await vault.start(async () => {
+      const { sources } = await import("./seed.mjs"),
+        found = sources.map(organization);
+      if (found.includes(undefined))
+        throw new Stop("The example data is not in the database yet. Run: pnpm db:seed");
+      return found;
+    });
+    say(
+      `The evidence vault ${made ? "was made and serves" : started ? "serves again" : "was serving already"}. ` +
+        "It holds made-up records only",
+    );
+    if (made) say("Start pnpm backend:dev again, so that it reads its new settings");
+  },
+  async stop() {
+    say(`The evidence vault ${(await kept().stop()) ? "has ended" : "was not running"}`);
+  },
+  status() {
+    const vault = kept();
+    say("Evidence vault");
+    if (!vault.exists)
+      return line("", "none. Every read of evidence is refused until there is one");
+    const { vault_id, state, collectors } = vault.about(),
+      number = vault.running();
+    line("Name", vault_id + (state === "made" ? "" : ", not finished"));
+    line("Folder", vault.home);
+    line(
+      "Process",
+      number ? `${number}, ${vault.state()?.state ?? "does not answer yet"}` : "none",
+    );
+    line("The API", settings().EVIDENCE_VAULT_ID === vault_id ? "asks it" : "does not know it");
+    for (const { organization, source_id, records } of collectors)
+      line("Source", `${source_id} of ${organization}, ${records} made-up records`);
+  },
+  async add([slug, source, ...more]) {
+    if (!slug || !source || more.length)
+      throw new Stop("Usage: pnpm evidence:vault add ORGANIZATION SOURCE");
+    build();
+    const found = organization({ slug });
+    if (!found) throw new Stop(`There is no organization ${slug}`);
+    if (!(await kept().add(found.tenant_id, found.name, source)))
+      return say(`${source} of ${found.name} is there already`);
+    say(
+      "A case that names it already is asked about again when pnpm backend:dev starts, or within a day",
+    );
+  },
+  async remove([flag, ...more]) {
+    if ((flag !== undefined && flag !== "--yes") || more.length)
+      throw new Stop("Usage: pnpm evidence:vault remove [--yes]");
+    const vault = kept(),
+      names = vault.removable();
+    if (!names.length) return say("There is no evidence vault");
+    say(`${flag ? "Removing" : "This would remove"} from ${vault.home}`);
+    for (const name of names) line("", name);
+    if (!flag) return say("To do it: pnpm evidence:vault remove --yes");
+    await vault.remove();
+    say(`Removed. The two keys in ${vault.keys} stay`);
+  },
+};
+async function vault([what = "status", ...args]) {
+  if (!Object.hasOwn(vaults, what) || (args.length && !["add", "remove"].includes(what)))
+    throw new Stop("Usage: pnpm evidence:vault " + Object.keys(vaults).join(" | "));
+  await vaults[what](args);
 }
 async function dev() {
   build();
@@ -216,6 +328,7 @@ const suites = {
     [
       "--test",
       "infrastructure/environment/environment.test.mjs",
+      "infrastructure/environment/vault.test.mjs",
       "infrastructure/docker/nats-config.test.mjs",
       "postman/postman.test.mjs",
     ],
@@ -237,9 +350,10 @@ const suites = {
   // Last, because it deletes the database and brings it back from a backup.
   restore: suite("coverage/test/integration/restore.js"),
 };
-// Only when it is named: it needs an evidence vault, which somebody else starts and ends (see
-// docs/setup/local-development.md).
+// Only when they are named, because they need the programs of the evidence vault. kept makes a vault for itself.
+// The one for joint is started and ended by somebody else (see docs/setup/local-development.md).
 const named = {
+  kept: suite("--test", root + "infrastructure/environment/kept.test.mjs"),
   joint: suite("--test", "--test-concurrency=1", "coverage/test/joint/*.test.js"),
 };
 const everySuite = { ...suites, ...named };
@@ -303,14 +417,18 @@ const commands = {
   check,
   templates: write,
   start,
-  stop() {
+  async stop() {
+    // First, because it may be in the middle of a record.
+    if (kept().exists) await vaults.stop();
     compose(".env", "stop");
     identity("stop");
   },
   status() {
     compose(".env", "ps", "--all");
     identity("status");
+    vaults.status();
   },
+  vault,
   migrate() {
     build();
     prepare(values(".env"));

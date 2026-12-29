@@ -1,8 +1,8 @@
 # Phase 2B evidence: the development evidence vault
 
-What was run for Phase 2B, where, and with which result. Last updated 2026-12-26.
+What was run for Phase 2B, where, and with which result. Last updated 2026-12-28.
 
-**The vault is implemented for development. The phase is not complete and not accepted.** An independent review of commit `18409103` found nothing critical or high; what was changed after it, and what was run on the changed commit, is in section 15. The same reviewer then checked these changes and found the vault ready to merge for development (section 16). What was done with its nine low findings is in section 17. Pull request #39 was merged on 2026-12-25. Sections 2 to 9 ran on one Mac, with synthetic data and test keys. The hosted jobs of the pull request ran the same tests on Linux x86-64 with GCC 13 and Clang 18, under AddressSanitizer and ThreadSanitizer, and passed (section 2). Nothing here shows what a real loss of power does to a real disk.
+**The vault is implemented for development, and Phase 2B is accepted for development only since 2026-12-25, at `8cfd26a5`.** [Terms, and what is missing](../../planning/current.md#accepted-for-development-only). An independent review of commit `18409103` found nothing critical or high; what was changed after it, and what was run on the changed commit, is in section 15. The same reviewer then checked these changes and found the vault ready to merge for development (section 16). What was done with its nine low findings is in section 17. Pull request #39 was merged on 2026-12-25. Sections 2 to 9 ran on one Mac, with synthetic data and test keys. The hosted jobs of the pull request ran the same tests on Linux x86-64 with GCC 13 and Clang 18, under AddressSanitizer and ThreadSanitizer, and passed (section 2). Nothing here shows what a real loss of power does to a real disk.
 
 The wire protocol is unchanged: transport 1.0, with the same messages, fields and limits as before. The design is [ADR-0040](../../adr/ADR-0040-development-evidence-vault.md), adopted for development only; its section 15 lists where the code does not follow it yet. How to use the vault is in the [module's README](../../../native/forge-forensics/README.md). The contracts and pure rules came first and have [a record of their own](foundation.md), with their hosted runs, fuzzing and deliberate mistakes.
 
@@ -753,3 +753,66 @@ Two limits of the script:
 - A vault process under a user of its own. The process and its caller run as the same user.
 - What ADR-0040 lists in section 12.7 under "What is not covered" and "Limits of this version".
 - Refusals that leave no record in the vault: [DC-EVD-018](../../planning/deferred-capabilities.md) and [DC-EVD-032](../../planning/deferred-capabilities.md).
+
+## 19. Confirming the sources of a case
+
+This section belongs to the pull request that adds `case_scope.confirm_sources` ([ADR-0057](../../adr/ADR-0057-confirming-the-sources-of-a-case.md), access contract 1.1). It is for development with made-up data. The code was written with Claude Opus 5.6 by the author's session. Another session reviews it before the merge.
+
+| What has to hold | Shown by |
+|---|---|
+| True for a source of this organization, false for any other name, for exactly the sources of the newest scope version | `TheVaultSaysWhichSourcesOfTheCaseBelongToTheTenant` |
+| A source of another organization is answered like one that nobody has, in the answer and in the records | `ASourceOfAnotherTenantIsAnsweredLikeOneThatNobodyHas` |
+| Two organizations can have a source of the same name | `TwoTenantsCanHaveASourceOfTheSameName` |
+| Suspended, replaced and revoked enrollments count, also after a restart with a simulated loss of power | `ASourceThatWasEnrolledOnceStaysWithTheTenant`, `ASourceStaysWithTheTenantThatEnrolledIt` |
+| A refused enrollment and a service add no source | `AnEnrollmentThatIsRefusedAddsNoSource`, `AServiceBringsNoSource` |
+| Another version, an unknown version, another purpose, an unknown case and a revoked scope are refused and recorded | `TheSourcesAreConfirmedForTheRegisteredScopeAlone` |
+| Another digest for the registered version stops the case | `AQuestionWithAnotherDigestStopsTheCase` |
+| The open vault process sees an enrollment made by another process at the next call, and after a restart | `TheSourcesOfACaseAreConfirmedAndANewEnrollmentCountsAtTheNextCall` |
+| Without a case neither the vault's own tool nor a service gets an answer | `NobodyIsToldAboutSourcesWithoutACase`, `AServiceAsksAboutTheSourcesOfACaseOnly` |
+| The question has no parameters: a member in its query is refused | `TheQuestionAboutTheSourcesOfACaseHasNoParameters` |
+
+### What ran
+
+On the Mac of section 1, Debug build, synthetic data. Since `9df7649a` one comment has changed in the product under `native/`, and nothing else.
+
+| Check | Commit | Result |
+|---|---|---|
+| All native tests except the crash matrix | `45f68657` | **PASS**: 1,774 passed, 0 failed, 2 skipped by design (they need logs of the Linux lab). Thirteen tests are new |
+| Crash matrix | `45f68657` | **PASS**: 45 of 45 |
+| Kill test with reads: both self-tests and seed 901 | `45f68657` | **PASS**: both self-tests found the fault that was put in, each for its own reason, and seed 901 completed without a finding. It shows survival of killed processes, not of a loss of power |
+| Two short trials with a throwaway vault | `45f68657` | **PASS**: 18 of 18 checks of damage and repair; a short run of the open process with 5 batches ended as expected |
+| Ten deliberate mistakes, each taken out again | `2143d643` | **All ten noticed** (below). The closing run without a mistake passed 37 of 37 tests |
+| `clang-tidy` 18 on the nine changed sources, and again on the two that changed afterwards | `34966253`, `2143d643`, `45f68657` | **PASS** in the end: nine of nine without a finding on `34966253`; two findings of style on `2143d643`; none on `45f68657` |
+| `clang-format` 18 and the portability script | `34966253` | **PASS** |
+| Contract tests (TypeScript) | `9df7649a` | **PASS**: 793 of 793 |
+| Hosted jobs, with Linux and the sanitizers | `9df7649a` | 21 of 21 jobs passed |
+
+The branch then took in `main` at `3132ac8f`. That merge changes nothing in the code or the tests of the vault. It brings the provenance graph and the timeline, which are built together with this change for the first time there. The hosted jobs of the pull request check that; the local runs above were made before it.
+
+**Three runs did not pass, and all are named here.** None found a fault of the product.
+
+- On `34966253`, on 2026-12-28 from 23:47Z to 23:55Z. A new test expected no custody record for a refused question without a case, but the vault writes one. No text said where such a refusal goes. [ADR-0040](../../adr/ADR-0040-development-evidence-vault.md), section 12.5, says it now, and the test asks for the record. In the same run one of the ten mistakes was not noticed, because the private script had not rebuilt the tool whose check notices it. The script does that now, and a direct test was added.
+- On `2143d643`, on 2026-12-29 from 00:22Z to 00:26Z. `clang-tidy` found two faults of style in one new test. They are corrected in `45f68657`.
+- On `45f68657`, on 2026-12-29 from 00:37Z to 00:45Z. The kill test did not start, because a helper script was missing in the private folder. Everything else in that run passed and is in the table. The kill test then ran by itself on the same commit, from 00:46Z to 00:47Z.
+
+| Deliberate mistake | Noticed by |
+|---|---|
+| Only the sources of the newest enrollment count | `ASourceThatWasEnrolledOnceStaysWithTheTenant`, `ASourceStaysWithTheTenantThatEnrolledIt` |
+| A source of any tenant counts | `ASourceOfAnotherTenantIsAnsweredLikeOneThatNobodyHas`, `ASourceStaysWithTheTenantThatEnrolledIt` |
+| The scope of the question is not compared with the registered one | `TheSourcesAreConfirmedForTheRegisteredScopeAlone`, `AQuestionWithAnotherDigestStopsTheCase` |
+| The sources are remembered before the enrollment is checked | `AnEnrollmentThatIsRefusedAddsNoSource` |
+| A service may be enrolled with sources, and they count | `AServiceBringsNoSource` |
+| A question without a case is not refused first | `NobodyIsToldAboutSourcesWithoutACase` |
+| A vault that serves reads only refuses the question | `TheVaultSaysWhichSourcesOfTheCaseBelongToTheTenant`, `TheSourcesOfACaseAreConfirmedAndANewEnrollmentCountsAtTheNextCall` |
+| A member in the empty query is overlooked | `TheQuestionAboutTheSourcesOfACaseHasNoParameters`, and the check of the signed vectors |
+| A source without an enrollment is left out of the answer | `TheVaultSaysWhichSourcesOfTheCaseBelongToTheTenant`, `ASourceOfAnotherTenantIsAnsweredLikeOneThatNobodyHas` |
+| The sources of a revoked collector are forgotten | `ASourceThatWasEnrolledOnceStaysWithTheTenant`, `ASourceStaysWithTheTenantThatEnrolledIt`, `TheSourcesOfACaseAreConfirmedAndANewEnrollmentCountsAtTheNextCall` |
+
+The tests were written with the mistakes known.
+
+### Not run, and not covered
+
+- The operation with the control plane and a real vault process. That is part of the next change.
+- Benchmarks on this code. The set of sources is held in memory and grows with every source that was ever enrolled.
+- A real loss of power.
+- A registry log that was replaced by an older copy. No test does that here. The contract tells the caller to treat a true that became false as an alarm.
