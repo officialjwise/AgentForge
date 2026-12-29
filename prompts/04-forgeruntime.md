@@ -57,6 +57,8 @@ Verify before starting any Phase 4 session:
 
 ### 2.1 Entry exception for 4A only
 
+**The Phase 3 gate is closed since 29 December 2026, for development with made-up data only ([report](../docs/planning/handoffs/2026-12-29-phase-3-gate.md#13-the-owners-answers)). 4A was built under this exception before that, and nothing needs it any more.** The rest of this section says what held until then.
+
 This section records owner decisions [DEC-1D-190 and DEC-1D-200](../docs/planning/decisions.md). The Phase 3 gate is not passed while its evidence API part is **Blocked**. It stays Blocked until the evidence vault (2B) and its live dependencies exist and are verified, and nothing in this section changes that.
 
 Phase 4A may begin without the complete evidence vault only when every one of these conditions holds and is recorded:

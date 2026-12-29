@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Accepted (2026-12-22) for local development only. Production identity infrastructure and its sizing are separate decisions, and the 1 GiB limit for Keycloak stays experimental. Superseded in part by [ADR-0035](ADR-0035-sessions-sign-in-and-online-checks.md), which is Proposed: token introspection, realm and client names, and where the files are |
+| Status | Accepted (2026-12-22) for local development only. Production identity infrastructure and its sizing are separate decisions, and the 1 GiB limit for Keycloak stays experimental. Superseded in part by [ADR-0035](ADR-0035-sessions-sign-in-and-online-checks.md), which is Accepted for development only: token introspection, realm and client names, and where the files are |
 | Approval basis | The owner's written approval, 2026-12-22, given after the review of the Keycloak measurements and of the `jose` and `openid-client` results. It covers the verified Keycloak configuration and both libraries in their designated roles. The entry in [decisions.md](../planning/decisions.md) follows with the coordination records |
 | Date | 2026-12-22 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 3B Claude Code session |
