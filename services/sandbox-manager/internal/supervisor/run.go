@@ -104,6 +104,68 @@ func (Executor) Start(spec exec.Spec, observer exec.Observer) (exec.Process, err
 	return p, nil
 }
 
+// Past is what an earlier life of the worker has passed on already.
+type Past struct {
+	Offset   [2]int64 // Of each output, in the order of Streams.
+	Over     [2]bool  // A limit was reached, and that was said.
+	Stopping bool     // It was said that the time is over.
+}
+
+// Attach takes up a program that an earlier life of the worker started. The errors mean the same as those of
+// Start. If the program runs no more, living is false and what is left of its output is passed on at once.
+func Attach(spec exec.Spec, child domain.Child, past Past, observer exec.Observer) (running exec.Process, living bool, err error) {
+	p := &process{spec: spec, observer: observer, child: child, told: past.Stopping, done: make(chan struct{})}
+	for i, name := range Streams {
+		// If it is gone, the first look at it says that something is missing.
+		f, _ := os.Open(filepath.Join(spec.Folder, name))
+		p.tails[i] = tail{name: name, file: f, offset: past.Offset[i], over: past.Over[i]}
+	}
+	state, err := p.connect()
+	if err == nil && state.Phase != NotStarted && state.Result == nil {
+		go p.follow(state)
+		return p, true, nil
+	}
+	if p.link != nil {
+		p.link.conn.Close()
+	}
+	result, notStarted := state.Result, err == nil && state.Phase == NotStarted
+	if err != nil && !errors.Is(err, errOther) {
+		found := p.lost()
+		result, notStarted = found.Result, found.NotStarted
+	}
+	if result == nil {
+		p.closeTails()
+		if notStarted {
+			return nil, false, errors.New("the program was never started")
+		}
+		return nil, false, errors.Join(exec.ErrUnknown, err)
+	}
+	go func() {
+		defer p.closeTails()
+		p.finish(*result)
+	}()
+	return p, false, nil
+}
+
+// errOther is a supervisor that lives and speaks of another program.
+var errOther = errors.New("the supervisor has another program")
+
+// connect calls a supervisor and waits until the start of its program is decided.
+func (p *process) connect() (state State, err error) {
+	if p.link, err = dial(p.spec.Folder); err != nil {
+		return state, err
+	}
+	for state.Phase == "" || state.Phase == Placed {
+		if state, err = p.link.next(answerWithin); err != nil {
+			return State{}, err
+		}
+	}
+	if state.Run != p.spec.Run || state.Attempt != p.spec.Attempt || !state.Child.Same(p.child) {
+		return State{}, errOther
+	}
+	return state, nil
+}
+
 func (p *process) Child() domain.Child { return p.child }
 
 func (p *process) Wait() (domain.Exit, error) {
@@ -113,7 +175,9 @@ func (p *process) Wait() (domain.Exit, error) {
 
 func (p *process) Stop(mode domain.CancelMode) {
 	// If the supervisor is gone, whoever follows it finds that out and ends the program.
-	p.link.send(request{Stop: mode})
+	if p.link != nil {
+		p.link.send(request{Stop: mode})
+	}
 }
 
 // follow passes on what the supervisor says until its last word, or until it is gone.
@@ -136,10 +200,7 @@ func (p *process) follow(state State) {
 	defer flush.Stop()
 	for {
 		p.show(state.Stdout, state.Stderr, false)
-		if state.Cause == domain.ByTimeout && !p.told {
-			p.told = true
-			p.observer.Stopping(domain.ByTimeout)
-		}
+		p.tell(state.Cause)
 		if state.Result != nil {
 			p.finish(*state.Result)
 			return
@@ -160,8 +221,17 @@ func (p *process) follow(state State) {
 	}
 }
 
+// tell says once that the time is over.
+func (p *process) tell(cause domain.StopCause) {
+	if cause == domain.ByTimeout && !p.told {
+		p.told = true
+		p.observer.Stopping(cause)
+	}
+}
+
 // finish passes the rest of the output on and says how the program ended.
 func (p *process) finish(r Result) {
+	p.tell(r.Cause)
 	p.show(r.Stdout, r.Stderr, true)
 	p.exit = domain.Exit{
 		Code: r.Code, Signal: r.Signal, DurationMS: r.DurationMS, Cause: r.Cause,

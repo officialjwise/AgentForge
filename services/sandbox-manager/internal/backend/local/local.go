@@ -137,10 +137,17 @@ func New(config Config) (*Adapter, error) {
 	if err != nil {
 		return nil, errors.Join(err, log.Close())
 	}
-	return &Adapter{
+	a := &Adapter{
 		config: config, log: log, artifacts: store, files: map[string]*workspacefs.FS{}, live: map[string]*attempt{},
 		openRoot: os.OpenRoot,
-	}, nil
+	}
+	// Before anybody can ask about an attempt: what is found now is true from the first answer on.
+	var looking sync.WaitGroup
+	for _, at := range log.Attempts(func(at attemptlog.Attempt) bool { return at.Phase() == domain.PhaseIndeterminate }) {
+		looking.Go(func() { a.takeUp(at) })
+	}
+	looking.Wait()
+	return a, nil
 }
 
 // Close kills what still runs, waits for it and closes the state folder.
@@ -511,17 +518,104 @@ func (a *Adapter) run(at *attempt, req domain.StartRequest, spec domain.RunSpec,
 		// A process that cannot be recorded must not go on.
 		running.Stop(domain.Terminate)
 	}
+	a.end(o, running)
+}
+
+// end waits for a program and records how it ended.
+func (a *Adapter) end(o *observer, running exec.Process) {
 	exit, err := running.Wait()
 	if err != nil {
-		a.log.Lose(id)
+		a.log.Lose(o.attempt)
 		return
 	}
 	// Nothing of it is left that could still want them. Whatever cannot be removed is left to the cleanup,
 	// which reports it.
-	os.RemoveAll(home)
-	os.RemoveAll(temporary)
-	o.finish(folder)
-	add(domain.AttemptEvent{Kind: domain.ProcessExited, Process: o.process, Exit: &exit})
+	os.RemoveAll(filepath.Join(a.private(o.attempt), "home"))
+	os.RemoveAll(filepath.Join(a.private(o.attempt), "tmp"))
+	o.finish(a.folder(o.attempt))
+	o.add(domain.AttemptEvent{Kind: domain.ProcessExited, Process: o.process, Exit: &exit})
+}
+
+// takeUp finds out what became of a program that an earlier life of the worker started, and goes on with it
+// if it still runs. An attempt that it cannot answer for stays indeterminate.
+func (a *Adapter) takeUp(at attemptlog.Attempt) {
+	add := func(e domain.AttemptEvent) bool {
+		e.Recovered = true
+		_, err := a.log.Append(at.ID, e)
+		return err == nil
+	}
+	notStarted := func() {
+		if a.log.Take(at.ID) == nil {
+			add(domain.AttemptEvent{Kind: domain.NotStarted, ReasonCode: domain.BackendUnavailable})
+		}
+	}
+	folder := a.folder(at.ID)
+	if at.Child == nil {
+		if _, err := os.Stat(folder); err != nil || ran(at) != "" {
+			return // A journal of 4A, which says less. The process may be there.
+		}
+		// The gate opens only after the child is written down, so nothing has run. A supervisor that is
+		// still on its way finds the mark, or misses the worker that started it.
+		supervisor.Abandon(folder, at.Run, at.ID)
+		notStarted()
+		return
+	}
+	o := &observer{
+		a: a, at: &attempt{}, attempt: at.ID, add: add, tenant: at.Tenant, process: ran(at), stored: map[string]bool{},
+		ready: make(chan struct{}),
+	}
+	running, living, err := supervisor.Attach(exec.Spec{Run: at.Run, Attempt: at.ID, Folder: folder}, *at.Child, o.past(at.Events), o)
+	if errors.Is(err, exec.ErrUnknown) {
+		return
+	}
+	if err != nil {
+		notStarted()
+		return
+	}
+	if a.log.Take(at.ID) != nil {
+		close(o.ready) // What it says goes nowhere: the journal is broken.
+		return
+	}
+	if o.process == "" { // The worker crashed in the moment between the start and its event.
+		o.process = domain.NewID(domain.Process)
+		add(domain.AttemptEvent{Kind: domain.ProcessStarted, Process: o.process, PID: int64(at.Child.PID), BootID: at.Child.Boot})
+	}
+	close(o.ready)
+	if !living {
+		a.end(o, running)
+		return
+	}
+	o.at.process = running
+	a.mu.Lock()
+	a.live[at.ID] = o.at
+	a.mu.Unlock()
+	a.running.Go(func() {
+		a.end(o, running)
+		a.mu.Lock()
+		delete(a.live, at.ID)
+		a.mu.Unlock()
+	})
+}
+
+// past is what the events of an attempt have said already.
+func (o *observer) past(all []domain.AttemptEvent) (p supervisor.Past) {
+	for _, e := range all {
+		switch e.Kind {
+		case domain.OutputRecorded:
+			i := slices.Index(supervisor.Streams[:], e.Stream)
+			if i < 0 {
+				continue
+			}
+			p.Offset[i] = int64(e.Offset + e.Length)
+			// A part that could not be stored is marked as well, and is not the last one.
+			p.Over[i] = e.Truncated && (e.Artifact != nil || e.Length == 0)
+		case domain.ArtifactCreated:
+			o.stored[e.Artifacts] = true
+		case domain.Stopping:
+			p.Stopping = true
+		}
+	}
+	return p
 }
 
 func (a *Adapter) private(attempt string) string {
@@ -556,7 +650,8 @@ type observer struct {
 	add     func(domain.AttemptEvent) bool
 	tenant  string
 	process string
-	ready   chan struct{} // Closed when the start is recorded, so that nothing comes before it.
+	ready   chan struct{}   // Closed when the start is recorded, so that nothing comes before it.
+	stored  map[string]bool // Artifacts that an earlier life of the worker has recorded.
 }
 
 var errStopped = errors.New("a stop was asked for")
@@ -597,6 +692,9 @@ func (o *observer) Stopping(cause domain.StopCause) {
 // finish stores each stream as one artifact.
 func (o *observer) finish(folder string) {
 	for _, stream := range supervisor.Streams {
+		if o.stored["process."+stream] {
+			continue
+		}
 		file, err := os.Open(filepath.Join(folder, stream))
 		if err != nil {
 			continue

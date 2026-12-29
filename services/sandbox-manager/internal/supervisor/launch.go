@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
@@ -98,6 +99,32 @@ func launch(dir string, order Order) (l *link, exited <-chan struct{}, err error
 		return nil, nil, err
 	}
 	return l, gone, nil
+}
+
+// longest is how long the path of a socket may be on both systems, with some room.
+const longest = 100
+
+// dial calls the supervisor of an attempt. The path of its folder is often longer than an address may be,
+// so then a short link leads there while the call is made.
+func dial(folder string) (*link, error) {
+	path := filepath.Join(folder, socketFile)
+	if len(path) > longest {
+		short, err := os.MkdirTemp("/tmp", "forge-")
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(short) // The link, and not what it leads to.
+		way := filepath.Join(short, "d")
+		if err := os.Symlink(folder, way); err != nil {
+			return nil, err
+		}
+		path = filepath.Join(way, socketFile)
+	}
+	conn, err := net.DialTimeout("unix", path, answerWithin)
+	if err != nil {
+		return nil, err
+	}
+	return &link{conn: conn, decoder: json.NewDecoder(conn)}, nil
 }
 
 // pair makes two connected ends. Neither is handed on to a process unless it is named.

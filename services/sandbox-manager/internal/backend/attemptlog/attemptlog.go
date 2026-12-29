@@ -400,6 +400,22 @@ func (l *Log) Lose(attempt string) {
 	a.more = make(chan struct{})
 }
 
+// Take takes up an attempt of an earlier life of the worker, because its program was found again. From then
+// on it has events like any other.
+func (l *Log) Take(attempt string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	a := l.attempts[attempt]
+	if a == nil {
+		return unknown()
+	}
+	if l.broken != nil {
+		return l.broken
+	}
+	a.orphan = false
+	return nil
+}
+
 func unknown() error {
 	return domain.Errorf(domain.NotFound, "this backend does not know the attempt")
 }

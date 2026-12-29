@@ -129,6 +129,9 @@ const (
 
 // State is what a supervisor sends, always the whole of it.
 type State struct {
+	Run     string `json:"run"`
+	Attempt string `json:"attempt"`
+
 	Phase  Phase            `json:"phase"`
 	Child  Child            `json:"child"`
 	Cause  domain.StopCause `json:"cause,omitempty"` // Set once the program is being stopped.
