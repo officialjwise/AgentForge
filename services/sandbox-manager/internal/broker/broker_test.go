@@ -50,7 +50,7 @@ func TestRunToTheEnd(t *testing.T) {
 	run := b.run(w, "echo", "hello")
 	r := b.closes(run, domain.Succeeded)
 	same(t, "states", b.states(run), "accepted provisioning ready running exited cleaning_up closed")
-	if r.Project != b.project || r.Principal != b.person || r.Mode != "agent" || r.Last.Exit == nil || r.Last.Started == nil {
+	if r.Project != b.project || r.Principal != b.person || r.Mode != "agent" || r.Last.Exit == nil || r.Last.Started == nil || r.Last.Boot != "fake" {
 		t.Errorf("%+v", r)
 	}
 	var kinds []string

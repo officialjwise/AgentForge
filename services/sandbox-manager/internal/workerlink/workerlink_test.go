@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	runtimev1 "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1/runtimev1connect"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/supervisor"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/wire"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/workspacefs"
 )
 
@@ -106,7 +108,14 @@ func TestContractThroughTheLink(t *testing.T) {
 	t.Cleanup(func() { here.Close() })
 	for name, h := range map[string]backendtest.Harness{"fake": {Adapter: scripted(t)}, "local": {Adapter: here, LocalRoot: root}} {
 		s, address := listen(t, 0)
+		direct, err := h.Adapter.Register(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
 		h.Adapter, _ = join(t, s, address, h.Adapter, 0)
+		if r, err := h.Adapter.Register(t.Context()); err != nil || r.JournalID != direct.JournalID || r.BootID != direct.BootID || r.BootID == "" {
+			t.Errorf("%s says it is %+v, the link says %+v, %v", name, direct, r, err)
+		}
 		for _, c := range backendtest.Cases() {
 			t.Run(name+"/"+c.Name, func(t *testing.T) {
 				if err := backendtest.Run(t.Context(), h, c); err != nil {
@@ -322,10 +331,12 @@ func TestSilenceEndsTheLink(t *testing.T) {
 // What a worker must not send ends its stream.
 func TestRulesOfTheStream(t *testing.T) {
 	report := &runtimev1.Hello{JournalId: "j", Capabilities: nil}
+	long := &runtimev1.Hello{JournalId: "j", Capabilities: wire.Report(fake.Report(domain.TrustedLocalNone)), BootId: strings.Repeat("b", 65)}
 	for name, messages := range map[string][]*runtimev1.WorkerMessage{
 		"no hello":     {{StreamSeq: 1, Body: &runtimev1.WorkerMessage_Heartbeat{}}},
 		"wrong number": {{StreamSeq: 2, Body: &runtimev1.WorkerMessage_Hello{Hello: report}}},
 		"no report":    {{StreamSeq: 1, Body: &runtimev1.WorkerMessage_Hello{Hello: report}}},
+		"a long start": {{StreamSeq: 1, Body: &runtimev1.WorkerMessage_Hello{Hello: long}}},
 	} {
 		s, address := listen(t, 0)
 		stream, _, err := Dial(t.Context(), address, "x")

@@ -169,7 +169,7 @@ func (a *Adapter) Close() error {
 
 func (a *Adapter) Register(ctx context.Context) (domain.Registration, error) {
 	report, err := a.Capabilities(ctx)
-	return domain.Registration{Build: a.config.Build, JournalID: a.log.ID(), Capabilities: report}, err
+	return domain.Registration{Build: a.config.Build, JournalID: a.log.ID(), Capabilities: report, BootID: supervisor.BootID()}, err
 }
 
 func (a *Adapter) Capabilities(context.Context) (domain.CapabilityReport, error) {

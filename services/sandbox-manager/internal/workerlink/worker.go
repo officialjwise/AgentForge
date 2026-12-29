@@ -92,7 +92,7 @@ func usesFiles(command *runtimev1.BrokerCommand) bool {
 }
 
 func hello(r domain.Registration) *runtimev1.Hello {
-	return &runtimev1.Hello{WorkerBuild: r.Build, JournalId: r.JournalID, Capabilities: wire.Report(r.Capabilities)}
+	return &runtimev1.Hello{WorkerBuild: r.Build, JournalId: r.JournalID, Capabilities: wire.Report(r.Capabilities), BootId: r.BootID}
 }
 
 // send gives a message its number. Messages go out in the order of their numbers.

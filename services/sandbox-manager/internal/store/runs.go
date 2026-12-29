@@ -41,6 +41,8 @@ type Attempt struct {
 	Source              uint64
 	Journal, Decision   string
 	Grant               string
+	// Boot is the start of the machine under which the worker was asked to start the attempt.
+	Boot string
 	// Until is when the decision stops being good for a start.
 	Until          *time.Time
 	Started, Ended *time.Time
@@ -77,21 +79,22 @@ func (tx *Tx) scanRun(row pgx.CollectableRow) (r Run, err error) {
 const active = "state IN ('provisioning','ready','running','stopping','lost','reconciling')"
 
 const attemptColumns = `id,parent_attempt_id,backend_id,attempt_no,state,fencing_token,source_seq,journal_id,decision_id,
- grant_id,valid_until,started_at,ended_at,exit,lost_at,recovered`
+ grant_id,valid_until,started_at,ended_at,exit,lost_at,recovered,boot_id`
 
 func scanAttempt(row pgx.CollectableRow) (a Attempt, err error) {
 	var id, b, decision [16]byte
 	var parent *[16]byte
 	var token, source int64
-	var journal, grant *string
+	var journal, grant, boot *string
 	var exit []byte
 	err = row.Scan(&id, &parent, &b, &a.No, &a.State, &token, &source, &journal, &decision, &grant, &a.Until, &a.Started, &a.Ended, &exit,
-		&a.Lost, &a.Recovered)
+		&a.Lost, &a.Recovered, &boot)
 	if err != nil {
 		return a, err
 	}
 	a.ID, a.Parent, a.Backend = external(domain.Attempt, id), optional(domain.Attempt, parent), external(domain.Backend, b)
 	a.Token, a.Source, a.Journal, a.Grant = uint64(token), uint64(source), value(journal), value(grant)
+	a.Boot = value(boot)
 	a.Decision = external(domain.Decision, decision)
 	if exit != nil {
 		a.Exit = &domain.Exit{}
@@ -370,7 +373,8 @@ func (tx *Tx) SetAttempt(ctx context.Context, r *Run, state statemachine.Attempt
 		return err
 	}
 	_, err = tx.Exec(ctx, `UPDATE runtime.run_attempts SET state=$2,source_seq=$3,journal_id=$4,started_at=$5,ended_at=$6,exit=$7,
- lost_at=$8,recovered=$9 WHERE id=$1`, id, a.State, int64(a.Source), text(a.Journal), a.Started, a.Ended, exit, a.Lost, a.Recovered)
+ lost_at=$8,recovered=$9,boot_id=$10 WHERE id=$1`, id, a.State, int64(a.Source), text(a.Journal), a.Started, a.Ended, exit, a.Lost, a.Recovered,
+		text(a.Boot))
 	return err
 }
 

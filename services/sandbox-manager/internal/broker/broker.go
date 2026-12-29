@@ -71,9 +71,9 @@ type Broker struct {
 
 // connection is a backend that is there now.
 type connection struct {
-	backend, tenant, journal string
-	adapter                  backend.Adapter
-	gone                     <-chan struct{}
+	backend, tenant, journal, boot string
+	adapter                        backend.Adapter
+	gone                           <-chan struct{}
 	// since is when it came.
 	since time.Time
 }
@@ -190,7 +190,7 @@ func (b *Broker) Attach(ctx context.Context, w auth.Worker, adapter backend.Adap
 		if b.live[stored.ID] != nil {
 			return domain.Errorf(domain.Conflict, "a worker for this backend is connected already")
 		}
-		b.live[stored.ID] = &connection{stored.ID, w.Tenant, r.JournalID, adapter, gone, time.Now()}
+		b.live[stored.ID] = &connection{stored.ID, w.Tenant, r.JournalID, r.BootID, adapter, gone, time.Now()}
 		return nil
 	})
 	if err != nil {

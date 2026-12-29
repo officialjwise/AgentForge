@@ -131,7 +131,7 @@ func (a *Adapter) Finish(attempt string) {
 
 func (a *Adapter) Register(ctx context.Context) (domain.Registration, error) {
 	report, err := a.Capabilities(ctx)
-	return domain.Registration{Build: "fake", JournalID: a.log.ID(), Capabilities: report}, err
+	return domain.Registration{Build: "fake", JournalID: a.log.ID(), Capabilities: report, BootID: "fake"}, err
 }
 
 func (a *Adapter) Capabilities(context.Context) (domain.CapabilityReport, error) {

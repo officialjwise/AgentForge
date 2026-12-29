@@ -39,6 +39,9 @@ message Hello {
   // journal does not know was never started only if the journal is still the same one.
   string journal_id = 2;
   CapabilityReport capabilities = 3;
+  // Identity of the present start of the machine. Nothing that ran under another one still runs. Empty
+  // if the system does not say.
+  string boot_id = 4;
 }
 
 // Every 10 seconds; 30 seconds without one makes the backend unavailable (4A-F03).

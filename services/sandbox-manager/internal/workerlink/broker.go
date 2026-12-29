@@ -64,7 +64,7 @@ func Accept(stream BrokerStream, silence time.Duration) (*Link, error) {
 		return nil, err
 	}
 	hello := first.GetHello()
-	if first.StreamSeq != 1 || hello == nil || hello.JournalId == "" {
+	if first.StreamSeq != 1 || hello == nil || hello.JournalId == "" || len(hello.BootId) > 64 {
 		return nil, domain.Errorf(domain.Invalid, "the first message of a worker says who it is")
 	}
 	report := wire.FromReport(hello.Capabilities)
@@ -73,7 +73,7 @@ func Accept(stream BrokerStream, silence time.Duration) (*Link, error) {
 	}
 	return &Link{
 		stream: stream, silence: silence, done: make(chan struct{}), places: make(chan struct{}, parallel),
-		registration: domain.Registration{Build: hello.WorkerBuild, JournalID: hello.JournalId, Capabilities: report},
+		registration: domain.Registration{Build: hello.WorkerBuild, JournalID: hello.JournalId, Capabilities: report, BootID: hello.BootId},
 		health:       domain.Health{State: domain.Healthy, ReasonCodes: []string{}, LastHeartbeat: time.Now().UTC()},
 		pending:      map[string]chan *runtimev1.CommandResult{}, subs: map[string]*subscription{},
 	}, nil

@@ -19,6 +19,8 @@ type Registration struct {
 	Build        string
 	JournalID    string
 	Capabilities CapabilityReport
+	// BootID identifies the present start of the machine. It is empty if the system does not say.
+	BootID string
 }
 
 // HealthState is healthy, degraded or unavailable (4A-F03).

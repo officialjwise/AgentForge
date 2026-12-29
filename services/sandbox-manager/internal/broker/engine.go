@@ -219,7 +219,7 @@ func (d *driver) dispatch(r store.Run) error {
 		} else if over {
 			return no(domain.DecisionRequired)
 		}
-		r.Last.Journal = conn.journal
+		r.Last.Journal, r.Last.Boot = conn.journal, conn.boot
 		if err := tx.Move(ctx, r, "R2", store.Outcome{}); err != nil {
 			return err
 		}
