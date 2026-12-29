@@ -1,8 +1,10 @@
 package supervisor
 
 import (
+	"encoding/json"
 	"errors"
 	"math/rand/v2"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -144,6 +146,37 @@ func TestAttachToAnother(t *testing.T) {
 	}
 }
 
+// A worker that was built anew can meet a supervisor of another version. It understands nothing of what that
+// one says, so it neither believes it nor ends its program.
+func TestAttachToAnotherVersion(t *testing.T) {
+	dir := t.TempDir()
+	s := start(t, dir, shell("exec sleep 600"))
+	s.link.conn.Close()
+	t.Chdir(dir) // The address of a socket is short.
+	must(t, os.Remove(socketFile))
+	listener, err := net.Listen("unix", socketFile)
+	must(t, err)
+	defer listener.Close()
+	go func() {
+		for {
+			c, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			json.NewEncoder(c).Encode(State{
+				Protocol: protocol + 1, Run: testRun, Attempt: testAttempt, Phase: Ended, Child: s.child, Result: &Result{},
+			})
+			c.Close()
+		}
+	}()
+	if p, _, err := attached(t, s, Past{}, observer()); !errors.Is(err, exec.ErrUnknown) || p != nil {
+		t.Errorf("another version was believed: %v", err)
+	}
+	if !alive(s.child.PID) {
+		t.Error("the program of another version was ended")
+	}
+}
+
 // The worker dies after it has written the child down and before it says that the gate may open.
 func TestAttachBeforeTheGate(t *testing.T) {
 	ran := filepath.Join(t.TempDir(), "ran")
@@ -169,7 +202,7 @@ func TestAttachWithoutSupervisor(t *testing.T) {
 		if half { // As if the machine had lost the end of the last line.
 			f, err := os.OpenFile(filepath.Join(dir, recordFile), os.O_APPEND|os.O_WRONLY, 0)
 			must(t, err)
-			_, err = f.WriteString(`{"type":"result","run":"run_test","attempt":"att_test","result":{"code":0`)
+			_, err = f.WriteString(`{"protocol":1,"type":"result","run":"run_test","attempt":"att_test","result":{"code":0`)
 			must(t, errors.Join(err, f.Close()))
 		}
 		if _, _, err := attached(t, s, Past{}, observer()); !errors.Is(err, exec.ErrUnknown) {

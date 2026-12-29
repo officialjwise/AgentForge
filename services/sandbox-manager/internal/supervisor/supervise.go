@@ -156,7 +156,7 @@ func (s *supervisor) now() (State, <-chan struct{}) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	state := s.state
-	state.Run, state.Attempt = s.order.Run, s.order.Attempt
+	state.Protocol, state.Run, state.Attempt = protocol, s.order.Run, s.order.Attempt
 	if s.out != nil && !state.final() {
 		state.Stdout, state.Stderr = s.out.state()
 	}

@@ -146,8 +146,9 @@ func Attach(spec exec.Spec, child domain.Child, past Past, observer exec.Observe
 	return p, false, nil
 }
 
-// errOther is a supervisor that lives and speaks of another program.
-var errOther = errors.New("the supervisor has another program")
+// errOther is a supervisor that lives and speaks of another program, or in a way that this worker does not
+// know. Nothing is concluded from it, and it is left alone: it still keeps the time limit of its program.
+var errOther = errors.New("the supervisor has another program or speaks another version")
 
 // connect calls a supervisor and waits until the start of its program is decided.
 func (p *process) connect() (state State, err error) {
@@ -157,6 +158,9 @@ func (p *process) connect() (state State, err error) {
 	for state.Phase == "" || state.Phase == Placed {
 		if state, err = p.link.next(answerWithin); err != nil {
 			return State{}, err
+		}
+		if state.Protocol != protocol {
+			return State{}, errOther
 		}
 	}
 	if state.Run != p.spec.Run || state.Attempt != p.spec.Attempt || !state.Child.Same(p.child) {

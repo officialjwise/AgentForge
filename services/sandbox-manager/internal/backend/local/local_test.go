@@ -75,14 +75,23 @@ func start(t *testing.T, a *Adapter, w domain.WorkspaceSpec, change func(*domain
 	return req
 }
 
+// events returns all events of an attempt and its output. No byte may be missing or counted twice, also
+// across a restart of the worker.
 func events(t *testing.T, a *Adapter, req domain.StartRequest) (all []domain.AttemptEvent, output string) {
 	t.Helper()
 	stream, err := a.Events(t.Context(), req.Run, req.Attempt, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
+	position := map[string]uint64{}
 	for e := range stream {
 		all = append(all, e)
+		if e.Kind == domain.OutputRecorded {
+			if e.Offset != position[e.Stream] {
+				t.Errorf("%s goes on at %d and not at %d", e.Stream, e.Offset, position[e.Stream])
+			}
+			position[e.Stream] = e.Offset + e.Length
+		}
 		if e.Kind == domain.OutputRecorded && e.Artifact != nil {
 			content, err := a.Artifact(t.Context(), req.Tenant, e.Artifact.SHA256)
 			if err != nil {

@@ -129,8 +129,9 @@ const (
 
 // State is what a supervisor sends, always the whole of it.
 type State struct {
-	Run     string `json:"run"`
-	Attempt string `json:"attempt"`
+	Protocol int    `json:"protocol"`
+	Run      string `json:"run"`
+	Attempt  string `json:"attempt"`
 
 	Phase  Phase            `json:"phase"`
 	Child  Child            `json:"child"`

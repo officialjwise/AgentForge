@@ -17,9 +17,10 @@ import (
 // record is one line of the record file. Each of them names the run and the attempt, so that a file in
 // the wrong folder is not taken for an answer.
 type record struct {
-	Type    string `json:"type"`
-	Run     string `json:"run"`
-	Attempt string `json:"attempt"`
+	Protocol int    `json:"protocol"`
+	Type     string `json:"type"`
+	Run      string `json:"run"`
+	Attempt  string `json:"attempt"`
 
 	Child  *Child           `json:"child,omitempty"`  // child and result
 	Cause  domain.StopCause `json:"cause,omitempty"`  // stopping
@@ -45,7 +46,7 @@ type journal struct {
 // write adds a line. It survives the death of any process at once, since the system has it then. Only
 // lasting makes sure that it also survives the machine.
 func (j *journal) write(r record, lasting bool) error {
-	r.Run, r.Attempt = j.run, j.attempt
+	r.Protocol, r.Run, r.Attempt = protocol, j.run, j.attempt
 	line, err := json.Marshal(r)
 	if err != nil {
 		return err
@@ -90,6 +91,9 @@ func ReadRecord(dir, run, attempt string) (Found, error) {
 		var r record
 		if err := json.Unmarshal(line, &r); err != nil {
 			return Found{}, fmt.Errorf("line %d of the record is damaged: %w", number, err)
+		}
+		if r.Protocol != protocol {
+			return Found{}, fmt.Errorf("line %d of the record is of another version", number)
 		}
 		if r.Run != run || r.Attempt != attempt {
 			return Found{}, errForeign
