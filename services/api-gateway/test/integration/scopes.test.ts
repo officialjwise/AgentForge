@@ -9,6 +9,7 @@ import { migrate } from "../../src/db/migrate";
 import { pool, scoped } from "../../src/db/transaction";
 import { EvidenceVault } from "../../src/vault/client";
 import type { Json } from "../../src/vault/document";
+import { evidenceLimits } from "../../src/vault/limits";
 import { Registrations } from "../../src/vault/registrations";
 import { utc } from "../../src/vault/request";
 import { fakeVault, type Behaviour, type FakeVault, type HeldCase, type Received } from "../vault";
@@ -74,16 +75,24 @@ async function started(t: TestContext) {
   });
   t.afterEach(() => v.behave());
   // One relay process, as far as this is concerned. Its statements are looked at like those of the API.
-  async function relay(at: FakeVault = v, db = pool(worker), now?: () => number) {
+  // It looks at the store once and has no timer, unlike the real one. `clock` is the one of its connection.
+  async function relay(
+    at: FakeVault = v,
+    db = pool(worker),
+    now?: () => number,
+    clock?: () => number,
+  ) {
     const lines: string[] = [],
       log = sink((line) => void lines.push(line)),
-      store = new EvidenceVault(at.relay, log, limits);
+      store = new EvidenceVault(at.relay, log, limits, clock);
     ends.push(() => db.end());
     await store.look();
     const r = new Registrations(db, worker, store, at.relay.signer.service, log, now);
     async function settle() {
       let n = 0;
       while (await r.step()) assert.ok(++n < 200, "It does not come to an end");
+      // Without a fresh word of the store it does nothing, which looks as if there were nothing to do.
+      assert.ok(store.listens, "The relay waits for the store, so it may not have finished");
       return n;
     }
     return { r, store, lines, settle };
@@ -215,6 +224,8 @@ const accesses = (f: Setup, q: Office) =>
 test("the evidence store hears of every scope", async (t) => {
   const { v, f, relay, name } = await started(t);
   const one = await relay();
+  // The real one looks once a minute. What it heard counts for 150 seconds, and these tests take longer.
+  t.beforeEach(() => one.store.look());
 
   await t.test("a case shows nothing until the store has confirmed its scope", async () => {
     const q = await office(f, v);
@@ -265,7 +276,7 @@ test("the evidence store hears of every scope", async (t) => {
     await q.reopen();
     await q.close();
     // No try is used up while nobody listens.
-    assert.equal(await one.settle(), 0);
+    assert.equal(await one.r.step(), false);
     assert.deepEqual([(await q.row()).tries, q.versions().length], [0, 1]);
     // One's own record of who saw what stays closed as well, until both sides agree again.
     assert.deepEqual(said(await q.lead.as("GET", q.url + "/custody")), silent);
@@ -290,6 +301,22 @@ test("the evidence store hears of every scope", async (t) => {
       ["1", "1", "2", "3", "4", "5", "6", "6"],
     );
   });
+  await t.test("a relay that has not heard of the store lately waits until it does", async () => {
+    let ago = evidenceLimits.stale + 1000;
+    const late = await relay(v, undefined, undefined, () => Date.now() - ago);
+    ago = 0;
+    const q = await office(f, v);
+    assert.equal(await late.r.step(), false);
+    // That is not the end of its work, and `settle` does not take it for that.
+    await assert.rejects(late.settle(), /waits for the store/);
+    const { tries, due, stopped_code } = await q.row();
+    assert.deepEqual([tries, due, stopped_code, q.asked().length], [0, true, null, 0]);
+    // Its next look is enough. Nothing was lost.
+    await late.store.look();
+    await late.settle();
+    assert.deepEqual([q.asked().map(of), await q.confirmed()], [[register, sources], true]);
+  });
+
   await t.test("the scope becomes narrower while somebody reads", async () => {
     const q = await office(f, v);
     await q.see([source, "second"]);
