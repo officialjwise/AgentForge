@@ -293,19 +293,28 @@ SELECT v.tenant_id, v.case_id, v.vault_id, v.stopped_at, v.stopped_code, a.reque
 | Code | What it means | What to look at |
 |---|---|---|
 | `vault_ahead`, `scope_stale` | The vault knows a revision that does not exist here | Was the control plane restored from a backup? Then its newest changes are missing here |
-| `vault_behind`, `case_not_registered`, `scope_version_unregistered` | The vault no longer has what it had confirmed | Was the vault restored or made anew under the same name? |
+| `vault_behind`, `case_not_registered`, `scope_version_unregistered` | The vault no longer has what it had confirmed | Was the vault restored or made anew under the same name? For `case_not_registered`, see below the table as well |
 | `scope_digest_differs`, `scope_conflict` | Both sides have the same revision with different content | Somebody changed one of them outside the application |
 | `scope_revoked` | The vault has revoked the case for good | The control plane never does that. Find out who did. The case stays closed |
 | `not_found` | The vault has this case for another organization | This cannot happen by itself. Do not let it go on |
 
-**A case of an organization that the vault does not know yet stops as well**, with `case_not_registered`, although nothing is wrong. This is a known issue (DC-EVD-044 in the [register](../planning/deferred-capabilities.md)). It happens when a case is opened before the first source of its organization is enrolled at the vault. The number of confirmations that this vault has given for the organization tells the two apart. Take both IDs from the list above:
+**An organization that the vault does not know yet** stops nothing. The relay logs `evidence.organization_not_enrolled` with the case, no evidence is shown for it, and the relay asks again once a day and when it starts. Was the organization added to this vault before? Then look at `pnpm evidence:vault status` first, because the vault may have lost it. If not, enroll a source of the organization, on a developer's machine with `pnpm evidence:vault add <organization> <source>`.
+
+An older relay stopped such a case with `case_not_registered`, and it stays stopped. A vault that has lost its records gives the same code, and that is a real alarm. This shows the cases for which nothing points to a loss: the last question was a registration, and no earlier answer of this vault shows that it knew the organization or that records were not intact. The question about `pnpm evidence:vault status` comes first here as well.
 
 ```sql
-SELECT count(*) FROM control.vault_case_answers
- WHERE tenant_id='<TENANT>' AND vault_id='<VAULT>' AND result='confirmed';
+SELECT v.tenant_id, v.case_id, v.stopped_at
+  FROM control.vault_cases v
+ WHERE v.stopped_code='case_not_registered'
+   AND 'case_scope.register'=(SELECT r.operation FROM control.vault_case_requests r
+        WHERE r.case_id=v.case_id AND r.vault_id=v.vault_id ORDER BY r.asked_at DESC LIMIT 1)
+   AND NOT EXISTS (SELECT 1 FROM control.vault_case_answers a
+        WHERE a.tenant_id=v.tenant_id AND a.vault_id=v.vault_id
+          AND (a.result='confirmed' OR (a.result='differs' AND a.code<>'case_not_registered')
+               OR (a.result='failed' AND a.code='vault_unverified')));
 ```
 
-With 0 the vault has never confirmed anything for the organization, so it has lost nothing. Enroll a source for it, on a developer's machine with `pnpm evidence:vault add <organization> <source>`, and then let the case go on. With any other number the vault has lost something: go by the table.
+Let a case in this list go on with the statement below. Treat every other stopped case as an alarm, and go by the table.
 
 When the cause is clear and one side was put right, the administrator of the database lets the case go on. The relay then sends every revision again, beginning with the first. The vault confirms those that it has, and refuses again whatever contradicts it, so this cannot overwrite anything there:
 

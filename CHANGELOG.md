@@ -17,6 +17,21 @@ releasable artifacts exist; until then entries are grouped by phase.
 - An approved request is called done only when the API says that it was carried out.
 - `src/lib/admin-mutation.ts`, which nothing used, is gone: it repeated a request by itself.
 
+### Public website: the header menus stay open when clicked
+
+- Pointing at Product or Developers in the header opens its menu. The click that often follows closed
+  it again. Now that click keeps it open, and the next one closes it. The keyboard, Escape and the return
+  of focus work as before.
+- Moving quickly from one of these menus to the other no longer closes the second one.
+- The menu test waits until the page's scripts run before its first click.
+
+### The answer to a body that is too large arrives
+
+- Both APIs refuse a body above 1 MiB with 413 and end the connection. A client that was still sending
+  could see only the closed connection. The API now reads the rest first and throws it away, up to
+  8 MiB, for up to 5 seconds and for up to 32 connections at once. The refusal itself is the same, and
+  nothing of the body is kept. Beyond these limits a client can still lose the answer (DC-API-001).
+
 ### An evidence vault for development, and whose the sources of a case are
 
 - `pnpm evidence:vault start` makes an evidence vault on a developer's machine and connects the customer
@@ -30,8 +45,9 @@ releasable artifacts exist; until then entries are grouped by phase.
 - **`scope_confirmed` of the customer API means more in a personal workspace.** Its form is the same. It is
   `true` only when the vault has confirmed the sources as well, so a client that shows "not confirmed yet"
   for `false` needs no change.
-- Known issue (DC-EVD-044): a case that is opened before its organization was added to the vault stops, and a
-  person has to let it go on. No evidence is shown for it meanwhile.
+- A case that is opened before its organization was added to the vault waits, and the relay asks again once a
+  day and when it starts. It logs `evidence.organization_not_enrolled`. Before, the relay took this for a
+  disagreement, and a person had to let the case go on (DC-EVD-044).
 
 ### The vault confirms the sources of a case (evidence access 1.1)
 

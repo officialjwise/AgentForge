@@ -60,6 +60,8 @@ test/joint       with the process of a real evidence vault that holds made-up da
 
 If anything fails before the end, the transaction is rolled back. A denial is the exception: its audit entry is kept.
 
+A body may have up to 1 MiB (`BODY_BYTES`), and a larger one is refused with 413 before any of these steps. The connection ends with this answer, so the API first reads what the client is still sending, and throws it away. Otherwise the client could see a closed connection instead of the answer. It reads at most 8 MiB, for at most half of `SHUTDOWN_MS` (5 s), and for 32 clients at once ([`common/unread.ts`](src/common/unread.ts)). Beyond that, the connection ends at once.
+
 In the administration, `Desk.run` stands in the place of `Access.run`. It does the same with the staff's roles, and it writes an entry for every decision, also for reading.
 
 ## Adding an operation
@@ -157,6 +159,7 @@ One JSON object per line, without tokens, addresses, names or request bodies. Ev
 | `evidence.state_not_noted` | The staff cannot see how the vault is, because that could not be written down. Reading evidence goes on |
 | `evidence.statement`, `evidence.statement_open` | The vault was told that nobody knows how a release ended, or could not be told |
 | `security.evidence_scope_differs` | The vault and the API disagree about the scope of a case. The case shows no evidence until a person has looked at it. [What to do](../../docs/operations/control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees) |
+| `evidence.organization_not_enrolled` | The vault does not know the organization of a case yet. The case waits and shows no evidence. [What to do](../../docs/operations/control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees) |
 | `evidence.store_off` | The relay knows no vault, so no scope is confirmed |
 | `mail.failed`, `relay.dead_lettered` | A message or event was given up |
 | `platform.finding` | The administration's audit trail, its anchors, a copy or an account does not fit. [What to do](../../docs/operations/control-plane-operations.md#findings) |

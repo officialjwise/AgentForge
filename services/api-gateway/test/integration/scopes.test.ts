@@ -17,7 +17,17 @@ import { sink } from "../fixtures";
 import { database, move } from "./database";
 import { killed, leaving } from "./lost";
 import { uncounted } from "./plans";
-import { cfg, owner, setup, waitFor, worker, type Answer, type Person, type Setup } from "./setup";
+import {
+  cfg,
+  owner,
+  setup,
+  waitFor,
+  worker,
+  type Answer,
+  type Person,
+  type Place,
+  type Setup,
+} from "./setup";
 import { source } from "./synthetic-evidence";
 const said = (a: Answer) => [a.status, a.code];
 const silent = [503, "evidence.store_unavailable"];
@@ -113,6 +123,14 @@ async function office(f: Setup, v: FakeVault) {
   assert.equal((await admin.as("PUT", member, role)).status, 200);
   return desk(f, v, org, lead, made.json.id as string);
 }
+// One more case of an organization, opened by one of its administrators.
+async function opened(f: Setup, v: FakeVault, { org, lead }: Office) {
+  const admin = await f.join(org, await f.person("Kojo Mensah"), "security_admin"),
+    body = { title: "Something else", scope },
+    { status, json } = await admin.as("POST", org.url + "/cases", { body });
+  assert.equal(status, 201, JSON.stringify(json));
+  return desk(f, v, org, lead, json.id as string);
+}
 // One person alone, whose case names these sources.
 async function workspace(f: Setup, v: FakeVault, source_ids: readonly string[]) {
   const who = await f.person("Akua Asante"),
@@ -122,7 +140,8 @@ async function workspace(f: Setup, v: FakeVault, source_ids: readonly string[]) 
   const opened = await who.as("POST", url + "/cases", { body });
   assert.equal(opened.status, 201, JSON.stringify(opened.json));
   const tenant = internal("tnt", made.tenant_id as string)!;
-  return desk(f, v, { url, tenant }, who, opened.json.id as string);
+  const uuid = internal("org", made.id as string)!;
+  return desk(f, v, { url, tenant, uuid }, who, opened.json.id as string);
 }
 // One more case of the same person. In a workspace nobody can change the scope of one.
 async function another(f: Setup, v: FakeVault, q: Office, source_ids: readonly string[]) {
@@ -134,7 +153,7 @@ async function another(f: Setup, v: FakeVault, q: Office, source_ids: readonly s
 async function desk(
   f: Setup,
   v: FakeVault,
-  org: { readonly url: string; readonly tenant: string },
+  org: Place & { readonly url: string },
   lead: Person,
   case_id: string,
 ) {
@@ -192,6 +211,15 @@ async function desk(
       f.beyond("UPDATE control.vault_cases SET due_at=now()-interval '1 second' WHERE case_id=$1", [
         id,
       ]),
+    // Until its next turn, from now on.
+    async wait() {
+      const [row] = await f.beyond(
+        `SELECT round(extract(epoch FROM due_at-now())/3600)::int AS hours
+ FROM control.vault_cases WHERE case_id=$1`,
+        [id],
+      );
+      return row!.hours as number;
+    },
     // Until its next turn, since both sides last agreed.
     async hours() {
       const [row] = await f.beyond(
@@ -760,6 +788,130 @@ test("the evidence store hears of every scope", async (t) => {
     await again.settle();
     assert.equal(again.r.metrics.stopped, 0);
   });
+  await t.test("an organization that the store does not know yet waits until it does", async () => {
+    const q = await office(f, v),
+      strange = { about: q.tenant_id, refuses: "case_not_registered" };
+    v.behave(strange);
+    const { stopped } = one.r.metrics,
+      lines = one.lines.length,
+      warned = () =>
+        one.lines.slice(lines).filter((l) => /"evidence\.organization_not_enrolled"/.test(l));
+    assert.equal(await one.settle(), 1);
+    const waits = async () => {
+      const { compared, due, tries, stopped_code, registered_revision } = await q.row();
+      return [compared, due, tries, stopped_code, registered_revision];
+    };
+    assert.deepEqual(await waits(), [false, false, 0, null, null]);
+    assert.deepEqual([one.r.metrics.stopped, warned().length], [stopped, 1]);
+    assert.equal(JSON.parse(warned()[0]!).case_id, q.case_id);
+    assert.ok(!one.lines.slice(lines).some((l) => /security\./.test(l)));
+    assert.deepEqual(said(await q.read()), silent);
+    assert.deepEqual(tried(await q.told()), [[1, "failed", "case_not_registered", null]]);
+    // Not again before a day has passed, because each question leaves a line there.
+    assert.equal(await q.wait(), 24);
+    assert.equal(await one.settle(), 0);
+    await q.due();
+    assert.equal(await one.settle(), 1);
+    assert.deepEqual([await waits(), await q.wait()], [[false, false, 0, null, null], 24]);
+    // A relay that starts asks once at once, and then waits as well.
+    const next = await relay();
+    await next.settle();
+    assert.equal(q.asked().length, 3);
+    assert.deepEqual([await next.settle(), await q.wait()], [0, 24]);
+    // Before there was this rule, such a case stopped. Once a person lets it go on, it waits like any other.
+    await f.beyond(
+      "UPDATE control.vault_case_answers SET result='differs' WHERE case_id=$1 AND code='case_not_registered'",
+      [q.id],
+    );
+    await q.due();
+    assert.equal(await next.settle(), 1);
+    assert.deepEqual([await waits(), await q.wait()], [[false, false, 0, null, null], 24]);
+    // Somebody has enrolled a source of it. Nobody has to let anything go on.
+    v.behave();
+    const last = await relay();
+    await last.settle();
+    assert.deepEqual([q.versions(), await q.confirmed()], [["1 open"], true]);
+    assert.equal((await q.read()).status, 200);
+  });
+  await t.test("a store that has forgotten an organization is no such case", async () => {
+    // It had confirmed a scope of another case, or it had said something else that shows that it knew them.
+    // With the last one its records were not intact, and the case has only a try that failed. Since then it
+    // was started again, perhaps with an older copy.
+    for (const [what, stops] of [
+      ["confirmed", false],
+      ["not_found", true],
+      ["scope_conflict", true],
+      ["vault_unverified", false],
+    ] as const) {
+      const p = await office(f, v);
+      if (what !== "confirmed") v.behave({ about: p.tenant_id, refuses: what });
+      // Once a scope is confirmed, the question about its sources follows at once.
+      assert.equal(await one.settle(), what === "confirmed" ? 2 : 1, what);
+      assert.equal((await p.row()).stopped_code, stops ? what : null, what);
+      assert.equal((await p.told()).at(-1)!.code, what === "confirmed" ? null : what);
+      v.restart();
+      const q = await opened(f, v, p);
+      v.behave({ about: p.tenant_id, refuses: "case_not_registered" });
+      const lines = one.lines.length;
+      // On a slow machine the try that failed may be due again as well.
+      assert.ok((await one.settle()) >= 1, what);
+      assert.equal((await q.row()).stopped_code, "case_not_registered", what);
+      const alarms = () =>
+        one.lines
+          .slice(lines)
+          .filter((l) => /security\.evidence_scope_differs/.test(l))
+          .map((l) => JSON.parse(l).case_id);
+      assert.ok(alarms().includes(q.case_id), what);
+      if (what === "vault_unverified") {
+        // The first case has only that try. It is asked about again, and stops as well.
+        await p.due();
+        await one.settle();
+        assert.equal((await p.row()).stopped_code, "case_not_registered");
+        assert.ok(alarms().includes(p.case_id));
+      }
+      v.behave();
+    }
+    // Every start of the store says this for a moment, also about an organization that it does not know.
+    const early = await office(f, v);
+    v.behave({ about: early.tenant_id, refuses: "lock_timeout" });
+    assert.equal(await one.settle(), 1);
+    v.behave({ about: early.tenant_id, refuses: "case_not_registered" });
+    await early.due();
+    assert.equal(await one.settle(), 1);
+    const { tries, stopped_code } = await early.row();
+    assert.deepEqual([tries, stopped_code, await early.wait()], [0, null, 24]);
+    v.behave();
+    // Only a case that was confirmed is asked about in the two other ways. So it stops also when nothing is
+    // left of the answers that would show it.
+    const p = await office(f, v);
+    await one.settle();
+    await f.beyond("DELETE FROM control.vault_case_answers WHERE case_id=$1", [p.id]);
+    await p.due();
+    v.behave({ about: p.tenant_id, refuses: "case_not_registered" });
+    assert.equal(await one.settle(), 1);
+    assert.equal(p.asked().at(-1)!.request.operation, get);
+    assert.equal((await p.row()).stopped_code, "case_not_registered");
+    v.behave();
+    // The one about the sources needs the answer about the scope. So that goes while the question is under way.
+    const w = await workspace(f, v, [source]);
+    assert.equal(await one.r.step(), true);
+    v.behave({ about: w.tenant_id, refuses: "case_not_registered", waits: 1000 });
+    const asked = w.asked().length,
+      settled = one.settle();
+    await waitFor(async () => w.asked().length > asked, 5000);
+    await f.beyond("DELETE FROM control.vault_case_answers WHERE case_id=$1", [w.id]);
+    assert.equal(await settled, 1);
+    assert.equal(w.asked().at(-1)!.request.operation, sources);
+    // Its own answer is the only one that is left, so nothing showed that the store had known them.
+    assert.deepEqual(
+      (await w.told()).map((r) => [r.operation, r.result, r.code]),
+      [
+        [register, null, null],
+        [sources, "differs", "case_not_registered"],
+      ],
+    );
+    assert.equal((await w.row()).stopped_code, "case_not_registered");
+  });
   await t.test("a difference that is found while somebody reads", async () => {
     const q = await office(f, v);
     await one.settle();
@@ -1058,11 +1210,19 @@ test("the evidence store hears of every scope", async (t) => {
     const second = fakeVault();
     t.after(() => second.end());
     second.change({ limit: 1 });
-    const q = await office(f, v);
+    const q = await office(f, v),
+      p = await office(f, v);
     await q.see([source, "second"]);
     await one.settle();
+    // It has never known one of the organizations. What the first one had confirmed for it says nothing here.
+    second.behave({ about: p.tenant_id, refuses: "case_not_registered" });
     const moved = await relay(second);
     await moved.settle();
+    const waiting = await p.row();
+    assert.deepEqual(
+      [waiting.vault_id, waiting.compared, waiting.tries, waiting.stopped_code],
+      [second.connection.vault, false, 0, null],
+    );
     const row = await q.row();
     // What the first one said about the sources counts here as little as what it said about the scope.
     assert.deepEqual(

@@ -65,7 +65,7 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 
 16. **The database keeps the relay to that.** Its role can set a revision as confirmed only while an answer of the same vault that says so is on record. It cannot read the title, the description or who changed a scope and why. The role of the API cannot set a confirmation at all. It learns whether the newest scope is confirmed, and nothing else about how a case stands at the vault.
 
-17. **Both sides are compared once a day and whenever the relay starts.** When they disagree, the case stops: its confirmation is taken back, nothing is sent any more, and an error goes to the log. It counts as a disagreement when the vault knows a revision that does not exist here, has lost one that it had confirmed, has another digest for one, has a conflict on record, or does not know the case. A read that is under way at that moment shows nothing.
+17. **Both sides are compared once a day and whenever the relay starts.** When they disagree, the case stops: its confirmation is taken back, nothing is sent any more, and an error goes to the log. It counts as a disagreement when the vault knows a revision that does not exist here, has lost one that it had confirmed, has another digest for one, has a conflict on record, or does not know the case. A read that is under way at that moment shows nothing. An organization that the vault has never known is no disagreement: its cases wait, and the vault is asked again once a day and when the relay starts. That holds only for the registration of a scope, and only while no earlier answer of this vault shows that it knew the organization. An earlier answer that records are not intact (`vault_unverified`) counts as such a sign too: somebody may have put an older copy in place since. That answer can mean the whole vault, so a case may stop although nothing is wrong. If the vault loses an organization before its first confirmed answer about it, nothing here shows that, and the relay logs only a warning.
 
 18. **Nothing is repaired by the program.** Which side is right is for a person to find out. A program that sends its own version again would cover up that somebody changed the other one. [How a person goes on](../operations/control-plane-operations.md#cases-on-which-the-evidence-vault-disagrees) is on the operations page.
 
@@ -134,7 +134,8 @@ The vault releases evidence only for a scope that it knows itself. So it has to 
 | An operation of the contract that confirms the sources of a personal workspace | Built: decision 20 and [ADR-0057](ADR-0057-confirming-the-sources-of-a-case.md) |
 | Ask about the sources in the daily comparison as well. A loss then shows within a day, also when no scope changes | Before staging |
 | What a vault outside of a workstation needs (DC-EVD-043 in the [register](../planning/deferred-capabilities.md)) | Before staging |
-| Let a case wait, and not stop, while the vault does not know its organization yet (DC-EVD-044) | With the next change of the relay, before staging |
+| Let a case wait, and not stop, while the vault does not know its organization yet (DC-EVD-044) | Built: decision 17 |
+| Ask once a day for each organization that the vault does not know, and not for each of its cases. Every question leaves a line in the vault's log of refusals, which has a size limit | Before staging |
 
 ## Owner decisions pending
 
