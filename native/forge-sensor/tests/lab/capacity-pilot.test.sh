@@ -44,6 +44,12 @@ capacity_pilot_step() {
     if [[ "$results" == *" "* ]]; then results="${results#* }"; else results=""; fi
   fi
   [[ "$next" == none ]] && return 0
+  # "invalid" is invalid for pacing alone; "invalid+<reasons>" for the reasons named, joined by +.
+  if [[ "$next" == invalid ]]; then pilot_step_reasons=pacing; fi
+  if [[ "$next" == invalid+* ]]; then
+    pilot_step_reasons="$(tr '+' ' ' <<<"${next#invalid+}")"
+    next=invalid
+  fi
   pilot_step_result="$next"
 }
 reset() {
@@ -132,6 +138,21 @@ expect_eq "disk checked before every step" "$disk_calls" 30
 cells="$(capacity_pilot_cells_json)"
 expect_eq "six cells" "$(wc -l <<<"$cells" | tr -d ' ')" 6
 expect_eq "every cell 5 valid" "$(jq -s -c 'map(.repetitions == 5 and .valid == 5 and .invalid == 0 and .generator_limited == false) | all' <<<"$cells")" true
+# A step that reads its standard input gets the caller's, not the plan (the driver's terminal).
+eval "$(declare -f capacity_pilot_step | sed '1s/capacity_pilot_step/original_step/')"
+capacity_pilot_step() {
+  local line=""
+  read -r -t 2 line || line=nothing
+  printf '%s\n' "$line" >>"$work/read"
+  original_step "$@"
+}
+reset
+: >"$work/read"
+printf 'from the caller\n' >"$work/input"
+capacity_pilot_run 1000 1 0 <"$work/input"
+expect_eq "the step reads the caller's input" "$(head -n 1 "$work/read")" "from the caller"
+expect_eq "no step reads the plan" "$(sed -n 2p "$work/read"):$(wc -l <"$work/calls" | tr -d ' ')" "nothing:2"
+eval "$(declare -f original_step | sed '1s/original_step/capacity_pilot_step/')"
 ledger_end 3
 
 ledger_begin 4
@@ -193,6 +214,13 @@ expect_eq "exactly two invalid: not generator-limited" "$(capacity_pilot_cells_j
 reset "$(cell_results 1000 I1 invalid invalid valid valid valid) invalid valid"
 capacity_pilot_run 1000,2500,6000 5 2
 expect_eq "exactly three invalid: generator-limited" "$(capacity_pilot_cells_json | jq -c 'select(.rate == 1000 and .configuration == "I1") | [.repetitions, .valid, .invalid, .generator_limited]')" "[7,4,3,true]"
+# Generator-limited only when pacing is the only reason of every invalid repetition (rule 4).
+gl='select(.rate == 1000 and .configuration == "I1") | [.invalid, .invalid_pacing_only, .generator_limited]'
+for reasons in class_invalid clock_guard pacing_unknown pacing+class_invalid; do
+  reset "$(cell_results 1000 I1 invalid "invalid+$reasons" valid valid valid) invalid valid"
+  capacity_pilot_run 1000,2500,6000 5 2
+  expect_eq "three invalid, one for $reasons: not generator-limited" "$(capacity_pilot_cells_json | jq -c "$gl")" "[3,2,false]"
+done
 # max extra 0: no extras.
 reset "invalid"
 capacity_pilot_run 1000,2500,6000 5 0
@@ -215,6 +243,23 @@ capacity_pilot_run 1000,2500,6000 5 2
 rc=$?
 set -e
 expect_eq "no result: stops" "$rc:$pilot_status:$(wc -l <"$work/calls" | tr -d ' ')" "1:stopped_failed:2"
+# A failed clock and pause guard counts the repetition as invalid and stops the series.
+reset "valid valid clock_guard"
+set +e
+capacity_pilot_run 1000,2500,6000 5 2
+rc=$?
+set -e
+expect_eq "clock guard: stops" "$rc:$pilot_status:$(wc -l <"$work/calls" | tr -d ' ')" "1:stopped_clock_guard:3"
+expect_eq "clock guard: the repetition is invalid" "$(capacity_pilot_cells_json | jq -s -c 'map(.invalid) | add')" 1
+# A guard that has no first snapshot: the repetition does not run.
+capacity_pilot_clock_before() { [[ "$(wc -l <"$work/calls")" -lt 2 ]]; }
+reset
+set +e
+capacity_pilot_run 1000,2500,6000 5 2
+rc=$?
+set -e
+unset -f capacity_pilot_clock_before
+expect_eq "no first snapshot: stops before the repetition" "$rc:$pilot_status:$(wc -l <"$work/calls" | tr -d ' ')" "1:stopped_clock_guard:2"
 # A failure during the extras also stops.
 reset "invalid $(for _ in $(seq 2 30); do printf 'valid '; done)failed"
 set +e
