@@ -18,6 +18,7 @@
 #   is the collector's own maximum since start, so it is labelled "exact"; it stays a decimal
 #   string, as in the health contract (DEC-0B-09).
 # - time_at_capacity_ms = the number of records with depth == capacity, times the interval.
+#   Since schema 1.2 it also copies dropped_oldest and block_timeouts, which stay 0 with drop_newest.
 # - rates: for each stage, the difference of consecutive cumulative counters over the difference
 #   of their uptime_ns, per second; reported as p50 (nearest rank) and maximum.
 #
@@ -26,6 +27,11 @@
 # of boot or stream epoch, a time that does not advance, or a counter that goes down makes every
 # series that spans it invalid. An absent optional stage (delivery, when the run had no sender)
 # is "not_applicable", not zero.
+#
+# kernel_numbered (schema 1.2, before any pilot repetition): the kernel's counters are null until
+# the hooks are attached, so a stream begins with records that have none. Only these leading records
+# are left out of this one series, and skipped_leading says how many there were. A record without
+# the counter after the first that has it still makes the series invalid.
 
 def u64: type == "string" and test("^(0|[1-9][0-9]{0,19})$");
 def num: tonumber;
@@ -35,7 +41,7 @@ def nearest_rank($p): sort as $s | ($s | length) as $n
 def round3: (. * 1000 | round) / 1000;
 
 def stages: [
-  {name: "kernel_numbered", path: ["kernel_groups", "seq_allocated"], optional: false},
+  {name: "kernel_numbered", path: ["kernel_groups", "seq_allocated"], optional: false, leading: true},
   {name: "queue_pushed", path: ["counters", "queue", "pushed"], optional: false},
   {name: "queue_popped", path: ["counters", "queue", "popped"], optional: false},
   {name: "sink_accepted", path: ["counters", "sink", "accepted"], optional: false},
@@ -44,10 +50,10 @@ def stages: [
 
 if ($interval_ms | type) != "number" or $interval_ms != ($interval_ms | floor)
    or $interval_ms < 1 or $interval_ms > 3600000 then
-  {schema: "agentforge.capacity.health-figures", schema_version: "1.1", valid: false,
+  {schema: "agentforge.capacity.health-figures", schema_version: "1.2", valid: false,
    reason: "interval_ms must be an integer from 1 to 3600000"}
 elif (type != "array") or length == 0 then
-  {schema: "agentforge.capacity.health-figures", schema_version: "1.1", valid: false,
+  {schema: "agentforge.capacity.health-figures", schema_version: "1.2", valid: false,
    reason: "no health records"}
 else
   . as $all
@@ -66,7 +72,7 @@ else
   | ([ $pairs[] | select(.break != null) | .break ] | unique) as $breaks
   | ($all | length) as $n_all
   | ($recs | length) as $n_valid
-  | ({schema: "agentforge.capacity.health-figures", schema_version: "1.1",
+  | ({schema: "agentforge.capacity.health-figures", schema_version: "1.2",
       interval_ms: $interval_ms, records: $n_all, valid_records: $n_valid,
       gaps: ([ $pairs[] | select(.break == "missing sample") ] | length)})
   + {at_stop: (
@@ -87,6 +93,8 @@ else
         else {valid: true, label: "exact",
               high_watermark: $last.counters.queue.high_watermark,
               capacity: $last.counters.queue.capacity,
+              dropped_oldest: ($last | at(["counters", "queue", "dropped_oldest"])),
+              block_timeouts: ($last | at(["counters", "queue", "block_timeouts"])),
               reached_capacity: (($last.counters.queue.high_watermark | num)
                                  >= ($last.counters.queue.capacity | num))} end)}
   + {time_at_capacity: (
@@ -108,7 +116,10 @@ else
   + {rates: (
       [ stages[] as $st
         | {key: $st.name, value: (
-            [ $recs[] | getpath($st.path) ] as $raw
+            (if $st.leading then
+               [ $recs[] | (getpath($st.path)? // null) == null ] | (index(false) // length)
+             else 0 end) as $skipped
+            | [ $recs[$skipped:][] | getpath($st.path) ] as $raw
             | if $st.optional and all($raw[]; . == null) then
                 {valid: false, label: "sampled", status: "not_applicable",
                  reason: "stage absent from every record"}
@@ -120,11 +131,11 @@ else
               elif ($breaks | length) > 0 then
                 {valid: false, label: "sampled", status: "invalid",
                  reason: ("discontinuous stream: " + ($breaks | join(", ")))}
-              elif ($pairs | length) == 0 then
+              elif ($raw | length) < 2 then
                 {valid: false, label: "sampled", status: "invalid",
                  reason: "fewer than two records"}
               else
-                [ $pairs[] | {d: ((.b | getpath($st.path) | num) - (.a | getpath($st.path) | num)),
+                [ $pairs[$skipped:][] | {d: ((.b | getpath($st.path) | num) - (.a | getpath($st.path) | num)),
                               dt: .dt} ] as $d
                 | if any($d[]; .d < 0) then
                     {valid: false, label: "sampled", status: "invalid",
@@ -133,6 +144,7 @@ else
                     [ $d[] | .d * 1000000000 / .dt ] as $r
                     | {valid: true, label: "sampled", status: "measured", intervals: ($r | length),
                        p50_per_second: ($r | nearest_rank(50) | round3),
-                       max_per_second: ($r | max | round3)} end end)} ]
+                       max_per_second: ($r | max | round3)} end end
+            | if $st.leading then . + {skipped_leading: $skipped} else . end)} ]
       | from_entries)}
 end

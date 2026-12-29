@@ -6,7 +6,7 @@
 # Fixtures are synthetic health streams with decimal-string counters, as the collector writes them:
 # 1 no saturation, exact rates; 2 saturation in the middle; 3 a missing record; 4 a malformed
 # counter (invalid, never zero); 5 a counter reset and an epoch change; 6 the optional delivery
-# stage; 7 argument and input errors.
+# stage; 7 argument and input errors; 8 the counts at the stop; 9 leading records without kernel counters.
 set -euo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,7 +22,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/capacity-health-test.XXXXXX")"
 . "$here/../../../../scripts/testing/scenario-ledger.sh"
 # shellcheck disable=SC2016 # expanded at exit, when the ledger runs it
 ledger_on_exit 'rm -rf -- "$work"'
-ledger_init capacity-health.test.sh 1 2 3 4 5 6 7 8
+ledger_init capacity-health.test.sh 1 2 3 4 5 6 7 8 9
 passed=0
 failed=0
 
@@ -41,7 +41,7 @@ rec() {
     {schema: "agentforge.sensor.health", boot_id: "b0", stream_epoch: "1",
      uptime_ns: (($up | tonumber) * 1000000 | tostring),
      counters: {queue: {capacity: "8", depth: $depth, high_watermark: $hw,
-                        pushed: $pushed, popped: $popped},
+                        pushed: $pushed, popped: $popped, dropped_oldest: "0", block_timeouts: "0"},
                 sink: {accepted: $accepted}},
      kernel_groups: {seq_allocated: $seq}}
     + (if $acked == "" then {} else {delivery: {batches_acked: $acked}} end)'
@@ -70,11 +70,11 @@ s="$work/steady.ndjson"
 f="$(figures "$s")"
 expect_jq "steady: record counts" '.records == 3 and .valid_records == 3 and .gaps == 0' "$f"
 expect_jq "steady: watermark copied as an exact string" \
-  '.queue == {valid: true, label: "exact", high_watermark: "3", capacity: "8", reached_capacity: false}' "$f"
+  '.queue == {valid: true, label: "exact", high_watermark: "3", capacity: "8", dropped_oldest: "0", block_timeouts: "0", reached_capacity: false}' "$f"
 expect_jq "steady: never at capacity" \
   '.time_at_capacity == {valid: true, label: "sampled", samples: 3, samples_at_capacity: 0, time_at_capacity_ms: 0}' "$f"
 expect_jq "steady: kernel rate p50 and max" \
-  '.rates.kernel_numbered == {valid: true, label: "sampled", status: "measured", intervals: 2, p50_per_second: 1000, max_per_second: 2000}' "$f"
+  '.rates.kernel_numbered == {valid: true, label: "sampled", status: "measured", intervals: 2, p50_per_second: 1000, max_per_second: 2000, skipped_leading: 0}' "$f"
 expect_jq "steady: popped rate" '.rates.queue_popped.p50_per_second == 999 and .rates.queue_popped.max_per_second == 2001' "$f"
 # Nearest rank over an odd number of intervals (1, 2 and 3 per second): p50 is the second, 2.
 {
@@ -139,7 +139,7 @@ s="$work/malformed.ndjson"
 } >"$s"
 f="$(figures "$s")"
 expect_jq "malformed kernel counter: kernel series invalid" \
-  '.rates.kernel_numbered == {valid: false, label: "sampled", status: "invalid", reason: "counter malformed"}' "$f"
+  '.rates.kernel_numbered == {valid: false, label: "sampled", status: "invalid", reason: "counter malformed", skipped_leading: 0}' "$f"
 expect_jq "malformed kernel counter: other series measured" '.rates.queue_pushed.valid == true' "$f"
 {
   rec 1000 0 1 10 10 10 10
@@ -240,7 +240,7 @@ stop_rec() { # stop_rec <uptime_ms> <state> <normalized> <sequenced> <exhausted>
 s="$work/stop.ndjson"
 { stop_rec 1000 running 5 7 0 2; stop_rec 2000 stopped 10023 10039 0 16; } >"$s"
 f="$(figures "$s")"
-expect_jq "schema 1.1" '.schema_version == "1.1"' "$f"
+expect_jq "schema 1.2" '.schema_version == "1.2"' "$f"
 expect_jq "at_stop copied from the last record" '.at_stop == {valid: true, label: "exact", state: "stopped",
   boot_id: "b0", stream_epoch: "1", normalized: "10023", sequenced: "10039", exhausted_drops: "0",
   lifecycle_generated: "16"}' "$f"
@@ -261,6 +261,40 @@ expect_jq "a missing state becomes null" '.at_stop.state == null' "$(figures "$s
 rec 1000 0 1 10 10 10 10 | jq -c 'del(.uptime_ns)' >"$s"
 expect_jq "no valid record: at_stop invalid" '.at_stop.valid == false' "$(figures "$s")"
 ledger_end 8
+
+ledger_begin 9
+# 9. The kernel's counters are null until the hooks are attached: only leading records without them
+# are left out, only of that series, and they are counted.
+no_kernel() { jq -c '.kernel_groups = null'; }
+{
+  rec 1000 0 1 0 0 0 0 | no_kernel
+  rec 2000 0 1 0 5 5 5 | no_kernel
+  rec 3000 0 1 100 10 10 10
+  rec 4000 0 1 300 20 20 20
+} >"$s"
+f="$(figures "$s")"
+expect_jq "leading records without kernel counters: left out and counted" \
+  '.rates.kernel_numbered == {valid: true, label: "sampled", status: "measured", intervals: 1, p50_per_second: 200, max_per_second: 200, skipped_leading: 2}' "$f"
+expect_jq "leading records: the other series keep them" \
+  '.rates.queue_pushed.intervals == 3 and (.rates.queue_pushed | has("skipped_leading") | not)' "$f"
+{
+  rec 1000 0 1 0 0 0 0 | no_kernel
+  rec 2000 0 1 100 10 10 10
+  rec 3000 0 1 200 20 20 20 | no_kernel
+  rec 4000 0 1 300 30 30 30
+} >"$s"
+expect_jq "a later record without kernel counters: invalid" \
+  '.rates.kernel_numbered.status == "invalid" and .rates.kernel_numbered.skipped_leading == 1' "$(figures "$s")"
+{ rec 1000 0 1 0 0 0 0 | no_kernel; rec 2000 0 1 0 0 0 0 | no_kernel; } >"$s"
+expect_jq "no record with kernel counters: invalid, not zero" \
+  '.rates.kernel_numbered.valid == false and .rates.kernel_numbered.skipped_leading == 2' "$(figures "$s")"
+{ rec 1000 0 1 0 0 0 0 | jq -c '.kernel_groups.seq_allocated = 0'; rec 2000 0 1 10 1 1 1; } >"$s"
+expect_jq "a leading malformed counter is not a missing one" \
+  '.rates.kernel_numbered.reason == "counter malformed" and .rates.kernel_numbered.skipped_leading == 0' "$(figures "$s")"
+rec 1000 0 1 1 1 1 1 | jq -c '.counters.queue.dropped_oldest = "3" | .counters.queue.block_timeouts = 4' >"$s"
+expect_jq "the queue's other counters: copied, malformed is null" \
+  '.queue.dropped_oldest == "3" and .queue.block_timeouts == null' "$(figures "$s")"
+ledger_end 9
 
 printf 'capacity-health tests: %d passed, %d failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

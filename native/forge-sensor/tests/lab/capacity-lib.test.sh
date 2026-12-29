@@ -603,6 +603,8 @@ expect_class "P-f run whose normalized count differs from the data handed to the
   "$(pf_variant '.health_figures.at_stop.normalized = "10022"')" "normalized at stop"
 expect_class "P-f run as a schema 1.4 record with a count at stop is still invalid" invalid \
   "$(pf_variant '.schema_version = "1.4"')" "needs 1.5"
+expect_class "P-f run as a schema 1.6 record keeps its class" loss_free "$(pf_variant '.schema_version = "1.6"')"
+expect_class "P-f run as a schema 1.7 record is invalid" invalid "$(pf_variant '.schema_version = "1.7"')" "needs 1.5"
 expect_class "P-f run whose sink accepted one data event fewer than the kernel numbered" lossy \
   "$(pf_variant '.sensor_counters.pipeline.sink_accepted = "10038" | .sensor_counters.pipeline.sink_rejected = "1"')" \
   "sink accepted != records numbered by the kernel"

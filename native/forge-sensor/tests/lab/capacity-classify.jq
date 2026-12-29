@@ -1,4 +1,4 @@
-# Classifies one capacity step (capacity-step.json, schema 1.1 to 1.5) for the Phase 1D capacity sweep
+# Classifies one capacity step (capacity-step.json, schema 1.1 to 1.6) for the Phase 1D capacity sweep
 # (DC-SEN-023). Input: the step object. Output: {class, reasons, counters}.
 #
 #   class "invalid"   a counter is missing or is not a decimal string, the sensor's own
@@ -12,7 +12,7 @@
 # only after validation. At 422ac47 the sweep compared the strings with the number 0, which is
 # never equal, and every step was marked lossy.
 #
-# Delivery steps (configuration I2, step schema 1.5; a delivery step of schema 1.4 is invalid): when the step has a "delivery" member, the
+# Delivery steps (configuration I2, step schema 1.5 or 1.6; a delivery step of schema 1.4 is invalid): when the step has a "delivery" member, the
 # sink is the encrypted spool, and a step is loss-free only when, in addition, the spool and
 # transport loss are zero, the spool drained, no record is pending, quarantined, unsendable or
 # unsettled, and the receiver's log holds exactly the records the spool accepted. An unknown
@@ -98,7 +98,7 @@ def decimal_ok: type == "string" and test("^(0|[1-9][0-9]{0,19})$");
                or $d.receiver_lifecycle_records != ($d.receiver_lifecycle_records | floor))
         | "delivery.receiver_lifecycle_records missing or not a count"),
        (($step.health_figures.at_stop? // null) as $h
-        | if $step.schema_version != "1.5" then
+        | if ($step.schema_version | . != "1.5" and . != "1.6") then
             "delivery step of schema \($step.schema_version | tojson) has no lifecycle count at stop (needs 1.5)"
           elif ($h | type) != "object" or $h.valid != true then
             "health_figures.at_stop missing or not valid"

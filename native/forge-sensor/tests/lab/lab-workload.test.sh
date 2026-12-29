@@ -101,7 +101,7 @@ if [[ -e "$work/started" ]]; then passed=$((passed + 1)); else
   failed=$((failed + 1)); ledger_failed 1; echo "FAIL: no started file"
 fi
 started_pid=$control_pid
-sleep 1
+sleep 3 # so that a few late wake-ups on a busy computer do not cost 5 %
 if kill -0 "$control_pid" 2>/dev/null; then passed=$((passed + 1)); else
   failed=$((failed + 1)); ledger_failed 1; echo "FAIL: the control ended by itself"
 fi
@@ -116,7 +116,7 @@ check "its record" '.schema == "agentforge.sensor.lab_control" and .schema_versi
   .rate_per_second == 20 and .failed == 0 and .stopped_by_file == true' "$work/control.json"
 check "its process ID" ".pid == $started_pid" "$work/control.json"
 check "at its rate: at least 95 % of the planned pairs, never more than planned" \
-  '.planned >= 20 and .planned <= 60 and .operations <= .planned and .operations >= 0.95 * .planned' \
+  '.planned >= 60 and .planned <= 120 and .operations <= .planned and .operations >= 0.95 * .planned' \
   "$work/control.json"
 check "start and end on both clocks" "$moments" "$work/control.json"
 ledger_end 4

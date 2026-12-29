@@ -43,11 +43,19 @@ jq -c --slurpfile i2 "$work/fixtures/I2.json" '. + ($i2[0] | {requested_seconds,
   offered_opens, workload_target_opens, workload_elapsed_ns}) | .configuration = "I1"' \
   "$evidence/phase-1d/lab-runs/capacity-corrected-60fb75a/20261208T163316Z-file-net-capacity/capacity-step.json" \
   >"$work/fixtures/I1.json"
+# What a step of schema 1.6 says of its own measures; capacity-step.test.sh tests where that comes from.
+for configuration in I1 I2; do
+  jq -c '.schema_version = "1.6" | .control = {complete: true} | .measure_faults = [] |
+    if .configuration == "I2" then .delivery.latency = {complete: true} else . end' \
+    "$work/fixtures/$configuration.json" >"$work/fixtures/$configuration.tmp"
+  mv -- "$work/fixtures/$configuration.tmp" "$work/fixtures/$configuration.json"
+done
 cat >"$lab/run-file-net.sh" <<'STEP'
 #!/usr/bin/env bash
 # Stand-in for run-file-net.sh. STUB_RULES has lines "<call number> <rule>": fail, pacing,
 # class, nocounts, hang (never ends by itself), replace (a program changes), broken (no JSON), and
-# rate, seconds, ring or config (the record is of another repetition).
+# rate, seconds, ring or config (the record is of another repetition), control, latency or measures
+# (incomplete) and old (a record without these members).
 [[ -t 0 ]] || { echo "run-file-net: refusing: needs an interactive terminal for sudo (use ssh -t)" >&2; exit 2; }
 configuration=I1
 while [[ $# -gt 0 ]]; do
@@ -77,6 +85,10 @@ case "$rule" in
   broken) echo '{"schema": ' >"$run_dir/capacity-step.json"; exit 0 ;;
   rate) change='.requested_rate_per_second = 777' ;;
   seconds) change='.requested_seconds += 1' ;;
+  control) change='.control.complete = false' ;;
+  latency) change='.delivery.latency.complete = false' ;;
+  measures) change='.measure_faults = ["window: missing drain_end"]' ;;
+  old) change='del(.control, .measure_faults, .delivery.latency)' ;;
   ring) change='.ring_bytes = 262144' ;;
   config) change='.configuration = (if .configuration == "I1" then "I2" else "I1" end)' ;;
   *) change=. ;;
@@ -233,6 +245,15 @@ drive "1 class
 2 nocounts" "" "${short[@]}"
 expect_eq "class and missing counts are named, not pacing" "$(get '[.rows[] | select(.result == "invalid") | .invalid_reasons | join("+")] | @csv')" '"class_invalid","pacing_unknown"'
 expect_eq "each is repeated once" "$(get '[.rows[] | .round] | @csv')" '"1","1","extra","extra"'
+named() { get '[.rows[] | select(.result == "invalid") | .invalid_reasons | join("+")] | @csv'; }
+drive "1 control
+2 latency" "" "${short[@]}"
+expect_eq "a slow control and missing delivery times are named" "$(named)" '"control_incomplete","latency_incomplete"'
+expect_eq "a slow control does not stop the series" "$rc:$(get .status)" 0:complete
+drive "1 measures
+2 old" "" "${short[@]}"
+expect_eq "missing measures are named; a record without the members is incomplete" "$(named)" \
+  '"measures_incomplete","latency_incomplete+control_incomplete+measures_incomplete"'
 for what in rate seconds ring config; do
   drive "2 $what" "" "${short[@]}"
   expect_eq "a record of another $what: invalid, named" \

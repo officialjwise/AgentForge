@@ -7,6 +7,10 @@
 #   class_invalid    the record does not classify as loss_free or lossy
 #   pacing           the generator did not offer the requested load (met is false)
 #   pacing_unknown   the record lacks the counts pacing needs: a fault of the record, not of the load
+#   latency_incomplete, control_incomplete, measures_incomplete
+#                    the step's own judgement of its delivery times (I2), of W-control and of its other
+#                    measures (capacity-measures.py): .delivery.latency.incomplete, .control.incomplete
+#                    and .measure_faults say what is missing. A record without them is incomplete
 # Only repetitions whose single reason is "pacing" can make a cell generator-limited. The driver adds
 # clock_guard, step_failed for a step that failed, and record_unreadable for one that left no record.
 [ (if [$step.requested_rate_per_second, $step.configuration, $step.requested_seconds, $step.ring_bytes]
@@ -15,4 +19,8 @@
   (if ($classification.class == "loss_free" or $classification.class == "lossy") then empty
    else "class_invalid" end),
   (if $pacing.met == true then empty elif $pacing.met == false then "pacing"
-   else "pacing_unknown" end) ]
+   else "pacing_unknown" end),
+  (if $asked.configuration != "I2" or $step.delivery.latency.complete? == true then empty
+   else "latency_incomplete" end),
+  (if $step.control.complete? == true then empty else "control_incomplete" end),
+  (if $step.measure_faults == [] then empty else "measures_incomplete" end) ]
