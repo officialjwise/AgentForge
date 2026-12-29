@@ -25,8 +25,16 @@ gtest_discover_tests(
 # Synthetic workload of the Phase 1C lab run and owner demonstration: exact file system calls in
 # one synthetic directory and loopback TCP connections. It needs no libbpf and no privilege.
 add_executable(af_lab_workload tools/af_lab_workload.cpp)
+# Header only from tools/ (control_pacing.hpp). It links no library of the sensor: every shared library
+# it loaded would be one more file open of the observed workload.
+target_include_directories(af_lab_workload PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../tools")
 target_link_libraries(af_lab_workload PRIVATE nlohmann_json::nlohmann_json Threads::Threads agentforge::warnings
                                               agentforge::sanitizers)
+agentforge_add_ledger_test(
+  NAME sensor_lab_workload_test
+  SCENARIOS 1 2 3 4 5
+  LABELS linux
+  COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/lab-workload.test.sh" "$<TARGET_FILE:af_lab_workload>")
 
 # The program W-exec spawns (1D-P, P-k): static, so that it opens no library. No sanitizers, which
 # cannot be linked statically.
