@@ -305,7 +305,7 @@ SELECT count(*) FROM control.vault_case_answers
  WHERE tenant_id='<TENANT>' AND vault_id='<VAULT>' AND result='confirmed';
 ```
 
-With 0 the vault has never confirmed anything for the organization, so it has lost nothing. Enroll a source for it, on a developer's machine with `pnpm evidence:vault add <organization> <source>`, and then let the case go on. With any other number the vault has lost something: go by the table.
+With 0 the vault has never confirmed anything for the organization, so this answer does not show a loss. If the organization was added before, look at `pnpm evidence:vault status` first. Otherwise enroll a source for it, on a developer's machine with `pnpm evidence:vault add <organization> <source>`, and then let the case go on. With any other number the vault has lost something: go by the table.
 
 When the cause is clear and one side was put right, the administrator of the database lets the case go on. The relay then sends every revision again, beginning with the first. The vault confirms those that it has, and refuses again whatever contradicts it, so this cannot overwrite anything there:
 
