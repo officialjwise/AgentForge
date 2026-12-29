@@ -77,6 +77,20 @@ The rule of methodology 7.1 fixes the low point at 1,000 events/s and the high p
 3. Loss: a point whose five repetitions disagree is reported as lossy with its split; no rule changes from it.
 4. Pacing: an invalid repetition is repeated at the end of the series, at most twice per point and configuration; a point and configuration with three invalid repetitions is reported as generator-limited only when their invalid reasons are pacing; any other reason (for example a missing stop record) is reported as that reason.
 
+**Reasons for an invalid repetition (revision 6).** Loss is a result and never a reason. A repetition is invalid, and is repeated under rule 4, for one or more of these reasons:
+
+| Reason | Meaning |
+| --- | --- |
+| `pacing` | The load was offered, but not within 1,000 ppm. Only this reason can make a point and configuration generator-limited |
+| `pacing_unknown` | The record lacks the counts that pacing needs |
+| `class_invalid` | The record classifies neither as loss-free nor as lossy |
+| `latency_incomplete` | I2: a delivery time is missing or does not add up |
+| `control_incomplete` | W-control did less than 95% of its planned operations, or did not run from before the load until after it |
+| `measures_incomplete` | The window, a CPU reading, the queue policy, the signs of a fresh receiver or a loss line is missing or wrong |
+| `record_mismatch` | The record is not of the rate, configuration, length or ring that was asked for |
+
+Three more stop the series: `clock_guard` (the clock and pause guard failed or gave no answer), `step_failed` (the harness failed the repetition) and `record_unreadable` (the harness passed, but left no readable record).
+
 **Methods, fixed before the rehearsal (revision 6).** Percentiles: nearest rank. CV: the sample standard deviation (n − 1) over the mean. Relative spread: (largest − smallest) / median over the counted repetitions. Counted repetitions: valid and not `host_limited`.
 
 **When a repetition is `host_limited` (revision 6).** A program applies these limits to the samples, which are taken every 10 s on the Mac and in the guest. The window runs from the first CPU reading to the later of the end of the drain and the last CPU reading. One of these is enough:
@@ -144,10 +158,10 @@ VBoxManage startvm agentforge-lab --type headless
 | B6 | Clock guard snapshot, before | Exit 0 |
 | B7 | Mac: `sysctl kern.memorystatus_vm_pressure_level` = 1 for 60 s; `pmset -g batt` on AC; no Docker or browser process | All hold |
 
-**C. Daniel: the series.** Since revision 6 one start script checks every condition of B, waits until the memory level has been 1 for 60 s, says when to type the password, and starts the driver. The command below is what the driver itself needs (interactive, `ssh -t agentforge-lab`, in the checkout of the pilot's commit). The driver of prerequisite 4 runs the 30 repetitions in section 3's order; for each, it calls `run-file-net.sh --mode file-net-capacity --rate <point> --seconds 60 --ring-bytes 4194304 --format json [--delivery]`, which prints every privileged command (`setpriv` with `CAP_BPF` and `CAP_PERFMON` only, and the `bpftool` checks) before sudo prompts. Daniel types the password at sudo's own prompt; it is never read, stored or logged. The driver exists and its rules pass their portable test; the driver itself has not run on Linux. The command, with the pilot's exact commit and its Release build (prerequisite 5):
+**C. Daniel: the series.** Since revision 6 one start script on the Mac, `python3 native/forge-sensor/tests/lab/pilot-start.py pilot` (`rehearsal` for the rehearsal, `check` to test the conditions only), run from a clean checkout of the pilot's commit, checks every condition of B, waits until the memory level has been 1 for 60 s, says when to type the password, and starts the driver. The command below is what the driver itself needs (interactive, `ssh -t agentforge-lab`, in the checkout of the pilot's commit). The driver of prerequisite 4 runs the 30 repetitions in section 3's order; for each, it calls `run-file-net.sh --mode file-net-capacity --rate <point> --seconds 60 --ring-bytes 4194304 --format json [--delivery]`, which prints every privileged command (`setpriv` with `CAP_BPF` and `CAP_PERFMON` only, and the `bpftool` checks) before sudo prompts. Daniel types the password at sudo's own prompt; it is never read, stored or logged. The driver exists and its rules pass their portable test; the driver itself has not run on Linux. The command, with the pilot's exact commit and its Release build (prerequisite 5):
 
 ```bash
-ssh -t agentforge-lab 'cd ~/src/AgentForge-1dp-<sha12> && bash native/forge-sensor/tests/lab/run-pilot.sh --confirm-host agentforge-lab --build-dir ~/agentforge-lab-builds/1dp-<sha12>-release'
+ssh -t agentforge-lab 'cd ~/src/AgentForge-1dp-<sha12> && bash native/forge-sensor/tests/lab/run-pilot.sh --purpose pilot --confirm-host agentforge-lab --build-dir ~/agentforge-lab-builds/1dp-<sha12>-release'
 ```
 
 Its defaults are the pre-registered values (rates 1000,2500,6000; 5 rounds; 60 s; 4 MiB ring; at most 2 extras per cell; 1,000 ppm; stop below 2 GiB free). Before the series, `run-pilot.sh --plan` is run in the lab and its output compared with section 3.
