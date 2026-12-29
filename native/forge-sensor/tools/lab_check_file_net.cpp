@@ -658,9 +658,12 @@ void check_coverage(Checker& check, const Run& run, const FileNetInputs& inputs)
     check.expect(false, "capability report is JSON");
     return;
   }
+  // Contract 1.1, or 1.2 (DEC-1D-122 D3: the hook state members) from the current writer.
+  const std::string report_version = report.value("schema_version", "");
   check.expect(report.value("schema", "") == "agentforge.sensor.capability_report" &&
-                   report.value("schema_version", "") == "1.1" && report.value("start", "") == "ok",
-               "capability report is contract 1.1 and reports a successful start");
+                   (report_version == "1.1" || report_version == "1.2") &&
+                   report.value("start", "") == "ok",
+               "capability report is contract 1.1 or 1.2 and reports a successful start");
   const json coverage = run.summary.value("coverage", json());
   check.expect(coverage.is_object() && report.value("coverage", json()) == coverage,
                "the capability report and the final health state the same coverage");
@@ -717,9 +720,9 @@ void check_health(Checker& check, const FileNetInputs& inputs, bool expect_sourc
   for (const auto line : lines) {
     try {
       const json snapshot = json::parse(line);
-      // Health 1.2 (Phase 1C runs) or 1.3 (Phase 1D additions).
+      // Health 1.2 (Phase 1C runs), 1.3 (Phase 1D additions) or 1.4 (DEC-1D-122, DEC-1D-123).
       const std::string version = snapshot.value("schema_version", "");
-      all_valid = all_valid && (version == "1.2" || version == "1.3") &&
+      all_valid = all_valid && (version == "1.2" || version == "1.3" || version == "1.4") &&
                   snapshot.value("source_kind", "") == "live_kernel";
       const json groups = snapshot.value("kernel_groups", json());
       any_groups = any_groups || (groups.is_object() && groups.value("file", json()).is_object() &&

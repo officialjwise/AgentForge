@@ -618,8 +618,18 @@ jobs:
           ledger=scripts/testing/run-with-ledger.sh
           bash "$ledger" "1 2 3 4 5 6 7 8 9 10" -- bash scripts/tests/verify-ebpf-env.test.sh
           bash "$ledger" "helper-reports usage-errors" -- bash scripts/tests/probe-ebpf-features.test.sh
-          bash "$ledger" "1 2 3 4 5 6 7 8 9" -- bash native/forge-sensor/tests/lab/capacity-lib.test.sh
-          bash "$ledger" "A B C D" -- bash native/forge-sensor/tests/lab/delivery-health.test.sh
+          bash "$ledger" "1 2 3 4 5 6 7 8 9 10 11" -- bash native/forge-sensor/tests/lab/capacity-lib.test.sh
+          bash "$ledger" "1 2 3 4 5 6" -- bash native/forge-sensor/tests/lab/capacity-pilot.test.sh
+          bash "$ledger" "1 2 3 4 5 6 7" -- bash native/forge-sensor/tests/lab/capacity-driver.test.sh
+          bash "$ledger" "1 2 3 4 5 6 7 8 9" -- bash native/forge-sensor/tests/lab/capacity-health.test.sh
+          bash "$ledger" "GoodStep ControlFaults LatencyFaults CpuAndWindowFaults LossesAndQueue Reading" -- bash native/forge-sensor/tests/lab/capacity-measures.test.sh
+          bash "$ledger" "1 2 3 4" -- bash native/forge-sensor/tests/lab/capacity-step.test.sh
+          bash "$ledger" "Readings Conditions Quiet Rehearsal AfterFaults Records" -- bash native/forge-sensor/tests/lab/pilot-start.test.sh
+          bash "$ledger" "GoodPilot HostLimited Cells Acceptance Interrupted" -- bash native/forge-sensor/tests/lab/pilot-final.test.sh
+          bash "$ledger" "A B C D E" -- bash native/forge-sensor/tests/lab/delivery-health.test.sh
+          bash "$ledger" "1 2 3 4 5 6 7 8 9" -- bash native/forge-sensor/tests/lab/clock-guard.test.sh
+          bash "$ledger" "1 2 3" -- bash native/forge-sensor/tests/lab/toolchain-record.test.sh
+          bash "$ledger" "1 2 3 4 5 6 7" -- bash native/forge-sensor/tests/lab/ground-truth.test.sh
 
       # Records what this hosted runner offers. Labeled "CI runner preflight": it is not lab
       # evidence and says nothing about the AgentForge lab or live kernel behavior.

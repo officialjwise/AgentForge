@@ -5,7 +5,7 @@
 # later), jq and python3, nothing privileged, no lab. Registered twice as a CTest test:
 #
 #   delivery-health.test.sh
-#     forge_sensor_lab_delivery_health_test, public: scenarios C and D read synthetic files that
+#     forge_sensor_lab_delivery_health_test, public: scenarios C, D and E read synthetic files that
 #     synthetic-run.py generates at test time (a spool-full health stream of the shape of live
 #     run 5, and a synthetic smoke run), labeled as fixtures and never kept.
 #   delivery-health.test.sh --preserved-run5
@@ -31,6 +31,11 @@
 #   D. delivery_check: the reconciliation of a run passes (the synthetic smoke run, with no loss
 #      expected; or the preserved run 5, with the spool's loss expected); malformed inputs, and a
 #      checker that prints nothing, fail with a FAIL line.
+#   E. delivery_check with the "measured" expectation of a capacity step, on a fresh synthetic
+#      smoke run in both modes: a spool loss and a queue drop, each with its marker, pass with
+#      MEASURED lines; a gap without a marker, an open receiver range, transport loss, a spool not
+#      drained, records pending, and a stop record that disagrees with the collector fail; the
+#      same queue drop fails under "none"; delivery_expectation chooses by mode.
 #
 # Exit codes: 0 pass, 1 a check failed, 2 environment error, 77 skipped (--preserved-run5 only,
 # private evidence not configured).
@@ -81,7 +86,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/delivery-health-test.XXXXXX")"
 . "$here/../../../../scripts/testing/scenario-ledger.sh"
 # shellcheck disable=SC2016 # expanded at exit, when the ledger runs it
 ledger_on_exit 'rm -rf -- "$work"'
-ledger_init delivery-health.test.sh A B C D
+ledger_init delivery-health.test.sh A B C D E
 passed=0
 failed=0
 
@@ -407,6 +412,76 @@ if [[ $mode == private ]]; then
 fi
 
 ledger_end D
+
+ledger_begin E
+# --- E. Capacity steps: a counted and marked loss is a result, not a failure ---------------------
+# (correction of 2026-12-25, before any pilot repetition). Built from a fresh synthetic smoke run
+# (17 events, 4 lifecycle records, last sequence 21) in both modes.
+expect_eq "E: capacity mode measures loss" measured "$(delivery_expectation file-net-capacity)"
+expect_eq "E: file-net mode expects none" none "$(delivery_expectation file-net)"
+expect_eq "E: timing mode expects none" none "$(delivery_expectation file-net-timing)"
+expect_eq "E: no mode expects none" none "$(delivery_expectation)"
+cap="$work/capacity-smoke"
+if python3 -I "$here/synthetic-run.py" smoke "$cap" && [[ -s "$cap/summary.json" ]]; then
+  delivery_dir="$work/e"
+  mkdir -p "$delivery_dir"
+  cap_facts="$(delivery_facts "$cap/summary.json")"
+  # measured_case NAME EXPECT STATUS FACTS_FILTER EXPORT_FILTER STOP_LOSS_FILTER [line that must appear]
+  measured_case() {
+    local name=$1 expect=$2 want=$3 facts out status=0
+    facts="$(jq -c "$4" <<<"$cap_facts")"
+    jq "$5" "$cap/delivery/export-report.json" >"$delivery_dir/export-report.json"
+    jq -c "if .lifecycle_type == \"sensor_stop\" then .loss |= ($6) else . end" \
+      "$cap/lifecycle.ndjson" >"$work/e-lifecycle.ndjson"
+    out="$(delivery_check "$facts" "$work/e-lifecycle.ndjson" 1 "$expect")" || status=$?
+    expect_eq "E: $name, status" "$want" "$status"
+    if [[ -n "${7-}" ]]; then
+      if grep -qF -- "$7" <<<"$out"; then pass; else fail "E: $name: no line with '$7' in: $out"; fi
+    fi
+  }
+  spool3='.spool_loss = "3"'
+  marked3='.streams[0].events = 14 | .streams[0].loss_marked_sequences = 3'
+  measured_case "no loss" measured 0 . . . "PASS no loss was marked in the stream"
+  cp "$cap/delivery/export-report.json" "$delivery_dir/export-report.json"
+  out="$(delivery_check "$cap_facts" "$cap/lifecycle.ndjson" 1 measured)" || true
+  expect_eq "E: no loss prints no MEASURED line" 0 "$(grep -c '^MEASURED' <<<"$out" || true)"
+  expect_eq "E: no loss prints only PASS lines" "$(grep -c . <<<"$out")" "$(grep -c '^PASS' <<<"$out")"
+  measured_case "spool loss with its marker" measured 0 "$spool3" "$marked3" '.spool = "3"' \
+    "MEASURED the collector reports a spool loss: 3"
+  measured_case "spool loss, marked in the stream" measured 0 "$spool3" "$marked3" '.spool = "3"' \
+    "MEASURED loss marked in the stream: [3]"
+  measured_case "spool loss, in the stop record" measured 0 "$spool3" "$marked3" '.spool = "3"' \
+    'MEASURED the stop record reports loss: {"spool":"3"}'
+  measured_case "queue drop with its marker" measured 0 . \
+    '.streams[0].events = 15 | .streams[0].loss_marked_sequences = 2' '.pipeline = "2"' \
+    'MEASURED the stop record reports loss: {"pipeline":"2"}'
+  measured_case "queue drop with its marker, outside a capacity step" none 1 . \
+    '.streams[0].events = 15 | .streams[0].loss_marked_sequences = 2' '.pipeline = "2"' \
+    "FAIL no loss was marked in the stream"
+  measured_case "a gap without a marker" measured 1 . '.streams[0].events = 15' . \
+    "FAIL every sequence number is accounted for once"
+  measured_case "a receiver range open" measured 1 . \
+    '.stream_state.streams[0].ranges = [{"first":"19","last":"21"}]' . \
+    "FAIL the receiver holds the stream contiguous"
+  measured_case "transport loss" measured 1 '.transport_loss = "1"' . '.transport = "1"' \
+    "FAIL the collector reports no transport loss"
+  measured_case "transport loss in the stop record only" measured 1 . . '.transport = "1"' \
+    "FAIL the stop record reports the collector's spool loss"
+  measured_case "spool not drained" measured 1 '.drained = false' . . \
+    "FAIL the collector drained its spool"
+  measured_case "records pending in the sender" measured 1 '.sender.pending_records = 1' . . \
+    "FAIL the collector drained its spool"
+  measured_case "stop record's spool loss differs from the collector's" measured 1 "$spool3" "$marked3" \
+    '.spool = "2"' "FAIL the stop record reports the collector's spool loss"
+  measured_case "spool loss not a decimal string" measured 1 '.spool_loss = "3x"' . . \
+    "FAIL the collector reports no transport loss"
+  measured_case "stop record without its loss member" measured 1 . . 'null' \
+    "FAIL the stop record reports the collector's spool loss"
+else
+  fail "E: synthetic-run.py could not generate the smoke run"
+fi
+
+ledger_end E
 
 printf 'delivery-health tests: %d passed, %d failed\n' "$passed" "$failed"
 [[ "$failed" -eq 0 ]]

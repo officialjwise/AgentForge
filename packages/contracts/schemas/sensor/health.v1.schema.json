@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agentforge:contracts:sensor:health:v1",
-  "title": "AgentForge sensor health snapshot, contract v1.3 (draft)",
-  "description": "State and per-stage counters of one ForgeSensor pipeline, reported at start, on an interval, on stop and on failure. Defined in Phase 1A. Counters cover the current run (start to stop) and only grow within it; a null value means unknown. Health reports describe the collector, never the monitored workload, and carry no event payloads. Version 1.1 (Phase 1B) adds kernel_counters: optional in the schema so that 1.0 records stay valid; a 1.1 writer always sends it, null for sources without a kernel part. Version 1.2 (Phase 1C) adds kernel_groups and coverage (null when not applicable), counters.normalizer.dropped_by_policy and the invalid_field_value key of rejected_by_code; all optional in the schema so that 1.0 and 1.1 records stay valid, and always sent by a 1.2 writer. Version 1.3 (Phase 1D) adds attach_attempted, loss (per stage), spool and delivery (null without a transport), extended_degraded_reasons, binary_digest, kernel_release, architecture, profile and counters.lifecycle; all optional in the schema so that older records stay valid, and always sent by a 1.3 writer. A starting record with attach_attempted false lists hooks that are not attempted yet without reading as degraded (DEC-1C-04).",
+  "title": "AgentForge sensor health snapshot, contract v1.4 (draft)",
+  "description": "State and per-stage counters of one ForgeSensor pipeline, reported at start, on an interval, on stop and on failure. Defined in Phase 1A. Counters cover the current run (start to stop) and only grow within it; a null value means unknown. Health reports describe the collector, never the monitored workload, and carry no event payloads. Version 1.1 (Phase 1B) adds kernel_counters: optional in the schema so that 1.0 records stay valid; a 1.1 writer always sends it, null for sources without a kernel part. Version 1.2 (Phase 1C) adds kernel_groups and coverage (null when not applicable), counters.normalizer.dropped_by_policy and the invalid_field_value key of rejected_by_code; all optional in the schema so that 1.0 and 1.1 records stay valid, and always sent by a 1.2 writer. Version 1.3 (Phase 1D) adds attach_attempted, loss (per stage), spool and delivery (null without a transport), extended_degraded_reasons, binary_digest, kernel_release, architecture, profile and counters.lifecycle; all optional in the schema so that older records stay valid, and always sent by a 1.3 writer. A starting record with attach_attempted false lists hooks that are not attempted yet without reading as degraded (DEC-1C-04). Version 1.4 (DEC-1D-122, DEC-1D-123) adds the hook fields attachment_result, current_state, monitoring_active and detach_reason, delivery.drain_outcome and spool.previous_run_unclean; all optional in the schema so that older records stay valid, and always sent by a 1.4 writer. From 1.4 the stopped record is written after the delivery drain, and a starting record whose only reason is transport_not_started stays in the state starting (D5).",
   "$comment": "Immutable once merged: a breaking change is a new file (health.v2.schema.json); each released minor is pinned in schemas/sensor/released/. 64-bit counters are canonical decimal strings. Counters reconcile as documented in native/forge-sensor/include/agentforge/sensor/health.hpp: source.received = parser.rejected + parser.accepted; parser.accepted = normalizer.filtered + normalizer.failed + normalizer.normalized (from 1.2: + normalizer.dropped_by_policy); normalizer.normalized (from 1.3: + counters.lifecycle.generated) = sequencer.sequenced + sequencer.exhausted_drops; sequencer.sequenced = queue.pushed + queue.dropped_newest + queue.block_timeouts + queue.rejected_closed; queue.pushed = queue.popped + queue.dropped_oldest + queue.cleared + queue.depth; and, once idle or stopped, queue.popped = sink.submitted = sink.accepted + sink.rejected.",
   "type": "object",
   "required": [
@@ -48,7 +48,7 @@
       "enum": ["synthetic_fixture", "mock", "live_kernel"]
     },
     "state": {
-      "description": "degraded is running with at least one degraded reason.",
+      "description": "degraded is running with at least one degraded reason. 1.4: while a sensor starts, a record whose only reason is the extended reason transport_not_started reports starting, not degraded; any other reason makes it degraded.",
       "type": "string",
       "enum": ["starting", "running", "degraded", "stopping", "stopped", "failed"]
     },
@@ -90,8 +90,28 @@
           "detail": {
             "type": "string",
             "maxLength": 1024
+          },
+          "attachment_result": {
+            "description": "1.4 (DEC-1D-122): the result of the attempt to attach the hook, the same value as status, which stays for compatibility. It is never changed by a later detach.",
+            "type": "string",
+            "enum": ["attached", "unsupported", "failed", "not_attempted"]
+          },
+          "current_state": {
+            "description": "1.4: whether the hook is attached now. active: attached and observing; detached: it was attached and has been detached since; never_attached: it was never attached.",
+            "type": "string",
+            "enum": ["active", "detached", "never_attached"]
+          },
+          "monitoring_active": {
+            "description": "1.4: true only when current_state is active, so that the hook contributes to coverage now.",
+            "type": "boolean"
+          },
+          "detach_reason": {
+            "description": "1.4: why a detached hook was detached, or null when it is not detached. required_hook_failed: a required hook failed and the source detached everything; stop: the sensor stopped; error: its group failed after it was attached.",
+            "type": ["string", "null"],
+            "enum": ["required_hook_failed", "stop", "error", null]
           }
-        }
+        },
+        "$comment": "1.4 (capability report 1.2): a writer sends the four hook state members together, and they agree: an active hook has monitoring_active true and detach_reason null; a detached one has monitoring_active false and a detach reason; a never attached one has monitoring_active false and detach_reason null. Within major version 1 the schema states this as an annotation only (docs/api/conventions.md section 4.4), so a reader checks it."
       }
     },
     "counters": {
@@ -625,6 +645,10 @@
               "type": "null"
             }
           ]
+        },
+        "previous_run_unclean": {
+          "description": "1.4 (C2, DEC-1D-123): true when the spool found, at open, the run marker of a previous run that did not close it, or could not establish that the previous run closed it; false only when the previous run is known to have closed it or there was none. Never a claim that no loss occurred.",
+          "type": "boolean"
         }
       }
     },
@@ -751,11 +775,37 @@
               ]
             }
           }
+        },
+        "drain_outcome": {
+          "description": "1.4 (D4): the outcome of the delivery drain at stop, in the stopped record only; null in every other record, and absent in older records.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": ["result", "records_pending", "batches_acknowledged"],
+              "additionalProperties": false,
+              "properties": {
+                "result": {
+                  "description": "drained: nothing was pending; timeout: the drain deadline passed with records pending; receiver_unavailable: the receiver could not be reached during the drain; not_configured: the sensor has no transport.",
+                  "type": "string",
+                  "enum": ["drained", "timeout", "receiver_unavailable", "not_configured"]
+                },
+                "records_pending": {
+                  "$ref": "#/$defs/decimal_u64"
+                },
+                "batches_acknowledged": {
+                  "$ref": "#/$defs/decimal_u64"
+                }
+              }
+            }
+          ]
         }
       }
     },
     "extended_degraded_reasons": {
-      "description": "1.3: degraded reasons of the delivery layer (spool and transport), an open set of snake_case names such as spool_full or receiver_unreachable. A reader that does not know a name treats it as degraded. The state is degraded when degraded_reasons or extended_degraded_reasons is not empty.",
+      "description": "1.3: degraded reasons of the delivery layer (spool and transport), an open set of snake_case names such as spool_full or receiver_unreachable. A reader that does not know a name treats it as degraded. The state is degraded when degraded_reasons or extended_degraded_reasons is not empty. 1.4: spool_previous_run_unclean says that the spool's previous run ended without closing it (a crash or kill), so an unknown number of events of that run may be lost without a record; it is a possible unrecorded loss of unknown extent, never an exact or lower-bound count.",
       "type": "array",
       "uniqueItems": true,
       "maxItems": 64,

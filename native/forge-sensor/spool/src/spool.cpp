@@ -29,6 +29,7 @@ constexpr std::string_view kKeyFile{"spool.key"};
 constexpr std::string_view kCounterFile{"next-segment-id"};
 constexpr std::string_view kCommitFile{"commit"};
 constexpr std::string_view kLedgerFile{"loss-ledger"};
+constexpr std::string_view kRunMarkerFile{"run-marker"};
 constexpr std::string_view kQuarantineDirectory{"quarantine"};
 constexpr std::string_view kSegmentPrefix{"segment-"};
 constexpr std::string_view kSegmentSuffix{".afs"};
@@ -46,6 +47,12 @@ constexpr std::size_t kLedgerHeaderBytes = 8 + 2 + 2 + kKeyIdBytes + 4;
 constexpr std::size_t kLedgerEntryBytes = 16 + 8 + kStreamNonceBytes + 8 + 8 + 4 + 4 + 8;
 constexpr std::size_t kMaxLedgerEntries = 256;
 constexpr std::chrono::seconds kLedgerInterval{1};
+// C2 run marker: magic, version, key ID, state, then the SHA-256 trailer.
+constexpr std::array<std::uint8_t, 8> kRunMarkerMagic{'A', 'F', 'S', 'P', 'R', 'U', 'N', 0};
+constexpr std::string_view kRunMarkerLabel{"agentforge.sensor.spool.run-marker.v1"};
+constexpr std::size_t kRunMarkerBytes = 8 + 2 + 2 + kKeyIdBytes + 1 + 32;
+constexpr std::uint8_t kRunOpen = 1;
+constexpr std::uint8_t kRunClosed = 2;
 constexpr std::uint8_t kCommitSettled = 1;
 constexpr std::uint8_t kCommitQuarantined = 2;
 constexpr std::size_t kCommitExtraBytes = 13;
@@ -55,6 +62,18 @@ constexpr std::uint32_t kMaxQuarantineNameAttempts = 1000;
 constexpr std::uint64_t kMaxSegmentFileBytes = std::uint64_t{256} * 1024 * 1024;
 constexpr std::uint64_t kMaxConfiguredSegmentBytes = std::uint64_t{64} * 1024 * 1024;
 constexpr std::uint32_t kNoMorePermissions = 077;
+
+// C2: whether a name in the state directory is one of the spool's own files (FORMAT.md "State
+// directory"), a temporary file of one included.
+bool is_spool_file(const std::string& name) {
+  std::string_view base{name};
+  if (base.ends_with(kTemporarySuffix)) {
+    base.remove_suffix(kTemporarySuffix.size());
+  }
+  return base == kKeyFile || base == kCounterFile || base == kCommitFile || base == kLedgerFile ||
+         base == kRunMarkerFile || base == kQuarantineDirectory ||
+         (base.starts_with(kSegmentPrefix) && base.ends_with(kSegmentSuffix));
+}
 
 std::optional<std::array<std::uint8_t, 32>> labelled_sha256(std::string_view label,
                                                             std::span<const std::uint8_t> data) {
@@ -622,6 +641,8 @@ Result<void> Spool::persist_commit_state() {
     }
   }
   if (extras.size() > kMaxCommitExtras) {
+    const std::lock_guard lock(state_mutex_);
+    ++usage_.commit_state_write_failures;
     return Result<void>::failure(
         Error{ErrorCode::capacity_exceeded, "too many out-of-order acknowledgments"});
   }
@@ -644,11 +665,19 @@ Result<void> Spool::persist_commit_state() {
     return Result<void>::failure(Error{ErrorCode::internal_error, "commit checksum failed"});
   }
   if (auto written = write_atomically(std::string(kCommitFile), *bytes); !written) {
+    const std::lock_guard lock(state_mutex_);
+    ++usage_.commit_state_write_failures;
     return written;
   }
   // Only a durable pointer is a base for the next one.
   const std::lock_guard lock(state_mutex_);
   settled_through_ = pointer;
+  ++usage_.commit_state_writes;
+  usage_.commit_state_bytes_written += bytes->size();
+  usage_.commit_state_last_bytes = bytes->size();
+  usage_.commit_state_out_of_order = extras.size();
+  usage_.commit_state_out_of_order_max =
+      std::max<std::uint64_t>(usage_.commit_state_out_of_order_max, extras.size());
   return Result<void>::success();
 }
 
@@ -686,6 +715,16 @@ Result<void> Spool::recover() {
       !private_directory) {
     return private_directory;
   }
+  // C2: a directory that held any of the spool's own files before this open belonged to an
+  // earlier run. Other components may keep files there (the stream epoch store does).
+  bool store_existed = false;
+  {
+    auto before = file_system_.list(options_.directory);
+    if (!before) {
+      return Result<void>::failure(before.error());
+    }
+    store_existed = std::any_of(before.value().begin(), before.value().end(), is_spool_file);
+  }
   if (auto loaded = load_key_and_counter(); !loaded) {
     return loaded;
   }
@@ -694,8 +733,11 @@ Result<void> Spool::recover() {
     return Result<void>::failure(names.error());
   }
   std::map<std::uint32_t, std::string> segment_names;
+  bool interrupted_marker = false;
   for (const auto& name : names.value()) {
     if (name.ends_with(kTemporarySuffix)) {
+      interrupted_marker =
+          interrupted_marker || name == std::string(kRunMarkerFile) + std::string(kTemporarySuffix);
       // Left by an atomic write that a crash interrupted; the target file is intact.
       if (auto removed = file_system_.remove(path_of(name)); !removed) {
         return removed;
@@ -720,6 +762,10 @@ Result<void> Spool::recover() {
   if (auto loaded = load_ledger(); !loaded) {
     return loaded;
   }
+  // C2: before anything is appended (the ledger replay below appends).
+  if (auto begun = begin_run(store_existed, interrupted_marker); !begun) {
+    return begun;
+  }
   if (auto counted = persist_counter(next_segment_id_); !counted) {
     return counted;
   }
@@ -729,6 +775,93 @@ Result<void> Spool::recover() {
   // P-1: loss an earlier run could not mark is written out as soon as there is room.
   static_cast<void>(replay_ledger());
   return Result<void>::success();
+}
+
+Result<void> Spool::begin_run(bool store_existed, bool interrupted_write) {
+  // The previous run's end, then this run's marker. A spool that cannot record that it is open
+  // does not open: a crash of this run could not be told from a clean end afterwards. One
+  // immediate retry for a transient fault.
+  if (auto read = read_previous_run(store_existed, interrupted_write); !read) {
+    return read;
+  }
+  if (auto marked = persist_run_marker(kRunOpen); marked) {
+    return marked;
+  }
+  auto retried = persist_run_marker(kRunOpen);
+  if (!retried) {
+    return Result<void>::failure(
+        Error{retried.error().code,
+              "cannot write the spool's run marker, so a crash of this run could not be "
+              "detected later; refusing to open: " +
+                  retried.error().message});
+  }
+  return retried;
+}
+
+Result<void> Spool::read_previous_run(bool store_existed, bool interrupted_write) {
+  const auto found = [this](PreviousRun finding) {
+    usage_.previous_run = finding;
+    usage_.previous_run_unclean = finding != PreviousRun::none && finding != PreviousRun::closed;
+    return Result<void>::success();
+  };
+  const std::string path = path_of(std::string(kRunMarkerFile));
+  auto status = file_system_.status(path);
+  if (!status) {
+    return found(PreviousRun::unreadable);
+  }
+  if (!status.value().exists) {
+    if (interrupted_write) {
+      return found(PreviousRun::interrupted);
+    }
+    return found(store_existed ? PreviousRun::absent : PreviousRun::none);
+  }
+  auto bytes = file_system_.read_file(path, kRunMarkerBytes);
+  if (!bytes) {
+    return found(bytes.error().code == ErrorCode::capacity_exceeded ? PreviousRun::invalid
+                                                                    : PreviousRun::unreadable);
+  }
+  const auto content = checked_content(kRunMarkerLabel, bytes.value());
+  if (!content) {
+    return found(PreviousRun::invalid);
+  }
+  ByteReader reader(*content);
+  const auto magic = reader.array<kRunMarkerMagic.size()>();
+  const auto major = reader.u16();
+  static_cast<void>(reader.u16());
+  const auto key_id = reader.array<kKeyIdBytes>();
+  const auto state = reader.u8();
+  if (!reader.ok() || magic != kRunMarkerMagic) {
+    return found(PreviousRun::invalid);
+  }
+  if (major > kStateFileMajor) {
+    return Result<void>::failure(
+        Error{ErrorCode::not_supported, "the run marker was written by a newer major format"});
+  }
+  if (major != kStateFileMajor || key_id != key_id_ || reader.remaining() != 0) {
+    return found(PreviousRun::invalid);
+  }
+  if (state == kRunOpen) {
+    return found(PreviousRun::open);
+  }
+  if (state != kRunClosed) {
+    return found(PreviousRun::invalid);
+  }
+  // A cut-short write of the marker also leaves the previous run's end in doubt.
+  return found(interrupted_write ? PreviousRun::interrupted : PreviousRun::closed);
+}
+
+Result<void> Spool::persist_run_marker(std::uint8_t state) {
+  ByteWriter out;
+  out.raw(kRunMarkerMagic);
+  out.u16(kStateFileMajor);
+  out.u16(kStateFileMinor);
+  out.raw(key_id_);
+  out.u8(state);
+  const auto bytes = with_checksum(kRunMarkerLabel, std::move(out).take());
+  if (!bytes) {
+    return Result<void>::failure(Error{ErrorCode::internal_error, "run marker checksum failed"});
+  }
+  return write_atomically(std::string(kRunMarkerFile), *bytes);
 }
 
 Result<void> Spool::trim() {
@@ -995,7 +1128,12 @@ Result<std::uint32_t> Spool::close_episode() {
   // The file may still hold the episode's range as pending: rewrite it without (the marker now
   // records it) or with it as a closed entry.
   if (ledger_changed || ledger_holds_pending_ || ledger_dirty_) {
-    persist_ledger(false);
+    // When no marker recorded the range, the ledger is now its only record.
+    if (ledger_changed) {
+      persist_ledger_retrying(false);
+    } else {
+      persist_ledger(false);
+    }
   }
   if (failure) {
     return Result<std::uint32_t>::failure(*failure);
@@ -1066,6 +1204,13 @@ Result<void> Spool::load_ledger() {
   ledger_ = std::move(entries);
   note_ledger_size();
   return Result<void>::success();
+}
+
+void Spool::persist_ledger_retrying(bool with_pending) {
+  persist_ledger(with_pending);
+  if (ledger_dirty_) {
+    persist_ledger(with_pending);
+  }
 }
 
 void Spool::persist_ledger(bool with_pending) {
@@ -1299,10 +1444,12 @@ Result<AppendResult> Spool::drop(const BatchInput& batch) {
       kMaxCount, std::uint64_t{episode_.pending_events} + batch.event_count));
   episode_.last_sequence = batch.last_sequence;
   // P-1: the unmarked range is written to the ledger at most once per interval, so a crash loses
-  // only the drops since the last write (still visible at the receiver as a gap).
+  // the drops since the last write. They leave a gap at the receiver only if later batches of the
+  // same stream are delivered; after a crash the stream ends and they leave no trace (L12). A
+  // failed write is retried once at once (C1).
   const auto now = std::chrono::steady_clock::now();
   if (!last_ledger_write_ || now - *last_ledger_write_ >= kLedgerInterval) {
-    persist_ledger(true);
+    persist_ledger_retrying(true);
   }
   return Result<AppendResult>::success(result);
 }
@@ -1450,16 +1597,28 @@ Result<void> Spool::close() {
     return flushed;
   }
   closed_ = true;
+  Result<void> result = std::move(flushed);
   if (active_) {
     auto closed = active_->file->close();
     active_.reset();
     const std::lock_guard lock(state_mutex_);
     active_segment_id_.reset();
-    if (flushed && !closed) {
-      return closed;
+    if (result && !closed) {
+      result = std::move(closed);
     }
   }
-  return flushed;
+  // C2: the marker says closed only when this run left nothing behind without a durable record:
+  // the flush and the segment close succeeded and no loss range is held in memory alone. Otherwise
+  // it stays open and the next open reports the run as unclean. A failed write leaves it open too
+  // (or, after a rename that was not made durable, possibly open): never a false clean end.
+  if (result && !ledger_dirty_) {
+    if (auto marked = persist_run_marker(kRunClosed); !marked) {
+      const std::lock_guard lock(state_mutex_);
+      ++usage_.run_marker_write_failures;
+      return marked;
+    }
+  }
+  return result;
 }
 
 SpoolUsage Spool::usage() const {

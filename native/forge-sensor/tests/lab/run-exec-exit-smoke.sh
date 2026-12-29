@@ -539,11 +539,17 @@ else
     --health "$run_dir/health.ndjson" --expect "$expect" --forbid "$marker"
     --scan "$loader_log" --scan "$run_dir/capability-report.json"
   )
+  # DC-VAL-004 (2026-12-21): every mode that produces events passes the workload ID, with or
+  # without delivery, so the check verifies the workload object (identifier, resolution method,
+  # attribution method, confidence, class) on every event. Runs before this change were judged
+  # without it when they ran without delivery; their results stay as recorded, and their check
+  # counts are not comparable with later runs without a note.
   if [[ "$mode" != "attach-required" ]]; then
-    check_args+=(--manifest "$manifest" --control-manifest "$control_manifest")
+    check_args+=(--manifest "$manifest" --control-manifest "$control_manifest"
+      --workload-id "$workload_id")
   fi
   if [[ $delivery -eq 1 ]]; then
-    check_args+=(--lifecycle "$run_dir/lifecycle.ndjson" --workload-id "$workload_id"
+    check_args+=(--lifecycle "$run_dir/lifecycle.ndjson"
       --export-report "$run_dir/export-report.json")
     [[ $spool_full -eq 1 ]] && check_args+=(--expect-loss spool)
     for file in "$delivery_dir"/r*.out "$delivery_dir"/r*.err "$delivery_dir"/r*-summary.json; do

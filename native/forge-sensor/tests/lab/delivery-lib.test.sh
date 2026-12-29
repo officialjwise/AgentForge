@@ -381,7 +381,14 @@ jq -c '.schema_version = "1.2" | .delivery.stream.stream_epoch = "3"
        | .delivery.stream.last_sequence = "42" | .delivery.spool_loss = "0"
        | .delivery.transport_loss = "0"' "$work/loader-summary-1.1.json" \
   >"$work/loader-summary-1.2.json"
-for form in 1.1 1.2; do
+# 1.3 (I-3) only adds delivery.spool, the commit-state counters: read like 1.2.
+jq -c '.schema_version = "1.3" | .delivery.spool = {"commit_state_writes": "5"}' \
+  "$work/loader-summary-1.2.json" >"$work/loader-summary-1.3.json"
+# 1.4 (1D-P) adds window, queue and delivery.latency_log: read like 1.3.
+jq -c '.schema_version = "1.4" | .queue = {"capacity": 4096, "policy": "drop_newest"}
+       | .delivery.latency_log = {"samples": 5, "not_kept": 0, "lifecycle_numbers_not_kept": 0}' \
+  "$work/loader-summary-1.3.json" >"$work/loader-summary-1.4.json"
+for form in 1.1 1.2 1.3 1.4; do
   jq -e --arg form "$form" '.summary == "agentforge.sensor.lab_smoke_summary \($form)"
          and .collector_id == "lab-forge-sensor" and .stream_epoch == "3"
          and .stream_nonce == "0123456789abcdef0123456789abcdef" and .last_sequence == "42"
@@ -402,7 +409,8 @@ d_refused "$work/loader-summary-1.2.json" '.delivery.spool_loss = 0' .spool_loss
 d_refused "$work/loader-summary-1.2.json" '.delivery.stream.last_sequence = "042"' .last_sequence
 d_refused "$work/loader-summary-1.2.json" '.delivery.stream.stream_epoch = "18446744073709551616"' \
   .stream_epoch
-d_refused "$work/loader-summary-1.2.json" '.schema_version = "1.3"' .stream_epoch
+d_refused "$work/loader-summary-1.2.json" '.schema_version = "1.5"' .stream_epoch
+d_refused "$work/loader-summary-1.3.json" '.delivery.spool_loss = 0' .spool_loss
 d_refused "$work/loader-summary-1.2.json" 'del(.schema_version)' .last_sequence
 d_refused "$work/loader-summary-1.1.json" '.delivery.stream.stream_epoch = 3.5' .stream_epoch
 d_refused "$work/loader-summary-1.1.json" '.delivery.stream.stream_epoch = -1' .stream_epoch

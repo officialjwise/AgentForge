@@ -47,6 +47,8 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+#include "control_pacing.hpp"
+
 namespace {
 
 using json = nlohmann::ordered_json;
@@ -66,6 +68,9 @@ constexpr std::uint32_t kMaxBurst = 100000;
 /// Paced open rate (DC-SEN-023 capacity steps): opens per second and duration bounds.
 constexpr std::uint32_t kMaxRate = 1000000;
 constexpr std::uint32_t kMaxRateSeconds = 60;
+/// The control of a capacity step (--control-opens): pairs per second, and its longest run.
+constexpr std::uint32_t kMaxControlRate = 1000;
+constexpr std::chrono::seconds kMaxControlRun{600};
 
 struct Arguments {
   std::string root;
@@ -75,6 +80,9 @@ struct Arguments {
   std::uint32_t time_opens{0};
   std::uint32_t rate_opens{0};
   std::uint32_t rate_seconds{0};
+  std::uint32_t control_opens{0};
+  std::string started_file;
+  std::string stop_file;
   std::string name_marker{"name-marker"};
   std::string content_marker{"content-marker"};
   std::string payload_marker{"payload-marker"};
@@ -87,11 +95,16 @@ void usage(std::ostream& out) {
          "                       [--payload-marker <text>] [--argv-marker <text>]\n"
          "       af_lab_workload --root <absolute dir> --time-opens <n>\n"
          "       af_lab_workload --root <absolute dir> --rate-opens <per second> --seconds <n>\n"
+         "       af_lab_workload --root <absolute dir> --control-opens <per second>\n"
+         "                       --started-file <file> --stop-file <file>\n"
          "Synthetic lab workload: file operations under <dir> and loopback TCP connections.\n"
          "--time-opens opens and closes one file under <dir> <n> times and prints the time "
          "taken.\n"
          "--rate-opens paces open and close pairs of one file at the given rate for <n> seconds "
-         "and prints the rate achieved (capacity measurement, DC-SEN-023).\n";
+         "and prints the rate achieved (capacity measurement, DC-SEN-023).\n"
+         "--control-opens does the same slowly, outside the observed scope, until <stop-file> "
+         "exists;\nit creates <started-file> after its first pair, sleeps between pairs and never "
+         "catches up.\n";
 }
 
 bool marker_ok(std::string_view text) {
@@ -133,12 +146,14 @@ std::optional<std::uint32_t> parse_count(std::string_view name, std::string_view
 // Stores one option that takes a value. False, with a message, for an unknown option or a bad
 // value.
 bool set_option(Arguments& parsed, std::string_view name, const std::string& value) {
-  static constexpr std::array<std::pair<std::string_view, std::string Arguments::*>, 5> kText{
+  static constexpr std::array<std::pair<std::string_view, std::string Arguments::*>, 7> kText{
       {{"--root", &Arguments::root},
        {"--manifest", &Arguments::manifest},
        {"--name-marker", &Arguments::name_marker},
        {"--content-marker", &Arguments::content_marker},
-       {"--payload-marker", &Arguments::payload_marker}}};
+       {"--payload-marker", &Arguments::payload_marker},
+       {"--started-file", &Arguments::started_file},
+       {"--stop-file", &Arguments::stop_file}}};
   for (const auto& [option, member] : kText) {
     if (name == option) {
       parsed.*member = value;
@@ -170,6 +185,15 @@ bool set_option(Arguments& parsed, std::string_view name, const std::string& val
     (rate ? parsed.rate_opens : parsed.rate_seconds) = number;
     return true;
   }
+  if (name == "--control-opens") {
+    const auto rate = parse_count(name, value, 1U);
+    if (!rate.has_value() || *rate > kMaxControlRate) {
+      std::cerr << "af_lab_workload: " << name << " is 1 to " << kMaxControlRate << "\n";
+      return false;
+    }
+    parsed.control_opens = *rate;
+    return true;
+  }
   std::cerr << "af_lab_workload: unknown option " << name << "\n";
   return false;
 }
@@ -184,8 +208,14 @@ bool arguments_valid(const Arguments& parsed) {
     std::cerr << "af_lab_workload: --rate-opens and --seconds go together\n";
     return false;
   }
+  const bool control_files = !parsed.started_file.empty() && !parsed.stop_file.empty();
+  if ((parsed.control_opens != 0) != control_files ||
+      parsed.started_file.empty() != parsed.stop_file.empty()) {
+    std::cerr << "af_lab_workload: --control-opens, --started-file and --stop-file go together\n";
+    return false;
+  }
   if (!parsed.print_policy && parsed.time_opens == 0 && parsed.rate_opens == 0 &&
-      parsed.manifest.empty()) {
+      parsed.control_opens == 0 && parsed.manifest.empty()) {
     std::cerr << "af_lab_workload: --manifest is required\n";
     return false;
   }
@@ -794,6 +824,50 @@ class Workload {
   bool ok_{true};
 };
 
+/// One moment on both clocks: steady_clock is CLOCK_MONOTONIC on Linux.
+struct Moment {
+  std::chrono::steady_clock::time_point steady;
+  std::chrono::system_clock::time_point utc;
+};
+
+Moment now_moment() {
+  const auto utc = std::chrono::system_clock::now();
+  return Moment{std::chrono::steady_clock::now(), utc};
+}
+
+std::uint64_t elapsed_ns(std::chrono::steady_clock::time_point from,
+                         std::chrono::steady_clock::time_point to) {
+  return static_cast<std::uint64_t>(
+      std::chrono::duration_cast<std::chrono::nanoseconds>(to - from).count());
+}
+
+std::string padded(std::uint64_t value, std::size_t width) {
+  std::string text = std::to_string(value);
+  return text.size() < width ? std::string(width - text.size(), '0') + text : text;
+}
+
+/// RFC 3339 in UTC with nine digits. By calendar arithmetic: gmtime_r() may open the time zone
+/// file, which the sensor would report as an open of the workload.
+std::string rfc3339(std::chrono::system_clock::time_point utc) {
+  using namespace std::chrono;  // NOLINT(google-build-using-namespace): calendar types only
+  const auto day = floor<days>(utc);
+  const year_month_day date{day};
+  const hh_mm_ss time{duration_cast<nanoseconds>(utc - day)};
+  return padded(static_cast<std::uint64_t>(static_cast<int>(date.year())), 4) + "-" +
+         padded(static_cast<unsigned>(date.month()), 2) + "-" +
+         padded(static_cast<unsigned>(date.day()), 2) + "T" +
+         padded(static_cast<std::uint64_t>(time.hours().count()), 2) + ":" +
+         padded(static_cast<std::uint64_t>(time.minutes().count()), 2) + ":" +
+         padded(static_cast<std::uint64_t>(time.seconds().count()), 2) + "." +
+         padded(static_cast<std::uint64_t>(time.subseconds().count()), 9) + "Z";
+}
+
+json moment_json(const Moment& moment) {
+  const auto monotonic =
+      std::chrono::duration_cast<std::chrono::nanoseconds>(moment.steady.time_since_epoch());
+  return {{"utc", rfc3339(moment.utc)}, {"monotonic_ns", std::to_string(monotonic.count())}};
+}
+
 /// Opens (read-only) and closes one synthetic file `count` times and prints the time taken. Run
 /// with and without the sensor attached, it gives an indicative cost of the file hooks.
 int time_opens(const std::string& root, std::uint32_t count) {
@@ -806,7 +880,8 @@ int time_opens(const std::string& root, std::uint32_t count) {
   }
   ::close(created);
   std::uint32_t failed = 0;
-  const auto start = std::chrono::steady_clock::now();
+  const Moment begin = now_moment();
+  const auto start = begin.steady;
   for (std::uint32_t index = 0; index < count; ++index) {
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): open(2) is variadic
     const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
@@ -816,18 +891,85 @@ int time_opens(const std::string& root, std::uint32_t count) {
       ::close(fd);
     }
   }
+  const Moment finish = now_moment();
   const auto elapsed =
-      std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start)
-          .count();
+      std::chrono::duration_cast<std::chrono::nanoseconds>(finish.steady - start).count();
   std::cout << json{{"schema", "agentforge.sensor.lab_open_timing"},
-                    {"schema_version", "1.0"},
+                    {"schema_version", "1.1"},
                     {"opens", count},
                     {"failed", failed},
                     {"elapsed_ns", elapsed},
-                    {"ns_per_open_close", elapsed / static_cast<long long>(count)}}
+                    {"ns_per_open_close", elapsed / static_cast<long long>(count)},
+                    {"start", moment_json(begin)},
+                    {"end", moment_json(finish)}}
                    .dump()
             << "\n";
   return failed == 0 ? kExitOk : kExitUnexpected;
+}
+
+/// One control pair: 1 when the open succeeded, else 0.
+std::uint64_t control_pair(const std::string& path) {
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): open(2) is variadic
+  const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+  if (fd < 0) {
+    return 0;
+  }
+  ::close(fd);
+  return 1;
+}
+
+/// The control of a capacity step (1D-P): opens and closes one file `rate` times per second from
+/// before the measured load until after it, in a cgroup the sensor must not report. It sleeps until
+/// the next pair is due and never catches up (control_pacing.hpp), so pairs done against pairs
+/// planned show whether it really ran. Ends when `stop_file` exists, or after kMaxControlRun.
+int control_opens(const Arguments& arguments) {
+  const std::string path = arguments.root + "/control.txt";
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): open(2) is variadic
+  const int created = ::open(path.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+  if (created < 0) {
+    std::cerr << "af_lab_workload: cannot create " << path << "\n";
+    return kExitUnexpected;
+  }
+  ::close(created);
+  using agentforge::sensor::lab::control_next_due_ns;
+  using agentforge::sensor::lab::control_pairs_planned;
+  const std::uint64_t period_ns = std::uint64_t{1'000'000'000} / arguments.control_opens;
+  std::uint64_t operations = 0;
+  std::uint64_t tried = 0;
+  std::uint64_t planned = 0;
+  bool stopped = false;
+  const Moment start = now_moment();
+  while (true) {
+    const std::uint64_t due_at = elapsed_ns(start.steady, std::chrono::steady_clock::now());
+    planned = control_pairs_planned(due_at, period_ns);
+    operations += control_pair(path);
+    ++tried;
+    if (tried == 1 && !std::ofstream(arguments.started_file)) {
+      std::cerr << "af_lab_workload: cannot create the started file\n";
+      return kExitUnexpected;
+    }
+    stopped = ::access(arguments.stop_file.c_str(), F_OK) == 0;
+    const std::uint64_t now = elapsed_ns(start.steady, std::chrono::steady_clock::now());
+    if (stopped || std::chrono::nanoseconds(now) >= kMaxControlRun) {
+      break;
+    }
+    std::this_thread::sleep_until(start.steady +
+                                  std::chrono::nanoseconds(control_next_due_ns(now, period_ns)));
+  }
+  const Moment end = now_moment();
+  std::cout << json{{"schema", "agentforge.sensor.lab_control"},
+                    {"schema_version", "1.0"},
+                    {"rate_per_second", arguments.control_opens},
+                    {"planned", planned},
+                    {"operations", operations},
+                    {"failed", tried - operations},
+                    {"stopped_by_file", stopped},
+                    {"pid", ::getpid()},
+                    {"start", moment_json(start)},
+                    {"end", moment_json(end)}}
+                   .dump()
+            << "\n";
+  return stopped && operations == tried ? kExitOk : kExitUnexpected;
 }
 
 /// Opens (read-only) and closes one synthetic file at `rate` pairs per second for `seconds`
@@ -849,7 +991,8 @@ int rate_opens(const std::string& root, std::uint32_t rate, std::uint32_t second
   std::uint64_t done = 0;
   std::uint64_t failed = 0;
   std::int64_t max_lag = 0;
-  const auto start = Clock::now();
+  const Moment begin = now_moment();
+  const auto start = begin.steady;
   const auto stop_at = start + duration;
   for (auto now = start; now < stop_at && done < target_total; now = Clock::now()) {
     const auto elapsed_ns =
@@ -870,12 +1013,13 @@ int rate_opens(const std::string& root, std::uint32_t rate, std::uint32_t second
     }
     std::this_thread::sleep_for(std::chrono::microseconds(200));
   }
+  const Moment finish = now_moment();
   const auto elapsed =
-      std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
+      std::chrono::duration_cast<std::chrono::nanoseconds>(finish.steady - start).count();
   const double achieved =
       elapsed > 0 ? static_cast<double>(done) * 1e9 / static_cast<double>(elapsed) : 0.0;
   std::cout << json{{"schema", "agentforge.sensor.lab_open_rate"},
-                    {"schema_version", "1.0"},
+                    {"schema_version", "1.1"},
                     {"requested_per_second", rate},
                     {"requested_seconds", seconds},
                     {"opens", done},
@@ -884,7 +1028,9 @@ int rate_opens(const std::string& root, std::uint32_t rate, std::uint32_t second
                     {"achieved_per_second", static_cast<std::uint64_t>(achieved)},
                     {"max_backlog_opens", max_lag},
                     {"met_requested_rate",
-                     done >= target_total && achieved >= 0.95 * static_cast<double>(rate)}}
+                     done >= target_total && achieved >= 0.95 * static_cast<double>(rate)},
+                    {"start", moment_json(begin)},
+                    {"end", moment_json(finish)}}
                    .dump()
             << "\n";
   return failed == 0 ? kExitOk : kExitUnexpected;
@@ -905,6 +1051,9 @@ int run(std::span<char*> arguments) {
   }
   if (parsed->rate_opens != 0) {
     return rate_opens(parsed->root, parsed->rate_opens, parsed->rate_seconds);
+  }
+  if (parsed->control_opens != 0) {
+    return control_opens(*parsed);
   }
   Workload workload(*parsed);
   const bool ok = workload.run();

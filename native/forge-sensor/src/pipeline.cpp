@@ -129,6 +129,22 @@ std::vector<DegradedReason> degraded_reasons(const StageCounters& counters,
   return reasons;
 }
 
+// The reported state. A running sensor with any reason is degraded, except that (health 1.4,
+// DEC-1D-122 D5) a running sensor whose only reason is transport_not_started is still starting:
+// its delivery has not started yet, which is no fault.
+HealthState state_of(HealthState state, const HealthSnapshot& snapshot) {
+  if (state != HealthState::running) {
+    return state;
+  }
+  if (snapshot.degraded_reasons.empty() && snapshot.extended_degraded_reasons.size() == 1 &&
+      snapshot.extended_degraded_reasons.front() == kTransportNotStartedReason) {
+    return HealthState::starting;
+  }
+  const bool degraded =
+      !snapshot.degraded_reasons.empty() || !snapshot.extended_degraded_reasons.empty();
+  return degraded ? HealthState::degraded : HealthState::running;
+}
+
 }  // namespace
 
 PipelineOptions PipelineOptions::from_config(const SensorConfig& config) {
@@ -247,6 +263,7 @@ Result<void> SensorPipeline::start() {
     drain_deadline_.reset();
     sealed_ = false;
     stop_drain_timed_out_ = false;
+    drain_outcome_.reset();
     seal_requested_.store(false);
     run_started_monotonic_ns_ = parts_.clock.monotonic_ns();
     health_state_ = HealthState::starting;
@@ -278,8 +295,14 @@ Result<void> SensorPipeline::start() {
   try {
     stop_producer_.store(false);
     stop_consumer_.store(false);
-    consumer_ = std::thread([this] { consume(); });
-    producer_ = std::thread([this] { produce(); });
+    consumer_ = std::thread([this] {
+      announce_thread(options_.on_thread_start, kConsumerThreadRole);
+      consume();
+    });
+    producer_ = std::thread([this] {
+      announce_thread(options_.on_thread_start, kProducerThreadRole);
+      produce();
+    });
   } catch (const std::exception& error) {
     // Thread creation failed: stop whatever started and report the failure.
     stop();
@@ -700,6 +723,13 @@ void SensorPipeline::stop() noexcept {
     if (!flushed.has_value()) {
       counters_->sink_failed_flushes.fetch_add(1, kRelaxed);
     }
+    // Health 1.4 (D4): the delivery drains before the stopped record, which then describes the
+    // run after the drain. Outside the mutex: the drain waits on the delivery's own threads.
+    if (options_.stop_drain) {
+      std::optional<DrainOutcome> outcome = options_.stop_drain();
+      const std::lock_guard lock(mutex_);
+      drain_outcome_ = outcome;
+    }
   } catch (...) {
     // join() can only throw for an invalid thread state, which the checks above exclude; the
     // pipeline still ends in a defined state.
@@ -811,6 +841,14 @@ HealthSnapshot SensorPipeline::build_snapshot(HealthState state) const {
   if (parts_.delivery != nullptr) {
     snapshot.spool = parts_.delivery->spool_usage();
     snapshot.delivery = parts_.delivery->delivery_metrics();
+    if (snapshot.delivery.has_value()) {
+      // Only the stopped record carries the drain outcome; a provider's value is never trusted.
+      snapshot.delivery->drain_outcome.reset();
+      if (state == HealthState::stopped) {
+        const std::lock_guard lock(mutex_);
+        snapshot.delivery->drain_outcome = drain_outcome_;
+      }
+    }
     // The provider counts since it was created; health counts since this run started.
     snapshot.loss.spool = increase_since(parts_.delivery->spool_loss(), delivery_baseline.spool);
     snapshot.loss.transport =
@@ -827,9 +865,7 @@ HealthSnapshot SensorPipeline::build_snapshot(HealthState state) const {
   }
   snapshot.degraded_reasons =
       degraded_reasons(snapshot.counters, snapshot.hooks, snapshot.attach_attempted);
-  const bool degraded =
-      !snapshot.degraded_reasons.empty() || !snapshot.extended_degraded_reasons.empty();
-  snapshot.state = state == HealthState::running && degraded ? HealthState::degraded : state;
+  snapshot.state = state_of(state, snapshot);
   return snapshot;
 }
 

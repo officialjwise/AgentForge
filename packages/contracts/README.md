@@ -1,5 +1,7 @@
 # @agentforge/contracts
 
+Records cited: decisions above DEC-1D-95, and register entries that the published register does not hold, are recorded in coordination records not yet published.
+
 Private workspace package that owns AgentForge's cross-language contracts: JSON Schemas, synthetic
 fixtures and the matching TypeScript types. Other code reads these files; it never copies them.
 The C++ tests in `native/forge-sensor` read the same fixture files through the

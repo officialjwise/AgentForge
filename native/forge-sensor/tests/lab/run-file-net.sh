@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Phase 1C live lab run: ForgeSensor file and network metadata against a known synthetic
 # workload (af_lab_workload: file system calls in one synthetic directory and loopback TCP
-# connections it opens itself). With --delivery (file-net mode only), the Phase 1D end-to-end run:
+# connections it opens itself). With --delivery (file-net mode, and file-net-capacity with JSON
+# for configuration I2 of the capacity methodology), the Phase 1D end-to-end run:
 # the loader sends its events and lifecycle records through the encrypted spool and the sender
 # over TLS 1.3 to a test receiver this script starts, and the events the checker judges are what
 # the receiver stored (see run-exec-exit-smoke.sh and delivery-lib.sh).
@@ -30,7 +31,10 @@
 #                      or 4 MiB only, DEC-1D-08) and --format json or pretty (pretty is written to
 #                      a file in the run directory, not a terminal). Records offered, delivered,
 #                      lost in the kernel and in the queue, and the loader's CPU per thread in
-#                      capacity-step.json. Measurement only: it changes no default. The run
+#                      capacity-step.json. During the load a slow control (10 open and close pairs
+#                      per second) runs in a cgroup of its own, outside the allowlist: one of its
+#                      events in the output fails the run. The step's further measures are in
+#                      capacity-measures.py. Measurement only: it changes no default. The run
 #                      passes when the counters reconcile and everything detaches; loss is a
 #                      result, not a failure
 #
@@ -111,7 +115,8 @@ case "$mode" in
   file-net | file-net-overflow | file-net-timing | file-net-capacity) ;;
   *) usage; exit 2 ;;
 esac
-[[ $delivery -eq 0 || "$mode" == file-net ]] || refuse "--delivery runs the file-net mode only"
+[[ $delivery -eq 0 || "$mode" == file-net || "$mode" == file-net-capacity ]] ||
+  refuse "--delivery runs the file-net and file-net-capacity modes only"
 if [[ "$mode" == "file-net-capacity" ]]; then
   [[ "$rate" =~ ^[0-9]{1,7}$ && "$seconds" =~ ^[0-9]{1,2}$ && "$burst_opens" =~ ^[0-9]{1,6}$ ]] ||
     refuse "--rate, --seconds and --burst-opens are numbers"
@@ -131,6 +136,8 @@ if [[ "$mode" == "file-net-capacity" ]]; then
     json | pretty) ;;
     *) refuse "--format must be json or pretty" ;;
   esac
+  # Delivery sends the events to the spool, not to a pretty stream (configuration I2).
+  [[ $delivery -eq 0 || "$format" == json ]] || refuse "--delivery in file-net-capacity needs --format json"
   # The loader must outlive the paced workload.
   [[ "$duration" -ge $((seconds + 20)) ]] || duration=$((seconds + 20))
 elif [[ "$rate" -ne 0 || "$seconds" -ne 0 || "$burst_opens" -ne 0 || "$ring_bytes" -ne 262144 ||
@@ -155,6 +162,7 @@ done
 command -v systemd-run >/dev/null || refuse "systemd-run not found"
 command -v setpriv >/dev/null || refuse "setpriv not found"
 command -v jq >/dev/null || refuse "jq not found"
+[[ "$mode" != file-net-capacity ]] || command -v python3 >/dev/null || refuse "python3 not found"
 bpftool_bin="$(command -v bpftool || true)"
 [[ -n "$bpftool_bin" ]] || bpftool_bin=/usr/sbin/bpftool
 [[ -x "$bpftool_bin" ]] || refuse "bpftool not found"
@@ -200,6 +208,7 @@ log() { printf '[harness] %s\n' "$*"; }
 workload_pid=""
 watcher_pid=""
 delivery_dir=""
+control_stop="$run_dir/control.stop"
 cleanup() {
   # Release a workload still waiting at the gate, stop the watcher, remove the FIFO and the
   # synthetic directories. Outputs stay.
@@ -211,6 +220,8 @@ cleanup() {
     kill "$watcher_pid" 2>/dev/null || true
   fi
   rm -f -- "$gate"
+  # The control of a capacity step ends when this file exists.
+  [[ ! -s "$run_dir/control.pre" ]] || touch -- "$control_stop"
   case "$synthetic_dir" in
     "$runtime_dir"/af-lab-*) rm -rf -- "$synthetic_dir" ;;
   esac
@@ -301,8 +312,14 @@ if [[ $delivery -eq 1 ]]; then
   delivery_start_receiver r1 127.0.0.1:0 ||
     { echo "run-file-net: the test receiver did not start" >&2; exit 1; }
   delivery_write_config linux_ebpf "$delivery_receiver_port" "lab-delivery-$mode"
+  # Shows in the record that every step has its own PKI; the certificate itself is removed.
+  sha256sum -- "$delivery_dir/pki/collector-$collector_id.crt" >"$run_dir/collector-certificate.sha256"
   log "delivery: test receiver (pid $delivery_receiver_pid) on 127.0.0.1:$delivery_receiver_port; PKI, spool and log in $delivery_dir"
 fi
+
+# The health interval, passed explicitly (it is the loader's default) so that the interval figures
+# of a capacity step (capacity-health.jq) use the interval the loader actually wrote at.
+health_interval_ms=1000
 
 # 3. Loader command. Both hook groups are required: a failure to load or attach fails the start.
 loader_args=(
@@ -310,15 +327,22 @@ loader_args=(
   --workload-id "$workload_id" --synthetic-workload --format "$format"
   --file-hooks required --network-hooks required --file-open-mode all
   --redaction-policy "$policy"
-  --health-out "$run_dir/health.ndjson"
+  --health-out "$run_dir/health.ndjson" --health-interval-ms "$health_interval_ms"
   --summary-out "$run_dir/summary.json" --report-out "$run_dir/capability-report.json"
   --ready-file "$ready" --duration-s "$duration"
 )
 # json: events to a file; pretty: event lines on the loader's standard output (redirected below);
 # delivery: events to the spool and the receiver (exported to events.ndjson after the run).
 if [[ $delivery -eq 1 ]]; then
+  # A capacity step can leave a large backlog in the spool at stop; it gets a longer drain, and
+  # whatever is still undrained is reported (summary delivery.drained), never hidden.
+  drain_timeout_s=30
+  if [[ "$mode" == "file-net-capacity" ]]; then
+    drain_timeout_s=120
+    loader_args+=(--latency-out "$run_dir/latency.ndjson")
+  fi
   loader_args+=(--collector-id "$collector_id" --delivery-config "$delivery_dir/collector.json"
-    --drain-timeout-s 30)
+    --drain-timeout-s "$drain_timeout_s")
 elif [[ "$format" == json ]]; then
   loader_args+=(--events-out "$run_dir/events.ndjson")
 fi
@@ -353,6 +377,35 @@ memory_sample() {
   awk '/^MemAvailable:/ { print "MemAvailable", $2 }' /proc/meminfo
 }
 
+# One reading of the loader's threads and, with a receiver, of its threads (capacity-measures.py).
+cpu_reading() { # cpu_reading <loader pid> <file>
+  local processes=("loader=$1")
+  [[ $delivery -eq 0 ]] || processes+=("receiver=$delivery_receiver_pid")
+  python3 -I "$here/capacity-measures.py" cpu --out "$2" "${processes[@]}" ||
+    log "no CPU reading for $2; the step's record will say so"
+}
+
+# The control of a capacity step: from before the load until after it, in its own cgroup.
+control_pid=""
+start_control() {
+  (
+    status=0
+    systemd-run --user --scope --quiet --collect --unit="$unit-control" -- \
+      bash "$here/control-file-net.sh" "$run_dir/control.pre" "$run_dir/control.json" \
+      "$workload_bin" --root "$control_root" --control-opens 10 \
+      --started-file "$run_dir/control.started" --stop-file "$control_stop" \
+      </dev/null 2>"$run_dir/control.err" || status=$?
+    echo "$status" >"$run_dir/control.exit"
+  ) &
+  control_pid=$!
+  local _
+  for _ in $(seq 1 50); do
+    [[ -e "$run_dir/control.started" ]] && return 0
+    sleep 0.1
+  done
+  log "the control did not start in 5 s; the step's record will say so"
+}
+
 # 4. Watcher: once the loader reports ready, open the gate, wait for the workload, run the same
 #    workload outside the allowlisted cgroup (negative test), then stop the loader.
 watch_and_drive() {
@@ -366,6 +419,8 @@ watch_and_drive() {
   loader_pid="$(sed -n 's/^pid=//p' "$ready")"
   log "loader attached (pid $loader_pid); opening the gate"
   if [[ "$mode" == "file-net-capacity" ]]; then
+    start_control
+    cpu_reading "$loader_pid" "$run_dir/cpu-start.json"
     thread_cpu "$loader_pid" >"$run_dir/loader-cpu-start.txt"
     memory_sample "$loader_pid" >"$run_dir/loader-mem-start.txt"
   fi
@@ -378,7 +433,10 @@ watch_and_drive() {
   done
   [[ -s "$workload_done" ]] || log "the workload did not finish in time"
   if [[ "$mode" == "file-net-capacity" ]]; then
-    sleep 2 # let the consumer drain what the ring kept
+    touch -- "$control_stop"
+    wait "$control_pid" || true # its status is in control.exit
+    sleep 2                     # let the consumer drain what the ring kept
+    cpu_reading "$loader_pid" "$run_dir/cpu-end.json"
     thread_cpu "$loader_pid" >"$run_dir/loader-cpu-end.txt"
     memory_sample "$loader_pid" >"$run_dir/loader-mem-end.txt"
   elif [[ "$mode" == "file-net-timing" ]]; then
@@ -444,14 +502,27 @@ fi
 marker_planted=1
 if [[ "$mode" == "file-net-capacity" ]]; then
   # A measurement: it passes when the run stops cleanly, every counter identity holds, the
-  # workload reported its count and no marker leaked. Loss is the result, not a failure.
+  # workload reported its count, no marker leaked and every data event is of the workload's cgroup,
+  # none of the control's. Loss is the result, not a failure; an incomplete measure is in the record.
   events_file="$run_dir/events.ndjson"
   [[ "$format" == pretty ]] && events_file="$run_dir/events.pretty.txt"
+  configuration=I1
+  [[ $delivery -eq 1 ]] && configuration=I2
+  measures="$run_dir/capacity-measures.json"
+  python3 -I "$here/capacity-measures.py" figures --run-dir "$run_dir" \
+    --configuration "$configuration" >"$measures" || log "the step's measures could not be computed"
+  # A control that never started has no cgroup: then no event outside the workload's is all there is to
+  # show, and the record says that the control is incomplete. One in the workload's own cgroup fails.
+  isolation='.control | .events_outside_workload_cgroup == 0 and
+    (.events_from_control_cgroup == 0 or (.cgroup_id == null and .exit != null and .exit != 0))'
+  # The pretty stream has no cgroup IDs to check.
+  [[ "$format" == pretty ]] && isolation=true
   set +e
   {
     jq -e '.stop_reason == "SIGINT" and ([.reconciliation[]] | all)' "$run_dir/summary.json" >/dev/null &&
       [[ -s "$workload_done" ]] &&
-      ! grep -qF -e "$argv_marker" -e "$env_marker" "$events_file" "$loader_log"
+      ! grep -qF -e "$argv_marker" -e "$env_marker" "$events_file" "$loader_log" &&
+      jq -e "$isolation" "$measures" >/dev/null
   }
   check_exit=$?
   set -e
@@ -462,7 +533,32 @@ if [[ "$mode" == "file-net-capacity" ]]; then
   if [[ "$burst_opens" -gt 0 ]]; then step_kind=burst; fi
   workload_fields="$(jq -c --arg kind "$step_kind" --arg rate "$rate" --arg seconds "$seconds" \
     --arg burst "$burst_opens" -f "$here/capacity-workload.jq" "$workload_done")"
+  # Interval figures from the health stream (instrumentation proposal I-1, I-2): labelled
+  # "sampled" except the queue watermark; an unreadable stream gives an invalid figure, never zero.
+  health_figures="$(jq -c -s --argjson interval_ms "$health_interval_ms" -f "$here/capacity-health.jq" \
+    "$run_dir/health.ndjson" 2>/dev/null)" ||
+    health_figures='{"valid":false,"reason":"health stream missing or not JSON"}'
+  # Delivery (configuration I2, step schema 1.5 and 1.6): the collector's delivery member as reported and
+  # the receiver's stored event count, as a decimal string; a missing value stays null, so the
+  # classifier calls the step invalid rather than loss-free (capacity-classify.jq). "spool" is the
+  # summary's delivery.spool (lab summary 1.3, I-3): the commit-state counters, a measurement for
+  # the pilot, not a loss criterion; null from an older summary.
+  delivery_member=null
+  if [[ $delivery -eq 1 ]]; then
+    delivery_member="$(jq -c -n --slurpfile s "$run_dir/summary.json" \
+      --slurpfile e "$run_dir/export-report.json" '
+      ($s[0].delivery // {}) as $d | ($e[0].records.events // null) as $ev |
+      {drained: (if ($d | has("drained")) then $d.drained else null end), spool_loss: ($d.spool_loss // null),
+       transport_loss: ($d.transport_loss // null), sender: ($d.sender // null),
+       receiver_events: (if ($ev | type) == "number" then ($ev | tostring) else null end),
+       receiver_lifecycle_records: ($e[0].records.lifecycle // null),
+       receiver_batches: ($e[0].batches // null), stream: ($d.stream // null),
+       degraded_reasons: ($d.degraded_reasons // null), spool: ($d.spool // null)}' 2>/dev/null)" ||
+      delivery_member='{"drained":null,"spool_loss":null,"transport_loss":null,"sender":null,"receiver_events":null,"reason":"summary or export report missing or not JSON"}'
+  fi
   jq -n --slurpfile summary "$run_dir/summary.json" --argjson wf "$workload_fields" \
+    --argjson health_figures "$health_figures" --arg configuration "$configuration" \
+    --argjson delivery "$delivery_member" --slurpfile measures "$measures" \
     --rawfile cpu_start "$run_dir/loader-cpu-start.txt" --rawfile cpu_end "$run_dir/loader-cpu-end.txt" \
     --rawfile mem_start "$run_dir/loader-mem-start.txt" --rawfile mem_end "$run_dir/loader-mem-end.txt" \
     --arg detach_ok "$detach_ok" --arg before "$before_progs $before_maps $before_links" \
@@ -477,8 +573,8 @@ if [[ "$mode" == "file-net-capacity" ]]; then
       {af_programs: .[0], af_maps: .[1], links_all: .[2]};
     ($summary[0]) as $s | mem($mem_start) as $m0 | mem($mem_end) as $m1 |
     (cpu($cpu_start) | map({(.tid): .ticks}) | add // {}) as $a |
-    {schema: "agentforge.sensor.lab_capacity_step", schema_version: "1.2", commit: $commit,
-     kernel: $kernel, ring_bytes: ($ring | tonumber), format: $format,
+    {schema: "agentforge.sensor.lab_capacity_step", schema_version: "1.6", commit: $commit,
+     kernel: $kernel, configuration: $configuration, ring_bytes: ($ring | tonumber), format: $format,
      requested_rate_per_second: ($rate | tonumber), requested_seconds: ($seconds | tonumber),
      burst_opens: ($burst | tonumber),
      offered_opens: $wf.offered_opens, workload_target_opens: $wf.workload_target_opens,
@@ -506,9 +602,14 @@ if [[ "$mode" == "file-net-capacity" ]]; then
                          rss_after_workload: ($m1.VmRSS // null)},
      guest_mem_available_kib: {at_gate_open: ($m0.MemAvailable // null),
                                after_workload: ($m1.MemAvailable // null)},
-     detach: {ok: ($detach_ok == "1"), before: counts($before), after: counts($after)}}
+     detach: {ok: ($detach_ok == "1"), before: counts($before), after: counts($after)},
+     health_figures: $health_figures}
+    # Schema 1.6: window, control, loader_cpu, receiver_cpu, queue_policy, losses, measure_faults and,
+    # inside delivery, latency and the signs of a fresh receiver (capacity-measures.py).
+    + (($measures[0] // {}) | del(.delivery))
+    + (if $delivery == null then {} else {delivery: ($delivery + ($measures[0].delivery // {}))} end)
     ' >"$run_dir/capacity-step.json"
-  echo "capacity checks exit $check_exit (clean stop, reconciliation, workload count, no marker)" |
+  echo "capacity checks exit $check_exit (clean stop, reconciliation, workload count, no marker, only the workload's cgroup)" |
     tee "$run_dir/check.txt"
   jq -c '{ring_bytes, format, requested_rate_per_second, burst_opens, offered_opens,
           achieved_rate_per_second, records_numbered_by_kernel, file_records_emitted_by_kernel,
@@ -532,6 +633,12 @@ else
     --mode "$mode" --summary "$run_dir/summary.json" --events "$run_dir/events.ndjson"
     --health "$run_dir/health.ndjson" --report "$run_dir/capability-report.json"
     --expect "$expect" --manifest "$manifest" --scan "$loader_log"
+    # DC-VAL-004 (2026-12-21): the workload ID with or without delivery, so the check verifies
+    # the workload object (identifier, resolution method, attribution method, confidence, class)
+    # on every event. Runs before this change were judged without it when they ran without
+    # delivery; their results stay as recorded, and their check counts are not comparable with
+    # later runs without a note.
+    --workload-id "$workload_id"
   )
   for marker in "${markers[@]}"; do
     check_args+=(--forbid "$marker")
@@ -540,7 +647,7 @@ else
     check_args+=(--control-manifest "$control_manifest" --raw-capture "$run_dir/raw-capture.ndjson")
   fi
   if [[ $delivery -eq 1 ]]; then
-    check_args+=(--lifecycle "$run_dir/lifecycle.ndjson" --workload-id "$workload_id"
+    check_args+=(--lifecycle "$run_dir/lifecycle.ndjson"
       --export-report "$run_dir/export-report.json")
     for file in "$delivery_dir"/r*.out "$delivery_dir"/r*.err "$delivery_dir"/r*-summary.json; do
       [[ -e "$file" ]] && check_args+=(--scan "$file")
@@ -563,7 +670,8 @@ fi
 if [[ $delivery -eq 1 ]]; then
   delivery_report="$run_dir/delivery-check.txt"
   facts="$(delivery_facts "$run_dir/summary.json" 2>/dev/null || echo '{}')"
-  delivery_report_run "$facts" "$run_dir/lifecycle.ndjson" 1 r1 >"$delivery_report" || true
+  delivery_report_run "$facts" "$run_dir/lifecycle.ndjson" 1 r1 "$(delivery_expectation "$mode")" \
+    >"$delivery_report" || true
   # The session-end checks (profile file-net: one receiver up throughout, one collector run).
   last_run_facts=null
   [[ -s "$run_dir/summary.json" ]] && last_run_facts=$facts

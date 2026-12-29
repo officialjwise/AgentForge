@@ -47,7 +47,9 @@
 
 #include "agentforge/sensor/clock.hpp"
 #include "agentforge/sensor/result.hpp"
+#include "agentforge/sensor/sender/latency_window.hpp"
 #include "agentforge/sensor/spool/spool.hpp"
+#include "agentforge/sensor/thread_role.hpp"
 #include "agentforge/sensor/transport/backoff.hpp"
 #include "agentforge/sensor/transport/connection.hpp"
 #include "agentforge/sensor/transport/protocol_error.hpp"
@@ -74,6 +76,12 @@ struct SenderOptions {
   /// section 7.3); the default, the protocol's maximum, leaves it to the receiver. The liveness
   /// timeout is always three of the announced intervals.
   std::chrono::milliseconds heartbeat_interval{60'000};
+  /// DC-SEN-028: the acknowledgment deadline. When the oldest BATCH in flight has had no ACK for
+  /// this long, the session ends (SessionEnd::ack_timeout) and the sender backs off; the batch
+  /// stays in the spool and is resent byte for byte by the next session. A receiver that keeps the
+  /// session alive with heartbeats but never acknowledges no longer holds the window full for good.
+  /// Zero disables it (the behaviour before DC-SEN-028); otherwise at least 1 ms.
+  std::chrono::milliseconds ack_timeout{0};
   /// Longest single wait of the sender thread (1 ms to 1 s): a connection read, an idle wait. It
   /// bounds how late a notify(), a deadline of the Clock or a stop is noticed.
   std::chrono::milliseconds poll_slice{50};
@@ -98,6 +106,56 @@ struct SenderOptions {
   std::chrono::milliseconds resync_interval{30'000};
   /// Clock time between retries of a spool acknowledge or quarantine that failed.
   std::chrono::milliseconds settle_retry_interval{1'000};
+  /// Measurement only (1D-P.2 I-4, P-c, DC-SEN-031): the sliding window of
+  /// SenderStatus::spool_ack_latency and the most samples it holds.
+  std::chrono::milliseconds latency_window{60'000};
+  std::size_t latency_window_samples{16'384};
+  /// Measurement only (1D-P): the most durable ACKs whose times Sender::delivery_samples() keeps,
+  /// at most kMaxDeliverySamples. Their memory is reserved at create(), so a sample never
+  /// allocates. 0, the default, keeps none and reads no additional time.
+  std::size_t delivery_samples{0};
+  /// Measurement only (1D-P): called on the sender thread when it starts.
+  ThreadStartHook on_thread_start;
+};
+
+/// The bound of SenderOptions::delivery_samples.
+inline constexpr std::size_t kMaxDeliverySamples = std::size_t{1} << 20U;
+
+/// The times of one durable ACK, on the Clock's monotonic time: one per ACK, taken when it
+/// arrives, whatever the spool answers. Settlement by HELLO_ACK coverage is not an ACK and gives
+/// none.
+struct DeliverySample {
+  /// The spool record ID, which is the batch ID.
+  spool::RecordId id;
+  std::uint64_t stream_epoch{0};
+  std::uint64_t first_sequence{0};
+  std::uint64_t last_sequence{0};
+  /// Events in the batch, lifecycle records included; for a loss marker, events lost.
+  std::uint32_t event_count{0};
+  bool loss_marker{false};
+  /// The record was written in the live stream's boot: created_ns is comparable with the rest.
+  bool current_boot{false};
+  /// The ACK's status was duplicate.
+  bool duplicate{false};
+  /// The record's creation (spool append), just before and just after its BATCH was written, and
+  /// the receipt of the ACK. send_start_ns is the start of a send latency; the acknowledgment
+  /// deadline counts from sent_ns.
+  std::uint64_t created_ns{0};
+  std::uint64_t send_start_ns{0};
+  std::uint64_t sent_ns{0};
+  std::uint64_t acked_ns{0};
+  /// What the spool answered to the acknowledgment; nullopt when the call failed (it is retried,
+  /// and the sample stays as it is).
+  std::optional<spool::AckOutcome> spool_answer;
+
+  friend bool operator==(const DeliverySample&, const DeliverySample&) = default;
+};
+
+struct DeliverySamples {
+  /// In the order the ACKs arrived.
+  std::vector<DeliverySample> samples;
+  /// Durable ACKs not kept, because SenderOptions::delivery_samples were already held.
+  std::uint64_t not_kept{0};
 };
 
 enum class SenderState : std::uint8_t {
@@ -134,6 +192,9 @@ enum class SessionEnd : std::uint8_t {
   protocol_violation,
   hello_ack_timeout,
   heartbeat_timeout,
+  /// DC-SEN-028: the oldest BATCH in flight had no ACK within SenderOptions::ack_timeout. The
+  /// sender closes the connection without an ERROR (no 1.x code names it) and backs off.
+  ack_timeout,
   /// HELLO_ACK named a protocol version this sender does not speak.
   version_mismatch,
   /// ACK rejected with a retryable reason: the record is sent again after backoff.
@@ -192,6 +253,8 @@ struct SenderStatus {
   std::size_t settle_retries_pending{0};
   std::uint64_t heartbeats_sent{0};
   std::uint64_t heartbeat_timeouts{0};
+  /// Sessions ended by the acknowledgment deadline (SessionEnd::ack_timeout, DC-SEN-028).
+  std::uint64_t ack_timeouts{0};
   /// Records that did not fit the receiver's announced limits (SessionEnd::limits_exceeded).
   std::uint64_t limit_blocks{0};
   /// BATCHes sent and not yet acknowledged, and their frame bytes.
@@ -212,6 +275,18 @@ struct SenderStatus {
   std::optional<std::uint64_t> oldest_pending_age_ns;
   /// The configured option, reported so health shows which settlement rule is in force.
   bool settle_on_coverage{true};
+  /// 1D-P.2 I-4 (P-c, DC-SEN-031): spool append (the record's created_monotonic_ns) to the receipt
+  /// of its durable ACK, on the Clock's monotonic time, over SenderOptions::latency_window. One
+  /// sample per record, when the spool applies the acknowledgment; settlement by HELLO_ACK
+  /// coverage is not an ACK and gives none. Measurement only; not in health.
+  LatencyPercentiles spool_ack_latency;
+  /// Samples taken since start().
+  std::uint64_t spool_ack_latency_samples{0};
+  /// Durable acknowledgments not sampled: the record was written in another boot (its monotonic
+  /// time is in another domain), or its time is ahead of the ACK's.
+  std::uint64_t spool_ack_latency_excluded{0};
+  /// Samples that left the window early because of SenderOptions::latency_window_samples.
+  std::uint64_t spool_ack_latency_bounded_out{0};
 };
 
 class Sender {
@@ -258,6 +333,10 @@ class Sender {
 
   [[nodiscard]] SenderStatus status() const;
 
+  /// A copy of the samples taken so far (SenderOptions::delivery_samples). A sample is added
+  /// before its ACK is counted in SenderStatus::durable_acks.
+  [[nodiscard]] DeliverySamples delivery_samples() const;
+
  private:
   class Session;
   friend class Session;
@@ -292,6 +371,11 @@ class Sender {
   void defer(const transport::StreamIdentity& stream);
   template <typename Change>
   void update(Change&& change);
+  /// A durable acknowledgment the spool applied: one spool_ack_latency sample, or an exclusion.
+  void record_spool_ack(std::uint64_t created_monotonic_ns, std::uint64_t acked_ns,
+                        bool current_boot);
+  [[nodiscard]] bool samples_deliveries() const noexcept { return options_.delivery_samples > 0; }
+  void record_delivery(const DeliverySample& sample);
 
   SenderOptions options_;
   spool::Spool& spool_;
@@ -312,6 +396,10 @@ class Sender {
   bool started_{false};
   std::chrono::steady_clock::time_point stop_deadline_;
   SenderStatus status_;
+  /// Under mutex_.
+  LatencyWindow spool_ack_window_;
+  /// Under mutex_; its capacity is options_.delivery_samples from construction on.
+  DeliverySamples delivery_samples_;
   /// Serializes stop() callers around the join.
   std::mutex stop_mutex_;
   std::thread thread_;

@@ -138,7 +138,8 @@ delivery_export() {
 # summary: the loader's (forge_sensor_smoke --summary-out, member "delivery") or the mock
 # collector's (forge-sensor-mock-collector --summary). The stream epoch, the last sequence and the
 # spool and transport loss come out as canonical decimal strings (DC-SEN-038). The summaries write
-# them as strings from lab summary 1.2 and mock collector summary 2 on, and a number there is
+# them as strings from lab summary 1.2 (1.3 only adds delivery.spool; 1.4 window, queue and delivery.latency_log) and
+# mock collector summary 2 on, and a number there is
 # refused (null); the earlier forms (lab summary 1.1, mock collector summary 1), which wrote JSON
 # numbers, are still read, for the preserved evidence, but only exact safe-range integers are
 # accepted (dec_legacy). An unknown summary version, or a missing or refused member, becomes null
@@ -150,7 +151,8 @@ delivery_facts() {
     if has("delivery") then
       (if .schema == "agentforge.sensor.lab_smoke_summary" and .schema_version == "1.1"
        then "legacy"
-       elif .schema == "agentforge.sensor.lab_smoke_summary" and .schema_version == "1.2"
+       elif .schema == "agentforge.sensor.lab_smoke_summary"
+            and (.schema_version | . == "1.2" or . == "1.3" or . == "1.4")
        then "strict" else "unknown" end) as $form
       | def v64: if $form == "legacy" then dec_legacy elif $form == "strict" then dec_strict
                  else null end;
@@ -363,6 +365,18 @@ delivery_finish() {
     echo "delivery: the export of the receiver's log failed; the spool and the log stay in $delivery_dir" >&2
   fi
   return 0
+}
+
+# delivery_expectation MODE: the loss expectation of the delivery check for a run-file-net.sh
+# mode. A capacity step measures loss ("measured": capacity-classify.jq classes the step, and a
+# counted, marked loss does not fail the harness; pilot pre-registration revision 4); every other
+# mode expects none. Prints the expectation.
+delivery_expectation() {
+  if [[ "${1:-}" == file-net-capacity ]]; then
+    echo measured
+  else
+    echo none
+  fi
 }
 
 # delivery_report_run FACTS LIFECYCLE MIN_HEARTBEATS RECEIVER_NAME [EXPECT]: the lines of a run's

@@ -57,6 +57,7 @@
 
 #include <fcntl.h>
 #include <nlohmann/json.hpp>
+#include <pthread.h>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/utsname.h>
@@ -80,9 +81,11 @@
 #include "agentforge/sensor/redaction.hpp"
 #include "agentforge/sensor/sender/sender.hpp"
 #include "agentforge/sensor/spool/file_system.hpp"
+#include "agentforge/sensor/spool/spool.hpp"
 #include "agentforge/sensor/transport/backoff.hpp"
 #include "agentforge/sensor/transport/batcher.hpp"
 #include "agentforge/sensor/workload_resolver.hpp"
+#include "delivery_latency.hpp"
 #include "lab_tools.hpp"
 
 #ifndef AGENTFORGE_BPFTOOL_VERSION
@@ -138,6 +141,8 @@ struct Options {
   // Phase 1D.
   std::optional<std::filesystem::path> delivery_config;
   std::chrono::seconds drain_timeout{30};
+  // 1D-P: the times of every durable ACK, one JSON line each (delivery mode only).
+  std::optional<std::filesystem::path> latency_out;
 
   [[nodiscard]] bool groups_on() const noexcept {
     return file_group != HookGroupMode::off || network_group != HookGroupMode::off;
@@ -156,7 +161,8 @@ void usage(std::ostream& out) {
          "         [--file-hooks off|optional|required] [--network-hooks off|optional|required]\n"
          "         [--file-open-mode all|write_intent_only] [--redaction-policy <file>]\n"
          "         [--raw-capture-out <file> [--raw-capture-max <1..256>]]\n"
-         "         [--delivery-config <file> [--drain-timeout-s <0..3600>]]\n"
+         "         [--delivery-config <file> [--drain-timeout-s <0..3600>]\n"
+         "          [--latency-out <file>]]\n"
          "         [--allow-sys-admin]\n"
          "Lab only (agentforge-lab). Needs CAP_BPF and CAP_PERFMON; refuses root and "
          "CAP_SYS_ADMIN.\n";
@@ -221,7 +227,7 @@ enum class Parsed : std::uint8_t { not_mine, ok, error };
 
 Parsed parse_path_option(std::string_view name, ArgumentCursor& cursor, Options& options) {
   using PathMember = std::optional<std::filesystem::path> Options::*;
-  static constexpr std::array<std::pair<std::string_view, PathMember>, 10> kPathOptions{{
+  static constexpr std::array<std::pair<std::string_view, PathMember>, 11> kPathOptions{{
       {"--events-out", &Options::events_out},
       {"--health-out", &Options::health_out},
       {"--report-out", &Options::report_out},
@@ -232,6 +238,7 @@ Parsed parse_path_option(std::string_view name, ArgumentCursor& cursor, Options&
       {"--redaction-policy", &Options::redaction_policy},
       {"--raw-capture-out", &Options::raw_capture_out},
       {"--delivery-config", &Options::delivery_config},
+      {"--latency-out", &Options::latency_out},
   }};
   for (const auto& [option, member] : kPathOptions) {
     if (name == option) {
@@ -390,6 +397,10 @@ bool valid_options(const Options& options) {
       (options.format != Format::json_lines || options.events_out.has_value())) {
     std::cerr << "forge_sensor_smoke: --delivery-config sends the events to the spool and the "
                  "receiver: it needs --format json and excludes --events-out\n";
+    return false;
+  }
+  if (options.latency_out.has_value() && !options.delivery_config.has_value()) {
+    std::cerr << "forge_sensor_smoke: --latency-out needs --delivery-config\n";
     return false;
   }
   // The capture is for records of an authorized synthetic workload only (DEC-1C-16).
@@ -610,11 +621,23 @@ class PrettyHealthReporter final : public HealthReporter {
   std::optional<HealthState> last_state_;
 };
 
-json hooks_json(const std::vector<HookReport>& hooks) {
+// The hooks of the run summary (name, status, detail), or with `state` those of the capability
+// report 1.2, which adds the hook state members (DEC-1D-122 D3).
+enum class HookFields : std::uint8_t { summary, state };
+
+json hooks_json(const std::vector<HookReport>& hooks, HookFields fields = HookFields::summary) {
   json array = json::array();
   for (const auto& hook : hooks) {
-    array.push_back(
-        {{"name", hook.name}, {"status", to_string(hook.status)}, {"detail", hook.detail}});
+    json entry{{"name", hook.name}, {"status", to_string(hook.status)}, {"detail", hook.detail}};
+    if (fields == HookFields::state) {
+      entry["attachment_result"] = to_string(hook.status);
+      entry["current_state"] = to_string(current_state(hook));
+      entry["monitoring_active"] = monitoring_active(hook);
+      entry["detach_reason"] = hook.detach_reason.has_value()
+                                   ? json(std::string{to_string(*hook.detach_reason)})
+                                   : json(nullptr);
+    }
+    array.push_back(std::move(entry));
   }
   return array;
 }
@@ -793,7 +816,7 @@ json map_types_json(const Options& options) {
 
 json capability_report(const StartView& view) {
   return {{"schema", kCapabilityReportSchema},
-          {"schema_version", "1.1"},
+          {"schema_version", "1.2"},
           {"collector_id", view.options->collector_id},
           {"generated_by", "forge_sensor_smoke"},
           {"host_confirmed", true},
@@ -802,7 +825,7 @@ json capability_report(const StartView& view) {
           {"boot_id", view.boot_id.to_string()},
           {"btf_present", ::access("/sys/kernel/btf/vmlinux", R_OK) == 0},
           {"source_kind", to_string(view.source_kind)},
-          {"hooks", hooks_json(view.hooks)},
+          {"hooks", hooks_json(view.hooks, HookFields::state)},
           {"map_types", map_types_json(*view.options)},
           {"ring_buffer_bytes", view.options->ring_bytes},
           {"cgroup_allowlist_size", view.options->cgroups.size()},
@@ -991,9 +1014,11 @@ json run_summary(const StartView& start, const FinalView& view, const std::strin
                  const std::optional<CaptureView>& capture) {
   const StageCounters& stages = view.snapshot.counters;
   // 1.2 (DC-SEN-038): the 64-bit values and loss counts of "delivery" are decimal strings, as
-  // everywhere else in this summary; 1.1 wrote them as JSON numbers.
+  // everywhere else in this summary; 1.1 wrote them as JSON numbers. 1.3 (I-3, DC-SEN-026) adds
+  // "delivery.spool", the spool's commit-state counters. 1.4 (1D-P) adds "window", "queue" (the
+  // running configuration) and "delivery.latency_log"; nothing else changes.
   json summary{{"schema", kSummarySchema},
-               {"schema_version", "1.2"},
+               {"schema_version", "1.4"},
                {"result", view.snapshot.error.has_value() ? "pipeline_failed" : "completed"},
                {"stop_reason", stop_reason},
                {"host_confirmed", true},
@@ -1107,6 +1132,21 @@ std::optional<RedactionPolicy> lab_redaction_policy(const Options& options) {
   return std::move(loaded).value();
 }
 
+// Names the calling thread by its role (at most 15 characters), so that a CPU measurement can tell
+// the threads apart in /proc/<pid>/task (1D-P). A refusal changes nothing.
+void name_thread(std::string_view role) {
+  static_cast<void>(::pthread_setname_np(::pthread_self(), std::string(role).c_str()));
+}
+
+// One moment on both clocks.
+json moment_json(const Clock& clock) {
+  const std::uint64_t monotonic = clock.monotonic_ns();
+  const auto utc = clock.utc_now();
+  const auto text = utc.has_value() ? format_rfc3339_utc(*utc) : std::nullopt;
+  return {{"utc", text.has_value() ? json(*text) : json(nullptr)},
+          {"monotonic_ns", to_decimal(monotonic)}};
+}
+
 // Phase 1D delivery mode: the configuration and the delivery runtime with what it uses.
 struct DeliveryMode {
   SensorConfig config;
@@ -1155,6 +1195,12 @@ std::unique_ptr<DeliveryMode> open_delivery(const std::filesystem::path& config_
   if (build.binary_digest.has_value() && build.binary_digest->starts_with(kDigestPrefix)) {
     runtime_options.binary_sha256 = build.binary_digest->substr(kDigestPrefix.size());
   }
+  runtime_options.on_thread_start = name_thread;
+  if (options.latency_out.has_value()) {
+    runtime_options.adjust_sender = [](sender::SenderOptions& sender) {
+      sender.delivery_samples = lab::kDeliveryLatencySamples;
+    };
+  }
   auto opened = collector::DeliveryRuntime::open(
       mode->config, {*mode->file_system, clock, mode->ids, mode->random, nullptr}, runtime_options);
   if (!opened.has_value()) {
@@ -1168,6 +1214,22 @@ std::unique_ptr<DeliveryMode> open_delivery(const std::filesystem::path& config_
 // A 64-bit value as a decimal string (docs/api/conventions.md), or null when it is unknown.
 json optional_decimal(const std::optional<std::uint64_t>& value) {
   return value.has_value() ? json(to_decimal(*value)) : json();
+}
+
+// The summary's "delivery.spool" member (schema 1.3; I-3, P-d, DC-SEN-026): the spool's
+// commit-state counters, cumulative since the spool opened, as decimal strings. Read after the
+// sender stopped and before the spool closes, so every durable acknowledgment and quarantine of the
+// run is in them. Every durable acknowledgment and every quarantine rewrites the whole commit state
+// file with two fsyncs; the out-of-order entries are records settled beyond the contiguous settled
+// pointer.
+json spool_json(const spool::SpoolUsage& usage) {
+  return {{"commit_state_writes", to_decimal(usage.commit_state_writes)},
+          {"commit_state_bytes_written", to_decimal(usage.commit_state_bytes_written)},
+          {"commit_state_write_failures", to_decimal(usage.commit_state_write_failures)},
+          {"commit_state_last_bytes", to_decimal(usage.commit_state_last_bytes)},
+          {"commit_state_out_of_order", to_decimal(usage.commit_state_out_of_order)},
+          {"commit_state_out_of_order_max", to_decimal(usage.commit_state_out_of_order_max)},
+          {"commit_state_reset", usage.commit_state_reset}};
 }
 
 // The summary's "delivery" member: the stream, whether the spool drained, the sender's counters and
@@ -1202,7 +1264,8 @@ json delivery_json(const collector::DeliveryRuntime& runtime, const HealthSnapsh
             {"pending_records", status.pending_records}}},
           {"spool_loss", optional_decimal(health.spool_loss())},
           {"transport_loss", optional_decimal(health.transport_loss())},
-          {"degraded_reasons", health.degraded_reasons()}};
+          {"degraded_reasons", health.degraded_reasons()},
+          {"spool", spool_json(runtime.spool_usage())}};
 }
 
 // --delivery-config: opens the delivery mode into `delivery` and the build it reports into
@@ -1241,6 +1304,7 @@ std::optional<PipelineOptions> pipeline_options_for(const Options& options,
   pipeline_options.config_version = config_version;
   pipeline_options.health_interval = options.health_interval;
   pipeline_options.source_options.cgroup_allowlist = options.cgroups;
+  pipeline_options.on_thread_start = name_thread;
   if (delivery == nullptr) {
     return pipeline_options;
   }
@@ -1252,6 +1316,8 @@ std::optional<PipelineOptions> pipeline_options_for(const Options& options,
     std::cerr << "forge_sensor_smoke: delivery: " << prepared.error().message << "\n";
     return std::nullopt;
   }
+  // Health 1.4 (D4): the pipeline's stop() drains the delivery before the stopped record.
+  prepared.value().stop_drain = delivery->runtime->stop_drain_option(options.drain_timeout);
   return std::move(prepared).value();
 }
 
@@ -1267,18 +1333,41 @@ bool start_delivery(DeliveryMode* delivery) {
   return true;
 }
 
-// After the stop: waits up to --drain-timeout-s for the spool to drain, stops the sender and
-// closes the spool; `view` gets the summary's delivery member. False when records remain in the
-// spool or the spool cannot be closed; true without delivery.
+// --latency-out: writes the sender's samples (after its stop) and returns the summary's
+// "latency_log"; null without the option. False in `ok` when the file cannot be written.
+json write_latency_log(const DeliveryMode& delivery, const Options& options,
+                       const lab::LifecycleNotingSink* noted, bool& ok) {
+  if (!options.latency_out.has_value() || noted == nullptr) {
+    return nullptr;
+  }
+  const sender::DeliverySamples samples = delivery.runtime->delivery_samples();
+  if (!write_text_file(*options.latency_out,
+                       lab::delivery_latency_lines(samples, noted->numbers()))) {
+    std::cerr << "forge_sensor_smoke: cannot write the delivery times\n";
+    ok = false;
+  }
+  return {{"samples", samples.samples.size()},
+          {"not_kept", samples.not_kept},
+          {"lifecycle_numbers_not_kept", noted->not_kept()}};
+}
+
+// After the stop, whose stopped record holds the drain outcome (the pipeline drained for up to
+// --drain-timeout-s): stops the sender and closes the spool; `view` gets the summary's delivery
+// member. False when records remain in the spool or the spool cannot be closed; true without
+// delivery.
 bool finish_delivery(DeliveryMode* delivery, const Options& options, const HealthSnapshot& snapshot,
-                     std::optional<json>& view) {
+                     const lab::LifecycleNotingSink* noted, std::optional<json>& view) {
   if (delivery == nullptr) {
     return true;
   }
-  const bool drained = delivery->runtime->drain(options.drain_timeout);
+  // The pipeline's stop() drained already (stop_drain); its outcome is in the stopped record.
+  const bool drained = snapshot.delivery.has_value() &&
+                       snapshot.delivery->drain_outcome.has_value() &&
+                       snapshot.delivery->drain_outcome->result == DrainResult::drained;
   delivery->runtime->stop();
   view = delivery_json(*delivery->runtime, snapshot, drained);
   bool ok = true;
+  (*view)["latency_log"] = write_latency_log(*delivery, options, noted, ok);
   if (auto closed = delivery->runtime->close(); !closed.has_value()) {
     std::cerr << "forge_sensor_smoke: delivery: closing the spool failed: "
               << closed.error().message << "\n";
@@ -1313,22 +1402,36 @@ std::optional<CaptureView> finish_capture(const std::optional<lab::RawCapture>& 
   return view;
 }
 
+// What a run's end needs of its parts besides the pipeline and the source.
+struct RunParts {
+  const LinuxClock* clock{nullptr};
+  DeliveryMode* delivery{nullptr};
+  const lab::LifecycleNotingSink* noted{nullptr};
+  QueueConfig queue;
+};
+
 // After the stop signal: stops the pipeline (detaching everything), drains the delivery, writes
 // the capture and the summary, and judges the run.
 int finish_run(const Options& options, const StartView& start, const std::string& stop_reason,
                SensorPipeline& pipeline, const LibbpfProcessSource& kernel_source,
-               DeliveryMode* delivery, const std::optional<lab::RawCapture>& capture) {
+               const RunParts& parts, const std::optional<lab::RawCapture>& capture) {
+  const json stop_requested = moment_json(*parts.clock);
   pipeline.stop();  // stops the source: ring buffer freed, hooks detached, objects closed
+  // stop() returned: everything is drained, or the drain timeout passed.
+  const json drain_end = moment_json(*parts.clock);
   const FinalView view = final_view(pipeline, kernel_source);
   bool ok =
       !view.snapshot.error.has_value() && view.remaining_bpf_fds == 0 && view.reconciliation.ok();
   std::optional<json> delivery_view;
-  ok = finish_delivery(delivery, options, view.snapshot, delivery_view) && ok;
+  ok = finish_delivery(parts.delivery, options, view.snapshot, parts.noted, delivery_view) && ok;
   const std::optional<CaptureView> capture_view = finish_capture(capture, options, ok);
   json summary = run_summary(start, view, stop_reason, capture_view);
   if (delivery_view.has_value()) {
     summary["delivery"] = std::move(*delivery_view);
   }
+  summary["window"] = {{"stop_requested", stop_requested}, {"drain_end", drain_end}};
+  summary["queue"] = {{"capacity", parts.queue.capacity},
+                      {"policy", to_string(parts.queue.overflow_policy)}};
   if (options.summary_out.has_value() &&
       !write_text_file(*options.summary_out, summary.dump() + "\n")) {
     std::cerr << "forge_sensor_smoke: cannot write the summary\n";
@@ -1403,7 +1506,14 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
   if (!pipeline_options.has_value()) {
     return kExitRuntime;
   }
-  EventSink& sink = delivery != nullptr ? delivery->runtime->sink() : *outputs.sink;
+  std::optional<lab::LifecycleNotingSink> noted;
+  if (delivery != nullptr && options.latency_out.has_value()) {
+    noted.emplace(delivery->runtime->sink());
+  }
+  EventSink& delivery_or_file = delivery != nullptr ? delivery->runtime->sink() : *outputs.sink;
+  EventSink& sink = noted.has_value() ? static_cast<EventSink&>(*noted) : delivery_or_file;
+  const RunParts parts{&clock, delivery.get(), noted.has_value() ? &*noted : nullptr,
+                       pipeline_options->queue};
   const DeliveryMetricsProvider* delivery_metrics =
       delivery != nullptr ? &delivery->runtime->health() : nullptr;
   auto pipeline_result = SensorPipeline::create(
@@ -1454,7 +1564,7 @@ int collect(Options& options, const std::string& host, const CapabilitySets& cap
   }
 
   const std::string stop_reason = wait_for_stop(stop_signals, options.duration);
-  return finish_run(options, start, stop_reason, pipeline, kernel_source, delivery.get(), capture);
+  return finish_run(options, start, stop_reason, pipeline, kernel_source, parts, capture);
 }
 
 int run(std::span<char*> arguments) {

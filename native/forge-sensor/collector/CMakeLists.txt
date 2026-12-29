@@ -107,10 +107,43 @@ agentforge_add_ledger_test(
 # AGENTFORGE_PRIVATE_EVIDENCE, Skipped without it as above (needs bash, jq, python3).
 agentforge_add_ledger_test(
   NAME forge_sensor_lab_delivery_health_test
-  SCENARIOS A B C D
+  SCENARIOS A B C D E
   COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/delivery-health.test.sh")
 agentforge_add_ledger_test(
   NAME forge_sensor_lab_delivery_health_run5_test
   MAY_SKIP
-  SCENARIOS A B C D
+  SCENARIOS A B C D E
   COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/delivery-health.test.sh" --preserved-run5)
+
+# The lab's pause and clock guard (tests/lab/clock-guard.py; DC-SEN-049), with fake VBoxManage and
+# ssh commands and synthetic snapshots: no lab, no VM (needs bash, jq, python3).
+agentforge_add_ledger_test(
+  NAME forge_sensor_lab_clock_guard_test
+  SCENARIOS 1 2 3 4 5 6 7 8 9
+  COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/clock-guard.test.sh")
+
+# The lab's toolchain record (tests/lab/toolchain-record.py; 1D-P plan section 14): the record's
+# form off the lab and its comparison on synthetic records (needs bash, jq, python3).
+agentforge_add_ledger_test(
+  NAME forge_sensor_lab_toolchain_record_test
+  SCENARIOS 1 2 3
+  COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/toolchain-record.test.sh")
+
+# The capacity workloads (tools/posix/af_capacity_workload.cpp, P-k) run at low rates on this host, and
+# their manifests reconciled with events synthesized from them; no sensor is involved.
+# The same condition defines af_capacity_workload (../CMakeLists.txt), after this directory.
+if(UNIX)
+  agentforge_add_ledger_test(
+    NAME forge_sensor_lab_capacity_workload_test
+    SCENARIOS 1 2 3 4 5
+    COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/capacity-workload.test.sh"
+            "$<TARGET_FILE:af_capacity_workload>")
+endif()
+
+# Ground-truth manifests and their count-level reconciliation (tests/lab/ground-truth.py;
+# capacity methodology section 4, prerequisite P-e), on synthetic manifests and events (needs
+# bash, jq, python3).
+agentforge_add_ledger_test(
+  NAME forge_sensor_lab_ground_truth_test
+  SCENARIOS 1 2 3 4 5 6 7
+  COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/../tests/lab/ground-truth.test.sh")

@@ -11,6 +11,7 @@ target_link_libraries(
           agentforge::sensor_sender
           agentforge::sensor_receiver
           agentforge::sensor_tls
+          agentforge::sensor_spool_testing
           GTest::gtest_main
           agentforge::warnings
           agentforge::sanitizers)

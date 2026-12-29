@@ -13,7 +13,7 @@ import type { SourceKind } from "./process-event";
 export const CAPABILITY_REPORT_SCHEMA_ID = "agentforge.sensor.capability_report";
 export const CAPABILITY_REPORT_SCHEMA_MAJOR = 1;
 /** 1.1 (Phase 1C) adds `coverage`, `hook_groups` and `redaction_policy_version`. */
-export const CAPABILITY_REPORT_SCHEMA_MINOR = 1;
+export const CAPABILITY_REPORT_SCHEMA_MINOR = 2;
 /** Fields added in 1.1: optional in the schema, always sent by 1.1 writers. */
 export const CAPABILITY_REPORT_V1_1_FIELDS = [
   "coverage",

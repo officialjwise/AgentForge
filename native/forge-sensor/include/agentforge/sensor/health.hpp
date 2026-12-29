@@ -33,7 +33,12 @@ inline constexpr std::uint32_t kHealthSchemaMajor = 1;
 /// 1.3 (Phase 1D) adds attach_attempted, loss (per stage), spool and delivery (null without a
 /// spool or transport), extended_degraded_reasons, binary_digest, kernel_release, architecture,
 /// profile and counters.lifecycle; a 1.3 writer always sends each.
-inline constexpr std::uint32_t kHealthSchemaMinor = 3;
+/// 1.4 (DEC-1D-122, DEC-1D-123) adds the hook members attachment_result, current_state,
+/// monitoring_active and detach_reason, delivery.drain_outcome and spool.previous_run_unclean; a
+/// 1.4 writer always sends each. From 1.4 the stopped record follows the delivery drain
+/// (PipelineOptions::stop_drain), and a record whose only reason is transport_not_started reads
+/// starting, not degraded (D5).
+inline constexpr std::uint32_t kHealthSchemaMinor = 4;
 
 enum class HealthState : std::uint8_t { starting, running, degraded, stopping, stopped, failed };
 

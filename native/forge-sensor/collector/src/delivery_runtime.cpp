@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdint>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include "agentforge/sensor/error.hpp"
+#include "agentforge/sensor/thread_role.hpp"
 
 namespace agentforge::sensor::collector {
 namespace {
@@ -32,6 +34,7 @@ bool session_failure(sender::SessionEnd end) noexcept {
     case sender::SessionEnd::protocol_violation:
     case sender::SessionEnd::hello_ack_timeout:
     case sender::SessionEnd::heartbeat_timeout:
+    case sender::SessionEnd::ack_timeout:
     case sender::SessionEnd::retryable_rejection:
       return true;
     default:
@@ -198,6 +201,7 @@ Result<std::unique_ptr<DeliveryRuntime>> DeliveryRuntime::open(const SensorConfi
   if (!sender_options.has_value()) {
     return Result<Created>::failure(sender_options.error());
   }
+  sender_options.value().on_thread_start = options.on_thread_start;
   if (options.adjust_sender) {
     options.adjust_sender(sender_options.value());
   }
@@ -291,7 +295,10 @@ Result<void> DeliveryRuntime::start() {
   }
   started_ = true;
   try {
-    bridge_ = std::thread([this] { bridge(); });
+    bridge_ = std::thread([this] {
+      announce_thread(options_.on_thread_start, kBridgeThreadRole);
+      bridge();
+    });
   } catch (const std::system_error&) {
     sender_->stop(std::chrono::milliseconds{0});
     stopped_ = true;
@@ -333,6 +340,36 @@ bool DeliveryRuntime::drain(std::chrono::milliseconds timeout) const {
   }
 }
 
+DrainOutcome DeliveryRuntime::drain_outcome(std::chrono::milliseconds timeout) {
+  {
+    const std::lock_guard lock(mutex_);
+    if (sender_ == nullptr) {
+      return DrainOutcome{DrainResult::not_configured, 0, 0};
+    }
+  }
+  const bool drained = drain(timeout);
+  const sender::SenderStatus status = sender_status();
+  // Health reads the board, which the bridge thread refreshes every status_interval: publish now,
+  // so that the stopped record's delivery counters are those of the drain's end.
+  publish();
+  DrainOutcome outcome;
+  outcome.records_pending = status.pending_records;
+  outcome.batches_acknowledged = status.durable_acks + status.settled_by_coverage;
+  if (drained) {
+    outcome.result = DrainResult::drained;
+  } else if (status.state != sender::SenderState::streaming) {
+    outcome.result = DrainResult::receiver_unavailable;
+  } else {
+    outcome.result = DrainResult::timeout;
+  }
+  return outcome;
+}
+
+std::function<std::optional<DrainOutcome>()> DeliveryRuntime::stop_drain_option(
+    std::chrono::milliseconds timeout) {
+  return [this, timeout]() -> std::optional<DrainOutcome> { return drain_outcome(timeout); };
+}
+
 void DeliveryRuntime::stop() {
   const std::lock_guard lock(mutex_);
   if (stopped_) {
@@ -368,5 +405,12 @@ sender::SenderStatus DeliveryRuntime::sender_status() const {
   }
   return sender_->status();
 }
+
+sender::DeliverySamples DeliveryRuntime::delivery_samples() const {
+  const std::lock_guard lock(mutex_);
+  return sender_ == nullptr ? sender::DeliverySamples{} : sender_->delivery_samples();
+}
+
+spool::SpoolUsage DeliveryRuntime::spool_usage() const { return output_->spool().usage(); }
 
 }  // namespace agentforge::sensor::collector

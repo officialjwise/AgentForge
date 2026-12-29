@@ -92,7 +92,8 @@ struct SpoolConfig {
   /// Absolute path of the collector state directory: spool segments, spool key, commit state and
   /// stream epoch. Created with mode 0700 when missing; it must belong to the sensor's user.
   std::string directory;
-  /// Bound of all segment files together; at least segment_bytes + 8192.
+  /// Bound of all segment files together; at least segment_bytes + 24576 (two loss-marker slots
+  /// rounded to 8192, plus the 16384-byte terminal reserve; src/config.cpp kBudgetMarginBytes).
   std::uint64_t budget_bytes{std::uint64_t{64} * 1024 * 1024};
   /// Bound of one segment file, at most 64 MiB; at least max_payload_bytes + 4096.
   std::uint64_t segment_bytes{std::uint64_t{4} * 1024 * 1024};

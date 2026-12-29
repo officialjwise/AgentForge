@@ -45,6 +45,7 @@
 #include "agentforge/sensor/transport/connection.hpp"
 #include "agentforge/sensor/transport/protocol_v1.hpp"
 #include "agentforge/sensor/workload_resolver.hpp"
+#include "memory_file_system.hpp"
 #include "sensor_harness.hpp"
 
 namespace agentforge::sensor {
@@ -351,6 +352,32 @@ class Loopback : public ::testing::Test {
     EXPECT_EQ(sender_->status().batches_sent, 0U);
   }
 
+  /// Opens the spool on the in-memory file system instead, whose crash model and fault injection
+  /// the ledger tests use (spool/tests/memory_file_system.hpp). The receiver stays on POSIX files.
+  void open_memory_spool(std::uint64_t budget_bytes) {
+    spool::SpoolOptions options;
+    options.directory = "/spool";
+    options.collector_id = std::string(kCollector);
+    options.budget_bytes = budget_bytes;
+    options.segment_bytes = 1024;
+    options.max_payload_bytes = 512;
+    auto opened = spool::Spool::open(options, memory_file_system_);
+    ASSERT_TRUE(opened) << opened.error().message;
+    spool_ = std::move(opened).value();
+  }
+
+  /// The collector stops without closing its spool, and the in-memory file system loses what was
+  /// not durable.
+  void crash_memory_spool() {
+    stop_sender();
+    spool_.reset();
+    memory_file_system_.crash(spool::testing::CrashMode::lose_volatile);
+  }
+
+  [[nodiscard]] spool::testing::MemoryFileSystem& memory_file_system() {
+    return memory_file_system_;
+  }
+
   [[nodiscard]] spool::Spool& spool() { return *spool_; }
   [[nodiscard]] receiver::Receiver& receiver() { return *receiver_; }
   [[nodiscard]] sender::Sender& sender() { return *sender_; }
@@ -372,6 +399,8 @@ class Loopback : public ::testing::Test {
   std::unique_ptr<spool::SpoolFileSystem> file_system_;
   SystemClock clock_;
   transport::OpenSslRandomSource random_;
+  // Declared before the spool, so that it outlives a spool opened on it.
+  spool::testing::MemoryFileSystem memory_file_system_;
   std::unique_ptr<spool::Spool> spool_;
   std::unique_ptr<receiver::Receiver> receiver_;
   std::unique_ptr<transport::Listener> listener_;
@@ -507,6 +536,169 @@ TEST_F(Loopback, SpoolLossArrivesAsAnExplicitLossBatchWithNoSilentGap) {
   EXPECT_EQ(status.unsendable_records, 0U);
   EXPECT_EQ(receiver().counters().batches_accepted.load(),
             std::uint64_t{stored} + 1 + status.loss_batches_sent);
+}
+
+// L12 (DC-SEN-024; decision preparation 14.6; DEC-1D-121): what the receiver sees of the silent
+// window that L4 pins in spool/tests/spool_ledger_fault_test.cpp. Three runs of one collector on
+// the in-memory file system, then delivery over TLS to the real test receiver:
+//   run 1 fills a small spool until a batch is dropped, which is recorded as usual, and closes;
+//   run 2 opens the same full spool, drops one batch and crashes. Its drop episode is still open,
+//   so no closing marker exists yet and the loss ledger is the episode's only record;
+//   run 3 opens the spool again with room, which replays the ledger into loss markers, and
+//   delivers everything it holds.
+// The cases differ only in run 2's ledger write: no fault (the control); a transient fault, which
+// C1's immediate retry absorbs (DEC-1D-123); or a persistent one, which outlasts the retry, so the
+// crash comes before any later retry (FORMAT.md P-1). One
+// drop only: later drops within a second of the last ledger write are not written by design
+// (P-1) and are lost at a crash with or without a fault; that interval is tested by L10.
+class LoopbackSilentWindow : public Loopback {
+ protected:
+  struct Ranges {
+    std::uint64_t stored_batches{0};
+    std::uint64_t recorded_last{0};  // the end of run 1's dropped batch
+    std::uint64_t first_dropped{0};  // run 2's dropped batch
+    std::uint64_t last_dropped{0};
+  };
+
+  enum class Fault : std::uint8_t { none, transient, persistent };
+
+  // `fail_step` is the operation of the ledger's atomic write that fails (0 create_file to
+  // 4 sync_directory): once, or from there on until the crash.
+  void run_three(Fault fault, std::size_t fail_step, Ranges& ranges) {
+    // 3072 bytes: small enough to fill with a few batches, large enough that the bytes it leaves
+    // in use are themselves a valid budget (a segment, two marker slots and the reserve).
+    ASSERT_NO_FATAL_FAILURE(open_memory_spool(3072));
+    for (;;) {
+      const Batch batch = next_batch();
+      const spool::AppendOutcome outcome = append(batch).outcome;
+      if (outcome == spool::AppendOutcome::dropped) {
+        ranges.recorded_last = batch.last;
+        break;
+      }
+      ASSERT_EQ(outcome, spool::AppendOutcome::stored);
+      ASSERT_LT(++ranges.stored_batches, 100U);
+    }
+    ASSERT_GT(ranges.stored_batches, 0U);
+    ASSERT_TRUE(spool().close());
+    EXPECT_EQ(spool().usage().loss_ledger_write_failures, 0U);
+    // Run 2's budget is what run 1 left in use, so it has no room for an opening marker (as in
+    // the ledger fault tests' fixture).
+    ASSERT_NO_FATAL_FAILURE(open_memory_spool(spool().usage().used_bytes));
+    EXPECT_EQ(spool().usage().previous_run, spool::PreviousRun::closed) << "C2: run 1 closed";
+    EXPECT_FALSE(spool().usage().previous_run_unclean);
+    const std::size_t at = memory_file_system().mutating_operations() + fail_step;
+    if (fault == Fault::transient) {
+      memory_file_system().fail_once(at);
+    } else if (fault == Fault::persistent) {
+      memory_file_system().fail_from(at);
+    }
+    const Batch dropped = next_batch();
+    ASSERT_EQ(append(dropped).outcome, spool::AppendOutcome::dropped);
+    ASSERT_EQ(spool().usage().loss_markers_unwritten, 1U)
+        << "precondition: no opening marker, so the ledger is the episode's only record";
+    ranges.first_dropped = dropped.first;
+    ranges.last_dropped = dropped.last;
+    // The write and, under C1, its immediate retry: each failed attempt is counted.
+    std::uint64_t failures = 0;
+    if (fault == Fault::transient) {
+      failures = 1;
+    } else if (fault == Fault::persistent) {
+      failures = 2;
+    }
+    ASSERT_EQ(spool().usage().loss_ledger_write_failures, failures);
+    crash_memory_spool();
+    memory_file_system().stop_failing();
+
+    ASSERT_NO_FATAL_FAILURE(open_memory_spool(std::uint64_t{64} * 1024));
+    EXPECT_EQ(spool().usage().loss_ledger_write_failures, 0U)
+        << "the counter starts again at 0, so the new run's counters show nothing";
+    // C2 (DEC-1D-123): the run marker does. Run 2 ended without close, so run 3 reports a possible
+    // loss of unknown extent (health spool_previous_run_unclean) whatever the ledger kept.
+    EXPECT_EQ(spool().usage().previous_run, spool::PreviousRun::open);
+    EXPECT_TRUE(spool().usage().previous_run_unclean);
+    ASSERT_NO_FATAL_FAILURE(start_receiver());
+    ASSERT_NO_FATAL_FAILURE(start_sender());
+    ASSERT_TRUE(eventually([this] { return pending() == 0; })) << pending() << " still pending";
+  }
+};
+
+TEST_F(LoopbackSilentWindow, L12_ControlEveryDroppedRangeArrivesAsALossBatch) {
+  Ranges ranges;
+  ASSERT_NO_FATAL_FAILURE(run_three(Fault::none, 0, ranges));
+  EXPECT_EQ(highest_contiguous(), std::optional<std::uint64_t>{ranges.last_dropped})
+      << "every number is delivered or covered by a delivered loss marker";
+  const sender::SenderStatus status = sender().status();
+  EXPECT_GE(status.loss_batches_sent, 1U);
+  EXPECT_EQ(receiver().counters().batches_accepted.load(),
+            ranges.stored_batches + status.loss_batches_sent);
+}
+
+class LoopbackSilentWindowStep : public LoopbackSilentWindow,
+                                 public ::testing::WithParamInterface<std::size_t> {};
+
+TEST_P(LoopbackSilentWindowStep, L12_ATransientFaultIsRetriedAndTheRangeArrives) {
+  Ranges ranges;
+  ASSERT_NO_FATAL_FAILURE(run_three(Fault::transient, GetParam(), ranges));
+  EXPECT_EQ(highest_contiguous(), std::optional<std::uint64_t>{ranges.last_dropped})
+      << "C1: the retry made the range durable before the crash";
+}
+
+TEST_P(LoopbackSilentWindowStep, L12_APersistentFaultLeavesNoTraceAtTheReceiver) {
+  Ranges ranges;
+  ASSERT_NO_FATAL_FAILURE(run_three(Fault::persistent, GetParam(), ranges));
+  ASSERT_EQ(ranges.first_dropped, ranges.recorded_last + 1);
+  // Run 1's recorded drop arrives as a loss batch, as in the control. Run 2's range does not:
+  // the receiver's coverage of the stream ends exactly where run 1's record ends.
+  EXPECT_EQ(highest_contiguous(), std::optional<std::uint64_t>{ranges.recorded_last});
+  const sender::SenderStatus status = sender().status();
+  EXPECT_GE(status.loss_batches_sent, 1U);
+  EXPECT_EQ(receiver().counters().batches_accepted.load(),
+            ranges.stored_batches + status.loss_batches_sent)
+      << "nothing above the recorded range is held";
+  // The stream ends there. No later batch of it follows, because a restarted collector starts a
+  // new stream epoch (DeliveryPipeline.ARestartedCollectorStartsAboveEveryReservedEpoch), so the
+  // receiver does not even see a sequence gap: the unrecorded range at the end of the crashed
+  // stream is indistinguishable from events that were never produced.
+}
+
+INSTANTIATE_TEST_SUITE_P(EachOperationOfTheAtomicWrite, LoopbackSilentWindowStep,
+                         ::testing::Values(std::size_t{0}, std::size_t{1}, std::size_t{2},
+                                           std::size_t{3}, std::size_t{4}));
+
+// The narrower side of the window. With room, a drop's first act is to write an opening loss
+// marker into the spool itself; when that write fails, the batch joins the episode's pending range
+// and the ledger records it (FORMAT.md P-1). A crash then loses nothing: the range arrives.
+TEST_F(Loopback, L12_AFailedOpeningMarkerFallsBackToTheLedgerAndTheRangeArrives) {
+  ASSERT_NO_FATAL_FAILURE(open_memory_spool(3072));
+  std::uint64_t stored = 0;
+  std::uint64_t recorded_last = 0;
+  for (;;) {
+    const Batch batch = next_batch();
+    const spool::AppendOutcome outcome = append(batch).outcome;
+    if (outcome == spool::AppendOutcome::dropped) {
+      recorded_last = batch.last;
+      break;
+    }
+    ASSERT_EQ(outcome, spool::AppendOutcome::stored);
+    ASSERT_LT(++stored, 100U);
+  }
+  ASSERT_TRUE(spool().close());
+  // The same budget again: run 1's closing marker used one slot, so room for an opening marker is
+  // still kept free (two slots are reserved), and the fault makes its first operation fail.
+  ASSERT_NO_FATAL_FAILURE(open_memory_spool(3072));
+  memory_file_system().fail_once(memory_file_system().mutating_operations());
+  const Batch dropped = next_batch();
+  ASSERT_EQ(dropped.first, recorded_last + 1);
+  ASSERT_EQ(append(dropped).outcome, spool::AppendOutcome::dropped);
+  ASSERT_EQ(spool().usage().loss_markers_unwritten, 1U) << "the opening marker was not written";
+  ASSERT_EQ(spool().usage().loss_ledger_write_failures, 0U) << "the ledger write succeeded";
+  crash_memory_spool();
+
+  ASSERT_NO_FATAL_FAILURE(open_memory_spool(std::uint64_t{64} * 1024));
+  ASSERT_NO_FATAL_FAILURE(start_receiver());
+  ASSERT_NO_FATAL_FAILURE(start_sender());
+  ASSERT_TRUE(eventually([this] { return pending() == 0; })) << pending() << " still pending";
+  EXPECT_EQ(highest_contiguous(), std::optional<std::uint64_t>{dropped.last});
 }
 
 TEST_F(Loopback, ASlowReceiverDelaysDeliveryButLosesNothing) {

@@ -353,6 +353,9 @@ struct LibbpfProcessSource::State {
   void fail_hooks(HookStatus status, const std::string& detail) {
     for (HookReport& hook : hooks) {
       if (hook.status == HookStatus::not_attempted || hook.status == HookStatus::attached) {
+        if (hook.status == HookStatus::attached && !hook.detach_reason.has_value()) {
+          hook.detach_reason = HookDetachReason::error;  // health 1.4: detached by the failure
+        }
         hook.status = status;
         hook.detail = detail;
       }
@@ -373,6 +376,9 @@ struct LibbpfProcessSource::State {
     for (const std::string_view name : names) {
       if (HookReport* hook = hook_named(name)) {
         const bool was_attached = hook->status == HookStatus::attached;
+        if (was_attached && !hook->detach_reason.has_value()) {
+          hook->detach_reason = HookDetachReason::error;  // health 1.4 (DEC-1D-122 D3)
+        }
         hook->status = HookStatus::failed;
         hook->detail = std::string{role_of(mode)} + "; " +
                        (was_attached ? "detached after the group failed: " + what : what);
@@ -392,8 +398,9 @@ struct LibbpfProcessSource::State {
   /// After a required failure the teardown detaches what was attached; the report says so.
   void mark_detached() {
     for (HookReport& hook : hooks) {
-      if (hook.status == HookStatus::attached) {
+      if (hook.status == HookStatus::attached && !hook.detach_reason.has_value()) {
         hook.detail += "; detached after a required hook failed";
+        hook.detach_reason = HookDetachReason::required_hook_failed;  // health 1.4
       }
     }
   }
@@ -781,6 +788,15 @@ void LibbpfProcessSource::stop() noexcept {
   s.running.store(false);
   try {
     const std::scoped_lock lock(s.poll_mutex, s.objects_mutex);
+    // Health 1.4 (DEC-1D-122 D3): the teardown detaches every hook still attached; status keeps
+    // the attachment result.
+    if (s.skeleton) {
+      for (HookReport& hook : s.hooks) {
+        if (hook.status == HookStatus::attached && !hook.detach_reason.has_value()) {
+          hook.detach_reason = HookDetachReason::stop;
+        }
+      }
+    }
     s.teardown_locked();
   } catch (...) {  // NOLINT(bugprone-empty-catch): nothing to do; reason below
     // std::mutex::lock only throws on a system error, and stop() must not throw. The destructors

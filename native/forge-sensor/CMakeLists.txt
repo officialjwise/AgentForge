@@ -81,6 +81,8 @@ add_executable(
   tests/unit/lab_check_test.cpp
   tests/unit/lab_check_file_net_test.cpp
   tests/unit/lab_tools_test.cpp
+  tests/unit/delivery_latency_test.cpp
+  tests/unit/control_pacing_test.cpp
   tests/unit/live_kernel_records_test.cpp
   tests/property/sensor_property_test.cpp
   $<TARGET_OBJECTS:forge_sensor_wire_layout_c>)
@@ -156,16 +158,24 @@ add_subdirectory(fuzz)
 # wrap portable interfaces, so their tests run everywhere.
 add_library(
   agentforge_sensor_labcheck STATIC tools/lab_check.cpp tools/lab_check_file_net.cpp
-                                    tools/lab_check_delivery.cpp tools/lab_tools.cpp)
+                                    tools/lab_check_delivery.cpp tools/lab_tools.cpp
+                                    tools/delivery_latency.cpp)
 add_library(agentforge::sensor_labcheck ALIAS agentforge_sensor_labcheck)
 target_include_directories(agentforge_sensor_labcheck PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/tools>")
 target_link_libraries(
   agentforge_sensor_labcheck
-  PUBLIC agentforge::sensor
+  PUBLIC agentforge::sensor agentforge::sensor_sender
   PRIVATE nlohmann_json::nlohmann_json agentforge::warnings agentforge::sanitizers)
 add_executable(forge_sensor_lab_check tools/forge_sensor_lab_check.cpp)
 target_link_libraries(forge_sensor_lab_check PRIVATE agentforge::sensor_labcheck agentforge::warnings
                                                      agentforge::sanitizers)
+
+# The capacity workloads W-file, W-exec and W-net (1D-P, prerequisite P-k): lab tooling, portable
+# POSIX, no privilege. They write ground-truth manifests (tests/lab/GROUND-TRUTH.md).
+if(UNIX)
+  add_executable(af_capacity_workload tools/posix/af_capacity_workload.cpp)
+  target_link_libraries(af_capacity_workload PRIVATE agentforge::warnings agentforge::sanitizers)
+endif()
 
 # Phase 1B: Linux clock and capabilities on every Linux build; BPF programs, the libbpf source and
 # the lab harness only with AGENTFORGE_ENABLE_EBPF=ON.

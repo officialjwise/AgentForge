@@ -29,12 +29,19 @@
 #include "agentforge/sensor/normalizer.hpp"
 #include "agentforge/sensor/result.hpp"
 #include "agentforge/sensor/sequence.hpp"
+#include "agentforge/sensor/thread_role.hpp"
 
 namespace agentforge::sensor {
 
 /// DC-SEN-036: extended degraded reason (health 1.3) when the drain before the stop record missed
 /// the drain deadline, so the run wrote no sensor_stop.
 inline constexpr std::string_view kStopDrainTimeoutReason = "stop_drain_timeout";
+
+/// The extended reason of a delivery whose transport has not started yet (the delivery library's
+/// delivery::kTransportNotStartedReason, which must equal it). Health 1.4 (DEC-1D-122 D5): while it
+/// is a running sensor's only reason, the state reads starting, not degraded; any other reason
+/// makes the sensor degraded.
+inline constexpr std::string_view kTransportNotStartedReason = "transport_not_started";
 
 struct PipelineOptions {
   std::string collector_id;
@@ -63,6 +70,15 @@ struct PipelineOptions {
   /// rather than emit under an epoch that a later run could repeat: start() fails and a retry
   /// uses the same epoch, or the run ends with the error in health. Empty (the default): no call.
   std::function<Result<void>(std::uint64_t epoch)> reserve_stream_epoch;
+  /// Health 1.4 (DEC-1D-122 D4): called once by stop(), after the sink is flushed and before the
+  /// stopped record, to drain the delivery (the collector's DeliveryRuntime::drain_outcome). Its
+  /// outcome goes in the stopped record's delivery.drain_outcome, so that the last health record
+  /// describes the run after the drain. It must return within its own bounded timeout. A start()
+  /// that fails does not call it (nothing was delivered). Empty (the default): no call, and
+  /// drain_outcome stays null.
+  std::function<std::optional<DrainOutcome>()> stop_drain;
+  /// Measurement only (1D-P): called on the consumer and producer threads when they start.
+  ThreadStartHook on_thread_start;
 
   /// Options from a validated configuration.
   [[nodiscard]] static PipelineOptions from_config(const SensorConfig& config);
@@ -202,6 +218,8 @@ class SensorPipeline {
   // stop record missed its deadline, so the run wrote no stop record.
   bool sealed_{false};
   bool stop_drain_timed_out_{false};
+  // Health 1.4 (D4): the outcome of PipelineOptions::stop_drain, written in the stopped record.
+  std::optional<DrainOutcome> drain_outcome_;
   std::atomic<bool> seal_requested_{false};
   // Last sequence number of the current stream (0: none yet); written by the producer.
   std::atomic<std::uint64_t> last_sequence_{0};
