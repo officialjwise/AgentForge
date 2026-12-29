@@ -31,6 +31,7 @@ describe("spec_hash", () => {
 // The samples are written by Go from the types that it publishes (internal/events, internal/domain).
 interface Sample {
   readonly event_type: string;
+  readonly schema_version: string;
   readonly aggregate_sequence: string;
   readonly data_classification: string;
   readonly subject: { readonly type: string };
@@ -61,10 +62,11 @@ describe("events", () => {
     expect(envelope(e), ajv.errorsText(envelope.errors)).toBe(true);
     const check = data(e.event_type);
     expect(check(e.data), ajv.errorsText(check.errors)).toBe(true);
-    // Every field is always there, and nothing else is.
+    // Every field is always there, and nothing else is. A field that a minor version added is
+    // optional in the schema, since events of the version before do not have it.
     for (const name of Object.keys(e.data)) {
       const { [name]: _, ...rest } = e.data;
-      expect(check(rest), name).toBe(false);
+      expect(check(rest), name).toBe(name === "recovered" && e.schema_version === "1.1");
     }
     expect(check({ ...e.data, output: "text" })).toBe(false);
     expect(e.data_classification).toBe(e.event_type === "workspace.file.changed" ? "c3" : "c2");

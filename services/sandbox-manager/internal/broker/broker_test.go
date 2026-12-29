@@ -928,6 +928,7 @@ func TestStopAfterUnknownOutcome(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				b.longAgo()
 				return b.look(run).State == statemachine.RunUnknownOutcome
 			})
 			if c.away != "" {
@@ -1072,8 +1073,9 @@ func TestProcessOutOfReach(t *testing.T) {
 	b.leaves(run, "still_runs")
 	b.blocked(w, run)
 	b.cancel(run, domain.Terminate)
-	if r := b.closes(run, ""); r.Reason != domain.OutcomeUnknown {
-		t.Errorf("%s", r.Reason)
+	// It is back in time, so what it says about the end is the outcome.
+	if r := b.closes(run, domain.Killed); r.Reason != "" || !r.Last.Recovered {
+		t.Errorf("%s, %+v", r.Reason, r.Last)
 	}
 	b.spaceIs(w, statemachine.WorkspaceIdle)
 	b.closes(b.run(w, "true"), domain.Succeeded)
@@ -1158,6 +1160,203 @@ func TestLostRunKeepsItsPlace(t *testing.T) {
 	b.cancel(run, domain.Terminate)
 	b.closes(run, domain.Killed)
 	b.closes(waiting, domain.Succeeded)
+}
+
+// longAgo makes every loss an hour old, so that whoever comes back is too late.
+func (b *bench) longAgo() {
+	b.Helper()
+	if _, err := b.db.Owner.Exec(b.Context(), "UPDATE runtime.run_attempts SET lost_at=now()-interval '1 hour' WHERE lost_at IS NOT NULL"); err != nil {
+		b.Fatal(err)
+	}
+}
+
+// restarted is a worker that has everything from the time before its restart.
+type restarted struct{ backend.Adapter }
+
+func (r restarted) Events(ctx context.Context, run, attempt string, from uint64) (<-chan domain.AttemptEvent, error) {
+	in, err := r.Adapter.Events(ctx, run, attempt, from)
+	if err != nil {
+		return nil, err
+	}
+	out := make(chan domain.AttemptEvent)
+	go func() {
+		defer close(out)
+		for e := range in {
+			e.Recovered = true
+			select {
+			case out <- e:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return out, nil
+}
+
+// boaster has a journal of its own and says what another worker knows.
+type boaster struct {
+	backend.Adapter
+	knows backend.Adapter
+}
+
+func (s boaster) Attempt(ctx context.Context, run, attempt string) (domain.AttemptStatus, error) {
+	return s.knows.Attempt(ctx, run, attempt)
+}
+
+func (s boaster) Events(ctx context.Context, run, attempt string, from uint64) (<-chan domain.AttemptEvent, error) {
+	return s.knows.Events(ctx, run, attempt, from)
+}
+
+// exits lists what the history of a run says about ends of its process: the state in which the run was
+// when each was noted, and whether it is marked as recovered.
+func (b *bench) exits(run string) (out []string) {
+	b.Helper()
+	state := ""
+	err := b.b.Events(b.Context(), b.tenant, run, 0, false, func(_ store.Run, some []store.Event) error {
+		for _, e := range some {
+			switch e.Type {
+			case events.RunStateChanged:
+				var c events.StateChange
+				if err := json.Unmarshal(e.Payload, &c); err != nil {
+					return err
+				}
+				state = c.To
+			case events.ProcessExited:
+				var x events.Exited
+				if err := json.Unmarshal(e.Payload, &x); err != nil {
+					return err
+				}
+				out = append(out, state+"/"+strconv.FormatBool(x.Recovered))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		b.Fatal(err)
+	}
+	return out
+}
+
+// The true result of a run whose worker was away. It is shown if that worker comes back in time, and the
+// history keeps that the outcome was unknown before. Otherwise the result is a note, and nothing else.
+func TestResultAfterLoss(t *testing.T) {
+	const start = "accepted provisioning ready running lost reconciling "
+	for name, c := range map[string]struct {
+		// other is there before the worker of the run, with another journal.
+		other, boasts, late, hold bool
+		states, exits             string
+		result                    domain.Result
+	}{
+		"in time": {states: start + "unknown_outcome exited cleaning_up closed", exits: "unknown_outcome/true", result: domain.Succeeded},
+		"in time, after another worker": {
+			other: true, states: start + "unknown_outcome exited cleaning_up closed", exits: "unknown_outcome/true", result: domain.Succeeded,
+		},
+		"in time, after one that claims to know": {
+			other: true, boasts: true, states: start + "unknown_outcome exited cleaning_up closed", exits: "unknown_outcome/true", result: domain.Succeeded,
+		},
+		"in time, in a held workspace": {
+			hold: true, states: start + "unknown_outcome exited cleaning_up closed", exits: "unknown_outcome/true", result: domain.Succeeded,
+		},
+		"too late": {late: true, states: start + "unknown_outcome cleaning_up closed", exits: "unknown_outcome/true"},
+		"too late, after another worker": {
+			other: true, late: true, states: start + "unknown_outcome cleaning_up closed", exits: "unknown_outcome/true",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, a, cable, w := simple(t, nil)
+			run := b.run(w, fake.Waits)
+			last := b.reaches(run, statemachine.RunRunning).Last
+			cable.cut()
+			b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+			a.Finish(last.ID)
+			if c.other {
+				var other backend.Adapter = scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone))
+				if c.boasts {
+					other = boaster{other, a}
+				}
+				_, cable = b.attach("one", other)
+				b.leaves(run, "may_still_run")
+				if have := b.exits(run); len(have) != 0 {
+					t.Errorf("the other worker was believed: %v", have)
+				}
+				b.blocked(w, run)
+				cable.cut()
+				b.until("the other worker is gone", func() bool { return b.b.connected(last.Backend) == nil })
+			}
+			if c.late {
+				b.longAgo()
+			}
+			if c.hold {
+				if err := b.hold(w, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			b.attach("one", restarted{a})
+			if c.hold {
+				if r := b.reaches(run, statemachine.RunCleaningUp); r.Result != c.result {
+					t.Errorf("on hold the result is %q", r.Result)
+				}
+				if err := b.hold(w, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := b.closes(run, c.result)
+			same(t, "states", b.states(run), c.states)
+			same(t, "ends", b.exits(run), c.exits)
+			if shown := c.result != ""; r.Last.Recovered != shown || (r.Last.Exit != nil) != shown || (r.Reason == domain.OutcomeUnknown) == shown ||
+				(r.Last.State == statemachine.AttemptFinished) != shown {
+				t.Errorf("%q, %+v", r.Reason, r.Last)
+			}
+			b.spaceIs(w, statemachine.WorkspaceIdle)
+			once(t, a)
+		})
+	}
+}
+
+// A program that still runs when its worker is back goes on, and its outcome never was unknown. What the
+// worker learns from its supervisor is marked all the same.
+func TestGoesOnAfterRestart(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	run := b.run(w, fake.Waits)
+	last := b.reaches(run, statemachine.RunRunning).Last
+	c.cut()
+	b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+	b.attach("one", restarted{a})
+	b.reaches(run, statemachine.RunRunning)
+	a.Finish(last.ID)
+	if r := b.closes(run, domain.Succeeded); !r.Last.Recovered || r.Reason != "" {
+		t.Errorf("%+v", r)
+	}
+	same(t, "states", b.states(run), "accepted provisioning ready running lost reconciling running exited cleaning_up closed")
+	same(t, "ends", b.exits(run), "running/true")
+	once(t, a)
+}
+
+func TestInTime(t *testing.T) {
+	const bound = 15 * time.Minute
+	now := time.Now()
+	at := func(d time.Duration) *time.Time { u := now.Add(d); return &u }
+	d := &driver{b: &Broker{Config: Config{Reconcile: bound}}}
+	for name, c := range map[string]struct {
+		journal, backend string
+		lost             *time.Time
+		since            time.Duration
+		want             bool
+	}{
+		"back in time":                       {"j", "b", at(-20 * time.Minute), -6 * time.Minute, true},
+		"back too late":                      {"j", "b", at(-20 * time.Minute), -4 * time.Minute, false},
+		"back in time and silent too long":   {"j", "b", at(-29 * time.Minute), -16 * time.Minute, false},
+		"never away":                         {"j", "b", at(-14 * time.Minute), -time.Hour, true},
+		"never away and silent too long":     {"j", "b", at(-16 * time.Minute), -time.Hour, false},
+		"another journal":                    {"k", "b", at(-time.Minute), 0, false},
+		"another backend":                    {"j", "c", at(-time.Minute), 0, false},
+		"nobody knows when the run was lost": {"j", "b", nil, 0, false},
+	} {
+		r := store.Run{Backend: "b", Last: store.Attempt{Journal: "j", Lost: c.lost}}
+		if got := d.inTime(&connection{backend: c.backend, journal: c.journal, since: now.Add(c.since)}, &r); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
 }
 
 // realBackend is a bench with a local backend that starts real processes, and one workspace on it.
@@ -1725,11 +1924,11 @@ func TestReports(t *testing.T) {
 		}
 		before := r
 		again := domain.AttemptEvent{Kind: domain.ProcessExited, Source: r.Last.Source, OccurredAt: time.Now(), Exit: &domain.Exit{}}
-		if err := apply(ctx, tx, &r, again); err != nil || r.LastSeq != before.LastSeq || r.State != before.State {
+		if err := apply(ctx, tx, &r, again, true); err != nil || r.LastSeq != before.LastSeq || r.State != before.State {
 			t.Errorf("a repeated report changed the run to %s, %d: %v", r.State, r.LastSeq, err)
 		}
 		again.Source += 2
-		refuses(t, "a report after a gap", apply(ctx, tx, &r, again), domain.Conflict)
+		refuses(t, "a report after a gap", apply(ctx, tx, &r, again, true), domain.Conflict)
 		if err := tx.Save(ctx, &r); err != nil {
 			return err
 		}

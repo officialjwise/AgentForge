@@ -43,18 +43,18 @@ enum AttemptState {
   ATTEMPT_STATE_STARTED = 3; // the adapter confirmed the start
   ATTEMPT_STATE_FINISHED = 4; // terminal, with an exit
   ATTEMPT_STATE_LOST = 5;
-  ATTEMPT_STATE_UNKNOWN_OUTCOME = 6; // terminal; never replayed automatically
+  ATTEMPT_STATE_UNKNOWN_OUTCOME = 6; // never replayed automatically; the true end can still become known
   ATTEMPT_STATE_NOT_STARTED = 7; // terminal; the adapter confirmed it never started
   ATTEMPT_STATE_SUPERSEDED = 8; // terminal; a newer attempt holds the fencing token
 }
 
 enum CancelMode {
   CANCEL_MODE_UNSPECIFIED = 0;
-  CANCEL_MODE_GRACEFUL = 1; // signal, wait grace (default 10 s), then terminate
+  CANCEL_MODE_GRACEFUL = 1; // signal, wait grace (default 5 s), then terminate
   CANCEL_MODE_TERMINATE = 2; // immediate kill
 }
 
-// The command of a run. 4A's basic executor uses argv only; shell mode and PTY are 4B.
+// The command of a run. It is started from argv, without a shell.
 message Command {
   repeated string argv = 1; // argv[0] is resolved inside the workspace or allowlist
   string working_directory = 2; // relative to the workspace root
@@ -108,6 +108,9 @@ message Attempt {
   google.protobuf.Timestamp ended_at = 9;
   ExitStatus exit = 10;
   string decision_ref = 11; // pdc_; every attempt has a decision of its own
+  // True when the exit became known only after the worker had lost the process, or after the outcome of
+  // the run was called unknown.
+  bool recovered = 12;
 }
 
 message Run {

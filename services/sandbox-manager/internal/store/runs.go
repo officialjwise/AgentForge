@@ -45,6 +45,11 @@ type Attempt struct {
 	Until          *time.Time
 	Started, Ended *time.Time
 	Exit           *domain.Exit
+	// Lost is when the broker lost the attempt for the last time.
+	Lost *time.Time
+	// Recovered means that the exit became known only after the worker had lost the process, or after the
+	// outcome was called unknown.
+	Recovered bool
 }
 
 const runColumns = `id,project_id,workspace_id,backend_id,principal_id,mode,idempotency_key,spec_hash,spec,state,result,
@@ -72,7 +77,7 @@ func (tx *Tx) scanRun(row pgx.CollectableRow) (r Run, err error) {
 const active = "state IN ('provisioning','ready','running','stopping','lost','reconciling')"
 
 const attemptColumns = `id,parent_attempt_id,backend_id,attempt_no,state,fencing_token,source_seq,journal_id,decision_id,
- grant_id,valid_until,started_at,ended_at,exit`
+ grant_id,valid_until,started_at,ended_at,exit,lost_at,recovered`
 
 func scanAttempt(row pgx.CollectableRow) (a Attempt, err error) {
 	var id, b, decision [16]byte
@@ -80,7 +85,8 @@ func scanAttempt(row pgx.CollectableRow) (a Attempt, err error) {
 	var token, source int64
 	var journal, grant *string
 	var exit []byte
-	err = row.Scan(&id, &parent, &b, &a.No, &a.State, &token, &source, &journal, &decision, &grant, &a.Until, &a.Started, &a.Ended, &exit)
+	err = row.Scan(&id, &parent, &b, &a.No, &a.State, &token, &source, &journal, &decision, &grant, &a.Until, &a.Started, &a.Ended, &exit,
+		&a.Lost, &a.Recovered)
 	if err != nil {
 		return a, err
 	}
@@ -285,7 +291,9 @@ type Outcome struct {
 	Result domain.Result
 	Reason domain.Code
 	Exit   *domain.Exit
-	At     time.Time // Zero is now.
+	// Recovered belongs to Exit.
+	Recovered bool
+	At        time.Time // Zero is now.
 }
 
 // Move applies a rule of the run table, what it means for the attempt, and the event.
@@ -298,10 +306,18 @@ func (tx *Tx) Move(ctx context.Context, r *Run, rule string, o Outcome) error {
 	if o.At.IsZero() {
 		o.At = time.Now()
 	}
+	now := time.Now()
+	switch rule {
+	case "R10":
+		r.Last.Lost = &now
+	case "R22":
+		// The attempt ended when its process did, and not when the broker gave up asking.
+		r.Last.Ended, r.Reason = nil, ""
+	}
 	if err := tx.moveAttempt(ctx, r, rule, o); err != nil {
 		return err
 	}
-	r.State, r.Since = to, time.Now()
+	r.State, r.Since = to, now
 	switch to {
 	case statemachine.RunClosed:
 		tx.Count(RunsClosed)
@@ -341,7 +357,7 @@ func (tx *Tx) SetAttempt(ctx context.Context, r *Run, state statemachine.Attempt
 	}
 	var exit []byte
 	if o.Exit != nil {
-		a.Exit = o.Exit
+		a.Exit, a.Recovered = o.Exit, o.Recovered
 	}
 	if a.Exit != nil {
 		var err error
@@ -353,8 +369,8 @@ func (tx *Tx) SetAttempt(ctx context.Context, r *Run, state statemachine.Attempt
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, "UPDATE runtime.run_attempts SET state=$2,source_seq=$3,journal_id=$4,started_at=$5,ended_at=$6,exit=$7 WHERE id=$1",
-		id, a.State, int64(a.Source), text(a.Journal), a.Started, a.Ended, exit)
+	_, err = tx.Exec(ctx, `UPDATE runtime.run_attempts SET state=$2,source_seq=$3,journal_id=$4,started_at=$5,ended_at=$6,exit=$7,
+ lost_at=$8,recovered=$9 WHERE id=$1`, id, a.State, int64(a.Source), text(a.Journal), a.Started, a.Ended, exit, a.Lost, a.Recovered)
 	return err
 }
 

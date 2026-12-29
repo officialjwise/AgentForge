@@ -31,7 +31,8 @@ type Config struct {
 	// Patience is how long an accepted run waits for a backend that is not there, from the moment it
 	// finds it missing. What it waited for before does not count.
 	Patience time.Duration
-	// Reconcile is how long a lost run waits for its worker before its outcome counts as unknown.
+	// Reconcile is how long a lost run waits for its worker before its outcome counts as unknown. A worker
+	// that comes back later cannot change the outcome any more.
 	Reconcile time.Duration
 	// Health is how often the health of backends is stored, and Sweep how often workspaces are
 	// looked through.
@@ -73,6 +74,8 @@ type connection struct {
 	backend, tenant, journal string
 	adapter                  backend.Adapter
 	gone                     <-chan struct{}
+	// since is when it came.
+	since time.Time
 }
 
 func (c *connection) ended() bool {
@@ -187,7 +190,7 @@ func (b *Broker) Attach(ctx context.Context, w auth.Worker, adapter backend.Adap
 		if b.live[stored.ID] != nil {
 			return domain.Errorf(domain.Conflict, "a worker for this backend is connected already")
 		}
-		b.live[stored.ID] = &connection{stored.ID, w.Tenant, r.JournalID, adapter, gone}
+		b.live[stored.ID] = &connection{stored.ID, w.Tenant, r.JournalID, adapter, gone, time.Now()}
 		return nil
 	})
 	if err != nil {

@@ -174,6 +174,7 @@ func toAttempt(run string, a store.Attempt) *runtimev1.Attempt {
 	out := &runtimev1.Attempt{
 		AttemptId: a.ID, RunId: run, AttemptNo: uint32(a.No), ParentAttemptId: a.Parent, BackendId: a.Backend, FencingToken: a.Token,
 		State: wire.Enum[runtimev1.AttemptState](runtimev1.AttemptState_value, "ATTEMPT_STATE", a.State), Exit: wire.Exit(a.Exit), DecisionRef: a.Decision,
+		Recovered: a.Recovered,
 	}
 	if a.Started != nil {
 		out.StartedAt = wire.Time(*a.Started)
@@ -332,7 +333,9 @@ func toEvent(r store.Run, e store.Event) (*runtimev1.RunEvent, error) {
 		var d events.Exited
 		read(&d)
 		exit := d.Exit.Exit()
-		out.Payload = &runtimev1.RunEvent_ProcessExited{ProcessExited: &runtimev1.ProcessExited{ProcessId: d.Process, Exit: wire.Exit(&exit)}}
+		out.Payload = &runtimev1.RunEvent_ProcessExited{ProcessExited: &runtimev1.ProcessExited{
+			ProcessId: d.Process, Exit: wire.Exit(&exit), Recovered: d.Recovered,
+		}}
 	case events.ArtifactCreated:
 		var d events.Artifact
 		read(&d)

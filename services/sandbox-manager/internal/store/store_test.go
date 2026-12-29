@@ -49,7 +49,7 @@ func TestMigrations(t *testing.T) {
 		t.Error("a migration that was changed after it was applied is accepted")
 	}
 	more := copied()
-	more["0004_more.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE runtime.more(id int); SELECT 1/0")}
+	more["0005_more.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE runtime.more(id int); SELECT 1/0")}
 	if err := store.Current(ctx, db.Runtime, more); err == nil {
 		t.Error("a pending migration is not noticed")
 	}
@@ -61,12 +61,12 @@ func TestMigrations(t *testing.T) {
 		t.Errorf("a failed migration left something: %v, %v", left, err)
 	}
 	fewer := copied()
-	delete(fewer, "0003_outbox.sql")
+	delete(fewer, "0004_recovered_results.sql")
 	if err := store.Current(ctx, db.Runtime, fewer); err == nil {
 		t.Error("an older build accepts a newer database")
 	}
 	gap := copied()
-	gap["0005_gap.sql"] = &fstest.MapFile{Data: []byte("SELECT 1")}
+	gap["0006_gap.sql"] = &fstest.MapFile{Data: []byte("SELECT 1")}
 	if _, err := store.Migrate(ctx, db.Owner, gap); err == nil {
 		t.Error("a gap in the numbers is accepted")
 	}

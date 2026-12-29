@@ -95,6 +95,9 @@ message AttemptEvents {
 message AttemptEvent {
   uint64 source_seq = 1; // from 1, without gaps
   google.protobuf.Timestamp occurred_at = 2;
+  // The worker did not follow this itself: it has it from the supervisor or the record of a program
+  // that an earlier life of the worker started.
+  bool recovered = 3;
   oneof payload {
     AttemptPrepared prepared = 10;
     ProcessStarted process_started = 11;
