@@ -6,6 +6,27 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### The Phase 3 exit gate, a new run (2026-12-29)
+
+- Every tested item passed on `b5db479d`: all backend suites, a first start in a fresh clone with a vault that stays
+  beside the local API, the API with the real process of the evidence vault, and the speed measurements.
+  All of it with made-up data on one computer. The run before it, on `d0333daa`, had not passed: a client lost
+  the answer to a body that was too large (DC-API-001). After the correction everything was run again.
+- [The report](docs/planning/handoffs/2026-12-29-phase-3-gate.md) names each item with its test, and what was
+  not run.
+- The owner accepted the report, and the gate is closed since 29 December 2026, for development with made-up data
+  only. Phase 4B may begin. The owner acknowledged the residual risks for the same use, and decides again
+  before staging, production or real customers. What is due before staging stays due.
+- The owner also accepted 11 ADRs for development only: 0018, 0035, 0042 to 0048, 0052 and 0057. Some
+  come back to the owner later, as their status says.
+
+### The answer to a body that is too large arrives
+
+- Both APIs refuse a body above 1 MiB with 413 and end the connection. A client that was still sending
+  could see only the closed connection. The API now reads the rest first and throws it away, up to
+  8 MiB, for up to 5 seconds and for up to 32 connections at once. The refusal itself is the same, and
+  nothing of the body is kept. Beyond these limits a client can still lose the answer (DC-API-001).
+
 ### An evidence vault for development, and whose the sources of a case are
 
 - `pnpm evidence:vault start` makes an evidence vault on a developer's machine and connects the customer
@@ -19,8 +40,9 @@ releasable artifacts exist; until then entries are grouped by phase.
 - **`scope_confirmed` of the customer API means more in a personal workspace.** Its form is the same. It is
   `true` only when the vault has confirmed the sources as well, so a client that shows "not confirmed yet"
   for `false` needs no change.
-- Known issue (DC-EVD-044): a case that is opened before its organization was added to the vault stops, and a
-  person has to let it go on. No evidence is shown for it meanwhile.
+- A case that is opened before its organization was added to the vault waits, and the relay asks again once a
+  day and when it starts. It logs `evidence.organization_not_enrolled`. Before, the relay took this for a
+  disagreement, and a person had to let the case go on (DC-EVD-044).
 
 ### The vault confirms the sources of a case (evidence access 1.1)
 

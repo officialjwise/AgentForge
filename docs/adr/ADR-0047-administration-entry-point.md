@@ -2,7 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed |
+| Status | Accepted (2026-12-29) for development only |
+| Approval basis | The owner's written decision, 2026-12-29 (DEC-1D-308, recorded in coordination records not yet published), after the review of the [Phase 3 gate report](../planning/handoffs/2026-12-29-phase-3-gate.md#132-the-adrs-of-section-9). It covers this record as it was on that day, and closes no open owner decision. |
 | Date | 2026-12-23. Decisions 3, 7, 13, 15, 16, 18 and 19 changed on 2026-12-24, after an independent security review and the owner's written decision of that day (DEC-1D-296, recorded in coordination records not yet published). Decision 14 changed after further written decisions of the owner about resets, of the same day, first for staff and then for customers (for customers DEC-1D-301, recorded in the same place) |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 3C Claude Code session |
 | Finalize in | Phase 3 gate review. Phase 3E-4 connects the first screens of the console to it, Phase 11C the rest |

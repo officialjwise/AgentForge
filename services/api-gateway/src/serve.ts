@@ -5,12 +5,14 @@ import "reflect-metadata";
 import { Module, type Provider, type Type } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
+import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Logger } from "pino";
 import { Pipeline, Replies, type Inspect, type Rules } from "./api/http";
 import type { Operation } from "./api/operation";
 import { context, requests } from "./common/correlation/context";
 import { Filter, Problem, sendProblem } from "./common/errors/problem";
 import { Limiter } from "./common/limiter";
+import { Unread } from "./common/unread";
 import type { Config } from "./config/config";
 @Module({})
 class Process {}
@@ -53,7 +55,7 @@ export async function serve(s: Serving) {
     }
     requests.run(ctx, next);
   });
-  server.addHook("onResponse", (req, res, next) => {
+  const answered = (req: FastifyRequest, res: FastifyReply) => {
     const { request_id, trace_id, client_request_id, remote_parent } = req.correlation;
     log.info({
       request_id,
@@ -65,6 +67,22 @@ export async function serve(s: Serving) {
       status: res.statusCode,
       code: req.problemCode,
     });
+  };
+  // The connection closes after a refusal of the body, and whenever the client asked for it. Eight
+  // times the largest body is enough for a file sent by mistake. Half of the time that a whole request
+  // may take, for 32 connections at once, is less than anybody can hold with bodies that are accepted.
+  const unread = new Unread({ bytes: 8 * cfg.body, ms: cfg.shutdown / 2, together: 32 });
+  server.addHook("onSend", async (req, res) => {
+    const { socket } = req.raw;
+    if (res.getHeader("connection") !== "close" && res.raw.shouldKeepAlive) return;
+    if (socket.destroyed) return;
+    await unread.discard(req.raw);
+    // The client left meanwhile, so onResponse never comes. The refusal is on record all the same.
+    if (socket.destroyed) answered(req, res);
+  });
+  server.addHook("preClose", async () => unread.close());
+  server.addHook("onResponse", (req, res, next) => {
+    answered(req, res);
     next();
   });
   server.addHook("onClose", async () => {
