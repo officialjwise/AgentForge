@@ -1390,7 +1390,7 @@ export interface paths {
     };
     /**
      * Read the custody records of a case or of one evidence record
-     * @description As the evidence store keeps them. Without evidence_id this is the history of the case and not the full chain of custody of any record in it. It stays readable when the case is closed. The evidence store does not produce it yet, so this operation answers 503 and its answer may still change. Every request is recorded with its outcome. 503 evidence.store_unavailable means that nothing can be said about the evidence, never that there is none.
+     * @description As the evidence store keeps them. Without evidence_id this is the history of the case and not the full chain of custody of any record in it. It stays readable when the case is closed. Its answer may still change. Every request is recorded with its outcome. 503 evidence.store_unavailable means that nothing can be said about the evidence, never that there is none.
      */
     get: operations["listCustody"];
     put?: never;

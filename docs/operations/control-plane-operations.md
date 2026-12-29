@@ -16,7 +16,7 @@ For whoever runs the customer API, the administration API and the relay. It says
 - `pnpm backend:dev` starts the first three on a developer's machine.
 - Each program gets only its own settings and refuses to start when one is missing. [The list of settings](../setup/environment-variables.md) says which program reads what. The password of `af_owner` and the recovery settings belong to no program that keeps running.
 - The relay does everything that can wait: events, emails, copies into the customers' audit trails, the anchors, the comparisons, the work at the identity provider and, where a vault is connected, telling it what each case may look at. It needs the event stream, the mail server and the administration address of Keycloak. Several can run at the same time.
-- **Stop every customer API and every relay before migration 0028.** Those of the release before it would go on asking the evidence vault and could not write down its answers any more. When the migration has run, start those of the new release. This matters only where a vault is connected, and none is yet.
+- **Stop every customer API and every relay before migration 0028.** Those of the release before it would go on asking the evidence vault and could not write down its answers any more. When the migration has run, start those of the new release. This matters only where a vault is connected.
 - Each program says twice a minute that it runs. The console lists the programs and their queues ("See what runs"). One that was not heard of for 90 seconds is shown as down.
 
 ## The first owner
@@ -225,7 +225,7 @@ Disable customers in the console and not in Keycloak. A reset switches the new a
 
 ## The evidence vault
 
-The customer API asks the vault once a minute how it is and writes down what it said. The console shows that as the service "Evidence store". **No real vault is connected yet**, so it says "not connected". This is what the other words will mean:
+The customer API asks the vault once a minute how it is and writes down what it said. The console shows that as the service "Evidence store". Without a vault it says "not connected". So far only a developer's machine can have one, with made-up data ([how to make it](../setup/local-development.md#an-evidence-vault)). This is what the other words mean:
 
 | State | Note | What to do |
 |---|---|---|
@@ -274,7 +274,7 @@ An event that went out in the meantime is not released again. Write down who rel
 
 ## Cases on which the evidence vault disagrees
 
-No real vault is connected to the control plane yet, so this happens only in tests and on a developer's machine.
+So far a vault is connected only in tests and on a developer's machine, so this happens nowhere else.
 
 The vault keeps its own copy of what each case may look at, and the relay compares both sides once a day and when it starts. When they disagree, the case stops: nobody sees evidence for it, nothing more is sent to the vault, and the relay logs `security.evidence_scope_differs`. Treat it like a changed audit trail until you know the cause. This shows the stopped cases with what the vault last said about them:
 
@@ -298,6 +298,15 @@ SELECT v.tenant_id, v.case_id, v.vault_id, v.stopped_at, v.stopped_code, a.reque
 | `scope_revoked` | The vault has revoked the case for good | The control plane never does that. Find out who did. The case stays closed |
 | `not_found` | The vault has this case for another organization | This cannot happen by itself. Do not let it go on |
 
+**A case of an organization that the vault does not know yet stops as well**, with `case_not_registered`, although nothing is wrong. This is a known issue (DC-EVD-044 in the [register](../planning/deferred-capabilities.md)). It happens when a case is opened before the first source of its organization is enrolled at the vault. The number of confirmations that this vault has given for the organization tells the two apart. Take both IDs from the list above:
+
+```sql
+SELECT count(*) FROM control.vault_case_answers
+ WHERE tenant_id='<TENANT>' AND vault_id='<VAULT>' AND result='confirmed';
+```
+
+With 0 the vault has never confirmed anything for the organization, so it has lost nothing. Enroll a source for it, on a developer's machine with `pnpm evidence:vault add <organization> <source>`, and then let the case go on. With any other number the vault has lost something: go by the table.
+
 When the cause is clear and one side was put right, the administrator of the database lets the case go on. The relay then sends every revision again, beginning with the first. The vault confirms those that it has, and refuses again whatever contradicts it, so this cannot overwrite anything there:
 
 ```sql
@@ -317,6 +326,20 @@ SELECT r.asked_at, a.answered_at, request_id, r.operation, r.try, r.revision, a.
 ```
 
 `lock_timeout` means that the vault was busy or is still verifying itself, `vault_unverified` that it cannot show that its records are intact and serves this organization nothing. With `call_ended`, `call_stopped` and `answer_unusable` nobody knows how far the vault came. The next try finds out. A try without a result is one during which the relay was stopped, one whose answer it could not write down because the database was away, or one that is still under way. The log line `evidence.vault_call` of that try may still have the code. A number that is missing under `try` belongs to a try that the relay could not prepare: nothing was asked, and it logs `evidence.scope_not_prepared` with the case and the place in the program. That is a mistake in the program or in the database, not at the vault. The case waits longer each time, and the others go on. While the vault does not listen at all, nothing is tried and nothing is written.
+
+**A personal workspace that shows no evidence although its scope is confirmed.** The vault has not confirmed that every source of the case belongs to this workspace. The relay logs `evidence.sources_not_enrolled` with the case and the number of missing sources, never their names. This shows them:
+
+```sql
+SELECT r.case_id, r.revision, r.asked_at, a.result, a.code, a.sources_missing
+  FROM control.vault_case_requests r LEFT JOIN control.vault_case_answers a USING (request_id)
+ WHERE r.operation='case_scope.confirm_sources' AND r.case_id='<ID>'
+ ORDER BY r.asked_at DESC LIMIT 20;
+```
+
+Either the owner of the workspace has mistyped the name of a source, or the source was never enrolled at the vault for this workspace. In a personal workspace nobody can change the scope of a case ([ADR-0048](../adr/ADR-0048-personal-workspaces.md)). After a mistyped name, open another case with the right one. The relay asks again once a day and when it starts. In other organizations a missing source changes nothing.
+
+- **`evidence.sources_not_supported`**: the vault is older than this question. No workspace shows evidence until the vault is replaced by a newer release. The relay asks once a day.
+- **`security.evidence_source_lost`**: the vault had confirmed a source for a case of this organization and does not any more. The vault never takes a source back by itself, so treat it like a changed audit trail until you know the cause: was the vault restored from an older copy? The log line names the case that was asked about. It does not stop; in a personal workspace it shows nothing until all of its sources are confirmed. Cases that were confirmed before stay readable, and the relay asks about them again only when their scope changes. So look at the other cases of this organization yourself.
 
 **Releases whose end nobody knows.** The customer API tells the vault about each of them, in at most three tries. This shows the tries that did not reach their goal:
 
@@ -366,6 +389,7 @@ The page about [restoring](control-plane-restore.md#after-restoring-an-older-sta
 - Verification of an export without the database (`programs.test.ts`).
 - What the console says about the evidence vault in each state, and that nothing is read for an organization that it refuses, with a made-up vault (`test/integration/vault.test.ts`, `test/administration/overview.test.ts`).
 - An event that is set aside while the event stream is stopped, and released with the statement above (`test/integration/failure.ts`).
-- Every kind of disagreement with a made-up evidence vault, and going on after it (`test/integration/scopes.test.ts`).
+- Every kind of disagreement with a made-up evidence vault, and going on after it, and a source that is missing or was lost (`test/integration/scopes.test.ts`).
+- Reading evidence and registering scopes with the real vault process, in a suite that somebody has to start by name, with a vault made for it (`test/joint`).
 
 Not tested: more than one machine, a file for the anchors on another system, and a recovery by real people with a real key.

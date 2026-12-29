@@ -16,7 +16,7 @@ Written by `pnpm postman:test --write`. Every later run fails when its result di
 
 | What | In this run |
 | --- | --- |
-| Evidence store | No real store is connected to the API yet, so every operation that needs one answers 503. The workflows show that. *Read and verify evidence* then runs with the synthetic store of the tests, which says nothing about a real one. |
+| Evidence store | The run has no real store, so every operation that needs one answers 503. The workflows show that. *Read and verify evidence* then runs with the synthetic store of the tests, which says nothing about a real one. |
 | Identity provider | The local Keycloak with the development realms. |
 | Google and GitHub | Not used. `services/api-gateway/test/live/providers.test.ts` signs in with simulated ones. |
 | Email | Goes to the local inbox and nowhere else. |

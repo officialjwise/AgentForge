@@ -77,6 +77,13 @@ const alone = {
   title: "My own build machine",
   scope: { purpose: "exercise", source_ids: ["example-own-machine"] },
 };
+// Which sources these cases are about, by organization. A personal workspace goes by its owner's address.
+export const sources = [
+  ...examples
+    .filter(({ cases }) => cases)
+    .map(({ slug, cases }) => ({ slug, sources: cases.flatMap((c) => c.scope.source_ids) })),
+  { owner: at(alone.by), sources: alone.scope.source_ids },
+];
 
 // The customer API inside this process, and browsers in which the synthetic accounts are signed in.
 export async function open(env) {

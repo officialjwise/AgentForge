@@ -1,0 +1,486 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:evidence-access:access-response:v1",
+  "title": "AgentForge evidence access response v1 (draft)",
+  "description": "The vault's answer to one access request. Not signed: the channel is local and peer-checked. evidence-access-v1.md, section 6, states when a caller may use it. A response states what the vault released to the caller's channel. It never states that a person received or saw it. Readers also enforce: strict parsing; the envelope against its own schema; decimal strings at most 18446744073709551615.",
+  "$comment": "Immutable once merged: a breaking change is a new major file; each released minor is pinned in schemas/evidence-access/released/.",
+  "type": "object",
+  "required": [
+    "access_response_version",
+    "access_id",
+    "attempt",
+    "operation",
+    "status",
+    "custody_id",
+    "error",
+    "result"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "access_response_version": {
+      "const": "1"
+    },
+    "access_id": {
+      "description": "The request's access_id, or null when the request did not authenticate: nothing from it is echoed then.",
+      "type": ["string", "null"],
+      "pattern": "^acc_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "attempt": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "operation": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){1,3}$"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["served", "refused"]
+    },
+    "custody_id": {
+      "description": "The custody record of this attempt (release_attempted, case_scope_registered, a recorded fact, or release_refused), or null when none was written. Always set when a read is served: a caller discards a served read without one.",
+      "type": ["string", "null"],
+      "pattern": "^cus_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "error": {
+      "description": "Set exactly when status is refused. No message text and no evidence data.",
+      "type": ["object", "null"],
+      "required": ["code", "registered_scope_version"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "description": "From error-codes.json. A code the reader does not know is a refusal that must not be retried.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "registered_scope_version": {
+          "description": "With a scope code: the version the vault has registered, or null.",
+          "type": ["string", "null"],
+          "pattern": "^[1-9][0-9]{0,19}$"
+        }
+      }
+    },
+    "result": {
+      "description": "Set exactly when status is served.",
+      "type": ["object", "null"]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "served"
+          }
+        },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "error": {
+            "type": "null"
+          },
+          "result": {
+            "type": "object"
+          },
+          "access_id": {
+            "type": "string"
+          },
+          "attempt": {
+            "type": "integer"
+          },
+          "operation": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "error": {
+            "type": "object"
+          },
+          "result": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "evidence_item": {
+      "type": "object",
+      "required": ["ledger_position", "envelope", "verification_policy_version", "retention"],
+      "additionalProperties": false,
+      "properties": {
+        "ledger_position": {
+          "description": "Position in the tenant's evidence ledger. The order of a list.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "envelope": {
+          "description": "One evidence envelope, valid against evidence/envelope.v1.schema.json, exactly as stored.",
+          "type": "object"
+        },
+        "verification_policy_version": {
+          "description": "The policy the record was checked under at ingestion. What was established is in the envelope: source_authenticity, signed_batch_ref. It is not a new verification.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+        },
+        "retention": {
+          "type": "object",
+          "required": ["state", "policy_version", "hold_custody_ids"],
+          "additionalProperties": false,
+          "properties": {
+            "state": {
+              "description": "Computed at the time of the read, as far as this case may see. held: a hold of this case is in force. eligible: the retention period has ended; it does not say that nothing else prevents disposal. original_disposed: the acquired original was removed by an explicit, recorded command; the batch verified at ingestion and cannot be verified again from its source bytes. It is not erasure.",
+              "type": "string",
+              "enum": ["retained", "held", "eligible", "original_disposed"]
+            },
+            "policy_version": {
+              "description": "The retention policy version the state was computed under.",
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "hold_custody_ids": {
+              "description": "The custody records with which this case placed the holds now in force. A hold of another case is not named and does not show in state; it still blocks disposal.",
+              "type": "array",
+              "maxItems": 64,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^cus_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "evidence_list_result": {
+      "type": "object",
+      "required": ["items", "next_cursor"],
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/evidence_item"
+          }
+        },
+        "next_cursor": {
+          "description": "Pass unchanged as cursor for the next page; null when this page is the last. A page can be shorter than its limit without being the last.",
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9_-]{1,1024}$"
+        }
+      }
+    },
+    "evidence_get_result": {
+      "type": "object",
+      "required": ["item"],
+      "additionalProperties": false,
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/evidence_item"
+        }
+      }
+    },
+    "custody_entry": {
+      "description": "A custody ledger entry as the interface shows it. The stored record is a separate contract.",
+      "type": "object",
+      "required": [
+        "custody_id",
+        "ledger_position",
+        "entry_hash",
+        "recorded_at_utc",
+        "action",
+        "phase",
+        "actor",
+        "access_id",
+        "attempt",
+        "operation",
+        "decision_id",
+        "approval_id",
+        "purpose",
+        "reason",
+        "outcome_code",
+        "evidence_count",
+        "evidence_ids"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "custody_id": {
+          "type": "string",
+          "pattern": "^cus_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "ledger_position": {
+          "description": "Position in the tenant's custody ledger.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "entry_hash": {
+          "description": "The chained hash of the stored entry. This projection alone does not verify the chain.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "recorded_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        },
+        "action": {
+          "description": "What was recorded, for example acquisition, access, case_scope_registered: the actions of evidence/custody-actions.json. Open set.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "phase": {
+          "description": "For an access: release_attempted, release_completed, release_failed, outcome_indeterminate, release_refused or access_recorded. Null for actions without phases. Open set. No phase states that a person saw anything.",
+          "type": ["string", "null"],
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "actor": {
+          "type": "object",
+          "required": ["type", "id", "authentication"],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": ["user", "service", "vault"]
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+            },
+            "authentication": {
+              "description": "How the actor is known: control_plane_attested, dev_local_unauthenticated, vault_internal. Open set.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            }
+          }
+        },
+        "access_id": {
+          "type": ["string", "null"],
+          "pattern": "^acc_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "attempt": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "operation": {
+          "type": ["string", "null"],
+          "pattern": "^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){1,3}$"
+        },
+        "decision_id": {
+          "type": ["string", "null"],
+          "pattern": "^pdc_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "approval_id": {
+          "type": ["string", "null"],
+          "pattern": "^apr_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "purpose": {
+          "type": ["string", "null"],
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "reason": {
+          "description": "As recorded. Null for a record that is not the case's own.",
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "outcome_code": {
+          "description": "The error or observed outcome code, or null.",
+          "type": ["string", "null"],
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "evidence_count": {
+          "description": "How many evidence records the entry concerns, or null when it concerns none by count. Null for a record that is not the case's own (case_id null in the ledger): its count could include records outside the case.",
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "evidence_ids": {
+          "description": "The records an access of this case released or reported, as the custody record names them, or null. Sorted.",
+          "type": ["array", "null"],
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^evd_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+          }
+        }
+      }
+    },
+    "custody_history_result": {
+      "type": "object",
+      "required": ["entries", "next_cursor"],
+      "additionalProperties": false,
+      "properties": {
+        "entries": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/custody_entry"
+          }
+        },
+        "next_cursor": {
+          "description": "Pass unchanged as cursor for the next page; null when this page is the last. A page can be shorter than its limit without being the last.",
+          "type": ["string", "null"],
+          "pattern": "^[A-Za-z0-9_-]{1,1024}$"
+        }
+      }
+    },
+    "registered_scope": {
+      "description": "The last registered version.",
+      "type": "object",
+      "required": ["scope_version", "scope_digest", "status", "registered_at_utc"],
+      "additionalProperties": false,
+      "properties": {
+        "scope_version": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,19}$"
+        },
+        "scope_digest": {
+          "description": "The vault's own digest of the registered document. The control plane compares it with its own.",
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "closed", "revoked"]
+        },
+        "registered_at_utc": {
+          "description": "By the vault's clock.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+        }
+      }
+    },
+    "case_scope_register_result": {
+      "description": "Returned only after the append is durable.",
+      "type": "object",
+      "required": ["appended", "registered"],
+      "additionalProperties": false,
+      "properties": {
+        "appended": {
+          "description": "False when the version was already registered and nothing was appended.",
+          "type": "boolean"
+        },
+        "registered": {
+          "$ref": "#/$defs/registered_scope"
+        }
+      }
+    },
+    "case_scope_get_result": {
+      "type": "object",
+      "required": ["registered", "superseded", "open_conflict"],
+      "additionalProperties": false,
+      "properties": {
+        "registered": {
+          "$ref": "#/$defs/registered_scope"
+        },
+        "superseded": {
+          "description": "Version numbers a resolution skipped. Never registered, and never registrable.",
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "required": ["first", "last"],
+            "additionalProperties": false,
+            "properties": {
+              "first": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,19}$"
+              },
+              "last": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]{0,19}$"
+              }
+            }
+          }
+        },
+        "open_conflict": {
+          "description": "The conflict that stops every read of the case, or null.",
+          "type": ["object", "null"],
+          "required": [
+            "conflict_id",
+            "scope_version",
+            "registered_digest",
+            "offered_digest",
+            "recorded_at_utc"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "conflict_id": {
+              "type": "string",
+              "pattern": "^cfl_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+            },
+            "scope_version": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,19}$"
+            },
+            "registered_digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "offered_digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            },
+            "recorded_at_utc": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{0,8}[1-9])?Z$"
+            }
+          }
+        }
+      }
+    },
+    "case_scope_confirm_sources_result": {
+      "description": "For the registered version of the scope: which of its sources belong to the case's tenant. Releases no evidence, and nothing is appended to custody. Since 1.1.",
+      "type": "object",
+      "required": ["registered", "sources"],
+      "additionalProperties": false,
+      "properties": {
+        "registered": {
+          "$ref": "#/$defs/registered_scope"
+        },
+        "sources": {
+          "description": "Exactly the sources of the registered version, in the scope's order.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "required": ["source_id", "enrolled"],
+            "additionalProperties": false,
+            "properties": {
+              "source_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+              },
+              "enrolled": {
+                "description": "True when some version of an enrollment of a collector of this tenant listed the source, whatever its status. False when none ever did; a source of another tenant is not told apart from an unknown one. True does not mean that no other tenant has a source of that name.",
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "custody_recorded_result": {
+      "type": "object",
+      "required": ["recorded_custody_id", "appended"],
+      "additionalProperties": false,
+      "properties": {
+        "recorded_custody_id": {
+          "type": "string",
+          "pattern": "^cus_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "appended": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

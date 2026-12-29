@@ -51,6 +51,8 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
     "d6d1328f4709136dd403905e086b4087c00e8952782a03ca37d566fdb91e4f2c",
   "evidence/released/ledger-entry.v1.0.schema.json":
     "f7219be2b1ab1e1e28547888ae74dbaf7b6db71f9d12766482982f386168f0bd",
+  "evidence/released/provenance-graph.v1.0.schema.json":
+    "dd41ee73dcd8ef4f01e448d85fe8478737c41fb6cedd77c3562eb4be63c34d63",
   "evidence/released/registry-event.v1.0.schema.json":
     "e0b9510b9c076f60a4231f7bdd6349d4463860bb72a01ff9b26502b953b2b988",
   "evidence/released/rejection-record.v1.0.schema.json":
@@ -61,14 +63,20 @@ const PINNED_RELEASES: Readonly<Record<string, string>> = {
     "9afecbdee41f7ed90c04a9494e97252eb77b2d3749993658cb1f8cbf8f36df5d",
   "evidence/released/source-record.v1.0.schema.json":
     "d2d424475db78fc53be274e77be151805dd95edf9bceb760a2212043396f4d0c",
+  "evidence/released/timeline.v1.0.schema.json":
+    "f68087befaee13bc42a1ff6193febd5e6ce1dd21fcc7c7326ae46aecfdb700e7",
   "evidence/released/trust.v1.0.schema.json":
     "c3c14fd40cede77e0773d650aff5983e4b0021a9706994d5b396e82f55e86ea1",
   "evidence/released/verification-report.v1.0.schema.json":
     "37a57e3cdf61f54f9c5e7408e3664c54f40a28030b8fc264eef747e61bcde808",
   "evidence-access/released/access-request.v1.0.schema.json":
     "19bc71650ba9d5357a18855d6e81591da90792c1182bc0711badbde2bc4e7bfc",
+  "evidence-access/released/access-request.v1.1.schema.json":
+    "1b3aea9af7cd2ea04e70461410bd3721957bfe950db0b7c2d55737e22ae53266",
   "evidence-access/released/access-response.v1.0.schema.json":
     "8ccc8224d05b81a8e36ca199628d09ecb60a7babf4645d0ded364304cd163e8a",
+  "evidence-access/released/access-response.v1.1.schema.json":
+    "faf81d91952b4e6638ad17275339381d8787e7c95936b433a23a79c0b4c7fd7a",
   "evidence-access/released/case-scope.v1.0.schema.json":
     "13f2df5b018cce69bb988fab206ae6774fe1f0cd2be1fc089c705e4798f2e8e6",
   "sensor/released/health.v1.0.schema.json":
@@ -226,11 +234,13 @@ describe("released contract snapshots (NFR-EVD-001)", () => {
       "evidence/inclusion-proof.v1",
       "evidence/key-record.v1",
       "evidence/ledger-entry.v1",
+      "evidence/provenance-graph.v1",
       "evidence/registry-event.v1",
       "evidence/rejection-record.v1",
       "evidence/retention-policy.v1",
       "evidence/service-key-record.v1",
       "evidence/source-record.v1",
+      "evidence/timeline.v1",
       "evidence/trust.v1",
       "evidence/verification-report.v1",
       "evidence-access/access-request.v1",

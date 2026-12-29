@@ -39,6 +39,10 @@ using BatchViews = std::map<std::string, BatchView, std::less<>>;
 [[nodiscard]] BatchViews check_batches(const Examination& examination, const EvidenceLog& log,
                                        const CustodyLog& custody, const Checkpoints& checkpoints);
 
+/// The manifests that a trusted collector signed, each once.
+[[nodiscard]] std::vector<evidence::SignedManifest> authentic_manifests(
+    const Examination& examination, const EvidenceLog& log, const Checkpoints& checkpoints);
+
 [[nodiscard]] std::string batch_subject(std::string_view batch_id);
 
 }  // namespace agentforge::forensics::verifier

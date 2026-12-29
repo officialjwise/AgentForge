@@ -131,11 +131,12 @@ const written = [
   "tenant_entitlements",
 ];
 // What the relay process may see of that all the same. It tells the evidence store which evidence belongs to
-// a case, and writes down that the store has confirmed it. No title, no description, and nobody's name.
+// a case, and writes down that the store has confirmed it and its sources. No title, no description, and
+// nobody's name.
 const relayed: Readonly<Record<string, Rights>> = {
   cases: {
-    sees: "id tenant_id scope_revision registered_revision",
-    changes: "registered_revision",
+    sees: "id tenant_id scope_revision registered_revision sources_verified_revision",
+    changes: "registered_revision sources_verified_revision",
   },
   case_scopes: {
     sees: "tenant_id case_id revision status purpose source_ids ingested_from ingested_until evidence_ranges decision_id policy_version",

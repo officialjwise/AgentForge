@@ -153,7 +153,8 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
       assert.equal(ending(await last(q)), "refused scope_unconfirmed null null");
     }
     assert.deepEqual([await confirmed(), ledger(p.tenant_id).length], [false, n]);
-    assert.equal(await settle(), 5);
+    // Five revisions, and then whose the sources of the last one are.
+    assert.equal(await settle(), 6);
     assert.equal(await confirmed(), true);
     assert.equal((await get(q, "/evidence")).status, 200);
     const entries = registrations(p.tenant_id, q.case_id);
@@ -170,6 +171,30 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
       entries.map((e) => ["confirmed", e.custody_id]),
     );
     assert.equal(await settle(), 0);
+  });
+
+  await t.test("the vault says which sources belong to the organization", async () => {
+    const theirs = other.held.collector_id;
+    const asked = async (source_ids: string[]) => {
+      const q = await inquiry(p, { source_ids }),
+        a = (await told(f, p)).filter((a) => a.case_id === q.case_id).at(-1)!,
+        [row] = await f.beyond(
+          "SELECT sources_verified_revision AS sourced FROM control.cases WHERE id=$1",
+          [internal("case", q.case_id)],
+        );
+      assert.deepEqual(
+        [a.operation, a.result, a.revision, a.held_version, a.custody_id],
+        ["case_scope.confirm_sources", "confirmed", 1, "1", null],
+      );
+      // In a managed organization that is no reason to refuse anything.
+      assert.equal((await get(q, "/evidence")).status, 200);
+      return [a.sources_enrolled, a.sources_missing, row!.sourced];
+    };
+    const mine = p.held.collector_id;
+    assert.deepEqual(await asked([mine]), [[mine], [], 1]);
+    // It says the same about a source of another organization as about one that nobody has.
+    assert.deepEqual(await asked([mine, theirs]), [[mine], [theirs], null]);
+    assert.deepEqual(await asked([mine, "nobody"]), [[mine], ["nobody"], null]);
   });
 
   await t.test("every kind of read, with its records on both sides", async () => {
@@ -621,11 +646,12 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     await register(q.case_id);
     const answers = (await told(f, p)).filter((a) => a.case_id === q.case_id);
     assert.deepEqual(
-      answers.map((a) => [a.try, a.result, a.held_version, a.custody_id]),
+      answers.map((a) => [a.operation, a.try, a.result, a.held_version, a.custody_id]),
       // The first question stays on record without an answer.
       [
-        [1, null, null, null],
-        [2, "confirmed", "1", null],
+        ["case_scope.register", 1, null, null, null],
+        ["case_scope.register", 2, "confirmed", "1", null],
+        ["case_scope.confirm_sources", 1, "confirmed", "1", null],
       ],
     );
     assert.equal(registrations(p.tenant_id, q.case_id).length, 1);
@@ -860,23 +886,33 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
   await t.test("how long the relay needs for one scope here, as measured", async (t) => {
     const one = await inquiry(p),
       telling = relayed();
+    // One that has just started also compares every case that was there before. That is not measured here.
+    await settle(telling);
+    const before = telling.metrics.compared;
     for (const [what, change] of [
       ["the first scope of a case", () => inquiry(p, {}, false)],
       ["a later scope", (i: number) => see(one, { source_ids: [p.held.collector_id, "n-" + i] })],
     ] as const) {
-      const taken: number[] = [];
+      const taken: number[][] = [[], []];
       for (let i = 0; i < 20; i++) {
         await change(i);
         await tells.keeper.look();
-        const from = performance.now();
-        assert.equal(await telling.step(), true);
-        taken.push(Math.round(performance.now() - from));
+        for (const times of taken) {
+          const from = performance.now();
+          assert.equal(await telling.step(), true);
+          times.push(Math.round(performance.now() - from));
+        }
+        assert.equal(await telling.step(), false);
       }
-      taken.sort((a, b) => a - b);
-      t.diagnostic(`${what}: median ${taken[10]} ms, longest ${taken[19]} ms, 20 times`);
+      for (const [i, about] of [what, "whose its sources are"].entries()) {
+        const times = taken[i]!.sort((a, b) => a - b);
+        t.diagnostic(`${about}: median ${times[10]} ms, longest ${times[19]} ms, 20 times`);
+      }
     }
-    // Each step was one of these, and none failed.
-    assert.deepEqual([telling.metrics.confirmed, telling.metrics.failed], [40, 0]);
+    // Each first step was one of these scopes, and none failed. The later scopes name a source that nobody
+    // has, so only the others were confirmed with their sources.
+    const { confirmed, sourced, compared, failed } = telling.metrics;
+    assert.deepEqual([confirmed, sourced, compared - before, failed], [40, 20, 20, 0]);
   });
 
   await t.test("the two histories fit, record by record", async (t) => {
@@ -913,6 +949,7 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     assert.equal(await settle(next), all!.n);
     assert.deepEqual(next.metrics, {
       confirmed: 0,
+      sourced: 0,
       compared: all!.n,
       stopped: 0,
       failed: 0,

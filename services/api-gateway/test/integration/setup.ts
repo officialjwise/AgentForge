@@ -65,10 +65,12 @@ interface Options {
   // A made-up vault in a process of its own, and how long to wait for it.
   readonly evidence?: Connection;
   readonly evidenceLimits?: Partial<Limits>;
+  // Callers of an earlier application, who come back to this one.
+  readonly known?: Map<string, Principal>;
 }
 export async function setup(options: Options = {}) {
   const { issuer, clock = issuer?.clock, store, evidence, evidenceLimits = {} } = options;
-  const known = new Map<string, Principal>();
+  const known = options.known ?? new Map<string, Principal>();
   const ids: string[] = [];
   const lines: string[] = [];
   const log = sink((line) => {

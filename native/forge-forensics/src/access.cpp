@@ -190,6 +190,28 @@ class ServedCall {
                                          {"open_conflict", std::move(conflict)}})};
   }
 
+  /// Nothing leaves the vault but what its registry says about the names in the scope, so nothing
+  /// is appended to custody. The answer looks at this tenant only: whether another one has a source
+  /// is not looked up, and so cannot show.
+  [[nodiscard]] AccessAnswer operator()(const access::CaseScopeConfirmSourcesQuery& /*query*/) {
+    // First, because check_scope() lets the development tool ask without a case.
+    if (of_case_ == nullptr) {
+      return refuse(refusal(AccessErrorCode::case_not_registered, "no such case"));
+    }
+    if (auto refused = check_scope(); refused.has_value()) {
+      return std::move(*refused);
+    }
+    const auto& registry = store_->vault().registry().state();
+    evidence::JsonArray sources;
+    for (const auto& source_id : of_case_->scope().source_ids) {
+      sources.push_back(JsonValue::object(
+          {{"source_id", source_id},
+           {"enrolled", registry.ever_enrolled(store_->tenant_id(), source_id)}}));
+    }
+    return {.result =
+                JsonValue::object({{"registered", registered()}, {"sources", std::move(sources)}})};
+  }
+
   [[nodiscard]] AccessAnswer operator()(const access::CustodyRecordAccessQuery& query) {
     if (!context_->caller.has_value()) {
       return refuse(only_for_services());
@@ -680,7 +702,8 @@ namespace {
   return std::holds_alternative<access::EvidenceListQuery>(query) ||
          std::holds_alternative<access::EvidenceGetQuery>(query) ||
          std::holds_alternative<access::CustodyHistoryQuery>(query) ||
-         std::holds_alternative<access::CaseScopeGetQuery>(query);
+         std::holds_alternative<access::CaseScopeGetQuery>(query) ||
+         std::holds_alternative<access::CaseScopeConfirmSourcesQuery>(query);
 }
 
 }  // namespace

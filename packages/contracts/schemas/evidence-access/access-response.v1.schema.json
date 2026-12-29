@@ -436,6 +436,38 @@
         }
       }
     },
+    "case_scope_confirm_sources_result": {
+      "description": "For the registered version of the scope: which of its sources belong to the case's tenant. Releases no evidence, and nothing is appended to custody. Since 1.1.",
+      "type": "object",
+      "required": ["registered", "sources"],
+      "additionalProperties": false,
+      "properties": {
+        "registered": {
+          "$ref": "#/$defs/registered_scope"
+        },
+        "sources": {
+          "description": "Exactly the sources of the registered version, in the scope's order.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "required": ["source_id", "enrolled"],
+            "additionalProperties": false,
+            "properties": {
+              "source_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+              },
+              "enrolled": {
+                "description": "True when some version of an enrollment of a collector of this tenant listed the source, whatever its status. False when none ever did; a source of another tenant is not told apart from an unknown one. True does not mean that no other tenant has a source of that name.",
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
     "custody_recorded_result": {
       "type": "object",
       "required": ["recorded_custody_id", "appended"],

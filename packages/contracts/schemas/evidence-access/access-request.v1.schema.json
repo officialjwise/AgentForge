@@ -374,6 +374,12 @@
       "additionalProperties": false,
       "properties": {}
     },
+    "case_scope_confirm_sources_query": {
+      "description": "case_scope.confirm_sources: which sources of the registered scope belong to the case's tenant. The scope is compared exactly. No parameters. Since 1.1.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
     "custody_record_access_query": {
       "description": "custody.record_access: an access the control plane served without the vault releasing data in that call.",
       "type": "object",

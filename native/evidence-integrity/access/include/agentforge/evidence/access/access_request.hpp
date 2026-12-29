@@ -123,6 +123,7 @@ struct CaseScopeRegisterQuery {
   std::optional<ScopeResolution> resolution;
 };
 struct CaseScopeGetQuery {};
+struct CaseScopeConfirmSourcesQuery {};
 struct CustodyRecordAccessQuery {
   std::vector<std::string> evidence_ids;
   std::string access_kind;
@@ -139,7 +140,8 @@ struct CustodyRecordOutcomeQuery {
 
 using AccessQuery =
     std::variant<EvidenceListQuery, EvidenceGetQuery, CustodyHistoryQuery, CaseScopeRegisterQuery,
-                 CaseScopeGetQuery, CustodyRecordAccessQuery, CustodyRecordOutcomeQuery>;
+                 CaseScopeGetQuery, CaseScopeConfirmSourcesQuery, CustodyRecordAccessQuery,
+                 CustodyRecordOutcomeQuery>;
 
 /// Decodes a query by the definition operations.json names for the operation. nullopt: this
 /// program does not know the operation (operation_unsupported, never a guess).

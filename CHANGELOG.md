@@ -14,6 +14,37 @@ releasable artifacts exist; until then entries are grouped by phase.
 - Moving quickly from one of these menus to the other no longer closes the second one.
 - The menu test waits until the page's scripts run before its first click.
 
+### An evidence vault for development, and whose the sources of a case are
+
+- `pnpm evidence:vault start` makes an evidence vault on a developer's machine and connects the customer
+  API and the relay to it. It holds made-up records only, keeps them between restarts and opens no
+  network port. `status`, `stop`, `add` and `remove` go with it. Nothing outside of a workstation can
+  have a vault yet.
+- Once the vault has confirmed the scope of a case, the relay asks it which of the sources belong to the
+  organization. A personal workspace shows evidence when every source of the case is its own. Before, it
+  showed none in any case. Migration 0029 keeps the answers, and the database accepts no other word for a
+  source. In all other organizations nothing changes.
+- **`scope_confirmed` of the customer API means more in a personal workspace.** Its form is the same. It is
+  `true` only when the vault has confirmed the sources as well, so a client that shows "not confirmed yet"
+  for `false` needs no change.
+- Known issue (DC-EVD-044): a case that is opened before its organization was added to the vault stops, and a
+  person has to let it go on. No evidence is shown for it meanwhile.
+
+### The vault confirms the sources of a case (evidence access 1.1)
+
+- A new operation of the access contract, `case_scope.confirm_sources`: for each source of a
+  registered case scope the vault says whether a collector of this organization was ever enrolled
+  with it. Suspended, revoked and replaced enrollments count
+  ([ADR-0057](docs/adr/ADR-0057-confirming-the-sources-of-a-case.md)).
+- The answer belongs to one version of the scope and releases no evidence. A source of another
+  organization is answered like one that nobody has.
+- `forge-accessd` and `forge-evidence access` serve it. The files of a vault do not change, and a
+  vault that exists already answers for its earlier enrollments too.
+- Request and response schemas 1.1. No document of version 1.0 changes, and a vault of version 1.0
+  refuses the operation as unsupported.
+- For development with made-up data only. What ran is in the
+  [evidence record](docs/evidence/phase-2b/README.md#19-confirming-the-sources-of-a-case).
+
 ### Status pages: what is accepted for development only (2026-12-28)
 
 - [One table](docs/planning/current.md#accepted-for-development-only) says for 2A, 2B, 3A, 3B, 3C and 4A
@@ -80,6 +111,16 @@ releasable artifacts exist; until then entries are grouped by phase.
   the vault as working. Only the time of the last verification counted, and the vault keeps giving that. The API
   now reads only for organizations that the vault calls ready. The vault refused every such request, so nothing
   was released.
+
+### Phase 2C, second part: the provenance graph and the timeline (in progress)
+
+- `native/provenance-engine` makes a graph and a timeline from the records of a checked bundle
+  ([ADR-0055](docs/adr/ADR-0055-provenance-graph-and-timeline.md)). Each relation says how far it is
+  established and by which records. Closeness in time never makes one. The timeline says which order is
+  proven and marks what is not.
+- `forge-evidence-verify graph` and `timeline` write the two documents after the same checks as `verify`,
+  with the verdict as their exit status. Contracts: `provenance-graph.v1` and `timeline.v1`.
+- The first test run found a fault in the graph, which is corrected. All native tests pass on macOS arm64 and, in the hosted jobs, on Linux x86-64: [the evidence record](docs/evidence/phase-2c/README.md), sections 5 and 7.
 
 ### The vault hears what each case may look at (2026-12-26)
 
@@ -155,7 +196,7 @@ releasable artifacts exist; until then entries are grouped by phase.
   trust file names the expected export.
 - The collector can sign evidence batches with a key of its own and write them as files. Sending them
   signed over the network is blocked until a transport version carries a signature.
-- Tested on macOS arm64, and on Linux x86-64 in the hosted jobs. The provenance graph, the timeline and the end-to-end run in the lab are not
+- Tested on macOS arm64, and on Linux x86-64 in the hosted jobs. The end-to-end run in the lab is not
   part of this. What ran and what did not: [the evidence record](docs/evidence/phase-2c/README.md).
 
 ### Phase 3D-4, seventeenth slice: Investigations in the live app

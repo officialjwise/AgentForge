@@ -92,7 +92,8 @@ const summary = {
   permissions: list({ type: "string", maxLength: 60 } as const, 200),
   policy_version: { type: "string", maxLength: 40 },
   member_count: integer(0, 1000000),
-  // Whether the evidence store has confirmed the current scope. It gives out nothing before.
+  // Whether the evidence store has confirmed the current scope, and in a personal workspace also that every
+  // source of it belongs there. It gives out nothing before.
   scope_confirmed: flag,
   created_by: person,
   created_at: time,
@@ -429,7 +430,7 @@ export const listCustody = {
   tag: evidence,
   summary: "Read the custody records of a case or of one evidence record",
   description:
-    "As the evidence store keeps them. Without evidence_id this is the history of the case and not the full chain of custody of any record in it. It stays readable when the case is closed. The evidence store does not produce it yet, so this operation answers 503 and its answer may still change." +
+    "As the evidence store keeps them. Without evidence_id this is the history of the case and not the full chain of custody of any record in it. It stays readable when the case is closed. Its answer may still change." +
     recorded,
   access: "user",
   action: "evidence.read_metadata",
