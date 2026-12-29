@@ -2,6 +2,7 @@ import type { Approval } from "@/api/approvals";
 import type { Review } from "@/api/reviews";
 import type { StaffMe } from "@/api/roles";
 import type { StaffSession } from "@/api/session";
+import type { StaffMemberDetail } from "@/api/staff";
 
 /** Answers of the administration API for tests, in the shapes of its contract. */
 export const json = (body: unknown, status = 200) =>
@@ -101,6 +102,34 @@ export function review(more: Partial<Review> = {}): Review {
     result: null,
     note: null,
     can_complete: true,
+    ...more,
+  };
+}
+
+/** A member of staff with one role that runs out. */
+export function member(more: Partial<StaffMemberDetail> = {}): StaffMemberDetail {
+  return {
+    id: `stf_${"1".repeat(26)}`,
+    name: "Second Person",
+    email: "second@staff.example",
+    status: "active",
+    invited: false,
+    invited_by: { staff_id: `stf_${ID}`, name: "Test Person" },
+    roles: [
+      {
+        id: `sga_${"1".repeat(26)}`,
+        role: "security_administrator",
+        origin: "api",
+        granted_at: "2026-12-01T10:00:00Z",
+        expires_at: "2027-03-01T10:00:00Z",
+      },
+    ],
+    former_roles: [],
+    authenticators: [],
+    active_sessions: 1,
+    account: "ready",
+    last_signed_in_at: "2026-12-27T08:00:00Z",
+    created_at: "2026-12-01T10:00:00Z",
     ...more,
   };
 }

@@ -6,6 +6,13 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3E-4, fourth slice: the staff in the staff console, reads only
+
+- `/staff` lists the members of staff with their roles and searches by name or address when asked.
+  `/staff/{id}` shows the roles and until when they count, former roles, the account and the ways to
+  confirm. Nothing can be changed there yet.
+- A Security Administrator can open these pages, because the API lets them read the staff.
+
 ### Phase 3E-4, third slice: reviews in the staff console
 
 - `/approvals/reviews` lists what was done at once or by one person alone, for somebody else to look at
