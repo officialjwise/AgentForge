@@ -6,6 +6,13 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### The answer to a body that is too large arrives
+
+- Both APIs refuse a body above 1 MiB with 413 and end the connection. A client that was still sending
+  could see only the closed connection. The API now reads the rest first and throws it away, up to
+  8 MiB, for up to 5 seconds and for up to 32 connections at once. The refusal itself is the same, and
+  nothing of the body is kept. Beyond these limits a client can still lose the answer (DC-API-001).
+
 ### An evidence vault for development, and whose the sources of a case are
 
 - `pnpm evidence:vault start` makes an evidence vault on a developer's machine and connects the customer
