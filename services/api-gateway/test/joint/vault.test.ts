@@ -886,6 +886,9 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
   await t.test("how long the relay needs for one scope here, as measured", async (t) => {
     const one = await inquiry(p),
       telling = relayed();
+    // One that has just started also compares every case that was there before. That is not measured here.
+    await settle(telling);
+    const before = telling.metrics.compared;
     for (const [what, change] of [
       ["the first scope of a case", () => inquiry(p, {}, false)],
       ["a later scope", (i: number) => see(one, { source_ids: [p.held.collector_id, "n-" + i] })],
@@ -909,7 +912,7 @@ test("the API and the vault as two processes", { skip: !!facts.damaged_tenant },
     // Each first step was one of these scopes, and none failed. The later scopes name a source that nobody
     // has, so only the others were confirmed with their sources.
     const { confirmed, sourced, compared, failed } = telling.metrics;
-    assert.deepEqual([confirmed, sourced, compared, failed], [40, 20, 20, 0]);
+    assert.deepEqual([confirmed, sourced, compared - before, failed], [40, 20, 20, 0]);
   });
 
   await t.test("the two histories fit, record by record", async (t) => {
