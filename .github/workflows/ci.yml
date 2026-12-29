@@ -54,6 +54,13 @@ jobs:
       - name: Type check
         run: pnpm typecheck
 
+      # The README's roadmap and the planning records must agree with
+      # docs/planning/phase-status.json.
+      - name: Phase status check
+        run: |
+          node --test scripts/tests/phase-status.test.mjs
+          node scripts/phase-status.mjs
+
       # Runs every workspace package's tests, including the @agentforge/contracts schema and
       # fixture tests that the native loader shares (packages/contracts).
       - name: Unit and contract tests

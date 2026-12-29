@@ -1,11 +1,17 @@
 # @agentforge/web
 
-The AgentForge customer workspace (Phase 3D). **Status: a local workspace preview on sample data.**
+The AgentForge customer workspace (Phase 3D). **Status: in progress, local only.** It has two builds:
+
+- **The live app** talks to the customer API (3D-4). People can sign in, choose or create an organization, and
+  use projects, settings, the activity record and cases. It shows no evidence yet, and a page without a service
+  says that it is not available yet.
+- **The preview** runs on sample data. The rest of this introduction describes it.
+
 All 37 destinations and actions, the Settings dialog and the signed-out screens run on typed sample
 data in the browser tab, under a visible **Preview** indicator. It opens as a new, empty account;
 **Preview → Sample data** loads the sample organizations. There is no sign-in,
 no backend call, no saved server state, no payment and no provider contact. Nothing here is an
-integration test. Integration with the real API is 3D-4 and needs 3A and 3B.
+integration test.
 
 It is not the public website (`apps/website`) and not the staff console (`apps/admin`, 3E).
 

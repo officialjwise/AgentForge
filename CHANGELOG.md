@@ -6,6 +6,17 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### A shorter README, and one source for the status of each phase
+
+- The README is about a third of its former length: what AgentForge is, what works today and what does not yet,
+  screenshots with made-up data, the roadmap, the architecture, how to run it, security, and the licence.
+  The longer descriptions moved to `docs/product/overview.md` and `docs/architecture/stack-and-layout.md`.
+- `docs/planning/phase-status.json` holds the status of each phase. `node scripts/phase-status.mjs --write`
+  writes the README's roadmap and the meaning of each status from it, and CI fails when the README, `ROADMAP.md`, `prompts/PHASE-INDEX.md` or
+  the acceptance table of `current.md` disagree with it.
+- Corrected: Phase 1D-P has started, the repository is public as a recorded exception, and Phase 5A.1, Forge Web and
+  the staff console have their present status.
+
 ### The Phase 3 exit gate, a new run (2026-12-29)
 
 - Every tested item passed on `b5db479d`: all backend suites, a first start in a fresh clone with a vault that stays
