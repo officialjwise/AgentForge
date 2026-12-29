@@ -1,0 +1,28 @@
+%% Evidence records and batches are not drawn. A dashed line is not observed. What rests on no verified record says: not verified.
+flowchart LR
+  about["Verdict: fail. Records left out: 0. Not verifiable: 0. Kinds of source of the verified records: synthetic_fixture. Of the others: none."]
+  n1{{"collector col-1"}}
+  n2["tcp 127.0.0.1 port 18080"]
+  n3["tcp 2001:db8::2 port 18080"]
+  n4["tcp ::1 port 18080"]
+  n5["path /srv/synthetic/work/alpha.txt"]
+  n6["path /srv/synthetic/work/beta.txt"]
+  n7["path /srv/synthetic/work/empty-dir"]
+  n8["path /srv/synthetic/?redacted?"]
+  n9["path ?redacted?"]
+  n10(["process 4100 syn-shell"])
+  n11{{"user 1000"}}
+  n12{{"workload wl-synthetic-0001"}}
+  n10 -->|"used, observed"| n2
+  n10 -.->|"used, unknown"| n3
+  n10 -.->|"used, unknown"| n4
+  n10 -->|"used, observed"| n5
+  n10 -->|"used, observed"| n5
+  n10 -->|"used, observed"| n6
+  n10 -->|"used, observed"| n7
+  n10 -->|"used, observed"| n8
+  n10 -->|"used, observed"| n9
+  n10 -->|"associated, observed"| n11
+  n10 -.->|"associated, inferred"| n12
+  n10 -->|"observed_by, observed"| n1
+  n6 -->|"derived_from, observed"| n5

@@ -18,9 +18,11 @@
 #include "contents.hpp"
 #include "contracts.hpp"
 #include "examination.hpp"
+#include "examine.hpp"
 #include "findings.hpp"
 #include "json_reading.hpp"
 #include "logs.hpp"
+#include "provenance_input.hpp"
 #include "records.hpp"
 
 namespace agentforge::forensics::verifier {
@@ -266,13 +268,13 @@ void compare_key_records(const Examination& examination) {
 
 }  // namespace
 
-evidence::Result<VerificationReport> verify_bundle(const bundle::Bundle& bundle,
-                                                   const TrustFile& trust, const Options& options) {
-  using Verified = evidence::Result<VerificationReport>;
+evidence::Result<Examined> examine_bundle(const bundle::Bundle& bundle, const TrustFile& trust,
+                                          const Options& options, Purpose purpose) {
+  using Done = evidence::Result<Examined>;
   // Compiled once: the schemas are the same for every bundle.
   static const auto contracts = Contracts::create();
   if (!contracts) {
-    return Verified::failure(contracts.error());
+    return Done::failure(contracts.error());
   }
   Findings findings;
   state_inputs(trust, findings);
@@ -290,7 +292,9 @@ evidence::Result<VerificationReport> verify_bundle(const bundle::Bundle& bundle,
                             "the manifest was not read, so nobody compared it with the export that "
                             "the trust file expects");
     }
-    return Verified::success(evidence::make_report(std::move(context), std::move(findings).take()));
+    return Done::success(
+        {.report = evidence::make_report(std::move(context), std::move(findings).take()),
+         .input = std::nullopt});
   }
   examination.contents = &*contents;
   check_manifest(examination);
@@ -304,8 +308,27 @@ evidence::Result<VerificationReport> verify_bundle(const bundle::Bundle& bundle,
   check_custody_signatures(examination, custody, checkpoints);
   const auto batches = check_batches(examination, log, custody, checkpoints);
   auto scopes = check_records(examination, log, batches);
-  return Verified::success(
-      evidence::make_report(std::move(context), std::move(findings).take(), std::move(scopes)));
+  Examined examined{.report = evidence::make_report(std::move(context), std::move(findings).take(),
+                                                    std::move(scopes)),
+                    .input = std::nullopt};
+  if (purpose == Purpose::reconstruction) {
+    examined.input = provenance_input({.examination = &examination,
+                                       .log = &log,
+                                       .custody = &custody,
+                                       .checkpoints = &checkpoints,
+                                       .batches = &batches},
+                                      examined.report);
+  }
+  return Done::success(std::move(examined));
+}
+
+evidence::Result<VerificationReport> verify_bundle(const bundle::Bundle& bundle,
+                                                   const TrustFile& trust, const Options& options) {
+  auto examined = examine_bundle(bundle, trust, options, Purpose::verdict);
+  if (!examined) {
+    return evidence::Result<VerificationReport>::failure(std::move(examined).error());
+  }
+  return evidence::Result<VerificationReport>::success(std::move(examined).value().report);
 }
 
 }  // namespace agentforge::forensics::verifier

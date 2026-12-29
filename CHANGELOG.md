@@ -73,6 +73,16 @@ releasable artifacts exist; until then entries are grouped by phase.
   now reads only for organizations that the vault calls ready. The vault refused every such request, so nothing
   was released.
 
+### Phase 2C, second part: the provenance graph and the timeline (in progress)
+
+- `native/provenance-engine` makes a graph and a timeline from the records of a checked bundle
+  ([ADR-0055](docs/adr/ADR-0055-provenance-graph-and-timeline.md)). Each relation says how far it is
+  established and by which records. Closeness in time never makes one. The timeline says which order is
+  proven and marks what is not.
+- `forge-evidence-verify graph` and `timeline` write the two documents after the same checks as `verify`,
+  with the verdict as their exit status. Contracts: `provenance-graph.v1` and `timeline.v1`.
+- The first test run found a fault in the graph, which is corrected. All native tests pass on macOS arm64 and, in the hosted jobs, on Linux x86-64: [the evidence record](docs/evidence/phase-2c/README.md), sections 5 and 7.
+
 ### The vault hears what each case may look at (2026-12-26)
 
 - The relay tells the evidence vault every revision of the scope of a case, in order, with a key of its own.
@@ -147,7 +157,7 @@ releasable artifacts exist; until then entries are grouped by phase.
   trust file names the expected export.
 - The collector can sign evidence batches with a key of its own and write them as files. Sending them
   signed over the network is blocked until a transport version carries a signature.
-- Tested on macOS arm64, and on Linux x86-64 in the hosted jobs. The provenance graph, the timeline and the end-to-end run in the lab are not
+- Tested on macOS arm64, and on Linux x86-64 in the hosted jobs. The end-to-end run in the lab is not
   part of this. What ran and what did not: [the evidence record](docs/evidence/phase-2c/README.md).
 
 ### Phase 3D-4, seventeenth slice: Investigations in the live app

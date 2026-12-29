@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -26,6 +27,8 @@ namespace access = evidence::access;
 using evidence::JsonValue;
 using evidence::Sha256Digest;
 using evidence::SourceRecord;
+
+using BatchIds = std::set<std::string, std::less<>>;
 
 class RecordCheck {
  public:
@@ -53,7 +56,31 @@ class RecordCheck {
     check_completeness();
     check_counts();
     tally();
-    return check_streams();
+    return check_streams(exported_records_, {});
+  }
+
+  [[nodiscard]] OwnProof prove() {
+    std::multimap<std::string, const ProofLine*, std::less<>> lines;
+    for (const auto& line : contents_->proofs) {
+      lines.emplace(line.evidence_id, &line);
+    }
+    index_sources();
+    OwnProof own;
+    for (const auto& envelope : contents_->envelopes) {
+      const auto evidence_id = text_of(envelope, "evidence_id");
+      const auto* ref = reference_of(envelope, evidence_id);
+      if (ref == nullptr || !own.envelopes.emplace(evidence_id, &envelope).second) {
+        continue;
+      }
+      choose_proof(evidence_id, *ref, lines);
+      const auto before = authentic_records_.size();
+      check_content(envelope, evidence_id, "envelope:" + evidence_id);
+      own.losses.emplace(
+          evidence_id, evidence::sensor_loss_ranges(std::span(authentic_records_).subspan(before)));
+    }
+    own.outside = numbers_outside();
+    static_cast<void>(check_streams(authentic_records_, check_overlaps()));
+    return own;
   }
 
  private:
@@ -119,6 +146,12 @@ class RecordCheck {
                         "one record is in the export twice");
       return;
     }
+    check_content(envelope, evidence_id, subject);
+  }
+
+  /// Everything about an envelope except whether it is the right one and there once.
+  void check_content(const JsonValue& envelope, const std::string& evidence_id,
+                     const std::string& subject) {
     const auto content_hash = hash_of(envelope, "content_hash").value_or(Sha256Digest{});
     if (const auto [held, is_new] = by_content_.emplace(content_hash, evidence_id); !is_new) {
       // Every record has a salt of its own, so two records never share a hash.
@@ -465,17 +498,18 @@ class RecordCheck {
 
   /// A loss explains a gap only when its statement is signed. No contract carries a statement about
   /// the end of a stream yet, so every stream says that it has none.
-  [[nodiscard]] std::vector<evidence::ScopeVerdict> check_streams() {
+  [[nodiscard]] std::vector<evidence::ScopeVerdict> check_streams(
+      const std::vector<SourceRecord>& records, const BatchIds& left_out) {
     std::vector<evidence::SignedManifest> manifests;
     for (const auto& [batch_id, view] : *batches_) {
-      if (view.manifest != nullptr) {
+      if (view.manifest != nullptr && !left_out.contains(batch_id)) {
         manifests.push_back(*view.manifest);
       }
     }
     if (manifests.empty()) {
       return {};
     }
-    auto streams = evidence::verify_streams(exported_records_, manifests,
+    auto streams = evidence::verify_streams(records, manifests,
                                             evidence::sensor_loss_ranges(authentic_records_), {},
                                             examination_->options->policy.allow_warnings);
     if (!streams) {
@@ -485,6 +519,114 @@ class RecordCheck {
     }
     findings_->add(std::move(streams.value().items));
     return std::move(streams.value().scopes);
+  }
+
+  // ---- Records on their own --------------------------------------------------------------------
+
+  /// What the ledger says about this envelope. Null when it names another one or none, or when no
+  /// manifest that is here covers its batch.
+  [[nodiscard]] const EnvelopeRef* reference_of(const JsonValue& envelope,
+                                                const std::string& evidence_id) const {
+    const auto ref = log_->refs.find(evidence_id);
+    if (ref == log_->refs.end() || !is_right_kind(envelope, evidence_id)) {
+      return nullptr;
+    }
+    const auto batch = batches_->find(ref->second.batch_id);
+    const auto hash = evidence::envelope_hash(envelope);
+    const bool is_the_one = batch != batches_->end() && batch->second.manifest != nullptr && hash &&
+                            hash.value() == ref->second.envelope_hash;
+    return is_the_one ? &ref->second : nullptr;
+  }
+
+  /// Of all proofs for a record the one that proves it. Without one the first, which fails.
+  void choose_proof(const std::string& evidence_id, const EnvelopeRef& ref,
+                    const std::multimap<std::string, const ProofLine*, std::less<>>& lines) {
+    const auto& manifest = batches_->find(ref.batch_id)->second.manifest->manifest;
+    const auto [begin, end] = lines.equal_range(evidence_id);
+    for (auto line = begin; line != end; ++line) {
+      const auto& stated = *line->second;
+      proofs_.emplace(evidence_id, &stated);
+      const auto item =
+          evidence::verify_record_in_batch(manifest, ref.content_hash, stated.proof, "");
+      if (stated.batch_id == ref.batch_id && item && is_good(item.value())) {
+        proofs_.insert_or_assign(evidence_id, &stated);
+        return;
+      }
+    }
+  }
+
+  /// The ledger of an export names the records that belong to it. The other numbers of a batch are
+  /// outside, but only where the batch has a record for each of its numbers: otherwise some were
+  /// lost before it was signed, and nothing says which.
+  [[nodiscard]] NumberRanges numbers_outside() const {
+    std::map<std::string, std::set<std::uint64_t>, std::less<>> named;
+    for (const auto& [evidence_id, ref] : log_->refs) {
+      const auto batch = batches_->find(ref.batch_id);
+      if (batch != batches_->end() && batch->second.committed != nullptr &&
+          is_of_commit(ref, *batch->second.committed)) {
+        named[ref.batch_id].insert(ref.sequence);
+      }
+    }
+    NumberRanges outside;
+    for (const auto& [batch_id, numbers] : named) {
+      const auto& view = batches_->find(batch_id)->second;
+      if (!view.is_authentic || must_be_whole(view)) {
+        continue;
+      }
+      const auto& manifest = view.manifest->manifest;
+      if (manifest.last_sequence - manifest.first_sequence + 1 !=
+          static_cast<std::uint64_t>(manifest.record_count)) {
+        continue;
+      }
+      auto& ranges = outside[{manifest.source_id, manifest.stream_epoch}];
+      auto next = manifest.first_sequence;
+      bool has_more = true;
+      for (const auto number : numbers) {
+        if (number < next || number > manifest.last_sequence) {
+          continue;
+        }
+        if (number > next) {
+          ranges.push_back({.from = next, .to = number - 1});
+        }
+        has_more = number < manifest.last_sequence;
+        next = has_more ? number + 1 : number;
+      }
+      if (has_more) {
+        ranges.push_back({.from = next, .to = manifest.last_sequence});
+      }
+    }
+    return outside;
+  }
+
+  /// Two signed batches for the same numbers: nothing says which of the two is right. Returns the
+  /// names of all such batches. verify_streams() would name only the second of two, and hold the
+  /// next batch against the first, so what it says would depend on their hashes.
+  [[nodiscard]] BatchIds check_overlaps() {
+    BatchIds contested;
+    std::map<evidence::StreamKey, std::vector<const evidence::BatchManifest*>> streams;
+    for (const auto& [batch_id, view] : *batches_) {
+      if (view.manifest != nullptr) {
+        const auto& manifest = view.manifest->manifest;
+        streams[{manifest.source_id, manifest.stream_epoch}].push_back(&manifest);
+      }
+    }
+    for (auto& [stream, manifests] : streams) {
+      std::ranges::sort(manifests, {}, &evidence::BatchManifest::first_sequence);
+      const evidence::BatchManifest* furthest = nullptr;
+      for (const auto* manifest : manifests) {
+        if (furthest != nullptr && manifest->first_sequence <= furthest->last_sequence) {
+          contested.insert({furthest->batch_id, manifest->batch_id});
+        }
+        if (furthest == nullptr || manifest->last_sequence > furthest->last_sequence) {
+          furthest = manifest;
+        }
+      }
+    }
+    for (const auto& batch_id : contested) {
+      findings_->failed(batch_subject(batch_id), "manifest_chain", ReasonCode::equivocation,
+                        "two signed batches for the same numbers");
+    }
+    return contested;
   }
 
   const Examination* examination_;
@@ -521,6 +663,11 @@ std::vector<evidence::ScopeVerdict> check_records(const Examination& examination
                                                   const EvidenceLog& log,
                                                   const BatchViews& batches) {
   return RecordCheck(examination, log, batches).run();
+}
+
+OwnProof prove_records(const Examination& examination, const EvidenceLog& log,
+                       const BatchViews& batches) {
+  return RecordCheck(examination, log, batches).prove();
 }
 
 }  // namespace agentforge::forensics::verifier
