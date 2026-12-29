@@ -6,6 +6,14 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Clearer words for an approval, and a test for the planned company sign-in
+
+- The administration API describes approving a request more exactly. The decision and the change are made
+  together. Work at the identity provider follows in the background, and the request becomes `executed` when
+  that is done. The behaviour is the same as before.
+- A new test shows that the application can read a planned company sign-in and can never write one. No
+  company can sign in through its own provider yet.
+
 ### The Phase 3 exit gate, a new run (2026-12-29)
 
 - Every tested item passed on `b5db479d`: all backend suites, a first start in a fresh clone with a vault that stays
@@ -40,9 +48,9 @@ releasable artifacts exist; until then entries are grouped by phase.
 - **`scope_confirmed` of the customer API means more in a personal workspace.** Its form is the same. It is
   `true` only when the vault has confirmed the sources as well, so a client that shows "not confirmed yet"
   for `false` needs no change.
-- A case that is opened before its organization was added to the vault waits, and the relay asks again once a
-  day and when it starts. It logs `evidence.organization_not_enrolled`. Before, the relay took this for a
-  disagreement, and a person had to let the case go on (DC-EVD-044).
+- A case that is opened before its organization was added to the vault waits. The relay asks again once a day,
+  when it starts and after each change of the scope of the case. It logs `evidence.organization_not_enrolled`.
+  Before, the relay took this for a disagreement, and a person had to let the case go on (DC-EVD-044).
 
 ### The vault confirms the sources of a case (evidence access 1.1)
 
