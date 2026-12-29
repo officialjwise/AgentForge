@@ -26,7 +26,7 @@
 
 ## 2. Supported versions
 
-AgentForge has **no released versions**. Nothing has been distributed to customers, and no binary, package, extension or hosted service is published.
+AgentForge has **no released versions**. Nothing has been distributed to customers, and no binary, package or extension is published. The public website is online; it has no accounts and no backend.
 
 | Version | Supported |
 |---|---|

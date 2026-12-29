@@ -32,6 +32,8 @@ const PHASES = [
   phase("1A", "Accepted for development"),
   phase("1D-P", "In progress"),
   phase("2", "Planned"),
+  phase("5", "In progress"),
+  phase("5A.1", "Built"),
 ];
 
 beforeEach(() => {
@@ -50,6 +52,10 @@ beforeEach(() => {
     "| 1A | c | Implemented |",
     "| 1D-P | d | In progress |",
     "| 2 | e | Planned |",
+    "| 2A | f | Planned |",
+    "| 5 | g | In progress (5A.1 only) |",
+    "| 5A | h | In progress (5A.1 only) |",
+    "| DF-1 | i | Planned |",
     "",
   ].join("\n");
   put("prompts/PHASE-INDEX.md", records);
@@ -63,6 +69,8 @@ beforeEach(() => {
       "|---|---|---|---|---|",
       "| 0A website | | | PR #1 | Not recorded as accepted |",
       "| 1A core | | | PR #2 | Yes, 2026-12-07 |",
+      "| 1D-P speed | | | | No |",
+      "| 5A.1 rules | | | PR #3 | No |",
       "",
       "## Next",
       "",
@@ -125,11 +133,38 @@ test("a difference in each of the other records is reported", () => {
   reports(/^docs\/planning\/current\.md: phase 0A is accepted/);
 });
 
-test("an acceptance without a row in the matrix, and records without a status, are reported", () => {
+test("a part that has started and is missing in the status file is reported", () => {
+  change("prompts/PHASE-INDEX.md", "| 2A | f | Planned |", "| 2A | f | In progress |");
+  reports(/^prompts\/PHASE-INDEX\.md: phase 2A says "In progress", and .* does not have it/);
+  change("ROADMAP.md", "| 5A | h | In progress (5A.1 only) |", "| 5A | h | Implemented |");
+  reports(/^ROADMAP\.md: phase 5A says "Implemented", but .* has only 5A\.1/);
+});
+
+test("a phase with parts is compared as well, except the gate of Phase 1", () => {
+  change("ROADMAP.md", "| 5 | g | In progress (5A.1 only) |", "| 5 | g | Implemented |");
+  reports(/^ROADMAP\.md: phase 5 says "Implemented"/);
+  assert.equal(check(root).length, 1);
+});
+
+test("a row that is missing or there twice is reported", () => {
+  change("prompts/PHASE-INDEX.md", "| 1A | c | Implemented |\n", "");
+  reports(/^prompts\/PHASE-INDEX\.md: phase 1A has no row/);
+  change("ROADMAP.md", "| 2 | e | Planned |\n", "| 2 | e | Planned |\n| 2 | e | Planned |\n");
+  reports(/^ROADMAP\.md: phase 2 is there twice/);
+});
+
+test("a changed meaning of a status in the README is reported", () => {
+  change("README.md", "| Built | merged |", "| Built | ready for everybody |");
+  reports(/^README\.md: not in .*ready for everybody/);
+});
+
+test("a started phase without a row in the matrix, and records without a status, are reported", () => {
   change("docs/planning/current.md", "| 1A core |", "| Something |");
-  reports(/phase 1A is accepted in .* has no row/);
+  reports(/phase 1A is "Accepted for development" in .* has no row/);
+  change("docs/planning/current.md", "| 1D-P speed |", "| Something else |");
+  reports(/phase 1D-P is "In progress" in .* has no row/);
   put("ROADMAP.md", "no table\n");
-  reports(/^ROADMAP\.md: no status was found/);
+  reports(/^ROADMAP\.md: phase 2 has no row/);
   put("docs/planning/current.md", "nothing\n");
   reports(/status matrix was not found/);
 });

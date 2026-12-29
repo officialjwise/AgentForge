@@ -1,10 +1,10 @@
 {
-  "about": "The one source for the status of each phase. The roadmap table in README.md is written from this file by `node scripts/phase-status.mjs --write`, and CI fails when they differ, or when this file disagrees with current.md, ROADMAP.md or prompts/PHASE-INDEX.md. A person decides what is accepted; this file only records it.",
+  "about": "The one source for the status of each phase. The meanings and the roadmap table in README.md are written from this file by `node scripts/phase-status.mjs --write`, and CI fails when they differ, or when this file disagrees with current.md, ROADMAP.md or prompts/PHASE-INDEX.md. A person decides what is accepted; this file only records it.",
   "updated": "2026-12-29",
   "statuses": {
-    "Planned": "Approved as a plan. No work has started.",
+    "Planned": "Approved as a plan. There is no code yet.",
     "In progress": "Work has started. Parts of it may already be on main.",
-    "Built": "The code is on main and its tests passed. The owner has not accepted it.",
+    "Built": "The code is on main and its tests passed. No acceptance by the owner is recorded.",
     "Accepted for development": "The owner accepted it within the limits on its details page. This does not cover staging, production or real customer data."
   },
   "phases": [
@@ -88,7 +88,7 @@
     },
     {
       "id": "3",
-      "line": "Identity and control plane. Its exit gate is closed for development",
+      "line": "Identity and control plane. Exit gate passed, for development only",
       "status": "In progress",
       "details": "docs/planning/handoffs/2026-12-29-phase-3-gate.md"
     },

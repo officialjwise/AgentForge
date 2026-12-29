@@ -100,16 +100,18 @@ Lifecycle artifacts are versioned project records with IDs, revisions, status (`
 
 ## Product surfaces
 
-| Surface | Purpose | Planned location | Delivered in | Status |
-|---|---|---|---|---|
-| Public website | Commercial product site, customer journey, honest availability labels, concept previews | `apps/website` | 0A, integrated and refreshed in 14A | **Implemented** |
-| Forge CLI | Interactive and noninteractive tasks, planning, review, approved tool actions, deployments, automation and evidence verification, with machine-readable output and proper exit codes | `apps/cli` | 6F (alpha) | Planned |
-| Forge Extension | VS Code extension: chat, task plans, diff review, diagnostics, tests, approvals, security findings, deployment and evidence | `apps/vscode-extension` | 11B | Planned |
-| Forge Web | Organization and engineering workspace: task review, repositories, design artifacts, agent runs, backend switching, deployments, observability, automation, investigations, RBAC, approvals, budgets and audit | `apps/web` | 11A; first pages in 3D | In progress: a preview on example data, and a build that talks to the API (sign-in, organizations, projects, settings, activity, cases). It shows no evidence yet (3D) |
-| Forge IDE | Independently branded desktop editor based on Code - OSS with familiar editor affordances and integrated AgentForge surfaces | `apps/desktop-ide` | 12 | Planned |
-| Platform Administration Console | Staff-only administration of the platform, separate from every customer application | `apps/admin` | 11C; first pages in 3E | In progress: a preview on example data, and a build in which staff sign in and out. No page reads data yet (3E) |
-| Customer portal | Account, organization, seats, subscription, invoices, usage and limits, connected environments, support | `apps/customer-portal` | 14C | Planned |
-| Documentation site | Approved public projection of `docs/public` | `apps/docs-site` | 14B | Planned |
+What exists of each part is in the [implementation status](../planning/implementation-status.md#2a-the-main-parts-at-a-glance).
+
+| Surface | Purpose | Planned location | Delivered in |
+|---|---|---|---|
+| Public website | Commercial product site, customer journey, honest availability labels, concept previews | `apps/website` | 0A, integrated and refreshed in 14A |
+| Forge CLI | Interactive and noninteractive tasks, planning, review, approved tool actions, deployments, automation and evidence verification, with machine-readable output and proper exit codes | `apps/cli` | 6F (alpha) |
+| Forge Extension | VS Code extension: chat, task plans, diff review, diagnostics, tests, approvals, security findings, deployment and evidence | `apps/vscode-extension` | 11B |
+| Forge Web | Organization and engineering workspace: task review, repositories, design artifacts, agent runs, backend switching, deployments, observability, automation, investigations, RBAC, approvals, budgets and audit | `apps/web` | 11A; first pages in 3D |
+| Forge IDE | Independently branded desktop editor based on Code - OSS with familiar editor affordances and integrated AgentForge surfaces | `apps/desktop-ide` | 12 |
+| Platform Administration Console | Staff-only administration of the platform, separate from every customer application | `apps/admin` | 11C; first pages in 3E |
+| Customer portal | Account, organization, seats, subscription, invoices, usage and limits, connected environments, support | `apps/customer-portal` | 14C |
+| Documentation site | Approved public projection of `docs/public` | `apps/docs-site` | 14B |
 
 The public website and the authenticated Forge Web workspace are different applications. The website is not evidence that any backend exists. Every mock UI on the website is labeled "Concept preview" or "Illustrative demo".
 
@@ -117,18 +119,20 @@ The Forge IDE and extension will open with a welcome experience of actionable ca
 
 ## Modules
 
-| Module | Responsibility | Default implementation | First delivered in | Status |
-|---|---|---|---|---|
-| ForgeSensor | Native runtime acquisition, workload identity, bounded event buffering, loss and health reporting | C++20/23 userspace, C eBPF, libbpf | 0B (portable core), 1 | **Implemented** (1A to 1D), live on one ARM64 lab kernel. 1D-P (speed and capacity) In progress, 1E Planned |
-| ForgeForensics | Evidence normalization, hashing and signatures, preservation, correlation, timeline, case, custody and verification | C++ native core, TypeScript API, Python investigation assistance | 2 | Envelope, hashing, signing and verification (2A), and ingestion, a development vault, custody and export (2B) **Implemented**, both [accepted for development only](../planning/current.md#accepted-for-development-only). The offline verifier, the provenance graph and the timeline are on `main` (2C, **In progress**, not accepted). The rest Planned |
-| ForgeIdentity | Users, tenants, organizations, membership, service identities, MFA, SSO, scoped authorization | Keycloak or an approved OIDC provider, TypeScript authorization | 3 | **Implemented** for customers (3A, 3B) and for the platform's own staff (3C). The staff console signs staff in and reads nothing else from it yet. 3A and 3B (2026-12-28) and 3C (2026-12-25) are accepted for development only |
-| ForgeCore | Own agent runtime, workflow state, context and plans, specialized agents, model adapters | Python, official provider SDKs, Temporal for durable workflows when needed | 6 | Planned |
-| ForgeMCP | MCP client and server registry, permissions, tool discovery, schema validation, approvals, connector lifecycle | TypeScript official MCP SDK, selected Go services | 5 | In progress: the rules that decide about one tool call are on `main` as a library (5A.1, [PR #64](https://github.com/officialjwise/AgentForge/pull/64)). Nothing calls it yet, so it enforces nothing. The rest Planned |
-| ForgeRuntime | Workspace provisioning, quotas, backend registration and switching, lifecycle, execution isolation | Go, Docker, Linux VMs, Kubernetes/gVisor after testing | 4 | The backend contract, a broker, a worker and a local backend that isolates nothing **Implemented** (4A, [accepted for development only](../planning/current.md#accepted-for-development-only)). The rest Planned |
-| ForgeDeploy | Build, artifact registry, environment promotions, cloud change plans, rollback | Go, Terraform, GitHub Actions, Argo CD when Kubernetes is used | 9 | Planned |
-| ForgeShield | Policy enforcement and security scans, runtime alerts, authorized incident actions | C++/Go/Python, approved scanners through adapters | 8 | Planned |
-| ForgeObserve | Traces, metrics, diagnostics, availability, billing and usage telemetry | OpenTelemetry, Prometheus, Grafana | 10 | Planned |
-| Interfaces | CLI, extension, branded editor, web, public website | TypeScript, React, Next.js, Electron/Code - OSS | 0A (website), 3D and 3E (first pages), 6F, 11, 12 | Website **Implemented**, Forge Web and staff console In progress, others Planned |
+What exists of each part is in the [implementation status](../planning/implementation-status.md#2a-the-main-parts-at-a-glance).
+
+| Module | Responsibility | Default implementation | First delivered in |
+|---|---|---|---|
+| ForgeSensor | Native runtime acquisition, workload identity, bounded event buffering, loss and health reporting | C++20/23 userspace, C eBPF, libbpf | 0B (portable core), 1 |
+| ForgeForensics | Evidence normalization, hashing and signatures, preservation, correlation, timeline, case, custody and verification | C++ native core, TypeScript API, Python investigation assistance | 2 |
+| ForgeIdentity | Users, tenants, organizations, membership, service identities, MFA, SSO, scoped authorization | Keycloak or an approved OIDC provider, TypeScript authorization | 3 |
+| ForgeCore | Own agent runtime, workflow state, context and plans, specialized agents, model adapters | Python, official provider SDKs, Temporal for durable workflows when needed | 6 |
+| ForgeMCP | MCP client and server registry, permissions, tool discovery, schema validation, approvals, connector lifecycle | TypeScript official MCP SDK, selected Go services | 5 |
+| ForgeRuntime | Workspace provisioning, quotas, backend registration and switching, lifecycle, execution isolation | Go, Docker, Linux VMs, Kubernetes/gVisor after testing | 4 |
+| ForgeDeploy | Build, artifact registry, environment promotions, cloud change plans, rollback | Go, Terraform, GitHub Actions, Argo CD when Kubernetes is used | 9 |
+| ForgeShield | Policy enforcement and security scans, runtime alerts, authorized incident actions | C++/Go/Python, approved scanners through adapters | 8 |
+| ForgeObserve | Traces, metrics, diagnostics, availability, billing and usage telemetry | OpenTelemetry, Prometheus, Grafana | 10 |
+| Interfaces | CLI, extension, branded editor, web, public website | TypeScript, React, Next.js, Electron/Code - OSS | 0A (website), 3D and 3E (first pages), 6F, 11, 12 |
 
 Every module and logical sub-module, with language, planned path, phase and owning prompt, is listed in the [module map](../architecture/module-map.md).
 

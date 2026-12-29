@@ -1,6 +1,6 @@
 # AgentForge
 
-**One platform where AI helps to plan, build, test, deploy and operate software, and where you can check afterwards what really happened.**
+**One platform where AI helps to plan, build, test, deploy and operate software, with records that you can check afterwards.**
 
 AgentForge is private, proprietary software of **J-Wise Tech Solutions**. All rights reserved. You may read this repository, but no licence to use it is granted ([licence](#licence-and-links)).
 
@@ -11,7 +11,7 @@ AgentForge is private, proprietary software of **J-Wise Tech Solutions**. All ri
 
 ## What AgentForge is
 
-AI tools can write code quickly. Three things are often missing: the planning before the code, control over what the AI may do, and proof of what it did. AgentForge is being built to bring these together:
+AI tools can write code quickly. Three things are often missing: the planning before the code, control over what the AI may do, and independent records of what it did. AgentForge is being built to bring these together:
 
 - **A full engineering process.** From an idea to requirements, design, code, tests, review, deployment and operation. People approve the important steps. A small fix gets a small process.
 - **Control.** An AI model only proposes an action. Fixed rules decide whether it is allowed, and a separate, limited workspace carries it out. A model cannot give itself more rights.
@@ -32,7 +32,7 @@ Everything in the left column was tested with made-up data. Apart from the publi
 - **Public website:** online, with demonstrations that are marked as concepts.
 - **Signing in** to Forge Web, with a second factor, through a local sign-in service.
 - **Organizations:** members, teams, invitations, roles and permissions, projects and environments.
-- **Activity record:** who changed what, with a check that finds later changes.
+- **Activity record:** who changed what. The entries are chained, and a check finds one that was changed or removed.
 - **Cases:** open an investigation, choose who may see it, hand it over, close it.
 - **Staff API:** approvals, suspending an organization, and limited support access. The staff console can sign staff in and out.
 - **ForgeSensor:** on one Linux test machine (ARM64), it sees programs start and end, files being opened, renamed and deleted, and outgoing connections. It records facts about them, never their content.
@@ -62,7 +62,7 @@ The status of every single part, with its evidence, is in the [implementation st
 
 ## Screenshots
 
-These are real pages, built from this repository on 29 December 2026. All names and data in them are made up.
+These are real pages, built from this repository on 29 December 2026. All names and data in them are made up. In the two pictures of Forge Web, test data stands in for the answers of the API.
 
 **Forge Web: the projects of an organization**
 
@@ -86,16 +86,16 @@ The editor in this picture is a concept. It does not exist yet.
 
 ## Roadmap
 
-| Status | Meaning |
-|---|---|
-| Planned | Approved as a plan. No work has started. |
-| In progress | Work has started. Parts of it may already be on `main`. |
-| Built | The code is on `main` and its tests passed. The owner has not accepted it. |
-| Accepted for development | The owner accepted it within the limits on its details page. This does not cover staging, production or real customer data. |
-
 A phase with parts is accepted only when all its parts are. [What was accepted, and what is still missing](docs/planning/current.md#accepted-for-development-only), is listed for each part.
 
 <!-- roadmap: written by scripts/phase-status.mjs, do not edit by hand -->
+
+| Status | Meaning |
+|---|---|
+| Planned | Approved as a plan. There is no code yet. |
+| In progress | Work has started. Parts of it may already be on main. |
+| Built | The code is on main and its tests passed. No acceptance by the owner is recorded. |
+| Accepted for development | The owner accepted it within the limits on its details page. This does not cover staging, production or real customer data. |
 
 | Phase | What it is | Status | More |
 |---|---|---|---|
@@ -112,7 +112,7 @@ A phase with parts is accepted only when all its parts are. [What was accepted, 
 | 2A | Evidence format, hashes and signatures | Accepted for development | [details](docs/evidence/phase-2a/README.md) |
 | 2B | Evidence vault for development, with a custody record | Accepted for development | [details](docs/evidence/phase-2b/README.md) |
 | 2C | Offline check, links between records, timeline | In progress | [details](docs/evidence/phase-2c/README.md) |
-| **3** | Identity and control plane. Its exit gate is closed for development | In progress | [details](docs/planning/handoffs/2026-12-29-phase-3-gate.md) |
+| **3** | Identity and control plane. Exit gate passed, for development only | In progress | [details](docs/planning/handoffs/2026-12-29-phase-3-gate.md) |
 | 3A | Customer API, database and event delivery | Accepted for development | [details](docs/evidence/phase-3a/README.md) |
 | 3B | Sign-in, organizations, permissions and cases | Accepted for development | [details](docs/evidence/phase-3b/README.md) |
 | 3C | Administration API for our own staff | Accepted for development | [details](docs/evidence/phase-3c/README.md) |
@@ -134,7 +134,7 @@ A phase with parts is accepted only when all its parts are. [What was accepted, 
 
 <!-- /roadmap -->
 
-This table is written from [one status file](docs/planning/phase-status.json), and an automatic check fails when they differ. Order, dependencies and the conditions for finishing each phase are in [ROADMAP.md](ROADMAP.md). The current work is in [current.md](docs/planning/current.md).
+Both tables are written from [one status file](docs/planning/phase-status.json), and an automatic check fails when they differ. Order, dependencies and the conditions for finishing each phase are in [ROADMAP.md](ROADMAP.md). The current work is in [current.md](docs/planning/current.md).
 
 ## Architecture
 
@@ -219,11 +219,11 @@ The [local development guide](docs/setup/local-development.md) continues from th
 - **Evidence shows changes.** Records are hashed, signed and chained. The checking program is tested with changed records and with gaps in the sequence, and reports both.
 - **Gaps are shown.** When the sensor misses something or cannot see it, it says so where it can tell. Links between records are marked as observed, confirmed, inferred or unknown.
 
-**The limits.** A signature proves that a record was not changed after it was signed. It does not prove that the source told the truth: someone who fully controls a computer can hide or invent events there. Not every loss can be noticed. AgentForge does not promise that a court accepts its records or that every action is linked to the right person. It has no security certificate, and it has not been tested by an independent security company.
+**The limits.** A signature proves that a record was not changed after it was signed. It does not prove that the source told the truth: someone who fully controls a computer can hide or invent events there. Someone with full control of a database can rewrite a whole chain, unless its end was copied to another place before. Not every loss can be noticed. AgentForge does not promise that a court accepts its records or that every action is linked to the right person. It has no security certificate, and it has not been tested by an independent security company.
 
 The details are in the [threat model](docs/security/threat-model.md), the [security model](docs/product/overview.md#security-model) and [how evidence works](docs/product/overview.md#forensic-readiness-by-design).
 
-**Found a weakness?** Please do not open a public issue. [SECURITY.md](SECURITY.md) says how to report it privately.
+**Found a weakness?** Please do not describe it in a public issue. A private address for reports is not set up yet. [SECURITY.md](SECURITY.md) says what to do until then.
 
 ## Licence and links
 

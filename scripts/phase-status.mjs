@@ -21,6 +21,11 @@ const SAME = {
   Built: ["Implemented"],
   "Accepted for development": ["Implemented", "Verified"],
 };
+// The records give Phase 1 the result of its baseline gate, "Verified", while later parts are open.
+const OWN_GATE = ["1"];
+// Parts that a record describes only in other words. The matrix of current.md has a row for each.
+const INDEX_WITHOUT = ["3D", "3E", "5A.1"];
+const ROADMAP_WITHOUT = ["1D-P", ...INDEX_WITHOUT];
 const ACCEPTED =
   /^(Yes\b|Development only\b|Accepted for development only\b|Engineering acceptance\b)/;
 
@@ -47,7 +52,11 @@ export function table(source) {
     const name = parentOf(id, ids) === null ? `**${id}**` : id;
     return `| ${name} | ${line} | ${status} | [details](${details}) |`;
   });
-  return ["| Phase | What it is | Status | More |", "|---|---|---|---|", ...lines].join("\n");
+  const meanings = Object.entries(source.statuses).map(([name, text]) => `| ${name} | ${text} |`);
+  return [
+    ...["| Status | Meaning |", "|---|---|", ...meanings, ""],
+    ...["| Phase | What it is | Status | More |", "|---|---|---|---|", ...lines],
+  ].join("\n");
 }
 
 function readmeTable(readme) {
@@ -107,24 +116,33 @@ function statusRows(text) {
   return found;
 }
 
-function recordProblems(source, file, text) {
-  const ids = source.phases.map((phase) => phase.id);
+/** Every phase and part of a record against the status file, in both directions. */
+function recordProblems(source, file, text, withoutRow) {
   const problems = [];
-  let compared = 0;
-  const all = statusRows(text);
-  for (const { id, status } of source.phases) {
-    // A phase with parts has a text of its own there; its parts are compared.
-    if (ids.some((other) => parentOf(other, ids) === id)) continue;
-    for (const [, said] of all.filter((row) => row[0] === id)) {
-      const word = said.match(/\b(Planned|In progress|Implemented|Verified|Blocked)\b/)?.[0];
-      compared += 1;
-      if (!SAME[status]?.includes(word))
-        problems.push(
-          `${file}: phase ${id} says "${word ?? said.slice(0, 60)}", ${SOURCE} says "${status}"`,
-        );
-    }
+  const said = new Map();
+  for (const [id, status] of statusRows(text)) {
+    if (!/^\d+[A-Z]?(\.\d+)?(-P)?$/.test(id)) continue;
+    const word = status.match(/\b(Planned|In progress|Implemented|Verified|Blocked)\b/)?.[0];
+    if (said.has(id)) problems.push(`${file}: phase ${id} is there twice`);
+    said.set(id, word ?? status.slice(0, 60));
   }
-  if (compared === 0) problems.push(`${file}: no status was found, so nothing was compared`);
+  for (const { id, status } of source.phases) {
+    if (!said.has(id)) {
+      if (!withoutRow.includes(id)) problems.push(`${file}: phase ${id} has no row with a status`);
+    } else if (!OWN_GATE.includes(id) && !SAME[status]?.includes(said.get(id)))
+      problems.push(`${file}: phase ${id} says "${said.get(id)}", ${SOURCE} says "${status}"`);
+  }
+  for (const [id, word] of said) {
+    if (word === "Planned" || source.phases.some((phase) => phase.id === id)) continue;
+    // 5A has started when 5A.1 has.
+    const parts = source.phases.filter((phase) => phase.id.startsWith(`${id}.`));
+    if (parts.length === 0)
+      problems.push(`${file}: phase ${id} says "${word}", and ${SOURCE} does not have it`);
+    else if (word !== "In progress")
+      problems.push(
+        `${file}: phase ${id} says "${word}", but ${SOURCE} has only ${parts.map((p) => p.id).join(", ")}`,
+      );
+  }
   return problems;
 }
 
@@ -147,13 +165,9 @@ function acceptanceProblems(source, file, text) {
       );
   }
   for (const { id, status } of source.phases)
-    if (
-      status === "Accepted for development" &&
-      !found.has(id) &&
-      !ids.some((other) => parentOf(other, ids) === id)
-    )
+    if (status !== "Planned" && !found.has(id) && !ids.some((other) => parentOf(other, ids) === id))
       problems.push(
-        `${file}: phase ${id} is accepted in ${SOURCE}, and the status matrix has no row for it`,
+        `${file}: phase ${id} is "${status}" in ${SOURCE}, and the status matrix has no row for it`,
       );
   return problems;
 }
@@ -176,8 +190,13 @@ export function check(root) {
       problems.push("README.md: the roadmap has another order");
   }
   problems.push(
-    ...recordProblems(source, "prompts/PHASE-INDEX.md", read("prompts/PHASE-INDEX.md")),
-    ...recordProblems(source, "ROADMAP.md", read("ROADMAP.md")),
+    ...recordProblems(
+      source,
+      "prompts/PHASE-INDEX.md",
+      read("prompts/PHASE-INDEX.md"),
+      INDEX_WITHOUT,
+    ),
+    ...recordProblems(source, "ROADMAP.md", read("ROADMAP.md"), ROADMAP_WITHOUT),
     ...acceptanceProblems(source, "docs/planning/current.md", read("docs/planning/current.md")),
   );
   return problems;
@@ -210,6 +229,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     process.exit(1);
   }
   console.log(
-    "The roadmap in README.md, ROADMAP.md, PHASE-INDEX.md and current.md agree with the status file.",
+    "README.md, ROADMAP.md, PHASE-INDEX.md and the status matrix of current.md agree with the status file.",
   );
 }
