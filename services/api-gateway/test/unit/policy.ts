@@ -24,7 +24,8 @@ import { operations } from "../../src/policy/operations";
 import { activate, addProgram, endProgram } from "../../src/policy/owner.main";
 import { audience, digest, kind, Programs } from "../../src/policy/programs";
 import { ordered, questionIn, room } from "../../src/policy/question";
-import { time } from "../../src/policy/questions.service";
+import { time, worst } from "../../src/policy/questions.service";
+import type { Standing } from "../../src/policy/records";
 import { Rules } from "../../src/policy/rules";
 import { Bill, Full, shares, Turns, type Shares } from "../../src/policy/turns";
 import { fixture, sink } from "../fixtures";
@@ -191,6 +192,19 @@ test("a time is written in one way", () => {
     [-4900, "2027-01-02T03:04:00.1Z"],
   ] as const)
     assert.equal(time(new Date(at + ms)), said);
+});
+
+test("the strictest state counts, and one that nobody knows is no better", () => {
+  for (const [all, counts] of [
+    [["active"], "active"],
+    [["active", "active"], "active"],
+    [["active", "suspended"], "suspended"],
+    [["suspended", "active"], "suspended"],
+    [["pending_deletion", "active", "suspended"], "pending_deletion"],
+    [["active", "frozen"], "pending_deletion"],
+    [[], "pending_deletion"],
+  ] as const)
+    assert.equal(worst(all as readonly Standing[]), counts, all.join());
 });
 
 // Places, lines and shares with a clock that the test moves.

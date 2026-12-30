@@ -87,8 +87,9 @@ interface Found {
   at: number;
 }
 const grade: readonly Standing[] = ["active", "suspended", "pending_deletion"];
-const worst = (all: readonly Standing[]) =>
-  grade[Math.max(0, ...all.map((s) => grade.indexOf(s)))]!;
+// A state that is not in this list counts like the last one.
+export const worst = (all: readonly Standing[]) =>
+  grade.filter((g) => all.some((s) => s === g || !grade.includes(s))).at(-1) ?? "pending_deletion";
 // UTC, without zeros at the end of a fraction.
 export const time = (at: Date) => at.toISOString().replace(/\.?0+Z$/, "Z");
 const step = (q: Question): Step => ({
