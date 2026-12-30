@@ -368,3 +368,37 @@ func TestLessThanWasKept(t *testing.T) {
 		t.Errorf("cut %d times, %+v %v", o.truncated[stdoutFile], e, err)
 	}
 }
+
+// Details that cannot be are left out. The broker would refuse them, and the end of the program with them.
+func TestDetailsThatCannotBe(t *testing.T) {
+	now := time.Now()
+	for name, c := range map[string]struct {
+		result Result
+		kept   bool
+	}{
+		"possible":        {Result{Usage: &Usage{MaxRSS: 1}, EndedAt: now}, true},
+		"negative memory": {Result{Usage: &Usage{MaxRSS: -1}, EndedAt: now}, false},
+		"negative time":   {Result{Usage: &Usage{User: -time.Second}, EndedAt: now}, false},
+		"no end":          {Result{Usage: &Usage{}}, false},
+	} {
+		dir := t.TempDir()
+		child := Child{PID: 7, Start: "1", Session: 6, Boot: "b"}
+		c.result.Cause, c.result.Code = domain.BySelf, 3
+		j, _, err := openJournal(dir, testRun, testAttempt)
+		must(t, err)
+		must(t, errors.Join(
+			j.write(record{Type: recordChild, Child: &child}, false),
+			j.write(record{Type: recordResult, Child: &child, Result: &c.result}, false),
+			j.file.Close(),
+			os.WriteFile(filepath.Join(dir, stdoutFile), nil, 0o600),
+			os.WriteFile(filepath.Join(dir, stderrFile), nil, 0o600),
+		))
+		p, living, err := Attach(exec.Spec{Run: testRun, Attempt: testAttempt, Folder: dir, StreamLimit: 1}, child, Past{}, observer())
+		if err != nil || living {
+			t.Fatal(name, living, err)
+		}
+		if e, err := p.Wait(); err != nil || e.Code != 3 || (e.Details != nil) != c.kept {
+			t.Errorf("%s: %+v %v", name, e, err)
+		}
+	}
+}

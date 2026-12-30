@@ -244,6 +244,9 @@ func (p *process) finish(r Result) {
 			EndedAt: r.EndedAt.UTC().Truncate(time.Millisecond), Stdout: totals(r.Stdout), Stderr: totals(r.Stderr),
 			OutputHeld: r.OutputHeld, Unseen: r.Unseen,
 		}
+		if !p.exit.Details.Valid() {
+			p.exit.Details = nil // The program can write into the record. Its end counts without what cannot be.
+		}
 	}
 	if p.exited != nil {
 		select {
