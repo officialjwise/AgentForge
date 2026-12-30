@@ -213,7 +213,8 @@ Status labels: **Planned** (approved, not started), **In progress** (work under 
 | Runtime broker and worker (`services/sandbox-manager`) | Implemented | Phase 4A ([PR #57](https://github.com/officialjwise/AgentForge/pull/57), [PR #81](https://github.com/officialjwise/AgentForge/pull/81)). [Accepted for development only](current.md#accepted-for-development-only), 2026-12-26. Its local backend isolates nothing, so it is for made-up work only |
 | Policy engine (`packages/policy-engine`) | Implemented | Phase 5A.1 ([PR #64](https://github.com/officialjwise/AgentForge/pull/64), [evidence](../evidence/phase-5a1/README.md)). A library that nothing calls yet, so it enforces nothing. Not accepted |
 | Speed and capacity of ForgeSensor | In progress | Phase 1D-P, slice 1D-P.0 ([plan](phase-1d-p-plan.md)), in draft [PR #35](https://github.com/officialjwise/AgentForge/pull/35). No result yet |
-| Production evidence vault, ForgeTerminal, isolated runs, ForgeMCP, ForgeCore, ForgeShield, ForgeDeploy, ForgeObserve | Planned | Phases 4 to 10 |
+| ForgeTerminal: commands without a terminal (`services/sandbox-manager`) | In progress | Phase 4B, first slice ([ADR-0054](../adr/ADR-0054-supervised-execution.md), Proposed). A supervisor for each run keeps its time limit, output and result while the worker is gone. Terminals, redaction and isolation are not built |
+| Production evidence vault, isolated runs, ForgeMCP, ForgeCore, ForgeShield, ForgeDeploy, ForgeObserve | Planned | Phases 4 to 10 |
 | CLI, VS Code extension, Forge IDE | Planned | Phases 6F, 11, 12 |
 | Commerce, customer portal, public docs, signed downloads | Planned | Phase 14. No live billing or public release without owner approval |
 | x86-64 live eBPF, CO-RE relocation, BPF LSM enforcement, nested virtualization | Not verified | Must not be claimed until tested in an approved environment |
