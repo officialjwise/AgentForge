@@ -1,22 +1,23 @@
 # 3E-4 integration inventory: what must be connected or restored
 
-**Status:** working record of 3E-4. The first slice connects staff sign-in, the session, the console's frame and sign-out. No page reads its data yet. The API's real operation names, which win over the names proposed here, are in [the integration guide](../../../docs/api/staff-console-integration.md). `tests/unit/integration-inventory.test.ts` fails if a route, a stand-in export or a preview action is missing from this record.
+**Status:** working record of 3E-4. The first slice connects staff sign-in, the session, the console's frame and sign-out. The second connects the approvals. No other page reads its data yet. The API's real operation names, which win over the names proposed here, are in [the integration guide](../../../docs/api/staff-console-integration.md). `tests/unit/integration-inventory.test.ts` fails if a route, a stand-in export or a preview action is missing from this record.
 
 ## What the integrated build is today
 
 The integrated build (`pnpm build`) is **not a working administration console**. It is a temporary integration boundary:
 - **Sign-in and session:** the console asks the administration API who is signed in (`src/api/session.ts`), leads to its sign-in, and signs out through it.
-- **Routes:** with a session, every route shows the console's frame and says that its data is not connected or not available yet (`src/domain/panels.ts`, `serviceState`). Without one it asks for a sign-in, and without an answer it says so.
+- **Approvals:** `/approvals` and `/approvals/[id]` read the requests and send a decision (`src/api/approvals.ts`). The buttons come from the answer's `can`.
+- **Routes:** with a session, every other route shows the console's frame and says that its data is not connected or not available yet (`src/domain/panels.ts`, `serviceState`). Without one it asks for a sign-in, and without an answer it says so.
 - **Screens:** `@/screens` is replaced by `src/screens-disabled.ts`, so no screen, shell or walkthrough code is in the bundle.
 - **Preview runtime:** `@/preview/runtime` is replaced by `src/preview/disabled.ts`, so it holds no data, no persona and no simulated decision.
 - **Headers:** its security headers and per-request CSP are real.
 
-Its passing tests prove isolation, meaning no preview material and no secret in the bundle, and what the console does with prepared answers. They prove nothing about the administration API, and no page uses an administration function yet. Only the fixture preview (`pnpm build:preview`) shows the screens, and every outcome there is simulated in the browser.
+Its passing tests prove isolation, meaning no preview material and no secret in the bundle, and what the console does with prepared answers. They prove nothing about the administration API. Only the fixture preview (`pnpm build:preview`) shows the screens, and every outcome there is simulated in the browser.
 
 3E-4 removes the two stand-ins and replaces the preview runtime with the administration API client. The order is:
 1. the staff session instance (3B module, mounted by 3C);
 2. the API reads;
-3. the mutations through `src/lib/admin-mutation.ts`;
+3. the mutations, each with one `Idempotency-Key` for one decision (`src/components/live/DecisionDialog.tsx` is the first);
 4. removing the unavailable gate route by route as each route's service exists.
 
 Session 2's planned order for 3C's reads, which 3E-4 follows:
@@ -78,7 +79,7 @@ Sign-in facts from Session 2's staff realm (2026-12-22), which the walkthroughs 
 | `PREVIEW_STORAGE_KEY` | removed: no preview state in an integrated build |
 | `usePreviewState` | per-screen API queries |
 | `actorOf` | the principal from the staff session (3C), never from the browser |
-| `actions` | the mutations below, through `sendMutation` (`src/lib/admin-mutation.ts`) |
+| `actions` | the mutations below; approvals through `settleApproval` (`src/api/approvals.ts`) |
 | `actionQueue` | `GET` approvals awaiting the signed-in principal |
 | `auditScope` | decided by the server from the principal's verbs (row 49) |
 | `notifications` | the notifications API |

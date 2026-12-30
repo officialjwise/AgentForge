@@ -163,8 +163,10 @@ describe("with a session", () => {
     ]);
   });
 
-  it("says on every page why it is empty, and shows no figure and no control", async () => {
-    for (const panel of PANELS.filter((p) => p.id !== "walkthroughs")) {
+  it("says on every page without its data why it is empty, and shows no figure and no control", async () => {
+    for (const panel of PANELS.filter(
+      (p) => p.id !== "walkthroughs" && p.serviceState !== "connected",
+    )) {
       resetSession();
       serve(
         signedIn(

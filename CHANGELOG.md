@@ -20,6 +20,25 @@ releasable artifacts exist; until then entries are grouped by phase.
   process group is not found, and the cleanup report says so. Only made-up test work may run.
 - Database migration `0004_recovered_results.sql`. Decision record: ADR-0054, Proposed.
 
+### Phase 3E-4, second slice: approvals in the staff console
+
+- `/approvals` lists the requests that the API shows to this person: to decide, their own, or all. A
+  failed read is never shown as an empty list, and more rows are read only when somebody asks.
+- `/approvals/{id}` shows what would change, who asked and why. Approve, Reject and Withdraw appear
+  exactly as the API allows them for this person.
+- One press sends one decision, and nothing is repeated by itself. Without a confirmation the console
+  says that it cannot tell whether the decision counts; sending the same one again counts once.
+- An approved request is called done only when the API says that it was carried out.
+- `src/lib/admin-mutation.ts`, which nothing used, is gone: it repeated a request by itself.
+
+### Public website: the header menus stay open when clicked
+
+- Pointing at Product or Developers in the header opens its menu. The click that often follows closed
+  it again. Now that click keeps it open, and the next one closes it. The keyboard, Escape and the return
+  of focus work as before.
+- Moving quickly from one of these menus to the other no longer closes the second one.
+- The menu test waits until the page's scripts run before its first click.
+
 ### Clearer words for an approval, and a test for the planned company sign-in
 
 - The administration API describes approving a request more exactly. The decision and the change are made
