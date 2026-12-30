@@ -115,6 +115,10 @@ test("refuses what its schema does not allow", () => {
       platform(asks({}, { redact_output: false })),
       "invalid_value at /rules/0/obligations/redact_output",
     ],
+    [
+      platform(rule({ obligations: { max_output_bytes: 0 } })),
+      "invalid_value at /rules/0/obligations/max_output_bytes",
+    ],
     [platform(rule({ obligations: {} })), "invalid_value at /rules/0/obligations"],
   ];
   for (const [value, message] of cases) assert.equal(problem(value), message);
