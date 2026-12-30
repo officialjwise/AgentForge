@@ -50,8 +50,12 @@ export const rules = loadBundle(bundle);
 
 const known = new Map<string, PinnedTool>();
 // One tool for every risk and every way to speak about files.
-export function tool(risk: Risk, paths: PathUse = risk === "process_exec" ? "unknown" : "none") {
-  const tool_name = risk + "." + paths;
+export function tool(
+  risk: Risk,
+  paths: PathUse = risk === "process_exec" ? "unknown" : "none",
+  starts: PinnedTool["starts"] = risk === "process_exec" ? "program" : "none",
+) {
+  const tool_name = risk + "." + paths + "." + starts;
   const files = {
     type: "array",
     maxItems: 1000,
@@ -65,6 +69,7 @@ export function tool(risk: Risk, paths: PathUse = risk === "process_exec" ? "unk
       tool_name,
       risk,
       paths,
+      starts,
       input_schema: {
         type: "object",
         properties: {
@@ -78,7 +83,14 @@ export function tool(risk: Risk, paths: PathUse = risk === "process_exec" ? "unk
 }
 export const environment = (kind: EnvironmentClass) => ({ class: kind, id: id("env") });
 export const thing = (type: Exclude<Resource["type"], "repository">, n = 1): Resource => {
-  const prefix = { workspace: "wsp", database: "dbs", case: "case", external: "ext" }[type];
+  const prefix = {
+    workspace: "wsp",
+    database: "dbs",
+    case: "case",
+    external: "ext",
+    project: "prj",
+    backend: "bke",
+  }[type];
   return { type, id: id(prefix, n), tenant_id: tnt };
 };
 export const repository = (
@@ -88,6 +100,7 @@ export const repository = (
 
 const common = {
   tenant: { id: tnt, state: "active", kind: "managed" },
+  project_id: id("prj"),
   subject: { type: "agent", principal_id: id("usr") },
   mode: "agent",
   resources: [thing("workspace")],
@@ -105,10 +118,49 @@ export const invoke = (change: Partial<Facts> = {}): Facts => ({
 });
 export const create = (change: Partial<Facts> = {}): Facts => ({
   action: "run.create",
-  spec_hash: "sha256:" + "0".repeat(64),
+  request_hash: "sha256:" + "0".repeat(64),
+  starts: "program",
   ...common,
   ...change,
 });
+// The other steps of the runtime. For two of them it takes a person.
+const person = { mode: "edit", subject: { type: "user", principal_id: id("usr") } } as const;
+const request_hash = "sha256:" + "0".repeat(64);
+export const steps = {
+  "run.create": create,
+  "run.resume": (change: Partial<Facts> = {}) =>
+    create({
+      action: "run.resume",
+      run: { run_id: id("run"), attempt_id: id("att", 2) },
+      previous_attempt_id: id("att"),
+      ...change,
+    }),
+  "run.settle": (change: Partial<Facts> = {}): Facts => ({
+    action: "run.settle",
+    request_hash,
+    ...common,
+    ...person,
+    ...change,
+  }),
+  "workspace.create": (change: Partial<Facts> = {}): Facts => ({
+    action: "workspace.create",
+    request_hash,
+    ...common,
+    run: null,
+    resources: [thing("project")],
+    ...change,
+  }),
+  "folder.open": (change: Partial<Facts> = {}): Facts => ({
+    action: "folder.open",
+    request_hash,
+    ...common,
+    ...person,
+    project_id: null,
+    run: null,
+    resources: [thing("backend")],
+    ...change,
+  }),
+} as const;
 export function made(facts: Facts): Call {
   const call = prepare(facts);
   if ("refused" in call) throw Error(call.refused + " at " + call.at);
@@ -140,7 +192,7 @@ export function noWeaker(a: Decision, b: Decision) {
     (b.effect === "allow" ||
       (x.approver_role!.every((r) => y.approver_role!.includes(r)) &&
         x.approver_count! >= y.approver_count! &&
-        x.approval_valid_seconds! <= y.approval_valid_seconds! &&
-        (x.separation_of_duties! || !y.separation_of_duties)))
+        x.approval_valid_seconds! <= y.approval_valid_seconds!)) &&
+    (a.high_risk || !b.high_risk)
   );
 }

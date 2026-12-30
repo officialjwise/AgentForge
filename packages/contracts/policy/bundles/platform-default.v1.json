@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "bundle_id": "platform-default",
-  "version": 1,
+  "version": 2,
   "scope": "platform",
   "rules": [
     {
@@ -43,7 +43,7 @@
       "reason": "Builds and tests run inside the sandbox of the workspace and reach no network.",
       "effect": "allow",
       "when": {
-        "actions": ["tool.invoke", "run.create"],
+        "actions": ["tool.invoke", "run.create", "run.resume"],
         "subjects": ["user", "agent"],
         "modes": ["agent"],
         "risks": ["process_exec"],
@@ -53,6 +53,56 @@
       "obligations": {
         "max_output_bytes": 1048576,
         "egress_policy": "none"
+      }
+    },
+    {
+      "id": "create_workspace",
+      "reason": "A new workspace is empty and belongs to one project.",
+      "effect": "allow",
+      "when": {
+        "actions": ["workspace.create"],
+        "subjects": ["user", "agent"],
+        "modes": ["edit", "agent"],
+        "risks": ["workspace_write"],
+        "resources": ["project"],
+        "environments": ["none", "development", "test"]
+      },
+      "obligations": {
+        "egress_policy": "none"
+      }
+    },
+    {
+      "id": "open_folder",
+      "reason": "A folder on somebody's own computer is opened for local work. Only a person can ask for that, and has just used their second factor.",
+      "effect": "allow",
+      "when": {
+        "actions": ["folder.open"],
+        "subjects": ["user"],
+        "modes": ["edit"],
+        "risks": ["workspace_write"],
+        "resources": ["backend"],
+        "environments": ["none", "development", "test"]
+      },
+      "obligations": {
+        "egress_policy": "none",
+        "require_mfa_fresh": true
+      }
+    },
+    {
+      "id": "settle_run",
+      "reason": "A person states what became of a run that nobody can determine. Nothing starts, and the run never counts as successful.",
+      "effect": "allow",
+      "when": {
+        "actions": ["run.settle"],
+        "subjects": ["user"],
+        "modes": ["edit"],
+        "risks": ["workspace_write"],
+        "resources": ["workspace"],
+        "environments": ["none", "development", "test"]
+      },
+      "obligations": {
+        "egress_policy": "none",
+        "require_mfa_fresh": true
       }
     },
     {
@@ -107,7 +157,7 @@
         "max_output_bytes": 1048576,
         "approver_role": ["project_maintainer", "project_admin", "org_admin", "org_owner"],
         "approver_count": 1,
-        "separation_of_duties": false,
+        "separation_of_duties": true,
         "approval_valid_seconds": 3600,
         "egress_policy": "declared"
       }
@@ -128,7 +178,7 @@
         "max_output_bytes": 1048576,
         "approver_role": ["project_maintainer", "project_admin", "org_admin", "org_owner"],
         "approver_count": 1,
-        "separation_of_duties": false,
+        "separation_of_duties": true,
         "approval_valid_seconds": 3600,
         "egress_policy": "declared"
       }
@@ -206,7 +256,7 @@
       "obligations": {
         "approver_role": ["project_maintainer", "project_admin", "org_admin", "org_owner"],
         "approver_count": 1,
-        "separation_of_duties": false,
+        "separation_of_duties": true,
         "approval_valid_seconds": 3600
       }
     },
@@ -215,7 +265,7 @@
       "reason": "Others rely on the staging environment, so somebody else looks at the change first.",
       "effect": "require_approval",
       "when": {
-        "actions": ["tool.invoke", "run.create"],
+        "actions": ["tool.invoke", "run.create", "run.resume"],
         "subjects": ["user", "agent"],
         "modes": ["ask", "plan", "edit", "agent", "security"],
         "risks": [
@@ -243,7 +293,7 @@
       "reason": "Customers depend on production, so an administrator who is not the person who asks looks at every single step.",
       "effect": "require_approval",
       "when": {
-        "actions": ["tool.invoke", "run.create"],
+        "actions": ["tool.invoke", "run.create", "run.resume"],
         "subjects": ["user", "agent"],
         "modes": ["ask", "plan", "edit", "agent", "security"],
         "risks": [

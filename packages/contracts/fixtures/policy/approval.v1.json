@@ -1,0 +1,363 @@
+{
+  "description": "Made up. asked: the fingerprint of what a person asked for, for the calls of binding.v1.json that are no tools: the same members without a run or an attempt that did not exist yet. requests: what somebody is asked to agree to, what they are shown, and the fingerprint that a vote names. The hash inside the call is the one that the runtime makes over the content. A program that shares no code with the engine worked them out.",
+  "asked": [
+    {
+      "name": "a run is started",
+      "text": "{\"action\":\"run.create\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"domain\":\"agentforge/asked-call/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"project_id\":\"prj_00000000000000000000000001\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:2744d384a868b88241b798c323f977d6b0cdef4de04f6c0f0828e376aa3cbb61"
+    },
+    {
+      "name": "a run is started in staging",
+      "text": "{\"action\":\"run.create\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"domain\":\"agentforge/asked-call/v1\",\"environment\":{\"class\":\"staging\",\"id\":\"env_00000000000000000000000002\"},\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"project_id\":\"prj_00000000000000000000000001\",\"resources\":[{\"branch\":{\"name\":\"main\",\"protected\":true},\"id\":\"rep_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"repository\"},{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:930816e7ff845d1570c36d278ad90bad2d22b7230fed313b18d98dd1ca7269a1"
+    },
+    {
+      "name": "the same run, asked for by the person and not by the agent",
+      "text": "{\"action\":\"run.create\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"domain\":\"agentforge/asked-call/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"user\",\"project_id\":\"prj_00000000000000000000000001\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:bda391f7cd3d6f2d395b84635a74e3075f2fcb27d608204f8e0a2b13e8a2c837"
+    },
+    {
+      "name": "the same run, and nobody has a record of who asked",
+      "text": "{\"action\":\"run.create\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"domain\":\"agentforge/asked-call/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"unknown\",\"project_id\":\"prj_00000000000000000000000001\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:923cac28ac84df7cbb49012a4918358b42d9003377a54228ed24050b5d440d94"
+    },
+    {
+      "name": "the same run, started with a shell",
+      "text": "{\"action\":\"run.create\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"domain\":\"agentforge/asked-call/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"project_id\":\"prj_00000000000000000000000001\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"starts\":\"shell\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:57fc6d014d4b1773508f28615a897ee5aacc80db3c2b69eafec8fe0a58435ea0"
+    },
+    {
+      "name": "a run that does not exist yet",
+      "text": "{\"action\":\"run.create\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"domain\":\"agentforge/asked-call/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"project_id\":\"prj_00000000000000000000000001\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:2744d384a868b88241b798c323f977d6b0cdef4de04f6c0f0828e376aa3cbb61"
+    },
+    {
+      "name": "a run is resumed",
+      "text": "{\"action\":\"run.resume\",\"arguments\":{\"previous_attempt_id\":\"att_00000000000000000000000001\",\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"domain\":\"agentforge/asked-call/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"project_id\":\"prj_00000000000000000000000001\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:d890fb02f65c6a2afd0b07c2c16c695fc13df0ad93e8ce34d8420f945d76d5d2"
+    },
+    {
+      "name": "a person settles a run",
+      "text": "{\"action\":\"run.settle\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/asked-call/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"user\",\"project_id\":\"prj_00000000000000000000000001\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:24f56e3a25cd8fe06b61fe05ca89a2978bfed5a113b00128635f386693592590"
+    },
+    {
+      "name": "a workspace is created",
+      "text": "{\"action\":\"workspace.create\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"attempt_id\":null,\"domain\":\"agentforge/asked-call/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"project_id\":\"prj_00000000000000000000000001\",\"resources\":[{\"id\":\"prj_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"project\"}],\"run_id\":null,\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:93d7df1611a98b57315813499834cf53e7b98bf5b0e9332f2777de30a8dd61db"
+    },
+    {
+      "name": "a person opens a folder",
+      "text": "{\"action\":\"folder.open\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"attempt_id\":null,\"domain\":\"agentforge/asked-call/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"user\",\"project_id\":null,\"resources\":[{\"id\":\"bke_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"backend\"}],\"run_id\":null,\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:8e42727418b2d719ad0697bf5f408f398e4b4e651b16eeef3f99c234a4720e71"
+    }
+  ],
+  "requests": [
+    {
+      "name": "a program",
+      "call": {
+        "action": "run.create",
+        "arguments": {
+          "request_hash": "sha256:7fb32ad041ccb69f0bb50ed3c36a217c279b7d71e9125439ad857e44ec518123"
+        },
+        "attempt_id": "att_00000000000000000000000001",
+        "domain": "agentforge/approval-binding/v1",
+        "environment": "none",
+        "principal_id": "usr_00000000000000000000000001",
+        "principal_type": "user",
+        "project_id": "prj_00000000000000000000000001",
+        "resources": [
+          {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001",
+            "tenant_id": "tnt_00000000000000000000000001"
+          }
+        ],
+        "run_id": "run_00000000000000000000000001",
+        "starts": "program",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "tool": null
+      },
+      "shown": {
+        "call": {
+          "action": "run.create",
+          "arguments": {
+            "request_hash": "sha256:7fb32ad041ccb69f0bb50ed3c36a217c279b7d71e9125439ad857e44ec518123"
+          },
+          "attempt_id": "att_00000000000000000000000001",
+          "domain": "agentforge/approval-binding/v1",
+          "environment": "none",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "project_id": "prj_00000000000000000000000001",
+          "resources": [
+            {
+              "type": "workspace",
+              "id": "wsp_00000000000000000000000001",
+              "tenant_id": "tnt_00000000000000000000000001"
+            }
+          ],
+          "run_id": "run_00000000000000000000000001",
+          "starts": "program",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "tool": null
+        },
+        "content": {
+          "workspace_id": "wsp_00000000000000000000000001",
+          "trust": "trusted",
+          "command": {
+            "argv": [
+              "go",
+              "test",
+              "./..."
+            ],
+            "working_directory": "",
+            "environment": {}
+          },
+          "limits": {},
+          "required_isolation": "trusted_local_none"
+        },
+        "reasons": [
+          {
+            "code": "staging",
+            "reason": "Whatever happens in staging needs the word of somebody else."
+          }
+        ],
+        "notes": [
+          "program_not_recognized"
+        ]
+      },
+      "shown_hash": "sha256:dbf5798db25123209cd7784b9841d0cd9642d9050e83d5e2512128502b085fd5",
+      "request": {
+        "domain": "agentforge/approval-request/v1",
+        "approval_id": "apr_00000000000000000000000001",
+        "decision_id": "pdc_00000000000000000000000001",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "call_hash": "sha256:f189db9a70561431dc06f979019e309458ab178da6435dcde8bb95649c67a03b",
+        "shown_hash": "sha256:dbf5798db25123209cd7784b9841d0cd9642d9050e83d5e2512128502b085fd5",
+        "asked_by": [
+          "usr_00000000000000000000000001",
+          "usr_00000000000000000000000002"
+        ],
+        "approver_role": [
+          "project_admin",
+          "org_owner"
+        ],
+        "approver_count": 1,
+        "separation_of_duties": true,
+        "require_mfa_fresh": true,
+        "opened_at": "2027-01-04T10:00:00Z",
+        "expires_at": "2027-01-04T10:05:00Z",
+        "nonce": "0123456789abcdef0123456789abcdef"
+      },
+      "text": "{\"approval_id\":\"apr_00000000000000000000000001\",\"approver_count\":1,\"approver_role\":[\"project_admin\",\"org_owner\"],\"asked_by\":[\"usr_00000000000000000000000001\",\"usr_00000000000000000000000002\"],\"call_hash\":\"sha256:f189db9a70561431dc06f979019e309458ab178da6435dcde8bb95649c67a03b\",\"decision_id\":\"pdc_00000000000000000000000001\",\"domain\":\"agentforge/approval-request/v1\",\"expires_at\":\"2027-01-04T10:05:00Z\",\"nonce\":\"0123456789abcdef0123456789abcdef\",\"opened_at\":\"2027-01-04T10:00:00Z\",\"project_id\":\"prj_00000000000000000000000001\",\"require_mfa_fresh\":true,\"separation_of_duties\":true,\"shown_hash\":\"sha256:dbf5798db25123209cd7784b9841d0cd9642d9050e83d5e2512128502b085fd5\",\"tenant_id\":\"tnt_00000000000000000000000001\"}",
+      "hash": "sha256:a894922b0c4965c83b6b8ab686b320a818f2f3fd03892167ce9dc0966c846b93"
+    },
+    {
+      "name": "an interpreter that gets its program as input",
+      "call": {
+        "action": "run.create",
+        "arguments": {
+          "request_hash": "sha256:738667278463e530d2f99af32f0bd1cc9388589f14f3917ebf87ee60effc0406"
+        },
+        "attempt_id": "att_00000000000000000000000001",
+        "domain": "agentforge/approval-binding/v1",
+        "environment": "none",
+        "principal_id": "usr_00000000000000000000000001",
+        "principal_type": "user",
+        "project_id": "prj_00000000000000000000000001",
+        "resources": [
+          {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001",
+            "tenant_id": "tnt_00000000000000000000000001"
+          }
+        ],
+        "run_id": "run_00000000000000000000000001",
+        "starts": "program",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "tool": null
+      },
+      "shown": {
+        "call": {
+          "action": "run.create",
+          "arguments": {
+            "request_hash": "sha256:738667278463e530d2f99af32f0bd1cc9388589f14f3917ebf87ee60effc0406"
+          },
+          "attempt_id": "att_00000000000000000000000001",
+          "domain": "agentforge/approval-binding/v1",
+          "environment": "none",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "project_id": "prj_00000000000000000000000001",
+          "resources": [
+            {
+              "type": "workspace",
+              "id": "wsp_00000000000000000000000001",
+              "tenant_id": "tnt_00000000000000000000000001"
+            }
+          ],
+          "run_id": "run_00000000000000000000000001",
+          "starts": "program",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "tool": null
+        },
+        "content": {
+          "workspace_id": "wsp_00000000000000000000000001",
+          "trust": "trusted",
+          "command": {
+            "argv": [
+              "python3",
+              "-"
+            ],
+            "working_directory": "",
+            "environment": {},
+            "input": {
+              "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+              "size": "16"
+            }
+          },
+          "limits": {},
+          "required_isolation": "trusted_local_none"
+        },
+        "reasons": [
+          {
+            "code": "staging",
+            "reason": "Whatever happens in staging needs the word of somebody else."
+          }
+        ],
+        "notes": [
+          "input_not_shown",
+          "program_not_recognized"
+        ]
+      },
+      "shown_hash": "sha256:dba0a7a7a57d0c0d38c417ce6208f31e45e63b63af6f6460b74794ec9aff53f6",
+      "request": {
+        "domain": "agentforge/approval-request/v1",
+        "approval_id": "apr_00000000000000000000000001",
+        "decision_id": "pdc_00000000000000000000000001",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "call_hash": "sha256:ef7a9048244f7e398c2c00219321c10ab00279139bfdef2ec318d9faf394d9a5",
+        "shown_hash": "sha256:dba0a7a7a57d0c0d38c417ce6208f31e45e63b63af6f6460b74794ec9aff53f6",
+        "asked_by": [
+          "usr_00000000000000000000000001",
+          "usr_00000000000000000000000002"
+        ],
+        "approver_role": [
+          "project_admin",
+          "org_owner"
+        ],
+        "approver_count": 1,
+        "separation_of_duties": true,
+        "require_mfa_fresh": true,
+        "opened_at": "2027-01-04T10:00:00Z",
+        "expires_at": "2027-01-04T10:05:00Z",
+        "nonce": "0123456789abcdef0123456789abcdef"
+      },
+      "text": "{\"approval_id\":\"apr_00000000000000000000000001\",\"approver_count\":1,\"approver_role\":[\"project_admin\",\"org_owner\"],\"asked_by\":[\"usr_00000000000000000000000001\",\"usr_00000000000000000000000002\"],\"call_hash\":\"sha256:ef7a9048244f7e398c2c00219321c10ab00279139bfdef2ec318d9faf394d9a5\",\"decision_id\":\"pdc_00000000000000000000000001\",\"domain\":\"agentforge/approval-request/v1\",\"expires_at\":\"2027-01-04T10:05:00Z\",\"nonce\":\"0123456789abcdef0123456789abcdef\",\"opened_at\":\"2027-01-04T10:00:00Z\",\"project_id\":\"prj_00000000000000000000000001\",\"require_mfa_fresh\":true,\"separation_of_duties\":true,\"shown_hash\":\"sha256:dba0a7a7a57d0c0d38c417ce6208f31e45e63b63af6f6460b74794ec9aff53f6\",\"tenant_id\":\"tnt_00000000000000000000000001\"}",
+      "hash": "sha256:5c02da6486d90f4690436ba8ff5ee9e0f1647f075c10f599a04ec5cabfc1e874"
+    },
+    {
+      "name": "a script for a shell",
+      "call": {
+        "action": "run.create",
+        "arguments": {
+          "request_hash": "sha256:bd5a880d2c5295e3af48121474f4450e6d9a3ef1a2deeefdde1da6cc8d23feba"
+        },
+        "attempt_id": "att_00000000000000000000000001",
+        "domain": "agentforge/approval-binding/v1",
+        "environment": "none",
+        "principal_id": "usr_00000000000000000000000001",
+        "principal_type": "user",
+        "project_id": "prj_00000000000000000000000001",
+        "resources": [
+          {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001",
+            "tenant_id": "tnt_00000000000000000000000001"
+          }
+        ],
+        "run_id": "run_00000000000000000000000001",
+        "starts": "shell",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "tool": null
+      },
+      "shown": {
+        "call": {
+          "action": "run.create",
+          "arguments": {
+            "request_hash": "sha256:bd5a880d2c5295e3af48121474f4450e6d9a3ef1a2deeefdde1da6cc8d23feba"
+          },
+          "attempt_id": "att_00000000000000000000000001",
+          "domain": "agentforge/approval-binding/v1",
+          "environment": "none",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "project_id": "prj_00000000000000000000000001",
+          "resources": [
+            {
+              "type": "workspace",
+              "id": "wsp_00000000000000000000000001",
+              "tenant_id": "tnt_00000000000000000000000001"
+            }
+          ],
+          "run_id": "run_00000000000000000000000001",
+          "starts": "shell",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "tool": null
+        },
+        "content": {
+          "workspace_id": "wsp_00000000000000000000000001",
+          "trust": "trusted",
+          "command": {
+            "argv": [],
+            "working_directory": "",
+            "environment": {},
+            "mode": "shell",
+            "shell": "/bin/sh",
+            "script": "set -eu\necho \"größer\"\n"
+          },
+          "limits": {},
+          "required_isolation": "trusted_local_none"
+        },
+        "reasons": [
+          {
+            "code": "staging",
+            "reason": "Whatever happens in staging needs the word of somebody else."
+          }
+        ],
+        "notes": [
+          "program_not_recognized"
+        ]
+      },
+      "shown_hash": "sha256:c949e848944898600bc66faf63ad70e247ec32da5f998a907c1f95f1d5a69161",
+      "request": {
+        "domain": "agentforge/approval-request/v1",
+        "approval_id": "apr_00000000000000000000000001",
+        "decision_id": "pdc_00000000000000000000000001",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "call_hash": "sha256:0905ca58ddac30abc4a1a058f027eabde6305a160943d9afa6c65face542d96f",
+        "shown_hash": "sha256:c949e848944898600bc66faf63ad70e247ec32da5f998a907c1f95f1d5a69161",
+        "asked_by": [
+          "usr_00000000000000000000000001",
+          "usr_00000000000000000000000002"
+        ],
+        "approver_role": [
+          "project_admin",
+          "org_owner"
+        ],
+        "approver_count": 1,
+        "separation_of_duties": true,
+        "require_mfa_fresh": true,
+        "opened_at": "2027-01-04T10:00:00Z",
+        "expires_at": "2027-01-04T10:05:00Z",
+        "nonce": "0123456789abcdef0123456789abcdef"
+      },
+      "text": "{\"approval_id\":\"apr_00000000000000000000000001\",\"approver_count\":1,\"approver_role\":[\"project_admin\",\"org_owner\"],\"asked_by\":[\"usr_00000000000000000000000001\",\"usr_00000000000000000000000002\"],\"call_hash\":\"sha256:0905ca58ddac30abc4a1a058f027eabde6305a160943d9afa6c65face542d96f\",\"decision_id\":\"pdc_00000000000000000000000001\",\"domain\":\"agentforge/approval-request/v1\",\"expires_at\":\"2027-01-04T10:05:00Z\",\"nonce\":\"0123456789abcdef0123456789abcdef\",\"opened_at\":\"2027-01-04T10:00:00Z\",\"project_id\":\"prj_00000000000000000000000001\",\"require_mfa_fresh\":true,\"separation_of_duties\":true,\"shown_hash\":\"sha256:c949e848944898600bc66faf63ad70e247ec32da5f998a907c1f95f1d5a69161\",\"tenant_id\":\"tnt_00000000000000000000000001\"}",
+      "hash": "sha256:c741522295012e120315978d76ed0eb05e721b4b7c62630b0639ff608d773f41"
+    }
+  ]
+}

@@ -44,7 +44,7 @@ export const calls: Record<string, Facts> = {
     environment: environment("production"),
   }),
 };
-const ours = (globs: string[], more = 0) => {
+const ours = (globs: string[], more = 0, name: "paths" | "branch_names" = "paths") => {
   const deny = { reason: "Because.", effect: "deny" };
   return loadBundle({
     schema_version: "1.0",
@@ -53,7 +53,7 @@ const ours = (globs: string[], more = 0) => {
     scope: "tenant",
     tenant_id: tnt,
     rules: [
-      ...globs.map((glob, i) => ({ ...deny, id: "g" + i, when: { paths: [glob] } })),
+      ...globs.map((glob, i) => ({ ...deny, id: "g" + i, when: { [name]: [glob] } })),
       ...Array.from({ length: more }, (_, i) => ({
         ...deny,
         id: "r" + i,
@@ -67,7 +67,12 @@ export const full = ours(
   list(100, (i) => ["packages/part-*/**/z", "docs/c", "**/*.y", "infra/*.t"][i % 4]! + i),
   400,
 );
-// The slowest that we found. Nobody writes such rules or names such files, unless to slow others down.
+// The largest call that is still read: as many files as possible, with paths as long as possible.
+export const largest = write(
+  list(500, (i) => ("services/api/src/modules/part-" + i + "/").padEnd(127, "handler-of-") + ".ts"),
+);
+// Slow shapes, as large as the limits let them be. Nobody writes such rules or names such files, unless to
+// slow others down. hostile.ts looks for more of them.
 const capitals = (i: number, name: string) => name + String(i).padStart(3, "0");
 export const hostile: Record<string, [Facts, LoadedBundle]> = {
   "deep folders": [
@@ -77,6 +82,27 @@ export const hostile: Record<string, [Facts, LoadedBundle]> = {
   "long names": [
     write(list(260, (i) => capitals(i, "A".repeat(246)))),
     ours(list(75, (i) => "**/*AAB*" + i + "*/**")),
+  ],
+  "characters that fold to several": [
+    write(list(16, (i) => "x" + ".".repeat(4070) + i)),
+    ours(list(280, (i) => "x" + "…".repeat(30) + (100 + i) + "…".repeat(30))),
+  ],
+  "names full of dots": [write(list(16, (i) => "a" + ".".repeat(4070) + "b" + i)), ours(["x"])],
+  "small names in deep folders": [
+    write(list(500, (i) => list(60, (n) => (n % 2 ? "慡" : "ς")).join("/") + i)),
+    ours(list(95, (i) => "**/*慡*ς" + i)),
+  ],
+  "branches that fold to several": [
+    invoke({
+      resources: list(100, (i) => "\ufdfa".repeat(13) + i).map((name, i) =>
+        repository({ name, protected: false }, i + 1),
+      ),
+    }),
+    ours(
+      list(95, (i) => "*\ufdfa*" + i),
+      0,
+      "branch_names",
+    ),
   ],
 };
 // The milliseconds in which a processor worked for this process. They stand still while other programs have
