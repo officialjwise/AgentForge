@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { Button } from "@agentforge/ui/react";
 import type { Problem } from "@/api/problem";
-import { heldRoles } from "@/api/roles";
+import { heldRoles, mayRead, type StaffMe } from "@/api/roles";
 import { loadSession, reloadSession, useSession, type StaffSession } from "@/api/session";
 import { panelForPath, panelVisible, type Panel } from "@/domain/panels";
 import NotFound from "@/app/not-found";
@@ -14,6 +14,7 @@ import { Approvals } from "./Approvals";
 import { AuthMessage, SignIn, SignInLink } from "./LiveAuth";
 import { HIDDEN_PANELS, LiveShell } from "./LiveShell";
 import { NotConnected, NotInYourRoles } from "./NotConnected";
+import { Reviews } from "./Reviews";
 
 /** What the console may say about an answer that names nobody. It claims silence only for silence. */
 function unavailable(status: number) {
@@ -75,17 +76,22 @@ function PanelPage({
   panel,
   pathname,
   session,
+  me,
 }: {
   panel: Panel;
   pathname: string;
   session: StaffSession;
+  me: StaffMe;
 }) {
-  if (panel.id === "approvals")
-    return pathname === panel.href ? (
-      <Approvals />
+  if (panel.id === "approvals") {
+    if (pathname === panel.href) return <Approvals reviews={mayRead(me, "review.read")} />;
+    const id = pathname.slice(panel.href.length + 1);
+    return id === "reviews" ? (
+      <Reviews session={session} />
     ) : (
-      <ApprovalDetail id={pathname.slice(panel.href.length + 1)} session={session} />
+      <ApprovalDetail id={id} session={session} />
     );
+  }
   return <NotConnected panel={panel} />;
 }
 
@@ -123,7 +129,7 @@ export function LiveConsole() {
   return (
     <LiveShell me={state.me}>
       {panelVisible(roles, panel.id) ? (
-        <PanelPage panel={panel} pathname={pathname} session={state.session} />
+        <PanelPage panel={panel} pathname={pathname} session={state.session} me={state.me} />
       ) : (
         <NotInYourRoles panel={panel} none={roles.length === 0} />
       )}

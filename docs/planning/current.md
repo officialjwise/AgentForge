@@ -116,6 +116,7 @@ This section supersedes the fields above where they differ. Merged means the cha
 | [#49](https://github.com/officialjwise/AgentForge/pull/49) | `51afb16` | Phase 3D-4 slice 1: the same-origin API proxy; no screen connected | Merged, not formally accepted |
 | [#51](https://github.com/officialjwise/AgentForge/pull/51) | `c4b5c58` | Postman collections for both APIs, example staff, integration guides for Forge Web and the staff console | Merged |
 | [#26](https://github.com/officialjwise/AgentForge/pull/26) | `ca64b67` | Phase 3E: staff console (preview on fixtures) | Merged, not formally accepted; 3E-4, the live integration with 3C, outstanding |
+| [#125](https://github.com/officialjwise/AgentForge/pull/125) | `b85f695` (2026-12-30) | minimatch 11.0.25 for the lint tools | Merged; Dependabot alert #2 fixed |
 
 Not on `main`: Phase 1D-P (performance work, local). The Phase 2B vault is on `main` since 2026-12-25 (PR #39, `3bc977a1`), and the vault process that stays open since PR #94. Phase 3B and Phase 3C are on `main` (PR #30, PR #45, with the corrections of PR #48). Of Phase 2C, the offline verifier (PR #90, `63fcceb8`), the provenance graph and the timeline (PR #109) are on `main`; the phase is not complete and not accepted. Phase 4A is on `main` (PR #57, PR #81). What is accepted for development only is in [one table](#accepted-for-development-only). No production deployment exists.
 

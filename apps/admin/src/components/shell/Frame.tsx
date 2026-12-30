@@ -169,9 +169,10 @@ function crumbs(pathname: string): { label: string; href?: string; mono?: boolea
   if (!p || p.href === "/") return [{ label: "Overview" }];
   const rest = pathname.slice(p.href.length).split("/").filter(Boolean);
   if (!rest.length) return [{ label: p.label }];
+  const last = decodeURIComponent(rest[rest.length - 1]!);
   return [
     { label: p.label, href: p.href },
-    { label: decodeURIComponent(rest[rest.length - 1]!), mono: true },
+    pathname === "/approvals/reviews" ? { label: "Reviews" } : { label: last, mono: true },
   ];
 }
 

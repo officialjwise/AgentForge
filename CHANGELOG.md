@@ -19,6 +19,24 @@ releasable artifacts exist; until then entries are grouped by phase.
   `run.process.started` is now version 1.1 with the class C3, and `run.process.exited` version 1.2.
 - Database migration `0006_run_inputs.sql`. Decision record: ADR-0060, Proposed.
 
+### Phase 3E-4, third slice: reviews in the staff console
+
+- `/approvals/reviews` lists what was done at once or by one person alone, for somebody else to look at
+  afterwards, and what has been reviewed. Approvals leads there when the API lets the person read it.
+- Whoever the API allows records a result, in order or something remains to be done, with a note. One
+  press sends one review. Without a confirmation the console says that it cannot tell whether it counts.
+- A request that happens by itself after a waiting time no longer names a time until which it can be
+  decided.
+- After an attempt that failed or got no answer, the dialogs of reviews and approvals no longer explain
+  what the button does, because that could be read as what has happened.
+
+### Database connections that break
+
+- A database connection that breaks ends only the transaction that used it. The caller gets `502` with
+  `dependency.unavailable`, and the log says `db.connection_lost`.
+- The database allows a transaction to be idle for at least four times `TIMEOUT_MS`, whatever `SHUTDOWN_MS` says. With the
+  built-in values nothing changes.
+
 ### Phase 5A.2, first part: what a program asks, and when it may act
 
 - **Nothing uses this yet.** It is the contract for the parts that follow, and the engine still enforces nothing.

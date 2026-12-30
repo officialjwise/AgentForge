@@ -2,7 +2,7 @@
 
 import { SearchX } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   Alert,
   Button,
@@ -22,6 +22,7 @@ import { formatUtc } from "@/lib/format";
 import { ApprovalBadges, personName } from "./Approvals";
 import { DecisionDialog, VERDICT } from "./DecisionDialog";
 import { Loading, PageTitle, ReadProblem, useRead } from "./reading";
+import { Answered } from "./SendDialog";
 
 const roleName = (role: StaffRole) =>
   Object.hasOwn(CONSOLE_ROLE, role) ? ROLES[CONSOLE_ROLE[role]].label : role;
@@ -40,20 +41,6 @@ function NoSuchRequest() {
     >
       There is no request with this address, or your roles do not let you see it.
     </EmptyState>
-  );
-}
-
-/** What the API answered to the decision. It takes the focus, because the button is gone. */
-function Answered({ approval }: { approval: Approval }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => box.current?.focus(), []);
-  const { tone, title, body } = outcome(approval);
-  return (
-    <div ref={box} tabIndex={-1}>
-      <Alert tone={tone} title={title}>
-        {body}
-      </Alert>
-    </div>
   );
 }
 
@@ -118,7 +105,9 @@ function Decision({
             </div>
           ) : null}
           {running ? <p role="status">Your decision is on its way…</p> : null}
-          <p className="muted">Can be decided until {formatUtc(a.expires_at)}.</p>
+          {a.state === "proposed" ? (
+            <p className="muted">Can be decided until {formatUtc(a.expires_at)}.</p>
+          ) : null}
         </PanelBody>
       </Panel>
     );
@@ -317,7 +306,7 @@ function Request({ id, session }: { id: string; session: StaffSession }) {
           }}
         />
       ) : null}
-      {answer ? <Answered approval={answer} /> : null}
+      {answer ? <Answered {...outcome(answer)} /> : null}
       <div className="split">
         <div className="stack">
           <Decision

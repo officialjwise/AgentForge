@@ -184,6 +184,9 @@ describe("one request", () => {
     const main = screen.getByRole("main");
     expect(main.textContent).toContain("You asked for this alone. You can withdraw it until");
     expect(main.textContent).not.toContain("somebody else has to decide");
+    // It happens at that time by itself, so nobody has until the end of the request.
+    expect(main.textContent).toContain("It happens at 2026-12-29 09:00 UTC");
+    expect(main.textContent).not.toContain("Can be decided until");
   });
 
   it("does not blame the roles when the time to decide is over", async () => {
@@ -411,6 +414,45 @@ describe("deciding", () => {
     expect(posts()).toHaveLength(before + 1);
     expect(posts().at(-1)).toMatchObject({ call: `POST ${PATH}/approve`, csrf: "token-2" });
     expect(screen.getByText("The change has been made.")).toBeTruthy();
+  });
+
+  describe("explains what a decision does", () => {
+    const EFFECT = /^The change is made right away/;
+
+    it("before it is sent, and never after an attempt without an answer", async () => {
+      let answer: (r: Response) => void = () => {};
+      serve({
+        [`GET ${PATH}`]: () => json(ONE),
+        [`POST ${PATH}/approve`]: () => new Promise<Response>((resolve) => (answer = resolve)),
+      });
+      await openRequest();
+      await press("Approve");
+      expect(within(dialog()).getByText(EFFECT)).toBeTruthy();
+      await press("Approve", dialog());
+      await act(async () => answer(problem(502, "dependency.unavailable")));
+      expect(within(dialog()).getByText("No confirmation arrived")).toBeTruthy();
+      expect(within(dialog()).queryByText(EFFECT)).toBeNull();
+      expect(dialog().textContent).toContain(ONE.title);
+      // The second attempt is on its way, and nobody knows about the first.
+      await press("Send it again", dialog());
+      expect(posts()).toHaveLength(2);
+      expect(within(dialog()).queryByText(EFFECT)).toBeNull();
+    });
+
+    it("but not beside the decision of somebody else", async () => {
+      serve({
+        [`GET ${PATH}`]: () => json(ONE),
+        [`POST ${PATH}/approve`]: () =>
+          problem(409, "resource.conflict", { reason: "already_decided" }),
+      });
+      await openRequest();
+      await press("Approve");
+      expect(within(dialog()).getByText(EFFECT)).toBeTruthy();
+      await press("Approve", dialog());
+      expect(within(dialog()).getByText("It has already been decided")).toBeTruthy();
+      expect(within(dialog()).queryByText(EFFECT)).toBeNull();
+      expect(dialog().textContent).toContain(ONE.title);
+    });
   });
 
   it("reads the request again after somebody else decided it", async () => {

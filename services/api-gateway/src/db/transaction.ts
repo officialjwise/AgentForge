@@ -5,7 +5,13 @@ import { ahead } from "../common/time";
 import type { Config } from "../config/config";
 export function pool(config: Pick<Config, "db">) {
   const db = new Pool(config.db);
-  db.on("error", () => process.stderr.write('{"event":"db.idle_connection_lost"}\n'));
+  const report = (event: string) => () => process.stderr.write(JSON.stringify({ event }) + "\n");
+  db.on("error", report("db.idle_connection_lost"));
+  // The pool itself listens to idle connections only. Whoever uses one learns of its end from the
+  // statement, and everybody else goes on.
+  const lost = report("db.connection_lost");
+  db.on("acquire", (client) => client.on("error", lost));
+  db.on("release", (_, client) => client.off("error", lost));
   return db;
 }
 export async function transaction<T>(db: Pool, fn: (tx: PoolClient) => Promise<T>) {
