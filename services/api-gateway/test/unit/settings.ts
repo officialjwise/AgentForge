@@ -2,7 +2,14 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import test from "node:test";
-import { ceremonies, problems, reason, staff, verify } from "../../src/config/config";
+import {
+  ceremonies,
+  configuration,
+  problems,
+  reason,
+  staff,
+  verify,
+} from "../../src/config/config";
 import { variables, type Name, type Variable } from "../../src/config/variables";
 const key = () =>
   generateKeyPairSync("ec", { namedCurve: "P-256" })
@@ -69,6 +76,17 @@ test("a server needs its own settings, and says at once which ones are missing",
     "STAFF_MAIL_SECRET",
   ]);
   for (const service of ["api", "admin", "relay", "migrate"] as const) verify(live, service);
+});
+// A transaction may wait for three calls, and each of them for as long as TIMEOUT_MS allows.
+test("the database does not end a transaction while a call that it waits for may still answer", () => {
+  const idle = (settings: Record<string, string>) =>
+    (["app", "relay", "owner"] as const).map(
+      (role) =>
+        configuration({ ...live, ...settings }, role).db.idle_in_transaction_session_timeout,
+    );
+  assert.deepEqual(idle({}), [10000, 10000, 10000]);
+  assert.deepEqual(idle({ SHUTDOWN_MS: "1000" }), [8000, 8000, 8000]);
+  assert.deepEqual(idle({ TIMEOUT_MS: "5000" }), [20000, 20000, 20000]);
 });
 test("what is wrong is named, whatever it is, and its value never is", () => {
   const wrong: [Name, string, ("api" | "admin" | "relay" | "migrate")?][] = [
