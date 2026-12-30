@@ -148,6 +148,31 @@ describe("one person", () => {
     expect(within(main()).queryAllByRole("button")).toEqual([]);
   });
 
+  it("does not call a role taken away that ran out or was given again", async () => {
+    const past = {
+      role: "security_administrator" as const,
+      granted_at: "2026-11-01T10:00:00Z",
+      ended_at: "2026-12-01T10:00:00Z",
+    };
+    const by = { staff_id: SESSION.staff.id, name: "Test Person" };
+    serve(() =>
+      json(
+        member({
+          former_roles: [
+            { ...past, ended_by: by, reason: "replaced" },
+            { ...past, ended_by: null, reason: null },
+          ],
+        }),
+      ),
+    );
+    await open(`/staff/${ONE.id}`);
+    const rows = within(screen.getByRole("region", { name: "Former roles" }));
+    const [again, over] = rows.getAllByRole("listitem");
+    expect(again!.textContent).toContain("Given again with another end by Test Person");
+    expect(over!.textContent).toContain("Ran out");
+    expect(main().textContent).not.toMatch(/Taken away|replaced/);
+  });
+
   it("does not let the roles of a suspended person look as if they counted", async () => {
     serve(() => json(member({ status: "suspended" })));
     await open(`/staff/${ONE.id}`);

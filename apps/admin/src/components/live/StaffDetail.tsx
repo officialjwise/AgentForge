@@ -69,6 +69,15 @@ function Roles({ member: m }: { member: StaffMemberDetail }) {
   );
 }
 
+/** The API's own word for a role that was given again. A reason that a person writes is longer. */
+const REPLACED = "replaced";
+
+function endWords(r: StaffMemberDetail["former_roles"][number]) {
+  if (!r.ended_by) return "Ran out";
+  if (r.reason === REPLACED) return `Given again with another end by ${personName(r.ended_by)}`;
+  return `Taken away by ${personName(r.ended_by)}${r.reason ? `: ${r.reason}` : ""}`;
+}
+
 function FormerRoles({ member: m }: { member: StaffMemberDetail }) {
   return (
     <Panel aria-labelledby="former" className="panel-flush">
@@ -80,10 +89,7 @@ function FormerRoles({ member: m }: { member: StaffMemberDetail }) {
             <p className="row-sub">
               {formatUtc(r.granted_at)} to {formatUtc(r.ended_at)}
             </p>
-            <p className="row-sub">
-              {r.ended_by ? `Taken away by ${personName(r.ended_by)}` : "Ran out"}
-              {r.reason ? `: ${r.reason}` : ""}
-            </p>
+            <p className="row-sub">{endWords(r)}</p>
           </li>
         ))}
       </ul>
