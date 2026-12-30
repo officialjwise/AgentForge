@@ -185,9 +185,12 @@ func (b *Broker) ask(ctx context.Context, conn *connection, r store.Run, s domai
 		return domain.SameRecords, conn.boot, nil
 	case domain.PhasePrepared, domain.PhaseRunning:
 		return "", "", domain.Errorf(domain.OutcomeUnknown, "the worker still has the process of this run, so the run can be stopped instead")
+	case domain.PhaseFinished, domain.PhaseNotStarted:
+		b.drive(r.Tenant, r.ID)
+		return "", "", domain.Errorf(domain.InvalidTransition, "the worker knows how this run ended, so it closes by itself")
 	}
-	b.drive(r.Tenant, r.ID)
-	return "", "", domain.Errorf(domain.InvalidTransition, "the worker knows how this run ended, so it closes by itself")
+	// A newer worker may say something that this broker cannot read. That is neither an end nor "unknown".
+	return "", "", domain.Errorf(domain.BackendUnavailable, "the worker gives an answer about this run that cannot be read")
 }
 
 // review asks a worker about the runs that were settled without it. If a process is still there, the person
@@ -248,6 +251,7 @@ func (b *Broker) reviewOnce(conn *connection) (left int, err error) {
 	}); err != nil {
 		return 0, err
 	}
+	var unread error
 	for _, s := range todo {
 		status, err := conn.adapter.Attempt(ctx, s.Run, s.Attempt)
 		if err != nil {
@@ -263,9 +267,12 @@ func (b *Broker) reviewOnce(conn *connection) (left int, err error) {
 			if err := b.cleanSettled(ctx, conn, s); err != nil {
 				return left, err
 			}
+		case domain.PhaseUnknown, domain.PhaseIndeterminate: // It knows no more than the person did.
+		default:
+			unread = domain.Errorf(domain.BackendUnavailable, "the worker gives an answer that cannot be read")
 		}
 	}
-	return left, nil
+	return left, unread // Tried again, since a process may still be there. The other runs were looked at.
 }
 
 // contradict stores that a process was still there before it ends the process, so that nobody misses it.

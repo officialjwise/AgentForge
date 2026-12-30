@@ -301,6 +301,7 @@ func TestSettleRefuses(t *testing.T) {
 	for phase, want := range map[domain.Phase]domain.Code{
 		domain.PhasePrepared: domain.OutcomeUnknown, domain.PhaseRunning: domain.OutcomeUnknown,
 		domain.PhaseFinished: domain.InvalidTransition, domain.PhaseNotStarted: domain.InvalidTransition,
+		"": domain.BackendUnavailable, "a phase of a newer worker": domain.BackendUnavailable,
 	} {
 		worker.say(run, phase, nil)
 		refused("the worker says "+string(phase), b.statement(run, domain.ProcessEnded, nil), want)
@@ -623,6 +624,52 @@ func TestReviewLooksAgain(t *testing.T) {
 	})
 	b.spaceIs(second, statemachine.WorkspaceQuarantined)
 	b.spaceIs(w, statemachine.WorkspaceIdle)
+}
+
+// A review does not take an answer that it cannot read for "nothing is there". It looks at the other runs, and
+// asks again.
+func TestReviewCannotReadAnswer(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	second := b.workspace(b.backendID())
+	one, two := b.run(w, fake.Waits), b.run(second, fake.Waits)
+	b.reaches(one, statemachine.RunRunning)
+	b.reaches(two, statemachine.RunRunning)
+	c.cut()
+	worker := tell(a, "fake")
+	worker.say(one, domain.PhaseIndeterminate, nil)
+	worker.say(two, domain.PhaseIndeterminate, nil)
+	_, c = b.attach("one", worker)
+	attempt := map[string]string{}
+	for _, run := range []string{one, two} {
+		b.reaches(run, statemachine.RunUnknownOutcome)
+		b.leaves(run, mayStillRun)
+		q := b.statement(run, domain.ProcessEnded, nil)
+		b.settle(q)
+		attempt[run] = q.Attempt
+	}
+	c.cut()
+
+	contradicted := func(run string) bool {
+		s, err := b.settlement(attempt[run])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Contradicted != nil
+	}
+	// Whichever comes first in the list, the other one is looked at.
+	back := tell(a, "fake")
+	back.say(one, "a phase of a newer worker", nil)
+	back.say(two, domain.PhaseRunning, nil)
+	b.attach("one", back)
+	b.until("the second one is contradicted", func() bool { return contradicted(two) })
+	if contradicted(one) {
+		t.Error("an answer that cannot be read contradicts a settlement")
+	}
+	back.say(two, domain.PhaseIndeterminate, nil) // Only the first one is a reason to ask again now.
+	back.say(one, domain.PhaseRunning, nil)
+	b.until("the first one is contradicted", func() bool { return contradicted(one) })
+	b.spaceIs(w, statemachine.WorkspaceQuarantined)
+	b.spaceIs(second, statemachine.WorkspaceQuarantined)
 }
 
 // The answer to a caller shows what was stated, and the two events, without the words of the reason.
