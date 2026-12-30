@@ -53,6 +53,17 @@ export function loadSession(client: AdminClient = adminClient()): Promise<void> 
   return running;
 }
 
+/**
+ * For the problem of any later request. A 401 other than the step-up means that the session is over:
+ * the console asks for a sign-in and repeats nothing. True when that is what happened.
+ */
+export function sessionLost(problem: Problem): boolean {
+  if (problem.status !== 401 || problem.code === "auth.step_up_required") return false;
+  setCsrfToken(null);
+  set({ status: "signed_out", ended: true });
+  return true;
+}
+
 /** "Try again" on the page: shows the check again, then its answer. */
 export function reloadSession(): void {
   if (running) return;
