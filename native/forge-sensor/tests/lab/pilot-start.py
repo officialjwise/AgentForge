@@ -50,6 +50,7 @@ LAB_PATH = "native/forge-sensor/tests/lab"
 KERNEL = "6.8.0-155-generic"
 GIB = 1 << 30
 MAC_FREE_GIB, LAB_FREE_GIB = 17, 11
+MAC_KEEP_GIB = 10  # what a copy leaves free on the Mac
 CHARGER_MINUTES = 30
 QUIET_S = 600
 QUIET_LIMIT_S = 5400
@@ -57,6 +58,7 @@ CLOCK_TIMEOUT_S = 120
 SUMMARY_WAIT_S = 60
 SAMPLE_S = 10
 SAMPLE_GAP_S = 20
+SHORTEST_INTERVAL_S = 1
 OTHER_CPU_LIMIT = 200.0
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", LAB]
 
@@ -72,6 +74,7 @@ RUN_DIR = re.compile(r"\[harness\] run directory: (\S+)")
 BURST = re.compile(r"\[pilot-burst\] request ring=(\d+) exit=(\d+) run_dir=(\S+) answer=(\S+)")
 PILOT_DIR = re.compile(r"\[pilot\] pilot directory: (\S+)")
 SERIES_EXIT = re.compile(r"\[pilot-start\] series exit (\d+)")
+SUMMARIES = {"-capacity-pilot": "pilot.json", "-baseline-series": "baseline.json"}
 LAB_RUN = re.compile(r"/[\w./-]+/agentforge-lab-runs/[\w-]+\Z")
 
 
@@ -192,20 +195,21 @@ def mac_state():
 
 
 class MacSampler(threading.Thread):
-    """Every 10 s one line in host-mac.ndjson."""
+    """Every 10 s one line in host-mac.ndjson; after sample_now() one more, beside the regular ones."""
 
     def __init__(self, path):
         super().__init__(daemon=True)
-        self.path, self.stopping, self.last = path, threading.Event(), None
+        self.path, self.stopping, self.last, self.asked = path, threading.Event(), None, False
         self.previous, self.previous_at = process_times(), time.monotonic()
 
-    def sample(self):
+    def sample(self, regular=True):
         monotonic = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
         utc = now()
         times, at = process_times(), time.monotonic()
         others, machine = (used_between(self.previous, times, at - self.previous_at)
                            if times and self.previous and at > self.previous_at else (None, None))
-        self.previous, self.previous_at = times, at
+        if regular:  # the next regular sample still covers its whole interval
+            self.previous, self.previous_at = times, at
         self.last = {"schema": "agentforge.lab.host_sample", "schema_version": "1.0", "host": "mac",
                      "utc": utc, "monotonic_ns": str(monotonic), **mac_state(),
                      "cpu_others_percent": others, "cpu_vm_percent": machine}
@@ -217,13 +221,25 @@ class MacSampler(threading.Thread):
         due = time.monotonic()
         while True:
             due += SAMPLE_S
-            last = self.stopping.wait(max(0.0, due - time.monotonic()))
-            try:
-                self.sample()
-            except Exception as error:  # pylint: disable=broad-except # one lost sample, not all later ones
-                say(f"no sample of the Mac: {error}")
+            while not (last := self.stopping.wait(min(0.2, max(0.0, due - time.monotonic())))):
+                if time.monotonic() >= due:
+                    break
+                # The CPU of the other programs needs an interval; over a very short one it says nothing.
+                if self.asked and time.monotonic() - self.previous_at >= SHORTEST_INTERVAL_S:
+                    self.asked = False
+                    self.try_sample(regular=False)
+            self.try_sample()
             if last:
                 return
+
+    def try_sample(self, regular=True):
+        try:
+            self.sample(regular)
+        except Exception as error:  # pylint: disable=broad-except # one lost sample, not all later ones
+            say(f"no sample of the Mac: {error}")
+
+    def sample_now(self):
+        self.asked = True
 
     def stop(self):
         self.stopping.set()
@@ -451,10 +467,17 @@ def put_in_lab(text, target):
                    timeout=60, check=True)
 
 
-def copy_from_lab(path, copies):
+def copy_from_lab(path, copies, leave=()):
+    """One directory of the lab, without the files named in leave. Not when it would take the Mac below
+    MAC_KEEP_GIB, or when its size is not known."""
     copies.mkdir(exist_ok=True)
-    return subprocess.run(["rsync", "-a", "-e", "ssh -o BatchMode=yes -o ConnectTimeout=10", f"{LAB}:{path}",
-                           str(copies)], check=False, stdin=subprocess.DEVNULL).returncode == 0
+    without = [f"--exclude={name}" for name in leave]
+    size = as_int(output(*SSH, shlex.join(["du", "-sb", *without, "--", path])).split("\t")[0])
+    if size is None or mac_free_bytes() - size < MAC_KEEP_GIB * GIB:
+        say(f"{os.path.basename(path)} has {size} bytes, the Mac {mac_free_bytes()} free: not copied")
+        return False
+    return subprocess.run(["rsync", "-a", "-e", "ssh -o BatchMode=yes -o ConnectTimeout=10", *without,
+                           f"{LAB}:{path}", str(copies)], check=False, stdin=subprocess.DEVNULL).returncode == 0
 
 
 class Answers(threading.Thread):
@@ -587,14 +610,15 @@ def series_command(config, purpose):
 
 # --- afterwards ----------------------------------------------------------------------------------
 
-def finish(config, out, state):
-    """Copy, check and evaluate; each step again from the start when it is repeated."""
+def finish(config, out, state, final="pilot-final"):
+    """Copy, check and evaluate with the program named final; each step again from the start when it is
+    repeated."""
     if state["series"] is None:
         say("no series was started; the records of a burst, if one ran, are in lab/")
         return False
     # After a lost connection the driver may still be writing its summary, its last file.
-    summaries = " ".join(shlex.quote(f"{path}/pilot.json") for path in (state["series"], *state["also"])
-                         if path.endswith("-capacity-pilot"))
+    summaries = " ".join(shlex.quote(f"{path}/{name}") for path in (state["series"], *state["also"])
+                         for end, name in SUMMARIES.items() if path.endswith(end))
     if not output(*SSH, f"end=$((SECONDS + {SUMMARY_WAIT_S})); for f in {summaries}; do until [ -s \"$f\" ]; do "
                         '[ "$SECONDS" -lt "$end" ] || exit 1; sleep 0.5; done; done; echo there',
                   timeout=SUMMARY_WAIT_S + 60):
@@ -619,7 +643,8 @@ def finish(config, out, state):
     root = os.path.dirname(state["series"])
     for name in manifest["directories"]:
         say(f"copying {name}")
-        if not copy_from_lab(f"{root}/{name}", copies):
+        leave = [path.split("/", 1)[1] for path in manifest["not_listed"] if path.split("/", 1)[0] == name]
+        if not copy_from_lab(f"{root}/{name}", copies, leave):
             say(f"NOT DONE: {name} could not be copied")
             return False
     series = copies / os.path.basename(state["series"])
@@ -630,8 +655,8 @@ def finish(config, out, state):
     write_json(out / "transfer.json", {"schema": "agentforge.lab.pilot_transfer", "schema_version": "1.0",
                                        "lab": manifest, "mac": checked, "utc": now()})
     say(f"copy checked: {checked['verified']}, {manifest['files']} files")
-    done = subprocess.run([sys.executable, "-I", str(HERE / "pilot-final.py"), "--series", str(series),
-                           "--mac", str(out), "--out", str(out / "pilot-final.json")], check=False,
+    done = subprocess.run([sys.executable, "-I", str(HERE / f"{final}.py"), "--series", str(series),
+                           "--mac", str(out), "--out", str(out / f"{final}.json")], check=False,
                           stdin=subprocess.DEVNULL)
     if done.returncode != 0:
         say("NOT DONE: the final record could not be written")
@@ -642,6 +667,37 @@ def finish(config, out, state):
     return checked["verified"] and done.returncode == 0
 
 
+def read_config(path):
+    config = json.loads(pathlib.Path(path).expanduser().read_text(encoding="utf-8"))
+    for name in ("digests", "toolchain", "out_root"):
+        config[name] = os.path.expanduser(config[name])
+    config["burst_judge"] = os.path.expanduser(config.get("burst_judge", ""))
+    config["lab_checks"] = [os.path.expanduser(path) for path in config.get("lab_checks", [])]
+    return config
+
+
+def until_quiet(config, out, action):
+    """Conditions and quiet time: (the running sampler, None), or (None, exit status)."""
+    awake = subprocess.Popen(["caffeinate", "-dims", "-w", str(os.getpid())], stdin=subprocess.DEVNULL)
+    conditions = Conditions(out / "conditions.json", action, config["commit"])
+    check_conditions(config, out, conditions)
+    if failed := conditions.failed():
+        say("NOT STARTED. These conditions do not hold: " + ", ".join(failed))
+        return None, 3
+    if action == "check":
+        say("every condition that can be checked at once holds")
+        return None, 0
+    conditions.check("sleep_prevented", "caffeinate runs" if awake.poll() is None else "caffeinate ended",
+                     "caffeinate runs", awake.poll() is None)
+    sampler = MacSampler(out / "host-mac.ndjson")
+    sampler.start()
+    if not wait_quiet(sampler, conditions) or conditions.failed():
+        sampler.stop()
+        say("NOT STARTED: " + ", ".join(conditions.failed()))
+        return None, 3
+    return sampler, None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("action", choices=("check", "rehearsal", "pilot", "finish"))
@@ -650,11 +706,7 @@ def main():
     arguments = parser.parse_args()
     if (arguments.action == "finish") != (arguments.directory is not None):
         parser.error("finish, and only finish, takes the directory of the results")
-    config = json.loads(pathlib.Path(arguments.config).expanduser().read_text(encoding="utf-8"))
-    for name in ("digests", "toolchain", "out_root"):
-        config[name] = os.path.expanduser(config[name])
-    config["burst_judge"] = os.path.expanduser(config.get("burst_judge", ""))
-    config["lab_checks"] = [os.path.expanduser(path) for path in config.get("lab_checks", [])]
+    config = read_config(arguments.config)
     if arguments.action == "finish":
         out = pathlib.Path(arguments.directory).resolve()
         state = json.loads((out / "state.json").read_text(encoding="utf-8"))
@@ -668,23 +720,9 @@ def main():
     say(f"results: {out}")
     if arguments.action == "rehearsal" and not os.path.isfile(config["burst_judge"]):
         parser.error("a rehearsal needs burst_judge in the configuration")
-    awake = subprocess.Popen(["caffeinate", "-dims", "-w", str(os.getpid())], stdin=subprocess.DEVNULL)
-    conditions = Conditions(out / "conditions.json", arguments.action, config["commit"])
-    check_conditions(config, out, conditions)
-    if failed := conditions.failed():
-        say("NOT STARTED. These conditions do not hold: " + ", ".join(failed))
-        return 3
-    if arguments.action == "check":
-        say("every condition that can be checked at once holds")
-        return 0
-    conditions.check("sleep_prevented", "caffeinate runs" if awake.poll() is None else "caffeinate ended",
-                     "caffeinate runs", awake.poll() is None)
-    sampler = MacSampler(out / "host-mac.ndjson")
-    sampler.start()
-    if not wait_quiet(sampler, conditions) or conditions.failed():
-        sampler.stop()
-        say("NOT STARTED: " + ", ".join(conditions.failed()))
-        return 3
+    sampler, code = until_quiet(config, out, arguments.action)
+    if sampler is None:
+        return code
     state = {"purpose": arguments.action, "started_utc": now(), "series": None, "series_exit": None, "also": []}
     write_json(out / "state.json", state)
     say("\a>>> NOW: when the line \"[sudo] password\" appears, type the lab password and press Enter. <<<")

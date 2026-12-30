@@ -625,6 +625,8 @@ jobs:
           bash "$ledger" "GoodStep ControlFaults LatencyFaults CpuAndWindowFaults LossesAndQueue CompressedEvents ReceiverLimit WithoutEventFile Reading" -- bash native/forge-sensor/tests/lab/capacity-measures.test.sh
           bash "$ledger" "1 2 3 4 5 6 7 8 9" -- bash native/forge-sensor/tests/lab/capacity-step.test.sh
           bash "$ledger" "Pack Export Scan Watch Remove Manifest" -- bash native/forge-sensor/tests/lab/event-file.test.sh
+          bash "$ledger" "Whole Questions Judgement Copy Ends Refusals" -- bash native/forge-sensor/tests/lab/run-baseline.test.sh
+          bash "$ledger" "Whole Trials Copies Cuts Answer Predictions" -- bash native/forge-sensor/tests/lab/baseline-start.test.sh
           bash "$ledger" "Calculation Loop Figures" -- bash native/forge-sensor/tests/lab/cause-test.test.sh
           bash "$ledger" "Order Points Highest Ends Bursts Lists Figures Call" -- bash native/forge-sensor/tests/lab/baseline-rules.test.sh
           bash "$ledger" "Readings Conditions Quiet Rehearsal AfterFaults Records" -- bash native/forge-sensor/tests/lab/pilot-start.test.sh

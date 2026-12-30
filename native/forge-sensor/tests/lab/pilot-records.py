@@ -5,7 +5,8 @@ sections 3 and 6). Reads and writes files only; no privilege; Python 3 standard 
   pilot-records.py sample --out-dir DIR [--interval S]
       Until SIGTERM or SIGHUP, every S seconds (10): one line in DIR/host-lab.ndjson with the raw CPU line of
       /proc/stat, the raw /proc/pressure files and the load average, on both clocks. A file that
-      cannot be read is null. Started by run-pilot.sh for the time of a series.
+      cannot be read is null. Started by run-pilot.sh for the time of a series. SIGUSR1: one line at once,
+      beside the regular ones.
 
   pilot-records.py manifest --series DIR [--also DIR ...]
       Writes DIR/MANIFEST.sha256 over every file of the series directory, of the run directories its
@@ -49,9 +50,10 @@ def raw(path, first_line=False):
 
 
 def command_sample(arguments):
-    stopping = []
+    stopping, asked = [], []
     for name in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(name, lambda *_: stopping.append(True))
+    signal.signal(signal.SIGUSR1, lambda *_: asked.append(True))
     due = time.monotonic()
     with open(os.path.join(arguments.out_dir, "host-lab.ndjson"), "a", encoding="utf-8") as file:
         while True:
@@ -63,8 +65,11 @@ def command_sample(arguments):
             file.flush()
             if stopping:  # one last sample after the stop, so that the window has an end
                 return 0
-            due += arguments.interval
-            while not stopping and time.monotonic() < due:
+            if asked:
+                asked.pop()
+            else:
+                due += arguments.interval
+            while not stopping and not asked and time.monotonic() < due:
                 time.sleep(min(0.2, max(0.0, due - time.monotonic())))
 
 

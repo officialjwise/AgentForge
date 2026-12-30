@@ -83,13 +83,14 @@ exec /bin/cat "$@"''',
 exec /usr/bin/awk "$@"''',
     "uname": 'case "$1" in -s) echo Linux ;; -m) cat "$SHIM_LAB/facts/architecture" ;; *) cat "$SHIM_LAB/facts/kernel" ;; esac',
     "df": 'echo Avail; cat "$SHIM_LAB/facts/free"',
+    "du": 'for last; do :; done; printf "%s\\t%s\\n" "$(cat "$SHIM_LAB/facts/size")" "$last"',
 }
 # As pgrep -a shows them in the lab (2026-12-29): the first waits for the shutdown and updates nothing.
 WAITING = ("668 /usr/bin/python3 /usr/share/unattended-upgrades/unattended-upgrade-shutdown "
            "--wait-for-signal")
 UPGRADE = "701 /usr/bin/python3 /usr/bin/unattended-upgrade"
 FACTS = {"hostname": "agentforge-lab", "updates": "inactive\ninactive", "packages": WAITING, "boot_id": "b-1",
-         "swap": "0", "architecture": "aarch64", "kernel": "6.8.0-155-generic", "free": str(12 << 30)}
+         "swap": "0", "architecture": "aarch64", "kernel": "6.8.0-155-generic", "free": str(12 << 30), "size": "1000"}
 CLOCK = '''import json, os, sys
 arguments = sys.argv[1:]
 faults = open(os.environ["SHIM_MAC"] + "/clock-faults").read().split()
