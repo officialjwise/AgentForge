@@ -228,7 +228,7 @@ func TestCutOutput(t *testing.T) {
 	}
 }
 
-// Before output is redacted, nobody sees it where there could be real secrets.
+// Redaction does not find every secret, so nobody sees output where there could be real ones.
 func TestOutputStage(t *testing.T) {
 	for _, stage := range []devfile.Stage{"", "prod", "staging"} {
 		b, _, _, w := simple(t, func(c *Config) { c.Stage = stage })

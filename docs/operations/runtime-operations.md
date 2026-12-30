@@ -22,7 +22,7 @@ For whoever runs the broker and the workers of ForgeRuntime (Phase 4A, [ADR-0051
 
 | Setting | Meaning |
 |---|---|
-| `AGENTFORGE_ENV` | `dev` or `test`. The local backend does not start with anything else, since output is not redacted yet |
+| `AGENTFORGE_ENV` | `dev` or `test`. The local backend does not start with anything else, since nothing is isolated, and since no redaction of output finds every secret |
 | `FORGE_WORKER_CREDENTIAL` | The credential of the worker, at least 32 characters |
 | `-backend`, `-broker`, `-state` | `local` or `fake`; the broker on this machine; a folder for the journal, the output and the homes of runs |
 | `-root`, `-path` | Directories for workspaces (no default) and for programs. Both may be repeated |
@@ -132,7 +132,7 @@ A run that ends with `internal.error` before its program has started shows no re
 
 `runtimectl runs output -run <ID>` writes what the program wrote to its standard output, byte for byte. `-stream stderr` gives the other output, `-from <BYTE>` begins at a position, and `-follow` goes on until the program has ended. The caller needs the permission `runtime.output.read`.
 
-**The output is not redacted.** It may hold whatever the program printed. So the broker shows it in `dev` and `test` only.
+**The output is redacted, and is still sensitive.** `[redacted]` stands where a registered value, a private key or a key of a known format was. A secret that is encoded, broken up or of another format stays in the output. So the broker shows it in `dev` and `test` only. The result of the run says how much was replaced.
 
 - Kept are at most 16 MiB of each output and 32 MiB of both together, or less if the run asks for less. A quarter of the sum is reserved for each output. What exceeds a limit is dropped. The command then says at which byte, and fails after it has written the rest.
 - Missing bytes are named in the same way. They are missing if the worker could not store them, or if its state folder has lost them.

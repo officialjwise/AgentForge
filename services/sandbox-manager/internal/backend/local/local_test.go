@@ -112,7 +112,7 @@ func events(t *testing.T, a *Adapter, req domain.StartRequest) (all []domain.Att
 	return all, output
 }
 
-// Output is not redacted, so nothing runs where real secrets could be.
+// Redaction does not find every secret, so nothing runs where there could be real ones.
 func TestStage(t *testing.T) {
 	for _, stage := range []devfile.Stage{"", "prod", "production", "staging", "Test"} {
 		if _, err := New(Config{Stage: stage, State: t.TempDir(), Roots: []string{directory(t)}}); !domain.Is(err, domain.PolicyDenied) {

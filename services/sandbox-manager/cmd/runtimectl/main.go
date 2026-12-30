@@ -48,7 +48,7 @@ const usage = `usage: runtimectl COMMAND [flags]
   contract-test     -backend fake|local [-root PATH]
 
 RUNTIME_ADDRESS is the broker (http://127.0.0.1:7410), RUNTIME_TOKEN the token of a service.
-"runs output" shows what the program wrote as it is. It is not redacted and may hold secrets.
+"runs output" shows what the program wrote. Known secrets are taken out, and it may still hold others.
 A trusted local backend has no isolation`
 
 func main() {

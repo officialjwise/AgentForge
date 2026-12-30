@@ -40,8 +40,8 @@ const (
 
 // Config starts a local backend.
 type Config struct {
-	// Stage is dev or test. What programs write is kept as it is, with any secret in it, so this backend
-	// does not start anywhere else before output is redacted.
+	// Stage is dev or test. Nothing is isolated here, and what programs write can hold a secret that no
+	// redaction finds, so this backend does not start anywhere else.
 	Stage devfile.Stage
 	// State is a folder of its own, for the journal, the artifacts and the homes of processes.
 	State string
@@ -99,7 +99,7 @@ var _ backend.Adapter = (*Adapter)(nil)
 // New opens the state folder. It must not lie in a workspace root, or a run could be given it.
 func New(config Config) (*Adapter, error) {
 	if err := devfile.Allowed(config.Stage); err != nil {
-		return nil, domain.Errorf(domain.PolicyDenied, "the output of programs is not redacted yet: this backend runs in dev and test only")
+		return nil, domain.Errorf(domain.PolicyDenied, "nothing is isolated here and no redaction finds every secret: this backend runs in dev and test only")
 	}
 	if len(config.Roots) == 0 {
 		return nil, domain.Errorf(domain.LocalRootNotAuthorized, "name at least one workspace root; there is no default")
