@@ -229,7 +229,9 @@ func (d *driver) dispatch(r store.Run) error {
 		}
 		var input []byte
 		if r.Spec.Command.Input != nil {
-			if input, err = tx.Input(ctx, r.ID); err != nil {
+			if input, err = tx.Input(ctx, r.ID); domain.Is(err, domain.NotFound) {
+				return no(domain.Internal) // This should not happen, and trying again would not bring it back.
+			} else if err != nil {
 				return err
 			}
 		}

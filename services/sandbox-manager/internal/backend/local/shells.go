@@ -20,14 +20,17 @@ var shellFolders = []string{
 
 // knownShell says whether a program is one of the shells of this machine. The files are compared, so neither
 // a link nor another path hides one. A copy under another name is not recognized, and neither is a program
-// that starts a shell, such as env or an interpreter of another language.
-func knownShell(program fs.FileInfo, folders []string) bool {
+// that starts a shell, such as env or an interpreter of another language. The shells that the backend offers
+// count wherever they lie.
+func knownShell(program fs.FileInfo, folders, offered []string) bool {
+	shells := slices.Clone(offered)
 	for _, folder := range slices.Concat(shellFolders, folders) {
 		for _, name := range shellNames {
-			if shell, err := os.Stat(filepath.Join(folder, name)); err == nil && os.SameFile(shell, program) {
-				return true
-			}
+			shells = append(shells, filepath.Join(folder, name))
 		}
 	}
-	return false
+	return slices.ContainsFunc(shells, func(path string) bool {
+		shell, err := os.Stat(path)
+		return err == nil && os.SameFile(shell, program)
+	})
 }

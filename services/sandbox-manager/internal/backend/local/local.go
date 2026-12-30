@@ -467,7 +467,7 @@ func (a *Adapter) program(name string, files *workspacefs.FS, dir string) (strin
 		if info.Mode()&(os.ModeSetuid|os.ModeSetgid) != 0 {
 			return "", domain.Errorf(domain.PolicyDenied, "a program that runs with the rights of another user is not started")
 		}
-		if knownShell(info, a.config.Path) {
+		if knownShell(info, a.config.Path, a.config.Shells) {
 			return "", domain.Errorf(domain.PolicyDenied, "a shell runs only in the mode shell, with a decision that allows it")
 		}
 		return found, nil
@@ -872,8 +872,11 @@ func ran(at attemptlog.Attempt) string {
 // mayBeLeft says whether something that an attempt started may still be there although the attempt has ended.
 func mayBeLeft(at attemptlog.Attempt) bool {
 	for _, e := range at.Events {
-		if e.Kind == domain.ProcessExited && e.Exit != nil && e.Exit.Details != nil {
-			return e.Exit.Details.Unseen || e.Exit.Details.OutputHeld
+		if e.Kind == domain.ProcessExited && e.Exit != nil {
+			// Where nobody sees such a process, no record can say that there is none: the program could have written it.
+			// Without details, or with some that cannot be, nobody knows.
+			d := e.Exit.Details
+			return !supervisor.SeesAll || d == nil || d.Unseen || d.OutputHeld
 		}
 	}
 	return !supervisor.SeesAll

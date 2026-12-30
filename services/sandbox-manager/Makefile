@@ -67,10 +67,12 @@ define must-pass
 	done; exit $$status
 endef
 FUZZTIME ?= 30s
+# Without a limit, most of a short run goes into making one interesting input smaller.
+FUZZ := go test -run '^$$' -fuzztime $(FUZZTIME) -fuzzminimizetime 1x -fuzz
 fuzz:
-	go test -run '^$$' -fuzz FuzzNormalizePath -fuzztime $(FUZZTIME) ./internal/workspacefs
-	go test -run '^$$' -fuzz FuzzParse -fuzztime $(FUZZTIME) ./internal/canon
-	go test -run '^$$' -fuzz FuzzRedactor -fuzztime $(FUZZTIME) ./internal/redact
-	go test -run '^$$' -fuzz FuzzRunSpecDecoding -fuzztime $(FUZZTIME) ./internal/wire
+	$(FUZZ) FuzzNormalizePath ./internal/workspacefs
+	$(FUZZ) FuzzParse ./internal/canon
+	$(FUZZ) FuzzRedactor ./internal/redact
+	$(FUZZ) FuzzRunSpecDecoding ./internal/wire
 
 check: fmt-check vet staticcheck lint-proto licenses test

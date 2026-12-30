@@ -11,7 +11,7 @@ import (
 )
 
 // StartMode is how the program of a run is started. It is part of the spec, so a decision about a program is
-// never one about a shell.
+// never one about a known shell.
 type StartMode string
 
 const (
@@ -129,8 +129,9 @@ var settable = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,127}$`)
 
 var (
 	// Read by a shell or by Git before they do anything that they were asked for.
-	refused = []string{"HOME", "XDG_CONFIG_HOME", "ENV", "BASH_ENV", "BASHOPTS", "SHELLOPTS", "PROMPT_COMMAND", "PS4", "ZDOTDIR"}
+	refused = []string{"HOME", "XDG_CONFIG_HOME", "ENV", "BASH_ENV", "BASHOPTS", "SHELLOPTS", "PROMPT_COMMAND", "PS4", "ZDOTDIR", "GCONV_PATH"}
 	// Git takes any of its settings from such variables, and the loaders of Linux and macOS whole libraries.
+	// The C library of Linux loads its converters from GCONV_PATH.
 	refusedPrefixes = []string{"GIT_", "LD_", "DYLD_"}
 )
 

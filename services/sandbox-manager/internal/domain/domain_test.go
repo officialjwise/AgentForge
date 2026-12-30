@@ -265,7 +265,7 @@ func TestHashCoversTheCommand(t *testing.T) {
 func TestVariables(t *testing.T) {
 	for _, name := range []string{
 		"HOME", "XDG_CONFIG_HOME", "GIT_DIR", "GIT_CONFIG_COUNT", "GIT_SSH_COMMAND", "GIT_", "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT",
-		"DYLD_INSERT_LIBRARIES", "ENV", "BASH_ENV", "PROMPT_COMMAND", "PS4", "SHELLOPTS", "BASHOPTS", "ZDOTDIR", "home", "Path", "git_dir",
+		"DYLD_INSERT_LIBRARIES", "ENV", "BASH_ENV", "PROMPT_COMMAND", "PS4", "SHELLOPTS", "BASHOPTS", "ZDOTDIR", "GCONV_PATH", "home", "Path", "git_dir",
 	} {
 		s := spec()
 		s.Command.Environment = map[string]string{name: "x"}

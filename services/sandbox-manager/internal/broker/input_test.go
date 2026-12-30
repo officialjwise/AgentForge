@@ -1,9 +1,23 @@
 package broker
 
 import (
+	"bytes"
+	"encoding/base64"
+	"encoding/hex"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/fake"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/local"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/policy"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/statemachine"
@@ -60,6 +74,223 @@ func TestInputIsKeptWhileItIsNeeded(t *testing.T) {
 	b.spaceIs(w, statemachine.WorkspaceTerminated)
 	if n := b.inputs(bad); n != 0 {
 		t.Error("the input is still there although its workspace is gone")
+	}
+}
+
+// A workspace that is being removed gets no other attempt, so the input goes at once, and not when a worker has
+// done its part.
+func TestInputGoesBeforeTheWorkspace(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	run := b.runs(command(w, fake.Fails), []byte("synthetic input\n"))
+	b.closes(run, domain.Failed)
+	c.cut()
+	b.attach("one", newStuck(a, w, false)) // It refuses the removal.
+	if n := b.inputs(run); n != 1 {
+		t.Fatalf("%d inputs of a run that can be resumed", n)
+	}
+	_, err := b.b.DestroyWorkspace(t.Context(), b.tenant, w, 0)
+	refuses(t, "a removal that fails", err, domain.Internal)
+	b.spaceIs(w, statemachine.WorkspaceTerminating)
+	if n := b.inputs(run); n != 0 {
+		t.Error("the input stays for as long as the workspace cannot be removed")
+	}
+}
+
+// Nor does a workspace whose directory may not be used any more. That cannot be taken back.
+func TestInputGoesWithThePermission(t *testing.T) {
+	b, a, _, connect, w := realBackend(t, nil)
+	connect(a)
+	run := b.runs(command(w, "/bin/cat", "no-such-file"), []byte("synthetic input\n"))
+	b.closes(run, domain.Failed)
+	if n := b.inputs(run); n != 1 {
+		t.Fatalf("%d inputs of a run that can be resumed", n)
+	}
+	space, _, err := b.b.Workspace(t.Context(), b.tenant, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.b.RevokeRoot(t.Context(), b.tenant, space.Authorization, "svc_test"); err != nil {
+		t.Fatal(err)
+	}
+	if n := b.inputs(run); n != 0 {
+		t.Error("the input stays although no attempt can start")
+	}
+}
+
+// A run whose input is not there ends, and is not tried for ever.
+func TestInputThatIsMissing(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	c.cut()
+	b.until("the worker is gone", func() bool { return b.b.connected(b.backendID()) == nil })
+	run := b.runs(command(w, "cat"), []byte("synthetic input\n"))
+	if _, err := b.db.Owner.Exec(t.Context(), "DELETE FROM runtime.run_inputs"); err != nil {
+		t.Fatal(err)
+	}
+	b.attach("one", a)
+	if r := b.closes(run, ""); r.Reason != domain.Internal || r.Last.State != statemachine.AttemptNotStarted {
+		t.Errorf("%+v", r)
+	}
+	if len(a.Starts()) != 0 {
+		t.Error("it started without its input")
+	}
+}
+
+// said keeps what is logged.
+type said struct {
+	mu   sync.Mutex
+	text bytes.Buffer
+}
+
+func (s *said) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.text.Write(p)
+}
+
+func (s *said) all() []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return bytes.Clone(s.text.Bytes())
+}
+
+// The input is in its table and goes to the program. It is in no log, event, error, artifact or file of the
+// worker, whether the program runs, ends, fails, does not start or is refused.
+func TestInputIsNowhereElse(t *testing.T) {
+	var logged said
+	log := slog.New(slog.NewJSONHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	b, first, config, connect, w := realBackend(t, func(c *Config) { c.Log = log })
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	config.Log = log
+	a, err := local.New(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Close() })
+	connect(a)
+
+	canary := "canary-" + newKey()
+	input := []byte(canary + "\n")
+	whole := canary[:len(canary)/3*3] // Base64 of this is a part of base64 of the input.
+	forms := []string{canary, hex.EncodeToString([]byte(canary)), base64.StdEncoding.EncodeToString([]byte(whole)), base64.URLEncoding.EncodeToString([]byte(whole))}
+	holds := func(content []byte, what ...string) bool {
+		return slices.ContainsFunc(what, func(s string) bool { return bytes.Contains(content, []byte(s)) })
+	}
+	// The tables whose rows hold one of these texts. A row as text has bytes in hexadecimal form.
+	tables := func(what ...string) (found []string) {
+		t.Helper()
+		rows, err := b.db.Owner.Query(t.Context(), "SELECT tablename::text FROM pg_tables WHERE schemaname='runtime' ORDER BY 1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil || len(names) < 8 {
+			t.Fatalf("%v, %v", names, err)
+		}
+		for _, name := range names {
+			var there bool
+			query := "SELECT EXISTS(SELECT FROM runtime." + pgx.Identifier{name}.Sanitize() + " x WHERE EXISTS(SELECT FROM unnest($1::text[]) s WHERE strpos(x::text,s)>0))"
+			if err := b.db.Owner.QueryRow(t.Context(), query, what).Scan(&there); err != nil {
+				t.Fatal(name, err)
+			}
+			if there {
+				found = append(found, name)
+			}
+		}
+		return found
+	}
+	// The files of the worker and of the workspace that hold one of these texts.
+	files := func(what ...string) (found []string) {
+		t.Helper()
+		for _, root := range []string{config.State, config.Roots[0]} {
+			err := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
+				if err != nil || !e.Type().IsRegular() {
+					return nil // Gone in the meantime, or a socket.
+				}
+				if content, err := os.ReadFile(path); err == nil && holds(content, what...) {
+					found = append(found, path)
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		return found
+	}
+	nowhere := func(when string, want ...string) {
+		t.Helper()
+		if found := tables(forms...); !slices.Equal(found, want) {
+			t.Errorf("%s: the input is in the tables %v instead of %v", when, found, want)
+		}
+		if found := files(forms...); len(found) != 0 {
+			t.Errorf("%s: the input is in the files %v", when, found)
+		}
+		if holds(logged.all(), forms...) {
+			t.Errorf("%s: the input is in a log", when)
+		}
+	}
+
+	dir := filepath.Join(config.Roots[0], w)
+	long := b.runs(inShell(w, "cat >/dev/null; echo done >has-read; exec sleep 300"), input)
+	b.until("the program has read its input", func() bool {
+		content, err := os.ReadFile(filepath.Join(dir, "has-read"))
+		return err == nil && len(content) > 0
+	})
+	if len(files(long)) == 0 {
+		t.Error("the search finds not even the ID of the run in the files of the worker")
+	}
+	nowhere("while it runs", "run_inputs")
+	if _, err := b.b.CancelRun(t.Context(), b.tenant, long, domain.Terminate, "svc_test"); err != nil {
+		t.Fatal(err)
+	}
+	b.closes(long, domain.Killed)
+
+	good := b.runs(command(w, "/usr/bin/wc", "-c"), input)
+	b.closes(good, domain.Succeeded)
+	if text, _, _, err := b.read(OutputRequest{Run: good, Stream: "stdout"}); err != nil || strings.TrimSpace(text) != strconv.Itoa(len(input)) {
+		t.Errorf("the program got something else: %q, %v", text, err)
+	}
+	b.closes(b.runs(command(w, "/bin/cat", "no-such-file"), input), domain.Failed)
+	if err := os.WriteFile(filepath.Join(dir, "broken"), []byte{0, 1, 2, 3}, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	broken := b.runs(command(w, "./broken"), input)
+	b.closes(broken, "")
+
+	// Refused by the broker, and by the worker that gets something else than was approved.
+	spec := command(w, "/bin/cat")
+	spec.Command.Input = domain.NewInput([]byte("approved"))
+	q := b.request(spec)
+	q.Input = input
+	_, err = b.b.CreateRun(t.Context(), b.tenant, q)
+	refuses(t, "another input than the approved one", err, domain.Invalid)
+	texts := []string{err.Error()}
+	if spec, err = spec.Normalize(); err != nil {
+		t.Fatal(err)
+	}
+	hash, err := spec.Hash()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = a.StartRun(t.Context(), domain.StartRequest{
+		Tenant: b.tenant, Run: domain.NewID(domain.Run), Attempt: domain.NewID(domain.Attempt), Token: 1, Spec: spec, SpecHash: hash, Input: input,
+	})
+	refuses(t, "another input at the worker", err, domain.Invalid)
+	for _, text := range append(texts, err.Error()) {
+		if holds([]byte(text), forms...) {
+			t.Errorf("the input is in the error %q", text)
+		}
+	}
+	nowhere("at the end", "run_inputs") // Of the runs that can be resumed.
+
+	// The search has to find what is there, or it says nothing.
+	if found := tables("run.process.started"); !slices.Contains(found, "run_events") || !slices.Contains(found, "outbox_events") {
+		t.Errorf("the search finds the events in %v", found)
+	}
+	if !holds(logged.all(), broken) || !holds(logged.all(), "backend connected") {
+		t.Errorf("the broker or the worker has logged nothing: %s", logged.all())
 	}
 }
 

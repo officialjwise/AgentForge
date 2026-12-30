@@ -54,7 +54,7 @@ enum CancelMode {
   CANCEL_MODE_TERMINATE = 2; // immediate kill
 }
 
-// How a program is started. It is part of the spec, so a decision about a program is never one about a shell.
+// How a program is started. It is part of the spec, so a decision about a program is never one about a known shell.
 enum CommandMode {
   COMMAND_MODE_UNSPECIFIED = 0; // the same as ARGV, and with the same hash
   COMMAND_MODE_ARGV = 1; // argv goes to the operating system as it is
@@ -77,6 +77,7 @@ message Command {
   // Environment passed to the child: an explicit allowlist. The worker's own environment is never
   // inherited (4A-F16).
   // HOME, XDG_CONFIG_HOME, and the variables of Git, of shells and of the loader are refused (4B-F03).
+  // Others are not judged. They are part of the hash.
   map<string, string> environment = 3;
   CommandMode mode = 4;
   string shell = 5; // only with SHELL: the full path of a shell that the backend offers

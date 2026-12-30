@@ -12,9 +12,10 @@ releasable artifacts exist; until then entries are grouped by phase.
   program, also through a link. A copy of a shell under another name is not recognized.
 - A run can be given up to 1 MiB of input. Script, shell and the hash of the input belong to what is approved. The input is
   deleted when no attempt can need it any more. It is no place for secrets.
-- Variables that make other programs load or run something are refused, and so are `HOME` and everything that begins with `GIT_`.
-- Registered values, private keys and common formats of keys are replaced by `[redacted]` before output is stored. This does
-  not find every secret, so output is still shown in `dev` and `test` only.
+- Refused are `HOME`, `XDG_CONFIG_HOME`, and the variables that Git, shells and the loaders of the system read. Variables of
+  other programs, such as `NODE_OPTIONS`, are not refused. They belong to what is approved.
+- Registered values, private keys and the formats of keys that ADR-0060 lists are replaced by `[redacted]` before output is
+  stored. This does not find every secret, so output is still shown in `dev` and `test` only.
 - The end of a run also has processor time, memory and byte counts. The start names the program and its hash.
   `run.process.started` is now version 1.1 with the class C3, and `run.process.exited` version 1.2.
 - Database migration `0006_run_inputs.sql`. Decision record: ADR-0060, Proposed.

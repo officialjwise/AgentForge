@@ -495,6 +495,9 @@ func (s *supervisor) endAll(program int) bool {
 	failures := 0
 	for pause := time.Millisecond; ; pause = min(2*pause, time.Second) {
 		left, err := group(program)
+		if s.hooks.Search != nil {
+			err = errors.Join(err, s.hooks.Search())
+		}
 		if err != nil || len(left) > 0 {
 			syscall.Kill(-program, syscall.SIGKILL)
 		}

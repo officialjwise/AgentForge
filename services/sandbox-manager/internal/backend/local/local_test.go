@@ -257,6 +257,15 @@ func TestShellNeedsItsMode(t *testing.T) {
 	all, _ := events(t, other, start(t, other, space, nil, "innocent", "-c", "true"))
 	refuses("a link to a shell", all[len(all)-1], domain.PolicyDenied)
 
+	// One that this backend offers counts wherever it lies and whatever it is called.
+	strange := filepath.Join(directory(t), "strange")
+	if err := os.WriteFile(strange, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other = adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}, Path: []string{filepath.Dir(strange)}, Shells: []string{strange}})
+	all, _ = events(t, other, start(t, other, workspace(t, other), nil, "strange"))
+	refuses("an offered shell with a name of its own", all[len(all)-1], domain.PolicyDenied)
+
 	// In the mode shell the script is one argument, whatever it looks like.
 	last, output := ends(inShell("printf '%s|' \"$#\" 'a  b' \"$NAME\"; pwd"))
 	if last.Kind != domain.ProcessExited || last.Exit.Code != 0 || output != "0|a  b||"+dir+"\n" {

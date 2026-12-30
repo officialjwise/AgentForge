@@ -38,6 +38,9 @@ func TestMain(m *testing.M) {
 	if _, err := os.Stat(noListFile); err == nil {
 		hooks.Files = "/does/not/exist"
 	}
+	if _, err := os.Stat(noSearchFile); err == nil {
+		hooks.Search = func() error { return errors.New("made up: the system does not say") }
+	}
 	HandleWith(hooks)
 	os.Exit(m.Run())
 }
@@ -46,6 +49,9 @@ const clockFile = "test-clock"
 
 // With this file in its folder, a supervisor cannot find out which files it has open.
 const noListFile = "test-no-list"
+
+// With this file in its folder, a supervisor cannot find out what its program has left.
+const noSearchFile = "test-no-search"
 
 // fileClock stands still until the test writes another number of milliseconds.
 type fileClock struct{}
@@ -307,6 +313,16 @@ func TestResultAndOutput(t *testing.T) {
 		t.Errorf("the supervisor complains: %s", problems)
 	}
 	if r := start(t, t.TempDir(), shell("kill -SEGV $$")).end(); r.Signal != "SIGSEGV" || r.Code != -1 || r.Cause != domain.BySelf {
+		t.Errorf("%+v", r)
+	}
+}
+
+// If the system does not say what the program has left, the supervisor gives up after some tries, and the
+// result says that something may be left. On macOS it says so in any case, so only Linux shows the difference.
+func TestSearchThatFails(t *testing.T) {
+	dir := t.TempDir()
+	must(t, os.WriteFile(filepath.Join(dir, noSearchFile), nil, 0o600))
+	if r := start(t, dir, shell("echo out")).end(); r.Code != 0 || r.Cause != domain.BySelf || !r.Unseen {
 		t.Errorf("%+v", r)
 	}
 }

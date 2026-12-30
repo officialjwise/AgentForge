@@ -188,7 +188,9 @@ func TestUnknownFields(t *testing.T) {
 }
 
 func FuzzRunSpecDecoding(f *testing.F) {
-	for _, s := range []domain.RunSpec{full(), {WorkspaceID: workspace, Trust: domain.Trusted, Command: domain.Command{Argv: []string{"a"}}}} {
+	script := domain.Command{Mode: domain.ByShell, Shell: "/bin/sh", Script: "cat", Input: domain.NewInput([]byte("x"))}
+	for _, s := range []domain.RunSpec{full(), {WorkspaceID: workspace, Trust: domain.Trusted, Command: domain.Command{Argv: []string{"a"}}},
+		{WorkspaceID: workspace, Trust: domain.Trusted, Command: script}} {
 		b, _ := proto.Marshal(RunSpec(s))
 		f.Add(b)
 	}

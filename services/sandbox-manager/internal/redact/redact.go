@@ -41,8 +41,10 @@ func upper(c byte) bool { return c >= '0' && c <= '9' || c >= 'A' && c <= 'Z' }
 
 var tokens = []token{
 	{"AKIA", 16, upper}, {"ASIA", 16, upper}, // AWS access key IDs.
-	{"AIza", 35, wordOr("_-")},                                                                         // Google API keys.
-	{"ghp_", 36, word}, {"gho_", 36, word}, {"ghu_", 36, word}, {"ghs_", 36, word}, {"ghr_", 36, word}, // GitHub.
+	{"AIza", 35, wordOr("_-")},                                                     // Google API keys.
+	{"ghp_", 36, word}, {"gho_", 36, word}, {"ghu_", 36, word}, {"ghr_", 36, word}, // GitHub.
+	// GitHub for an installation. Newer ones are ghs_, a number, "_" and a JSON Web Token, whose parts are joined by dots.
+	{"ghs_", 36, wordOr("_.-")},
 	// GitHub and Anthropic. In two pieces, since a search for keys in this repository would stop at the prefix alone.
 	{"github_" + "pat_", 22, wordOr("_")},
 	{"sk-" + "ant-", 20, wordOr("_-")},

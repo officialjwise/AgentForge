@@ -12,8 +12,11 @@ var (
 	longer = value + "-and-more"
 	aws    = "AK" + "IA" + strings.Repeat("Z9", 8)
 	github = "gh" + "p_" + strings.Repeat("aB3", 12)
-	claude = "sk-" + "ant-" + strings.Repeat("x_-1", 8)
-	pem    = "-----BEGIN RSA PRI" + "VATE KEY-----\nProc-Type: 4,ENCRYPTED\n\n" + strings.Repeat("QUJD-RUY=\n", 40) + "-----END RSA PRI" + "VATE KEY-----"
+	// The two forms of a token for an installation of a GitHub App.
+	installed = "gh" + "s_" + strings.Repeat("aB3", 12)
+	stateless = "gh" + "s_" + "1234567_" + "ey" + "J" + strings.Repeat("hb-G", 9) + "." + strings.Repeat("c_3V", 60) + "." + strings.Repeat("-x_9", 20)
+	claude    = "sk-" + "ant-" + strings.Repeat("x_-1", 8)
+	pem       = "-----BEGIN RSA PRI" + "VATE KEY-----\nProc-Type: 4,ENCRYPTED\n\n" + strings.Repeat("QUJD-RUY=\n", 40) + "-----END RSA PRI" + "VATE KEY-----"
 )
 
 func redactor(t testing.TB) *Redactor {
@@ -51,6 +54,8 @@ var cases = map[string]struct {
 	"a key ID of AWS":             {"id " + aws + "\n", "id [redacted]\n", 1},
 	"one that is too short":       {aws[:12] + " x", aws[:12] + " x", 0},
 	"a token of GitHub":           {"(" + github + "tail)", "([redacted])", 1},
+	"a token of an installation":  {installed + "\n", "[redacted]\n", 1},
+	"its newer form":              {"T=" + stateless + " ok", "T=[redacted] ok", 1},
 	"a token cut off at the end":  {github[:20], "[redacted]", 1},
 	"a key of Anthropic":          {claude + ".", "[redacted].", 1},
 	"a private key":               {"key:\n" + pem + "\nafter\n", "key:\n[redacted]\nafter\n", 1},

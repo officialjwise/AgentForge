@@ -266,19 +266,19 @@ func (tx *Tx) addAttempt(ctx context.Context, r *Run) error {
 	return err
 }
 
-// Input returns the bytes that a run was given.
+// Input returns the bytes that a run was given, or NotFound if they are not there.
 func (tx *Tx) Input(ctx context.Context, run string) (content []byte, err error) {
 	id, err := raw(domain.Run, run)
 	if err != nil {
 		return nil, err
 	}
 	err = tx.QueryRow(ctx, "SELECT content FROM runtime.run_inputs WHERE run_id=$1", id).Scan(&content)
-	return content, err
+	return content, known(err)
 }
 
 // dropInputs deletes the inputs of runs that get no other attempt, in the transaction that decides so.
 func (tx *Tx) dropInputs(ctx context.Context, which string, id [16]byte) error {
-	_, err := tx.Exec(ctx, "DELETE FROM runtime.run_inputs WHERE run_id IN (SELECT id FROM runtime.runs WHERE "+which+"=$1)", id)
+	_, err := tx.Exec(ctx, "DELETE FROM runtime.run_inputs WHERE run_id IN (SELECT id FROM runtime.runs WHERE "+which+")", id)
 	return err
 }
 
@@ -362,7 +362,7 @@ func (tx *Tx) Move(ctx context.Context, r *Run, rule string, o Outcome) error {
 		if err != nil {
 			return err
 		}
-		if err := tx.dropInputs(ctx, "id", id); err != nil {
+		if err := tx.dropInputs(ctx, "id=$1", id); err != nil {
 			return err
 		}
 	}

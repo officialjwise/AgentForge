@@ -64,6 +64,8 @@ type Hooks struct {
 	Point func(name string)
 	// Files replaces the folder in which the system lists the open files of a process.
 	Files string
+	// Search makes the search for what a program has left fail.
+	Search func() error
 }
 
 func (h Hooks) at(point string) {

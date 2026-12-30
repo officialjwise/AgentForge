@@ -280,7 +280,7 @@ func (CancelMode) EnumDescriptor() ([]byte, []int) {
 	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{3}
 }
 
-// How a program is started. It is part of the spec, so a decision about a program is never one about a shell.
+// How a program is started. It is part of the spec, so a decision about a program is never one about a known shell.
 type CommandMode int32
 
 const (
@@ -504,6 +504,7 @@ type Command struct {
 	// Environment passed to the child: an explicit allowlist. The worker's own environment is never
 	// inherited (4A-F16).
 	// HOME, XDG_CONFIG_HOME, and the variables of Git, of shells and of the loader are refused (4B-F03).
+	// Others are not judged. They are part of the hash.
 	Environment   map[string]string `protobuf:"bytes,3,rep,name=environment,proto3" json:"environment,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Mode          CommandMode       `protobuf:"varint,4,opt,name=mode,proto3,enum=forge.runtime.v1.CommandMode" json:"mode,omitempty"`
 	Shell         string            `protobuf:"bytes,5,opt,name=shell,proto3" json:"shell,omitempty"`   // only with SHELL: the full path of a shell that the backend offers
