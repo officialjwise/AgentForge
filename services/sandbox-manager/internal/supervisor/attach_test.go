@@ -205,7 +205,7 @@ func TestAttachWithoutSupervisor(t *testing.T) {
 		if half { // As if the machine had lost the end of the last line.
 			f, err := os.OpenFile(filepath.Join(dir, recordFile), os.O_APPEND|os.O_WRONLY, 0)
 			must(t, err)
-			_, err = f.WriteString(`{"protocol":1,"type":"result","run":"run_test","attempt":"att_test","result":{"code":0`)
+			_, err = f.WriteString(`{"protocol":2,"type":"result","run":"run_test","attempt":"att_test","result":{"code":0`)
 			must(t, errors.Join(err, f.Close()))
 		}
 		if _, _, err := attached(t, s, Past{}, observer()); !errors.Is(err, exec.ErrUnknown) {

@@ -872,8 +872,8 @@ func TestOutputLimits(t *testing.T) {
 }
 
 func TestReadRecord(t *testing.T) {
-	const child = `{"protocol":1,"type":"child","run":"run_test","attempt":"att_test","child":{"pid":7,"start":"1","session":6,"boot":"b"}}` + "\n"
-	const result = `{"protocol":1,"type":"result","run":"run_test","attempt":"att_test","child":{"pid":7,"start":"1","session":6,"boot":"b"},"result":{"code":0,"signal":"","cause":"self","duration_ms":1}}` + "\n"
+	const child = `{"protocol":2,"type":"child","run":"run_test","attempt":"att_test","child":{"pid":7,"start":"1","session":6,"boot":"b"}}` + "\n"
+	const result = `{"protocol":2,"type":"result","run":"run_test","attempt":"att_test","child":{"pid":7,"start":"1","session":6,"boot":"b"},"result":{"code":0,"signal":"","cause":"self","duration_ms":1}}` + "\n"
 	for name, c := range map[string]struct {
 		content string
 		ok      bool
@@ -886,10 +886,10 @@ func TestReadRecord(t *testing.T) {
 		"damaged":        {child[:40] + "\n" + result, false, false},
 		"another run":    {strings.ReplaceAll(child+result, "run_test", "run_other"), false, false},
 		"another try":    {strings.ReplaceAll(child+result, "att_test", "att_other"), false, false},
-		"other version":  {strings.ReplaceAll(child+result, `"protocol":1`, `"protocol":2`), false, false},
-		"no version":     {strings.ReplaceAll(child+result, `"protocol":1,`, ""), false, false},
-		"unknown kind":   {child + `{"protocol":1,"type":"new","run":"run_test","attempt":"att_test"}` + "\n", false, false},
-		"no result":      {child + `{"protocol":1,"type":"result","run":"run_test","attempt":"att_test"}` + "\n", false, false},
+		"other version":  {strings.ReplaceAll(child+result, `"protocol":2`, `"protocol":1`), false, false},
+		"no version":     {strings.ReplaceAll(child+result, `"protocol":2,`, ""), false, false},
+		"unknown kind":   {child + `{"protocol":2,"type":"new","run":"run_test","attempt":"att_test"}` + "\n", false, false},
+		"no result":      {child + `{"protocol":2,"type":"result","run":"run_test","attempt":"att_test"}` + "\n", false, false},
 		"nothing at all": {"\n", false, false},
 		"too long":       {child + strings.Repeat("x", maxRecord), false, false},
 		"no such cause":  {child + strings.Replace(result, `"self"`, `"luck"`, 1), false, false},

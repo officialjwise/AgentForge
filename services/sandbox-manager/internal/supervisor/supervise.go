@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/redact"
 )
 
 // input is what a worker wants, or the news that its connection has ended.
@@ -308,6 +309,9 @@ func (s *supervisor) place() (w *waiting, err error) {
 	out := &outputs{budget: newBudget(s.order.OutputLimit, s.order.StreamLimit), changed: func() { s.change(func(*State) {}) }}
 	out.pipes = [2]*os.File{mine[1], mine[2]}
 	for i, name := range Streams {
+		if out.clean[i], err = redact.New(s.order.Secrets); err != nil {
+			return nil, err
+		}
 		f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err != nil {
 			return nil, err

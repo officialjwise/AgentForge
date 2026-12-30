@@ -8,6 +8,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/redact"
 )
 
 // OpenOutput opens what is kept of an output. The program runs as the same user and may have put something
@@ -64,10 +66,12 @@ func (b *budget) take(i int, used, n int64) (int64, Cut) {
 }
 
 // outputs reads both outputs of the program and keeps what the limits allow. It never waits for anybody
-// who wants to see them, and goes on reading when the limits are reached.
+// who wants to see them, and goes on reading when the limits are reached. Secrets are taken out before
+// anything is written. Nobody can ask it not to do that.
 type outputs struct {
 	mu      sync.Mutex
 	budget  *budget
+	clean   [2]*redact.Redactor // One for each, since a secret can be cut in two by the parts.
 	streams [2]Stream
 	files   [2]*os.File
 	pipes   [2]*os.File
@@ -101,7 +105,16 @@ func (o *outputs) keep(i int, part []byte) {
 	defer o.mu.Unlock()
 	s := &o.streams[i]
 	s.Produced += int64(len(part))
-	if s.Cut != "" {
+	if s.Cut == "" { // What is thrown away needs no cleaning.
+		o.store(i, o.clean[i].Write(part))
+	}
+}
+
+// store writes what is left after the cleaning. The limits count this and not what the program wrote.
+func (o *outputs) store(i int, part []byte) {
+	s := &o.streams[i]
+	s.Redacted = o.clean[i].Count()
+	if len(part) == 0 {
 		return
 	}
 	allowed, cut := o.budget.take(i, s.Kept, int64(len(part)))
@@ -127,6 +140,13 @@ func (o *outputs) finish() (held bool, err error) {
 		p.SetReadDeadline(deadline)
 	}
 	o.reading.Wait()
+	o.mu.Lock()
+	for i := range o.streams {
+		if o.streams[i].Cut == "" {
+			o.store(i, o.clean[i].End())
+		}
+	}
+	o.mu.Unlock()
 	for _, f := range o.files {
 		err = errors.Join(err, f.Sync(), f.Close())
 	}

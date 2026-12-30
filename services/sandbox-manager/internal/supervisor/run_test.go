@@ -102,6 +102,71 @@ func TestExecutor(t *testing.T) {
 	}
 }
 
+// A secret is never on disk and never passed on, also if the program writes it in two parts and somebody looks
+// in between. Neither is one that the end of the program or the limit cuts off.
+func TestSecretsAreTakenOut(t *testing.T) {
+	const secret = "made-up-value-one"
+	key := "AK" + "IA" + strings.Repeat("Z9", 8) // Of a known format, so nobody has to register it.
+	for name, c := range map[string]struct {
+		script, before, want string
+		limit                int64
+		stream               Stream
+	}{
+		"in two parts": {
+			script: "printf 'a made-up-v'; WAIT; echo alue-one b", before: "a ", want: "a [redacted] b\n", stream: Stream{Produced: 22, Kept: 15, Redacted: 1},
+		},
+		"two of them": {
+			script: "echo " + key + "; WAIT; echo " + secret, before: "[redacted]\n", want: "[redacted]\n[redacted]\n",
+			stream: Stream{Produced: 39, Kept: 22, Redacted: 2},
+		},
+		"cut off by the end": {
+			script: "echo x; WAIT; printf made-up-val", before: "x\n", want: "x\n[redacted]", stream: Stream{Produced: 13, Kept: 12, Redacted: 1},
+		},
+		"at the limit": {
+			script: "echo x; WAIT; echo " + secret + "; echo more", before: "x\n", want: "x\n[red", limit: 6,
+			stream: Stream{Produced: 25, Kept: 6, Redacted: 1, Cut: CutByStream},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			spec, s := script(t, strings.ReplaceAll(c.script, "WAIT", "while [ ! -e go ]; do sleep 0.02; done")), observer()
+			spec.Dir, spec.Secrets = t.TempDir(), [][]byte{[]byte(secret)}
+			if c.limit > 0 {
+				spec.StreamLimit = c.limit
+			}
+			p := execute(t, spec, s)
+			until(t, "the first part", func() bool { return s.get(stdoutFile) == c.before })
+			must(t, os.WriteFile(filepath.Join(spec.Dir, "go"), nil, 0o600))
+			_, err := p.Wait()
+			must(t, err)
+			kept, err := os.ReadFile(filepath.Join(spec.Folder, stdoutFile))
+			must(t, err)
+			if s.get(stdoutFile) != c.want || string(kept) != c.want {
+				t.Errorf("passed on %q, kept %q", s.get(stdoutFile), kept)
+			}
+			f, err := ReadRecord(spec.Folder, spec.Run, spec.Attempt)
+			must(t, err)
+			if f.Result == nil || f.Result.Stdout != c.stream {
+				t.Errorf("%+v", f.Result)
+			}
+			// Nothing else in the folder has it either.
+			files, err := os.ReadDir(spec.Folder)
+			must(t, err)
+			for _, file := range files {
+				if content, _ := os.ReadFile(filepath.Join(spec.Folder, file.Name())); strings.Contains(string(content), secret) {
+					t.Errorf("the secret is in %s", file.Name())
+				}
+			}
+		})
+	}
+	t.Run("too short to be recognized", func(t *testing.T) {
+		spec := script(t, "echo x >ran")
+		spec.Dir, spec.Secrets = t.TempDir(), [][]byte{[]byte("short")}
+		if _, err := (Executor{}).Start(spec, observer()); err == nil || errors.Is(err, exec.ErrUnknown) || exists(filepath.Join(spec.Dir, "ran")) {
+			t.Errorf("it was started: %v", err)
+		}
+	})
+}
+
 // Without a note of the child nothing runs.
 func TestNothingRunsUnrecorded(t *testing.T) {
 	spec, s := script(t, "echo x >ran"), observer()

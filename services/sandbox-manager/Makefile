@@ -70,6 +70,7 @@ FUZZTIME ?= 30s
 fuzz:
 	go test -run '^$$' -fuzz FuzzNormalizePath -fuzztime $(FUZZTIME) ./internal/workspacefs
 	go test -run '^$$' -fuzz FuzzParse -fuzztime $(FUZZTIME) ./internal/canon
+	go test -run '^$$' -fuzz FuzzRedactor -fuzztime $(FUZZTIME) ./internal/redact
 	go test -run '^$$' -fuzz FuzzRunSpecDecoding -fuzztime $(FUZZTIME) ./internal/wire
 
 check: fmt-check vet staticcheck lint-proto licenses test
