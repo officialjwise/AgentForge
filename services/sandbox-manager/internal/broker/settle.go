@@ -148,9 +148,23 @@ func (b *Broker) settled(tenant string, r store.Run) {
 // reviewed says whether a worker was asked on this connection about each settled attempt of a workspace that
 // it has records of, and has no process of any of them, as far as it knows. Until then nothing may use the
 // workspace. Of attempts with other records nobody can learn anything, so they hold up nobody.
-func reviewed(ctx context.Context, tx *store.Tx, conn *connection, workspace string) (bool, error) {
+//
+// If the answer is no, the worker is asked. Whoever made the settlement may have left before that.
+func (b *Broker) reviewed(ctx context.Context, tx *store.Tx, conn *connection, workspace string) (bool, error) {
 	attempts, err := tx.SettledIn(ctx, workspace, conn.journal)
-	return err == nil && conn.allFree(attempts), err
+	if err != nil {
+		return false, err
+	}
+	free := conn.allFree(attempts)
+	if !free {
+		b.review(conn)
+	}
+	return free, nil
+}
+
+// notReviewed is the answer to whoever cannot wait for that.
+func notReviewed() error {
+	return domain.Errorf(domain.WorkspaceNotReady, "a process of a settled run may still use the workspace, by what its worker has said until now")
 }
 
 func (b *Broker) settledBy(ctx context.Context, tenant string, q SettleRequest) (again bool, err error) {
@@ -325,9 +339,9 @@ func (b *Broker) reviewOf(conn *connection, s store.Settlement) (there bool, err
 
 // contradict stores that a process was still there before it ends the process, so that nobody misses it.
 //
-// The hold does not wait for the gate of the workspace, unlike one that a person asks for: a removal that is
-// under way can take a minute, and the process would go on for that long. So a use of the files or a removal
-// that has begun goes to its end, and nothing new begins.
+// The hold does not wait for the gate of the workspace, unlike one that a person asks for: whoever has it can
+// take a minute, and the process would go on for that long. So a use of the files that has begun goes to its
+// end, and nothing new begins. A removal waits for the answer of the worker, so it has not begun.
 func (b *Broker) contradict(conn *connection, s store.Settlement) error {
 	ctx, cancel := context.WithTimeout(b.ctx, callTime)
 	defer cancel()

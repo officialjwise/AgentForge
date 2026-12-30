@@ -196,7 +196,7 @@ func (d *driver) dispatch(r store.Run) error {
 			return no(domain.CodeOf(err))
 		}
 		// A process of a run that was settled wrongly may still be there. The worker is asked first.
-		if free, err := reviewed(ctx, tx, conn, w.ID); err != nil {
+		if free, err := d.b.reviewed(ctx, tx, conn, w.ID); err != nil {
 			return err
 		} else if !free {
 			return errWait

@@ -344,23 +344,33 @@ func (b *Broker) terminating(ctx context.Context, tx *store.Tx, w *store.Workspa
 }
 
 // terminate removes the files of a workspace in the state terminating (W9, W14), and of no other: what is
-// on hold is kept. The caller holds its gate, so the state does not change meanwhile.
+// on hold is kept. The caller holds its gate, so nobody else changes the state meanwhile. Only a review puts a
+// workspace on hold without the gate, so the removal waits until the worker was asked.
 func (b *Broker) terminate(tenant, id string) (r domain.CleanupReport, err error) {
 	ctx, cancel := context.WithTimeout(b.ctx, workspaceTime)
 	defer cancel()
-	var target, journal string
+	var journal string
+	var conn *connection
 	err = b.Store.In(ctx, tenant, func(tx *store.Tx) error {
 		w, err := tx.Workspace(ctx, id)
-		if err == nil && w.State != statemachine.WorkspaceTerminating {
-			err = domain.Errorf(domain.InvalidTransition, "the workspace is %s, so its files are not removed", w.State)
+		if err != nil {
+			return err
 		}
-		target, journal = w.Backend, w.Journal
-		return err
+		if w.State != statemachine.WorkspaceTerminating {
+			return domain.Errorf(domain.InvalidTransition, "the workspace is %s, so its files are not removed", w.State)
+		}
+		journal = w.Journal
+		if conn = b.connected(w.Backend); conn == nil {
+			return nil
+		}
+		if free, err := b.reviewed(ctx, tx, conn, id); err != nil || free {
+			return err
+		}
+		return notReviewed() // The sweep tries it again.
 	})
 	if err != nil {
 		return r, err
 	}
-	conn := b.connected(target)
 	if conn == nil {
 		return r, away() // It is done when the backend is there again.
 	}
@@ -591,10 +601,10 @@ func (b *Broker) files(ctx context.Context, tenant, id string, by auth.Caller, f
 		if conn = b.connected(w.Backend); conn == nil {
 			return nil
 		}
-		if free, err := reviewed(ctx, tx, conn, id); err != nil || free {
+		if free, err := b.reviewed(ctx, tx, conn, id); err != nil || free {
 			return err
 		}
-		return domain.Errorf(domain.WorkspaceNotReady, "a process of a settled run may still use the workspace, by what its worker has said until now")
+		return notReviewed()
 	})
 	if err != nil {
 		return err

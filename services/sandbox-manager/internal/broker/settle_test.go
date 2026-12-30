@@ -39,6 +39,8 @@ type told struct {
 	// checked is called with each question about its health.
 	checked func(ctx context.Context)
 	stops   []domain.CancelRequest
+	// removals counts the workspaces that it was told to remove.
+	removals atomic.Int32
 }
 
 func tell(a backend.Adapter, boot string) *told {
@@ -76,6 +78,14 @@ func (w *told) Attempt(ctx context.Context, run, attempt string) (domain.Attempt
 		return w.Adapter.Attempt(ctx, run, attempt)
 	}
 	return domain.AttemptStatus{Run: run, Attempt: attempt, Phase: p}, err
+}
+
+// DestroyWorkspace removes nothing and says that it did. The backend behind it may still have a program there.
+func (w *told) DestroyWorkspace(_ context.Context, id string) (domain.CleanupReport, error) {
+	w.removals.Add(1)
+	r := domain.NewCleanupReport("workspace", id)
+	r.Removed = append(r.Removed, domain.CleanupItem{Kind: "file_tree", Ref: id})
+	return r, nil
 }
 
 func (w *told) Health(ctx context.Context) (domain.Health, error) {
@@ -739,6 +749,125 @@ func TestNothingStartsBeforeTheReview(t *testing.T) {
 				t.Error("it started beside the process")
 			}
 			b.spaceIs(w, statemachine.WorkspaceQuarantined)
+		})
+	}
+}
+
+// A removal waits for the answer too: what a run left that was settled wrongly has to stay for whoever looks
+// into it.
+func TestRemovalWaitsForTheReview(t *testing.T) {
+	for name, c := range map[string]struct {
+		answer domain.Phase
+		gone   bool
+	}{
+		"the process is still there": {domain.PhaseRunning, false},
+		"the worker cannot know":     {domain.PhaseIndeterminate, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, a, cable, w := simple(t, func(o *Config) { o.Reconcile = 100 * time.Millisecond })
+			run := b.run(w, fake.Waits)
+			b.reaches(run, statemachine.RunRunning)
+			cable.cut()
+			b.reaches(run, statemachine.RunUnknownOutcome)
+			b.settle(b.statement(run, domain.MachineGone, nil))
+
+			back := tell(a, "fake")
+			back.say(run, c.answer, nil)
+			asked, goOn := make(chan struct{}), make(chan struct{})
+			var first sync.Once
+			back.asked = func(ctx context.Context, _ string) {
+				first.Do(func() {
+					close(asked)
+					select {
+					case <-goOn:
+					case <-ctx.Done():
+					}
+				})
+			}
+			b.attach("one", back)
+			<-asked
+			_, err := b.b.DestroyWorkspace(t.Context(), b.tenant, w, 0)
+			refuses(t, "a removal before the answer", err, domain.WorkspaceNotReady)
+			b.b.sweep(b.tenant)
+			b.spaceIs(w, statemachine.WorkspaceTerminating)
+			if back.removals.Load() > 0 {
+				t.Error("the files were removed before the worker was asked about the settled run")
+			}
+			close(goOn)
+			want := statemachine.WorkspaceQuarantined
+			if c.gone {
+				want = statemachine.WorkspaceTerminated
+			}
+			b.until("the workspace is "+string(want), func() bool {
+				b.b.sweep(b.tenant)
+				space, _, err := b.b.Workspace(t.Context(), b.tenant, w)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return space.State == want
+			})
+			b.b.sweep(b.tenant)
+			if n := back.removals.Load(); (n == 1) != c.gone || n > 1 {
+				t.Errorf("the worker was told %d times to remove the files", n)
+			}
+		})
+	}
+}
+
+// Whoever made a settlement may be gone before the worker is asked about it. Whoever finds that the workspace
+// is not free yet asks then, so it does not stay closed.
+func TestWhoeverWaitsAsks(t *testing.T) {
+	for name, use := range map[string]func(b *bench, w string) bool{
+		"a run": func(b *bench, w string) bool {
+			b.closes(b.run(w, "true"), domain.Succeeded)
+			return true
+		},
+		"the files": func(b *bench, w string) bool {
+			err := b.b.files(b.Context(), b.tenant, w, auth.Caller{}, func(context.Context, backend.Files) (*events.FileChange, error) { return nil, nil })
+			if err != nil {
+				refuses(b, "the files before the answer", err, domain.WorkspaceNotReady)
+			}
+			return err == nil
+		},
+		"a removal": func(b *bench, w string) bool {
+			_, err := b.b.DestroyWorkspace(b.Context(), b.tenant, w, 0)
+			if err != nil {
+				refuses(b, "a removal before the answer", err, domain.WorkspaceNotReady)
+			}
+			return err == nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, a, c, w := simple(t, nil)
+			run, _ := b.open(w, c, tell(a, "fake"))
+			b.until("no review is under way", func() bool {
+				b.b.mu.Lock()
+				defer b.b.mu.Unlock()
+				return len(b.b.reviews) == 0
+			})
+			q := b.statement(run, domain.ProcessEnded, nil)
+			// Only stored, as if the broker had got no answer to its commit.
+			err := b.b.Store.In(t.Context(), b.tenant, func(tx *store.Tx) error {
+				r, err := tx.Run(t.Context(), run, true)
+				if err != nil {
+					return err
+				}
+				if err := tx.Settle(t.Context(), &r, store.Settlement{
+					Decision: q.Decision, Principal: b.person, Mode: "plan", Service: q.Service, Statement: q.Statement, Reason: q.Reason,
+					SeenSeq: q.SeenSeq, SeenReport: q.SeenReport, Worker: domain.SameRecords, WorkerBoot: "fake",
+				}); err != nil {
+					return err
+				}
+				space, err := tx.Workspace(t.Context(), w)
+				if err != nil {
+					return err
+				}
+				return tx.MoveWorkspace(t.Context(), &space, "W6", "")
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.until("the workspace is free", func() bool { return use(b, w) })
 		})
 	}
 }
