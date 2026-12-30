@@ -624,7 +624,7 @@ test("knows the files that matter", () => {
     }
     for (const text of paths!)
       assert.ok(
-        list.some((path) => means(glob(text)!, name(path))),
+        list.some((path) => means(glob(text)!, name(path)!)),
         "no example for " + text,
       );
   };

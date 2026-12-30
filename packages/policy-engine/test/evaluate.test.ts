@@ -582,6 +582,33 @@ test("says which rules only may apply, because something is unknown", () => {
     assert.equal(decision.effect, why.length ? "deny" : "allow");
   }
 });
+test("ends when a decision takes too much work, and never says yes then", () => {
+  const files = Array.from({ length: 60 }, (_, i) => "a/".repeat(60) + "x" + (100 + i));
+  const facts = invoke({ arguments: { files } });
+  const theirs = (n: number, more: unknown[] = []) =>
+    loadBundle({
+      schema_version: "1.0",
+      bundle_id: "ours",
+      version: 1,
+      scope: "tenant",
+      tenant_id: tnt,
+      rules: Array.from({ length: n }, (_, i) => ({
+        id: "r" + i,
+        reason: "Because.",
+        effect: "deny",
+        when: { paths: ["**/a*/".repeat(7) + "**/x*" + (i % 10) + "*x"] },
+      })).concat(more as never[]),
+    });
+  assert.deepEqual(codes(decide(facts)), ["read_workspace"]);
+  assert.equal(decide(facts, theirs(1)).effect, "allow");
+  const no = decide(facts, theirs(15));
+  assert.deepEqual(codes(no), ["too_much_work"]);
+  assert.deepEqual([no.effect, no.obligations, no.high_risk], ["deny", {}, true]);
+  // The decision still says by which rules, so that somebody can find out which of them are to blame.
+  assert.equal(no.bundles.length, 2);
+  // It counts and looks at no clock. So the same call always ends in the same way.
+  for (let i = 0; i < 5; i++) assert.deepEqual(decide(facts, theirs(15)), no);
+});
 test("asks nobody when no role is left that could agree", () => {
   const by = (role: string, n: number) => ({
     id: "by_" + n,

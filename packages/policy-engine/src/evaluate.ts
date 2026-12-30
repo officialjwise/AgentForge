@@ -14,8 +14,16 @@ import type {
 } from "@agentforge/contracts/policy/v1";
 import { actions } from "./actions.ts";
 import { rulesOf, type EngineCode, type LoadedBundle, type ReadRule } from "./bundle.ts";
-import { isCall, isRefusal, type Call, type Refusal, type Resource } from "./call.ts";
-import { means, meansBelow, meansExactly, name, nearTo } from "./paths.ts";
+import {
+  isCall,
+  isRefusal,
+  namesOf,
+  type Call,
+  type Names,
+  type Refusal,
+  type Resource,
+} from "./call.ts";
+import { means, meansBelow, meansExactly, nearTo, type Name } from "./paths.ts";
 import { most, TooMuch, Work } from "./work.ts";
 // Changes whenever the same call and the same rules could be judged differently.
 export const evaluator = "2";
@@ -53,12 +61,11 @@ type Fit = 0 | 1 | 2;
 const one = <T>(list: readonly T[] | undefined, value: T): Fit =>
   !list || list.includes(value) ? 2 : 0;
 // The files belong to the call and not to one resource: what is read in the workspace can go anywhere.
-function files(call: Call) {
-  const { paths } = call;
+type Touches = (read: ReadRule, work: Work) => Fit;
+function files({ paths }: Call, names: readonly Name[], first: Work): Touches {
   if (typeof paths === "string") return (): Fit => (paths === "none" ? 0 : 1);
-  const names = paths.list.map(name),
-    near = nearTo(names);
-  return ({ paths: globs = [], except }: ReadRule, work: Work): Fit => {
+  const near = nearTo(names, first);
+  return ({ paths: globs = [], except }, work) => {
     const some = near(globs, work);
     let fit: Fit = 0;
     for (const n of names) {
@@ -70,16 +77,17 @@ function files(call: Call) {
     return fit;
   };
 }
-function branch({ rule: { when }, branches }: ReadRule, r: Resource, work: Work): Fit {
+function branch(
+  { rule: { when }, branches }: ReadRule,
+  r: Resource,
+  names: Names["branches"],
+  work: Work,
+): Fit {
   if (!when.branches && !branches) return 2;
   if (r.type !== "repository" || r.branch === "none") return 0;
   if (r.branch === "unknown") return 1;
-  const { name: text, protected: guarded } = r.branch;
-  if (!one(when.branches, guarded ? "protected" : "unprotected")) return 0;
-  if (!branches) return 2;
-  work.spend(text.length * 10);
-  const n = name(text);
-  return branches.some((g) => means(g, n, work)) ? 2 : 0;
+  if (!one(when.branches, r.branch.protected ? "protected" : "unprotected")) return 0;
+  return !branches || branches.some((g) => means(g, names.get(r)!, work)) ? 2 : 0;
 }
 // How the call starts its program. A rule that says nothing about it was written with a program in mind. So
 // it opens nothing else, and it holds back every way.
@@ -96,9 +104,15 @@ interface Found {
   readonly opens: Fit;
 }
 type Judge = (r: Resource) => readonly Found[];
-function judge(call: Call, all: readonly ReadRule[], source: Found["source"], work: Work): Judge {
+function judge(
+  call: Call,
+  touches: Touches,
+  names: Names["branches"],
+  all: readonly ReadRule[],
+  source: Found["source"],
+  work: Work,
+): Judge {
   const { action, subject, mode, risk, environment, budget } = call;
-  const about = files(call);
   const where =
     environment === "none" ? "none" : environment === "unknown" ? undefined : environment.class;
   // What is the same for every resource. Most rules end here.
@@ -118,8 +132,8 @@ function judge(call: Call, all: readonly ReadRule[], source: Found["source"], wo
     ) as Fit;
     if (!fit || (w.resources && !call.resources.some((r) => w.resources!.includes(r.type))))
       return [];
-    const touches = read.paths ? about(read, work) : 2;
-    return touches ? [{ read, fit: Math.min(fit, touches) as Fit, starts }] : [];
+    const about = read.paths ? touches(read, work) : 2;
+    return about ? [{ read, fit: Math.min(fit, about) as Fit, starts }] : [];
   });
   return (r) =>
     left.flatMap(({ read, fit, starts }) => {
@@ -129,7 +143,7 @@ function judge(call: Call, all: readonly ReadRule[], source: Found["source"], wo
         fit,
         one(resources, r.type),
         one(resource_ids, r.id),
-        branch(read, r, work),
+        branch(read, r, names, work),
       ) as Fit;
       return here
         ? [{ rule: read.rule, source, fit: here, opens: Math.min(here, starts) as Fit }]
@@ -248,15 +262,16 @@ export function evaluate(
   ];
   if (wrong.length) return decide("deny", wrong);
 
-  // Each has a count of its own, and the platform's rules are always looked at first and to the end.
-  const look = (all: readonly ReadRule[], source: Found["source"]) => {
-    const at = judge(call, all, source, new Work(most[source]));
-    return call.resources.map(at);
-  };
   let found: readonly (readonly Found[])[];
   try {
-    const platforms = look(rules, "platform"),
-      theirs = more && look(more, "tenant");
+    // Each has a count of its own, and the platform's rules always come first.
+    const names = namesOf(call),
+      first = new Work(most.platform),
+      touches = files(call, names.files, first);
+    const look = (all: readonly ReadRule[], source: Found["source"], work: Work) =>
+      call.resources.map(judge(call, touches, names.branches, all, source, work));
+    const platforms = look(rules, "platform", first),
+      theirs = more && look(more, "tenant", new Work(most.tenant));
     found = platforms.map((f, i) => [...f, ...(theirs?.[i] ?? [])]);
   } catch (e) {
     if (e instanceof TooMuch) return decide("deny", [own("too_much_work")]);

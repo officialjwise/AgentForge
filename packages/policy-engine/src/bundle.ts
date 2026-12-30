@@ -2,7 +2,7 @@
 import schema from "@agentforge/contracts/policy/bundle.v1.schema.json" with { type: "json" };
 import type { Bundle, Rule, When } from "@agentforge/contracts/policy/v1";
 import { actions } from "./actions.ts";
-import { forBundles, Refused, sha256, step } from "./canonical.ts";
+import { forBundles, forTheirs, Refused, sha256, step } from "./canonical.ts";
 import { reader } from "./check.ts";
 import { glob, size, type Glob } from "./paths.ts";
 // What the engine finds by itself. No rule may look like one of these.
@@ -29,7 +29,7 @@ export interface LoadedBundle {
   readonly bundle: Bundle;
   readonly hash: string;
 }
-const read = reader<Bundle>(schema, forBundles);
+const read = reader<Bundle>(schema);
 // Everything in the globs is compared with every file of a call. This refuses most of what would be slow
 // when the bundle is read. What is left is counted in every decision (work.ts).
 const mostInGlobs = { platform: 1000, tenant: 300 } as const;
@@ -81,7 +81,14 @@ function inspect(rule: Rule, platform: boolean): string | undefined {
   return approval.includes(undefined) ? "approval_incomplete" : undefined;
 }
 export function loadBundle(value: unknown): LoadedBundle {
-  const { text, value: bundle } = read(value);
+  // Only what the text says in the end counts. This decides beforehand how much of it is read.
+  const claimed = Object(value) as { readonly scope?: unknown };
+  const { text, value: bundle } = read(
+    value,
+    claimed.scope === "platform" ? forBundles : forTheirs,
+  );
+  if (bundle.scope !== "platform" && Buffer.byteLength(text) > forTheirs.bytes)
+    throw new Refused("too_large");
   const ids = new Set<string>();
   let inGlobs = 0;
   const all = bundle.rules.map((rule, i): ReadRule => {

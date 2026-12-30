@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Name } from "../src/paths.ts";
 import { checkOf } from "../src/tool.ts";
 import { pinTool, prepare, Refused, type Json, type ToolDefinition } from "../src/index.ts";
 import { id, invoke, refused } from "./samples.ts";
@@ -28,11 +29,15 @@ const problem = (work: () => unknown) => {
   }
   return "nothing";
 };
+const text = (name: Name) => name.exact.text;
 // What a tool with this schema gets, or why the arguments are refused.
 function given(schema: Json, value: unknown) {
   const check = checkOf(pinTool(definition(schema)))!;
   let out: unknown;
-  const refusal = problem(() => (out = check(value)));
+  const refusal = problem(() => {
+    const { arguments: a, paths } = check(value);
+    out = { arguments: a, paths: paths.map(text) };
+  });
   return refusal === "nothing" ? out : refusal;
 }
 
@@ -122,12 +127,12 @@ test("finds every path, however deep, each once and in order", () => {
 });
 test("every call has its own files, also after one that was refused", () => {
   const check = checkOf(pinTool(definition(object({ file: path, more: path }))))!;
-  assert.deepEqual(check({ file: "a.ts", more: "b.ts" }).paths, ["a.ts", "b.ts"]);
+  assert.deepEqual(check({ file: "a.ts", more: "b.ts" }).paths.map(text), ["a.ts", "b.ts"]);
   assert.equal(
     problem(() => check({ file: "c.ts", other: 1 })),
     "unknown_member at /arguments/other",
   );
-  assert.deepEqual(check({ file: "d.ts" }).paths, ["d.ts"]);
+  assert.deepEqual(check({ file: "d.ts" }).paths.map(text), ["d.ts"]);
 });
 test("refuses arguments whose defaults still change after they were filled in", () => {
   // The first form adds "deep" only when the second one has added "where".
@@ -146,7 +151,7 @@ test("refuses arguments whose defaults still change after they were filled in", 
 test("refuses a schema that it cannot check completely", () => {
   const deep = (levels: number): Json =>
     levels ? { type: "array", items: deep(levels - 1) } : true;
-  const wide = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => ["m" + i, true]));
+  const wide = Object.fromEntries(Array.from({ length: 500 }, (_, i) => ["m" + i, true]));
   const cases: [Json, string][] = [
     [{}, "schema_type_missing"],
     [{ type: ["object", "null"] }, "schema_type_missing"],
@@ -197,30 +202,63 @@ test("refuses a schema that it cannot check completely", () => {
       JSON.parse('{"type":"object","properties":{"__proto__":true}}') as Json,
       "schema_reserved_name at properties/__proto__",
     ],
-    [
-      object({ a: { type: "array", uniqueItems: true } }),
+    // Without a simple type every item would be compared with every other one.
+    ...[
+      {},
+      { maxItems: 10 },
+      { items: true },
+      { items: { type: "object" } },
+      { items: { type: ["string", "array"] } },
+      { items: { enum: [1, 2] } },
+      { items: { $ref: "#/$defs/word" } },
+    ].map((more): [Json, string] => [
+      object(
+        { a: { type: "array", uniqueItems: true, ...(more as object) } },
+        { $defs: { word: { type: "string" } } },
+      ),
       "schema_costly at properties/a/uniqueItems",
-    ],
-    [
-      object({ a: { type: "array", uniqueItems: true, maxItems: 1001 } }),
-      "schema_costly at properties/a/uniqueItems",
-    ],
+    ]),
     [object({ a: 5 }), "schema_invalid at properties/a"],
     [object({ a: { type: "strin" } }), "schema_invalid"],
     [object({ a: { type: "integer", minimum: "1" } }), "schema_invalid"],
     [object({ a: { anyOf: {} } }), "schema_invalid at properties/a/anyOf"],
     [{ type: "object", properties: [] }, "schema_invalid at properties"],
     // The members are sorted as text, so this is the last of them.
-    [object(wide), "schema_too_large at properties/m999"],
+    [object(wide), "schema_too_large at properties/m99"],
     [object({ a: deep(40) }), "too_deep"],
   ];
-  pinTool(definition(object({ a: { type: "array", uniqueItems: true, maxItems: 1000 } })));
+  const { m0: _, ...almost } = wide;
+  pinTool(definition(object(almost)));
+  for (const type of ["string", ["integer", "null"]])
+    pinTool(definition(object({ a: { type: "array", uniqueItems: true, items: { type } } })));
   for (const [schema, message] of cases) {
     const [code, at] = message.split(" at ");
     const found = problem(() => pinTool(definition(schema, { paths: "unknown" })));
     if (code === "too_deep") assert.match(found, /^too_deep at \/input_schema\//);
     else assert.equal(found, code + " at /input_schema" + (at === undefined ? "" : "/" + at));
   }
+});
+test("checks arguments only as long as it stays quick", () => {
+  const list = (items: Json) => object({ l: { type: "array", items } });
+  const values = (n: number) => ({ l: Array.from({ length: n }, () => 1) });
+  const good = (schema: Json, n: number) => typeof given(schema, values(n)) === "object";
+  // 20,000 values altogether, with the list and the object around them.
+  assert.ok(good(list({ type: "integer" }), 19_998));
+  assert.equal(given(list({ type: "integer" }), values(19_999)), "too_large at /arguments/l/19998");
+  // Each of these values meets ten forms, and so do the list and the object: 50,000 in all.
+  const ten = { anyOf: Array.from({ length: 10 }, (_, i) => ({ type: "integer", minimum: i })) };
+  assert.ok(good(list(ten), 4998));
+  assert.equal(given(list(ten), values(4999)), "arguments_costly at /arguments");
+  // The same for what is inside of a form, for two statements about one value, and for long lists of values.
+  const inside = object({ a: { anyOf: [list({ type: "integer" }), { type: "null" }] } });
+  assert.equal(given(inside, { a: values(15_000) }), "arguments_costly at /arguments");
+  const twice = list({ allOf: [{ type: "integer" }, { type: "integer" }, { type: "integer" }] });
+  assert.equal(given(twice, values(17_000)), "arguments_costly at /arguments");
+  const words = (n: number) => list({ enum: Array.from({ length: n }, (_, i) => i) });
+  assert.ok(good(words(19), 19_998));
+  assert.equal(given(words(200), values(5000)), "arguments_costly at /arguments");
+  const things = list({ enum: [1, { a: 1 }, { a: 2 }, { a: 3 }] });
+  assert.equal(given(things, values(13_000)), "arguments_costly at /arguments");
 });
 test("what it says about files has to fit the schema and the risk", () => {
   const plainOne = object({ a: { type: "string" } }),

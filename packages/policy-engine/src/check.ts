@@ -22,9 +22,9 @@ export function refusal(errors: readonly ErrorObject[] | null | undefined, from:
 }
 const ajv = new Ajv2020({ strictTypes: false, logger: false });
 // Gives back a copy that nobody can change, or says what is wrong.
-export function reader<T>(schema: object, limits: Limits, from = "") {
+export function reader<T>(schema: object, from = "") {
   const valid = ajv.compile(schema as AnySchema);
-  return (value: unknown): { readonly text: string; readonly value: T } => {
+  return (value: unknown, limits: Limits): { readonly text: string; readonly value: T } => {
     const text = canonical(value, limits, from);
     const copy = frozen<T>(text);
     if (!valid(copy)) throw refusal(valid.errors, from);

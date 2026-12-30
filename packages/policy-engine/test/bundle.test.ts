@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Bundle, Obligations, Rule, When } from "@agentforge/contracts/policy/v1";
 import { engineCodes, evaluate, loadBundle, Refused } from "../src/index.ts";
-import { bundle, invoke, made, rules, tnt } from "./samples.ts";
+import { bundle, id, invoke, made, rules, tnt } from "./samples.ts";
 const every: When = {
   actions: ["tool.invoke"],
   subjects: ["agent"],
@@ -227,6 +227,21 @@ test("refuses what could hide a mistake", () => {
     problem(tenant(pairs, ...many.slice(0, 2))),
     "too_many_globs at /rules/2/when/paths/0",
   );
+  // An organization has 256 KiB and 20,000 values, and the platform 1 MiB and 50,000.
+  const ids = (name: string, n: number, k: number) => ({
+    ...rule({ id: name, effect: "deny" }),
+    when: { resource_ids: Array.from({ length: n }, (_, i) => id("wsp", k * 100 + i)) },
+  });
+  const lists = (n: number) => Array.from({ length: n }, (_, k) => ids("r" + k, 100, k));
+  assert.equal(problem(tenant(...lists(70))), "nothing");
+  assert.match(problem(tenant(...lists(90))), /^too_large at \/rules\//);
+  assert.equal(problem(platform(...lists(90))), "nothing");
+  // Whoever claims to be the platform when the size is looked at is read as what it says in the end.
+  let asked = 0;
+  const shifty = new Proxy(tenant(...lists(90)), {
+    get: (o, name) => (name === "scope" && !asked++ ? "platform" : Reflect.get(o, name)),
+  });
+  assert.equal(problem(shifty), "too_large");
   // A star counts like one more name.
   const stars = ["b", "c", "d", "e"].map((end) => "a*".repeat(98) + end);
   const starry = (...paths: string[]) => tenant({ ...many[0], when: { paths } });

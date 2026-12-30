@@ -12,7 +12,7 @@ import type {
 import { actions, isAction } from "./actions.ts";
 import { canonical, frozen, Refused, step, type Json, type Limits } from "./canonical.ts";
 import { id, only, reader } from "./check.ts";
-import { plain } from "./paths.ts";
+import { length, name as named, type Name } from "./paths.ts";
 import { checkOf, type PinnedTool } from "./tool.ts";
 export type Branch =
   | { readonly name: string; readonly protected: boolean }
@@ -78,17 +78,18 @@ export interface Refusal {
   readonly refused: string;
   readonly at: string;
 }
+const longestBranch = 255;
 const place = { id: id("[a-z]{3,4}"), tenant_id: id("tnt") };
 const branch = {
   anyOf: [
     only({
-      name: { type: "string", minLength: 1, maxLength: 255 },
+      name: { type: "string", minLength: 1, maxLength: longestBranch },
       protected: { type: "boolean" },
     }),
     { enum: ["none", "unknown"] },
   ],
 };
-const room: Limits = { depth: 8, bytes: 128 * 1024 };
+const room: Limits = { depth: 8, bytes: 128 * 1024, values: 5000 };
 const read = reader<Omit<Facts, "tool" | "arguments">>(
   only(
     {
@@ -138,29 +139,39 @@ const read = reader<Omit<Facts, "tool" | "arguments">>(
     },
     ["request_hash", "starts", "previous_attempt_id"],
   ),
-  room,
 );
 // As the Git provider names it, without "refs/heads/". The rules know no other spelling.
-const branchName = (name: string) =>
-  plain(name) && !/[ ~^?*[]|@\{/.test(name) && !/^(?:-|refs\/|@$)/.test(name);
-// The same for the files: how many, and how long all of their paths are together.
-const mostPaths = 500,
-  longestPaths = 64 * 1024;
+function branchName(text: string) {
+  const name = named(text),
+    known = !/[ ~^?*[]|@\{/.test(text) && !/^(?:-|refs\/|@$)/.test(text);
+  return known && name && length(name) <= longestBranch ? name : undefined;
+}
+// The names in the form in which the rules compare them.
+export interface Names {
+  readonly files: readonly Name[];
+  readonly branches: ReadonlyMap<Resource, Name>;
+}
 
-function make(facts: Facts): Call {
+function make(facts: Facts): readonly [Call, Names] {
   const { tool, arguments: given, ...rest } = Object(facts) as Facts;
-  const { request_hash, starts, previous_attempt_id, action, resources, ...others } =
-    read(rest).value;
+  const { request_hash, starts, previous_attempt_id, action, resources, ...others } = read(
+    rest,
+    room,
+  ).value;
   if (!isAction(action)) throw new Refused("unknown_action", "/action");
   const about = actions[action];
-  const keys = new Set<string>();
+  const keys = new Set<string>(),
+    branches = new Map<Resource, Name>();
   const sorted = resources
     .map((r, i) => {
       const branch = "branch" in r ? r.branch : null,
         at = step("/resources", i);
       const name = typeof branch === "object" && branch ? branch.name : null;
-      if (name !== null && !branchName(name))
-        throw new Refused("branch_not_plain", at + "/branch/name");
+      if (name !== null) {
+        const read = branchName(name);
+        if (!read) throw new Refused("branch_not_plain", at + "/branch/name");
+        branches.set(r, read);
+      }
       const key = JSON.stringify([r.type, r.id, name ?? branch, name !== null]);
       if (keys.has(key)) throw new Refused("resource_twice", at);
       keys.add(key);
@@ -187,7 +198,7 @@ function make(facts: Facts): Call {
       throw new Refused("resource_missing", "/resources");
     if (previous_attempt_id && previous_attempt_id === common.run?.attempt_id)
       throw new Refused("attempt_twice", "/previous_attempt_id");
-    return {
+    const call: Call = {
       ...common,
       action,
       risk: about.risk,
@@ -199,14 +210,14 @@ function make(facts: Facts): Call {
       // Nobody can tell which files a program touches. The others are about no single file.
       paths: about.starts ? "unknown" : "none",
     };
+    return [call, { files: [], branches }];
   }
   const check = checkOf(tool);
   if (!tool || !check) throw new Refused("tool_not_pinned", "/tool");
-  const { arguments: checked, paths } = check(given);
-  if (paths.length > mostPaths || paths.join("").length > longestPaths)
-    throw new Refused("too_many_paths", "/arguments");
+  const { arguments: checked, paths: files } = check(given);
+  const list = files.map((f) => f.exact.text);
   const { server_id, server_version, tool_name, schema_sha256, risk, paths: use } = tool;
-  return {
+  const call: Call = {
     ...common,
     action,
     risk,
@@ -217,17 +228,18 @@ function make(facts: Facts): Call {
     paths:
       use === "none" || use === "unknown"
         ? use
-        : paths.length
-          ? Object.freeze({ use, list: Object.freeze(paths) })
+        : list.length
+          ? Object.freeze({ use, list: Object.freeze(list) })
           : "unknown",
   };
+  return [call, { files, branches }];
 }
-const calls = new WeakSet<object>(),
+const calls = new WeakMap<object, Names>(),
   refusals = new WeakSet<object>();
 export function prepare(facts: Facts): Call | Refusal {
   try {
-    const call = Object.freeze(make(facts));
-    calls.add(call);
+    const [call, names] = make(facts);
+    calls.set(Object.freeze(call), names);
     return call;
   } catch (e) {
     if (!(e instanceof Refused)) throw e;
@@ -236,9 +248,10 @@ export function prepare(facts: Facts): Call | Refusal {
     return refusal;
   }
 }
-const isIn = (known: WeakSet<object>, x: unknown) =>
+const isIn = (known: Pick<WeakSet<object>, "has">, x: unknown) =>
   typeof x === "object" && x !== null && known.has(x);
 export const isCall = (x: unknown): x is Call => isIn(calls, x);
+export const namesOf = (call: Call) => calls.get(call)!;
 // Whether somebody may get a permission for it. A run is asked about before it exists, and a permission that
 // names no run would fit every one.
 export const isComplete = (call: Call) =>

@@ -24,7 +24,7 @@ export function binding(call: Call): Binding {
       attempt_id: call.run?.attempt_id ?? null,
     },
     // Every part has passed limits of its own already.
-    { depth: 40, bytes: 1024 * 1024 },
+    { depth: 40, bytes: 1024 * 1024, values: 50_000 },
   );
   return { text, hash: sha256(text) };
 }

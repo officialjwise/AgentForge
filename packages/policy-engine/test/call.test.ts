@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { binding, prepare, type Facts } from "../src/index.ts";
+import { binding, isComplete, prepare, type Facts } from "../src/index.ts";
 import {
   create,
   environment,
@@ -9,6 +9,7 @@ import {
   made,
   refused,
   repository,
+  steps,
   thing,
   tnt,
   tool,
@@ -156,6 +157,69 @@ test("says what it knows about files", () => {
   assert.equal(paths(invoke({ tool: tool("read_only"), arguments: {} })), "none");
   assert.equal(paths(invoke({ tool: tool("process_exec"), arguments: {} })), "unknown");
   assert.equal(paths(create()), "unknown");
+});
+test("counts files as they are read and as they are compared", () => {
+  const files = (list: string[]) => prepare(invoke({ arguments: { files: list } }));
+  const many = (n: number, text: string) => Array.from({ length: n }, (_, i) => text + (100 + i));
+  // 18 characters each when they are folded, and 64 KiB for all together.
+  const long = "\ufdfa".repeat(200);
+  assert.ok(!("refused" in files(many(18, long))));
+  assert.deepEqual(files(many(19, long)), { refused: "too_many_paths", at: "/arguments" });
+  assert.deepEqual(files([long + "\ufdfa".repeat(28)]), {
+    refused: "path_not_plain",
+    at: "/arguments/files/0",
+  });
+  const branch = (n: number) =>
+    prepare(invoke({ resources: [repository({ name: "\ufdfa".repeat(n), protected: false })] }));
+  assert.ok(!("refused" in branch(14)));
+  assert.deepEqual(branch(15), {
+    refused: "branch_not_plain",
+    at: "/resources/0/branch/name",
+  });
+});
+test("each step of the runtime says what it is about", () => {
+  const cases: [Facts, string][] = [
+    // A run is first asked about before it exists.
+    [create({ run: null }), "nothing"],
+    [steps["run.resume"]({ run: null }), "run_missing at /run"],
+    [steps["run.settle"]({ run: null }), "run_missing at /run"],
+    [steps["workspace.create"]({ run: create().run }), "run_not_possible at /run"],
+    [steps["folder.open"]({ run: create().run }), "run_not_possible at /run"],
+    // It cannot follow itself.
+    [
+      steps["run.resume"]({ previous_attempt_id: id("att", 2) }),
+      "attempt_twice at /previous_attempt_id",
+    ],
+    [create({ resources: [repository()] }), "resource_missing at /resources"],
+    [
+      create({ resources: [thing("workspace"), thing("workspace", 2)] }),
+      "resource_missing at /resources",
+    ],
+    [create({ resources: [thing("workspace"), repository()] }), "nothing"],
+    [
+      steps["workspace.create"]({ resources: [thing("workspace")] }),
+      "resource_missing at /resources",
+    ],
+    [steps["folder.open"]({ resources: [thing("project")] }), "resource_missing at /resources"],
+    [create({ previous_attempt_id: id("att") }), "unknown_member at /previous_attempt_id"],
+    [steps["run.settle"]({ starts: "program" }), "unknown_member at /starts"],
+    [invoke({ starts: "program" }), "unknown_member at /starts"],
+    [create({ starts: "bash" as "shell" }), "invalid_value at /starts"],
+  ];
+  for (const [facts, message] of cases) {
+    const call = prepare(facts);
+    const said = "refused" in call ? call.refused + " at " + call.at : "nothing";
+    assert.equal(said, message, facts.action);
+  }
+  for (const missing of ["starts", "previous_attempt_id", "request_hash"] as const) {
+    const { [missing]: _, ...without } = steps["run.resume"]();
+    assert.equal(verdict(without), "missing_member at /" + missing);
+  }
+});
+test("nobody gets a permission for a run that has no name yet", () => {
+  assert.equal(isComplete(made(create({ run: null }))), false);
+  for (const step of Object.values(steps)) assert.equal(isComplete(made(step())), true);
+  assert.equal(isComplete(made(invoke({ run: null }))), true);
 });
 test("a run is judged as something that runs programs", () => {
   const call = made(create());
