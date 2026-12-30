@@ -1,4 +1,5 @@
 import type { Approval } from "@/api/approvals";
+import type { Review } from "@/api/reviews";
 import type { StaffMe } from "@/api/roles";
 import type { StaffSession } from "@/api/session";
 
@@ -79,6 +80,27 @@ export function approval(more: Partial<Approval> = {}): Approval {
     close_reason: null,
     executed_at: null,
     can: ["approve", "reject"],
+    ...more,
+  };
+}
+
+/** Something that somebody else did at once, which this person may review. */
+export function review(more: Partial<Review> = {}): Review {
+  return {
+    id: `rvw_${ID}`,
+    kind: "protective_action",
+    action: "staff.suspend",
+    target: { type: "staff", id: `stf_${"1".repeat(26)}` },
+    tenant_id: null,
+    audit_id: `pae_${ID}`,
+    approval_id: null,
+    actor: { staff_id: `stf_${"2".repeat(26)}`, name: "Third Person" },
+    created_at: "2026-12-27T09:00:00Z",
+    reviewed_by: null,
+    reviewed_at: null,
+    result: null,
+    note: null,
+    can_complete: true,
     ...more,
   };
 }

@@ -26,3 +26,7 @@ export function heldRoles(me: StaffMe): RoleId[] {
     Object.hasOwn(CONSOLE_ROLE, role) ? [CONSOLE_ROLE[role]] : [],
   );
 }
+
+/** Whether the API lists something as readable for this person. It decides every request again. */
+export const mayRead = (me: StaffMe, action: StaffMe["abilities"][number]["action"]) =>
+  me.abilities.some((a) => a.action === action && a.can.includes("read"));
