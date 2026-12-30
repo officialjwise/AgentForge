@@ -59,9 +59,12 @@ func (l Limits) List() []NamedLimit {
 	return out
 }
 
-// Command is what a run executes. There is no shell: argv goes to the operating system as it is.
+// Command is what a run executes. Without a mode there is no shell: argv goes to the operating system as it is.
 type Command struct {
+	Mode             StartMode
 	Argv             []string
+	Shell, Script    string // Only in the mode shell. The script is one argument of the shell.
+	Input            *Input // Nil is an input that is closed.
 	WorkingDirectory string
 	Environment      map[string]string
 }
@@ -114,8 +117,11 @@ func (s RunSpec) Normalize() (RunSpec, error) {
 	if s.Trust == Untrusted && !s.RequiredIsolation.AtLeast(Container) {
 		return s, Errorf(Invalid, "an untrusted run needs container isolation or stronger")
 	}
-	if len(s.Command.Argv) == 0 || len(s.Command.Argv) > maxArguments || s.Command.Argv[0] == "" {
-		return s, Errorf(Invalid, "argv has 1 to %d entries, and the first one is a program", maxArguments)
+	if s.Command.Mode == "argv" {
+		s.Command.Mode = ByArgv
+	}
+	if err := s.Command.checkMode(); err != nil {
+		return s, err
 	}
 	total := 0
 	text := func(v string) bool {
@@ -126,6 +132,9 @@ func (s RunSpec) Normalize() (RunSpec, error) {
 		if !text(a) {
 			return s, Errorf(Invalid, "an argument is too long or not text")
 		}
+	}
+	if !text(s.Command.Shell) || !text(s.Command.Script) {
+		return s, Errorf(Invalid, "the script is too long or not text")
 	}
 	if CleanPath(s.Command.WorkingDirectory) != nil {
 		return s, Errorf(PathOutside, "the working directory is a path inside the workspace")
@@ -139,7 +148,7 @@ func (s RunSpec) Normalize() (RunSpec, error) {
 		}
 	}
 	if total > maxAllText {
-		return s, Errorf(Invalid, "arguments and environment are too long together")
+		return s, Errorf(Invalid, "arguments, script and environment are too long together")
 	}
 	for _, l := range s.Limits.List() {
 		if l.Value == 0 || l.Value > maxLimit {
@@ -173,14 +182,12 @@ func (s RunSpec) Canonical() ([]byte, error) {
 	for _, l := range s.Limits.List() {
 		limits[l.Name] = map[string]any{"value": strconv.FormatUint(l.Value, 10), "required": l.Required}
 	}
+	command := map[string]any{"argv": argv, "working_directory": s.Command.WorkingDirectory, "environment": environment}
+	s.Command.project(command)
 	projection := map[string]any{
-		"workspace_id": s.WorkspaceID,
-		"trust":        string(s.Trust),
-		"command": map[string]any{
-			"argv":              argv,
-			"working_directory": s.Command.WorkingDirectory,
-			"environment":       environment,
-		},
+		"workspace_id":       s.WorkspaceID,
+		"trust":              string(s.Trust),
+		"command":            command,
 		"limits":             limits,
 		"required_isolation": string(s.RequiredIsolation),
 	}
@@ -210,7 +217,7 @@ func ParseRunSpec(document []byte) (RunSpec, error) {
 	}
 	r := reader{}
 	top := r.object(v, "workspace_id", "trust", "command", "limits", "required_isolation", "?profile")
-	command := r.object(top["command"], "argv", "working_directory", "environment")
+	command := r.object(top["command"], "argv", "working_directory", "environment", "?mode", "?shell", "?script", "?input")
 	s := RunSpec{
 		WorkspaceID:       r.text(top["workspace_id"]),
 		Trust:             Trust(r.text(top["trust"])),
@@ -220,6 +227,7 @@ func ParseRunSpec(document []byte) (RunSpec, error) {
 			Environment:      map[string]string{},
 		},
 	}
+	s.Command.read(&r, command)
 	argv, ok := command["argv"].([]any)
 	r.check(ok)
 	for _, a := range argv {
