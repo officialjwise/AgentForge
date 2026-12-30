@@ -23,6 +23,15 @@ releasable artifacts exist; until then entries are grouped by phase.
 - If the worker has lost its records or cannot recognize the process, only the statement of the person counts.
 - Database migration `0005_run_settlements.sql`. Decision record: ADR-0059, Proposed.
 
+### minimatch 11.0.25 for the lint tools
+
+- `minimatch` 11.0.10 becomes 11.0.25, the first version that fixes GHSA-p9q2-3w37-w9wr (slow
+  compiling of a pattern). Only ESLint and its Next.js configuration use it, as development tools of
+  the web apps. No running service or web page contains it.
+- Only `pnpm-lock.yaml` changes, with the two packages that this version needs: `brace-expansion`
+  5.1.6 and `@isaacs/nonrecursive-glob-match` 1.1.13. The versions 3.1.5 and 5.1.9 of `minimatch`,
+  which other tools use, are not affected and stay as they are.
+
 ### Commands that survive a crash of their worker (Phase 4B, first slice)
 
 - Each run of the local backend now has a small supervisor process. It keeps the time limit, the output and the result, also
