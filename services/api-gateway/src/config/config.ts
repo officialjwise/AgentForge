@@ -228,7 +228,8 @@ function common(env: Environment, role: Role) {
       max: get("DB_POOL"),
       connectionTimeoutMillis: timeout,
       statement_timeout: timeout,
-      idle_in_transaction_session_timeout: shutdown,
+      // A transaction may wait for three calls to the identity provider, each with its own limit.
+      idle_in_transaction_session_timeout: Math.max(shutdown, 4 * timeout),
       // Whose sessions, keys and people the shared code means.
       options: "-c search_path=" + (role === "admin" ? "platform" : "control"),
     },

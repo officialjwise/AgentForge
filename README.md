@@ -224,7 +224,7 @@ The [local development guide](docs/setup/local-development.md) continues from th
 
 The details are in the [threat model](docs/security/threat-model.md), the [security model](docs/product/overview.md#security-model) and [how evidence works](docs/product/overview.md#forensic-readiness-by-design).
 
-**Found a weakness?** Please do not describe it in a public issue. A private address for reports is not set up yet. [SECURITY.md](SECURITY.md) says what to do until then.
+**Found a weakness?** Please do not describe it in a public issue. Report it privately through GitHub's form; [SECURITY.md](SECURITY.md) says how.
 
 ## Licence and links
 

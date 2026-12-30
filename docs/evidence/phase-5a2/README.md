@@ -14,7 +14,7 @@ What was checked for decisions, approvals and permissions, with which result, an
 
 ## Results
 
-Run once on 2026-12-30 19:37 to 19:43 UTC, on a MacBook (Apple M2, macOS 26.5.1, Node 22.23.5), at commit `170ca97cb051cd804e425a80bf9300cae11df8d2`, with no other tests running on the computer. Commits after it change documents only.
+Run once on 2026-12-30 19:37 to 19:43 UTC, on a MacBook (Apple M2, macOS 26.5.1, Node 22.23.5), at commit `170ca97cb051cd804e425a80bf9300cae11df8d2`, with no other tests running on the computer. Later commits change documents only, or take in `main`, which changed the versions of a lint tool and one test file of the runtime.
 
 | Check | Result |
 |---|---|

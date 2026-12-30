@@ -79,7 +79,7 @@ The default rules, one by one, stand in the [README of the package](../../packag
 
 - The rules can be read, reviewed and compared as data. A test checks them against the documents for every combination of facts.
 - A stricter environment or a smaller mode never allows more. Tests show this for the default rules, and for made-up ones that knowing less never helps.
-- By the default rules, 95 of 100 decisions take far less than the 5 ms of 5A-N01, also for a call that names 500 files. The [evidence page](../evidence/phase-5a1/README.md) has the numbers.
+- By the default rules, 95 of 100 decisions take far less than the 5 ms of 5A-N01, also for a call that names 500 files. The [evidence page](../evidence/phase-5a1/README.md) has the numbers. (Added on 2026-12-30: this was measured with ordinary names. 16 names of files with 4,070 dots each took 11.5 ms at the time.)
 
 ### Negative and risks
 
@@ -89,7 +89,7 @@ The default rules, one by one, stand in the [README of the package](../../packag
 - That a harmless name leads to a protected file through a link is the business of the workspace (4A), not of these rules.
 - In a personal workspace nobody can agree to anything destructive, not even to deleting a folder.
 - A credential in staging or production needs an `org_owner`, because that is the only role in both lists.
-- Rules of an organization and names of files that were made to be slow still take about 0.1 s for one decision, and twice as long on a busy computer. Nobody can store such rules before 5A.2.
+- Rules of an organization and names of files that were made to be slow still take about 0.1 s for one decision, and twice as long on a busy computer. Nobody can store such rules before 5A.2. (Added on 2026-12-30: the 0.1 s were too low. Rules with characters that stand for several others took 1.2 s when we looked again. [PR #127](https://github.com/officialjwise/AgentForge/pull/127) limits the work, item 12.)
 - Some normal files of a project can hold a password or a token, so the rules treat them as files with secrets: `.npmrc`, `.yarnrc.yml`, `gradle.properties`, `nuget.config`, `pip.conf` and `auth.json`, which can also be a translation. An agent can neither read nor change them. Builds still use them.
 - The lists of protected files and of files with secrets are provisional. Prompt 05c leaves the final list to the owner.
 
