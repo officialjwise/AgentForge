@@ -381,7 +381,7 @@ func toEvent(r store.Run, e store.Event) (*runtimev1.RunEvent, error) {
 		var d events.Started
 		read(&d)
 		out.Payload = &runtimev1.RunEvent_ProcessStarted{ProcessStarted: wire.Started(domain.AttemptEvent{
-			Process: d.Process, PID: d.PID, BootID: text(d.BootID),
+			Process: d.Process, PID: d.PID, BootID: text(d.BootID), Program: d.Program,
 		})}
 	case events.OutputRecorded:
 		var d events.Output

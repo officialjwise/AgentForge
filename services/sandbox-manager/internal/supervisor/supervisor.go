@@ -190,7 +190,17 @@ type Result struct {
 	OutputHeld bool `json:"output_held,omitempty"`
 	// Unseen says that something may be left that nobody can see: a child that left the group on a system
 	// without adoption, or anything at all if the system did not answer.
-	Unseen bool `json:"unseen,omitempty"`
+	Unseen bool   `json:"unseen,omitempty"`
+	Usage  *Usage `json:"usage"`
+}
+
+// Usage is what the system counted for the program and the children that it has waited for. The child at the
+// gate is the same process, so its start is part of this.
+type Usage struct {
+	User       time.Duration `json:"user_ns"`
+	System     time.Duration `json:"system_ns"`
+	MaxRSS     int64         `json:"max_rss_bytes"` // Of the largest one.
+	CoreDumped bool          `json:"core_dumped"`
 }
 
 var signalText = regexp.MustCompile(`^SIG[A-Z0-9]{1,16}$`)

@@ -34,6 +34,18 @@ type Input struct {
 
 var digestText = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
+// Digest is the hash of content in the form that events and answers have.
+func Digest(content []byte) string {
+	sum := sha256.Sum256(content)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// IsDigest says whether a text has that form.
+func IsDigest(s string) bool {
+	hash, found := strings.CutPrefix(s, "sha256:")
+	return found && digestText.MatchString(hash)
+}
+
 // NewInput names bytes. Nothing at all is no input.
 func NewInput(content []byte) *Input {
 	if len(content) == 0 {

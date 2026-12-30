@@ -1,8 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The process of an attempt started. process_id is the runtime's own. The PID and the boot ID were observed and identify nothing by themselves; boot_id is null where the system has none.",
+  "description": "The process of an attempt started. process_id is the runtime's own. The PID and the boot ID were observed and identify nothing by themselves; boot_id is null where the system has none. Version 1.1 adds program.",
   "type": "object",
-  "required": ["run_id", "attempt_id", "process_id", "os_pid", "boot_id"],
+  "required": [
+    "run_id",
+    "attempt_id",
+    "process_id",
+    "os_pid",
+    "boot_id"
+  ],
   "additionalProperties": false,
   "properties": {
     "run_id": {
@@ -22,9 +28,46 @@
       "minimum": 1
     },
     "boot_id": {
-      "type": ["string", "null"],
+      "type": [
+        "string",
+        "null"
+      ],
       "minLength": 1,
       "maxLength": 64
+    },
+    "program": {
+      "description": "The file that was started, as it was read just before the start. It does not prove what ran. The path is absolute for a program of the machine and relative for one of the workspace. sha256 is null when the file could not be read whole and unchanged, script_sha256 when the command was no script. Null as a whole when it is not known.",
+      "type": [
+        "object",
+        "null"
+      ],
+      "required": [
+        "path",
+        "sha256",
+        "script_sha256"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "script_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        }
+      }
     }
   }
 }

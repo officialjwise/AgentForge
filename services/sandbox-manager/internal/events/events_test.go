@@ -28,6 +28,10 @@ func TestSamples(t *testing.T) {
 	digest := "sha256:" + string(bytes.Repeat([]byte("ab"), 32))
 	run, attempt, process := id(domain.Run), id(domain.Attempt), id(domain.Process)
 	ref := domain.ArtifactRef{ID: id(domain.Artifact), SHA256: digest, Size: 12, MediaType: "application/octet-stream"}
+	details := &domain.ExitDetails{
+		UserUS: 1200, SystemUS: 800, MaxRSS: 4 << 20, EndedAt: at,
+		Stdout: domain.StreamTotals{Produced: 20, Kept: 12, Redacted: 1}, Stderr: domain.StreamTotals{Produced: 12, Kept: 12},
+	}
 	producer := Producer{Service: "runtime-broker", Version: "0.1.0", Instance: "019b5000-0000-7000-8000-000000000000"}
 	origin := Origin{Tenant: id(domain.Tenant), Correlation: id(domain.Request), Traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"}
 	all := []Data{
@@ -35,9 +39,11 @@ func TestSamples(t *testing.T) {
 		StateChange{Run: run, Attempt: attempt, From: Text("running"), To: "exited", Result: Text(domain.Succeeded)},
 		StateChange{Run: run, Attempt: attempt, From: Text("accepted"), To: "failed", Reason: Text(domain.BackendUnavailable)},
 		Started{Run: run, Attempt: attempt, Process: process, PID: 4242},
+		Started{Run: run, Attempt: attempt, Process: process, PID: 4242, Program: &domain.Program{Path: "tools/check", SHA256: &digest}},
+		Started{Run: run, Attempt: attempt, Process: process, PID: 4242, Program: &domain.Program{Path: "/bin/sh", Script: &digest}},
 		Output{Run: run, Attempt: attempt, Process: process, Stream: "stdout", Length: 12, Artifact: &ref},
 		Output{Run: run, Attempt: attempt, Process: process, Stream: "stderr", Offset: 12, Truncated: true},
-		Exited{Run: run, Attempt: attempt, Process: process, Exit: NewExit(domain.Exit{DurationMS: 5, Cause: domain.BySelf})},
+		Exited{Run: run, Attempt: attempt, Process: process, Exit: NewExit(domain.Exit{DurationMS: 5, Cause: domain.BySelf, Details: details})},
 		Exited{Run: run, Attempt: attempt, Process: process, Exit: NewExit(domain.Exit{Code: -1, Signal: "SIGKILL", Cause: domain.ByKill}), Recovered: true},
 		Artifact{Run: run, Attempt: attempt, Artifact: ref, Kind: "process.stdout"},
 		Cleaned{Cleanup: id(domain.Cleanup), ScopeType: "run", ScopeID: run, Removed: 1},
@@ -93,7 +99,7 @@ func TestSamples(t *testing.T) {
 func TestExitGoesBothWays(t *testing.T) {
 	for _, e := range []domain.Exit{
 		{Code: 0, Cause: domain.BySelf}, {Code: 3, DurationMS: 7, OutputTruncated: true, Cause: domain.BySelf},
-		{Code: -1, Signal: "SIGTERM", Cause: domain.ByTimeout},
+		{Code: -1, Signal: "SIGTERM", Cause: domain.ByTimeout}, {Cause: domain.BySelf, Details: &domain.ExitDetails{MaxRSS: 1}},
 	} {
 		if back := NewExit(e).Exit(); back != e {
 			t.Errorf("%+v became %+v", e, back)

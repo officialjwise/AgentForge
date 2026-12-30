@@ -115,6 +115,27 @@ message ExitStatus {
   google.protobuf.Duration duration = 3;
   bool output_truncated = 4;
   StopCause cause = 5;
+  ExitDetails details = 6; // absent when not known
+}
+
+// What else is known about a process that has ended (4B-F11). Times and memory are those of the program and of
+// the children that it has waited for. They include the runtime's own start of the program.
+message ExitDetails {
+  bool core_dumped = 1;
+  google.protobuf.Duration user_cpu = 2;
+  google.protobuf.Duration system_cpu = 3;
+  uint64 max_rss_bytes = 4; // the largest of any one process, not a sum
+  google.protobuf.Timestamp ended_at = 5;
+  StreamTotals stdout = 6;
+  StreamTotals stderr = 7;
+  bool output_held = 8; // something still had an output open at the end
+  bool descendants_unseen = 9; // a descendant may be left that nobody can see
+}
+
+message StreamTotals {
+  uint64 produced_bytes = 1;
+  uint64 kept_bytes = 2; // after limits and redaction
+  uint64 redactions = 3;
 }
 
 message Attempt {

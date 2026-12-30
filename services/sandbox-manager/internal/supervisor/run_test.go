@@ -88,7 +88,13 @@ func TestExecutor(t *testing.T) {
 		p := execute(t, script(t, text), s)
 		e, err := p.Wait()
 		must(t, err)
-		if e.DurationMS = 0; e != want {
+		if d := e.Details; d == nil || d.CoreDumped || d.UserUS+d.SystemUS <= 0 || d.MaxRSS < 1<<18 || d.MaxRSS > 1<<30 ||
+			time.Since(d.EndedAt).Abs() > time.Minute || d.Stdout != (domain.StreamTotals{Produced: 4, Kept: 4}) ||
+			d.Stderr != d.Stdout || d.OutputHeld || d.Unseen == SeesAll {
+			t.Errorf("%s: %+v", text, d)
+		}
+		e.DurationMS, e.Details = 0, nil
+		if e != want {
 			t.Errorf("%s: %+v", text, e)
 		}
 		if s.get(stdoutFile) != "out\n" || s.get(stderrFile) != "err\n" || s.broken || len(s.truncated) != 0 || len(s.stopping) != 0 {

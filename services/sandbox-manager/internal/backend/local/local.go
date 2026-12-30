@@ -71,6 +71,7 @@ type Adapter struct {
 	changing sync.Mutex
 	files    map[string]*workspacefs.FS
 	openRoot func(string) (*os.Root, error) // os.OpenRoot, unless a test comes in between.
+	digests  digests
 
 	mu   sync.Mutex
 	live map[string]*attempt
@@ -474,21 +475,28 @@ func (a *Adapter) program(name string, files *workspacefs.FS, dir string) (strin
 	return "", missing
 }
 
-// command finds what is started, and its arguments.
-func (a *Adapter) command(c domain.Command, files *workspacefs.FS, dir string) (program string, argv []string, err error) {
+// command finds what is started, its arguments, and what the start event says about it.
+func (a *Adapter) command(c domain.Command, files *workspacefs.FS, dir string) (path string, argv []string, p *domain.Program, err error) {
 	if c.Mode != domain.ByShell {
-		program, err = a.program(c.Argv[0], files, dir)
-		return program, c.Argv, err
+		if path, err = a.program(c.Argv[0], files, dir); err != nil {
+			return "", nil, nil, err
+		}
+		p = &domain.Program{Path: path, SHA256: a.digests.of(path)}
+		if name := c.Argv[0]; !filepath.IsAbs(name) && strings.Contains(name, "/") {
+			p.Path = strings.TrimPrefix(name, "./") // Where the workspace lies is nobody's business.
+		}
+		return path, c.Argv, p, nil
 	}
 	if !slices.Contains(a.config.Shells, c.Shell) {
-		return "", nil, domain.Errorf(domain.PolicyDenied, "this backend does not offer that shell")
+		return "", nil, nil, domain.Errorf(domain.PolicyDenied, "this backend does not offer that shell")
 	}
 	info, err := os.Stat(c.Shell)
 	if err != nil || !info.Mode().IsRegular() || info.Mode()&0o111 == 0 || info.Mode()&(os.ModeSetuid|os.ModeSetgid) != 0 {
-		return "", nil, domain.Errorf(domain.NotFound, "the shell is not on this machine")
+		return "", nil, nil, domain.Errorf(domain.NotFound, "the shell is not on this machine")
 	}
 	// The script is one argument, and "--" keeps it from being read as an option.
-	return c.Shell, []string{c.Shell, "-c", "--", c.Script}, nil
+	script := domain.Digest([]byte(c.Script))
+	return c.Shell, []string{c.Shell, "-c", "--", c.Script}, &domain.Program{Path: c.Shell, SHA256: a.digests.of(c.Shell), Script: &script}, nil
 }
 
 // run takes an attempt from its acceptance to its last event.
@@ -502,7 +510,7 @@ func (a *Adapter) run(at *attempt, req domain.StartRequest, spec domain.RunSpec,
 	if !add(domain.AttemptEvent{Kind: domain.Prepared}) {
 		return
 	}
-	program, argv, err := a.command(spec.Command, files, dir)
+	path, argv, program, err := a.command(spec.Command, files, dir)
 	if err != nil {
 		refuse(domain.CodeOf(err))
 		return
@@ -523,7 +531,7 @@ func (a *Adapter) run(at *attempt, req domain.StartRequest, spec domain.RunSpec,
 	o := &observer{a: a, at: at, attempt: id, add: add, tenant: req.Tenant, process: domain.NewID(domain.Process), ready: make(chan struct{})}
 	process := exec.Spec{
 		Run: req.Run, Attempt: id, Folder: folder,
-		Program: program, Argv: argv, Input: req.Input, Dir: filepath.Join(dir, spec.Command.WorkingDirectory),
+		Program: path, Argv: argv, Input: req.Input, Dir: filepath.Join(dir, spec.Command.WorkingDirectory),
 		Env:     environment(a.config.Path, home, temporary, spec.Command.Environment),
 		Timeout: defaultTimeout, Grace: a.config.Grace, OutputLimit: maxOutput, StreamLimit: streamOutput,
 	}
@@ -564,7 +572,7 @@ func (a *Adapter) run(at *attempt, req domain.StartRequest, spec domain.RunSpec,
 		return
 	}
 	recorded := add(domain.AttemptEvent{
-		Kind: domain.ProcessStarted, Process: o.process, PID: int64(running.Child().PID), BootID: running.Child().Boot,
+		Kind: domain.ProcessStarted, Process: o.process, PID: int64(running.Child().PID), BootID: running.Child().Boot, Program: program,
 	})
 	close(o.ready)
 	if !recorded {
@@ -822,7 +830,7 @@ func (a *Adapter) Cleanup(_ context.Context, run string) (domain.CleanupReport, 
 			forget = false
 			continue
 		}
-		if process == "" && !supervisor.SeesAll {
+		if process == "" && mayBeLeft(at) {
 			process = ran(at)
 		}
 		if process != "" {
@@ -859,6 +867,16 @@ func ran(at attemptlog.Attempt) string {
 		}
 	}
 	return ""
+}
+
+// mayBeLeft says whether something that an attempt started may still be there although the attempt has ended.
+func mayBeLeft(at attemptlog.Attempt) bool {
+	for _, e := range at.Events {
+		if e.Kind == domain.ProcessExited && e.Exit != nil && e.Exit.Details != nil {
+			return e.Exit.Details.Unseen || e.Exit.Details.OutputHeld
+		}
+	}
+	return !supervisor.SeesAll
 }
 
 // ended returns the attempts of a run, or refuses if one of them has not ended.

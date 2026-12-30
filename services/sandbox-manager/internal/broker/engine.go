@@ -409,7 +409,7 @@ func apply(ctx context.Context, tx *store.Tx, r *store.Run, attempt string, e do
 		}
 	case domain.ProcessStarted:
 		r.Last.Started = &e.OccurredAt
-		data := events.Started{Run: r.ID, Attempt: r.Last.ID, Process: e.Process, PID: e.PID, BootID: events.Text(e.BootID)}
+		data := events.Started{Run: r.ID, Attempt: r.Last.ID, Process: e.Process, PID: e.PID, BootID: events.Text(e.BootID), Program: e.Program}
 		if err := tx.Record(ctx, r, e.OccurredAt, data); err != nil {
 			return err
 		}

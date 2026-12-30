@@ -235,6 +235,16 @@ func (p *process) finish(r Result) {
 		// Also if less was there than the record says.
 		OutputTruncated: p.tails[0].over || p.tails[1].over,
 	}
+	if u := r.Usage; u != nil {
+		totals := func(s Stream) domain.StreamTotals {
+			return domain.StreamTotals{Produced: s.Produced, Kept: s.Kept, Redacted: s.Redacted}
+		}
+		p.exit.Details = &domain.ExitDetails{
+			CoreDumped: u.CoreDumped, UserUS: u.User.Microseconds(), SystemUS: u.System.Microseconds(), MaxRSS: u.MaxRSS,
+			EndedAt: r.EndedAt.UTC().Truncate(time.Millisecond), Stdout: totals(r.Stdout), Stderr: totals(r.Stderr),
+			OutputHeld: r.OutputHeld, Unseen: r.Unseen,
+		}
+	}
 	if p.exited != nil {
 		select {
 		case <-p.exited: // Nobody writes into the folder any more.

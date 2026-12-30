@@ -253,7 +253,7 @@ func (s *supervisor) attempt() error {
 	} else {
 		syscall.Kill(child.PID, syscall.SIGKILL)
 	}
-	if _, reaped := reap(child.PID); opened || reaped != nil {
+	if _, _, reaped := reap(child.PID); opened || reaped != nil {
 		return errors.Join(err, reaped)
 	}
 	return s.notStarted(err)
@@ -337,7 +337,7 @@ func (s *supervisor) place() (w *waiting, err error) {
 	}
 	if err != nil {
 		syscall.Kill(pid, syscall.SIGKILL)
-		_, reaped := reap(pid)
+		_, _, reaped := reap(pid)
 		return nil, errors.Join(err, reaped)
 	}
 	s.mu.Lock()
@@ -456,9 +456,13 @@ func (s *supervisor) watch(w *waiting) error {
 	result := Result{Cause: stop.cause, Code: -1, DurationMS: (clock.Now() - began).Milliseconds(), EndedAt: time.Now().UTC()}
 	s.hooks.at("program_ended")
 	result.Unseen = !s.endAll(w.PID) || !SeesAll
-	status, err := reap(w.PID)
+	status, used, err := reap(w.PID)
 	if err != nil {
 		return err
+	}
+	result.Usage = &Usage{
+		User: time.Duration(used.Utime.Nano()), System: time.Duration(used.Stime.Nano()), MaxRSS: used.Maxrss * rssUnit,
+		CoreDumped: status.CoreDump(),
 	}
 	if status.Signaled() {
 		result.Signal = signalName(status.Signal())
@@ -514,7 +518,7 @@ func (s *supervisor) endAll(program int) bool {
 func reapAdopted(program int) (living []int, err error) {
 	living, ended, err := adopted(program)
 	for _, pid := range ended {
-		if _, wrong := reap(pid); wrong != nil {
+		if _, _, wrong := reap(pid); wrong != nil {
 			err = errors.Join(err, wrong)
 		}
 	}
