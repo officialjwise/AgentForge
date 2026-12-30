@@ -6,6 +6,13 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Database connections that break
+
+- A database connection that breaks ends only the transaction that used it. The caller gets `503` with
+  `dependency.unavailable`, and the log says `db.connection_lost`.
+- The database allows a transaction to be idle for at least four times `TIMEOUT_MS`, whatever `SHUTDOWN_MS` says. With the
+  built-in values nothing changes.
+
 ### A private way to report vulnerabilities
 
 - Vulnerabilities can be reported privately through GitHub's form for this repository. `SECURITY.md`

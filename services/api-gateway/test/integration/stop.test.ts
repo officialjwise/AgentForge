@@ -1,28 +1,13 @@
 // A stopping gateway lets open requests finish, but not for ever. This test holds one for longer
 // than it is allowed to take: the process has to end anyway and must not leave half of the work.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
-import { createServer, type AddressInfo } from "node:net";
 import test from "node:test";
 import { internal } from "../../src/common/ids";
 import { account, issuer } from "../issuer";
+import { answers, started } from "./gateway";
 import { parties, setup, waitFor, type Ask } from "./setup";
 const grace = 1000;
-async function freePort() {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, "close");
-  return String(port);
-}
-const answers = (url: string) =>
-  fetch(url).then(
-    (r) => r.ok,
-    () => false,
-  );
 
 test("a request that outlives the grace period", { timeout: 60000 }, async (t) => {
   const idp = await issuer(parties);
@@ -37,23 +22,10 @@ test("a request that outlives the grace period", { timeout: 60000 }, async (t) =
     projects = "/api/v1/orgs/" + org.id + "/projects",
     before = await f.trail({ tenant });
 
-  // The real process, with the provider of this test and without a way to name callers.
-  const { TEST_AUTH: _, ...env } = process.env;
-  const port = await freePort(),
-    origin = "http://127.0.0.1:" + port;
-  const gateway = spawn(process.execPath, ["dist/main.js"], {
-    env: {
-      ...env,
-      API_PORT: port,
-      OIDC_ISSUER: idp.url,
-      SHUTDOWN_MS: String(grace),
-      TIMEOUT_MS: "5000",
-    },
-    stdio: ["ignore", "ignore", "inherit"],
+  const { gateway, origin, end } = await started(t, idp, {
+    SHUTDOWN_MS: String(grace),
+    TIMEOUT_MS: "5000",
   });
-  const end = once(gateway, "exit");
-  t.after(() => void (gateway.exitCode ?? gateway.signalCode ?? gateway.kill("SIGKILL")));
-  await waitFor(() => answers(origin + "/readyz"), 10000);
 
   // Whoever writes to the organization's audit trail waits for this lock. By then the request has
   // written everything else.
