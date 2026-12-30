@@ -25,7 +25,7 @@ ASK = re.compile(r"\[baseline-ask\] number=(\d+) phase=(before|after|copy) attem
                  r"window=(\S+) answer=(\S+)")
 SMALL = {"rates": [1000], "null_rates": [], "seconds": 10, "narrowing_steps": 3, "burst_opens": 0}
 STEP = r'''
-import datetime, getpass, json, os, pathlib, subprocess, sys, time
+import datetime, getpass, json, os, pathlib, signal, subprocess, sys, time
 work, here = pathlib.Path(os.environ["SHIM_WORK"]), pathlib.Path(__file__).resolve().parent
 assert os.isatty(0), "no terminal"
 args, options, flags = sys.argv[1:], {}, set()
@@ -52,9 +52,11 @@ run.mkdir()
 utc = lambda: datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f000Z")
 print(f"[harness] run directory: {run}", flush=True)
 begin = utc()
+if rule == "survives":
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)
 if rule == "norundir":
     sys.exit(1)
-print("[harness] the gate is open", flush=True)
+print("[harness] the gate is open", number, flush=True)
 time.sleep(1.5 if rule == "slow" else float(os.environ.get("SHIM_STEP_S", 0)))
 if rule == "hang":
     print("[harness] hanging", flush=True)
@@ -471,6 +473,16 @@ class Ends(unittest.TestCase):
         self.assertEqual([series.files(number) for number in (1, 2)], [REMOVED] * 2)
         self.assertEqual((len(series.calls), series.rows[2]["result"]), (3, "failed"))
         self.assertEqual({entry["state"] for entry in series.result["table"]["unfinished"]}, {"incomplete"})
+
+    def test_a_run_that_survives_a_lost_connection(self):
+        for purpose in ("baseline", "cause-test"):
+            with self.subTest(purpose):
+                series = Series(purpose, rules={"2": "survives"}, hang_up="the gate is open 2")
+                self.assertEqual((series.result["status"], series.result["stop_reason"]), ("interrupted", "signal SIGHUP"))
+                row = series.rows[1]
+                # The step ended well, and still the run does not count: nobody judged the clocks and the host.
+                self.assertEqual((len(series.rows), row["step_exit"], row["class"]), (2, 0, "loss_free"))
+                self.assertEqual((row["result"], row["reasons"]), ("invalid", ["clock_guard", "host_limited"]))
 
     def test_little_space(self):
         # One look before the series and one before each run: 1000 bytes at the third.

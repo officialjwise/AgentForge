@@ -53,7 +53,7 @@ Not in part 1: runs without the sensor, the other workloads, other ring sizes (p
 Reasons for "invalid": the host was disturbed (`host_limited`, by the pilot's rules and limits), a pause or a clock that moved (`clock_guard`), the receiver refused a batch at its limit, the control did less than 95 % of its planned operations, a measure or a latency is incomplete, the record is not of the run asked for, or the collector could not account for its own loss.
 
 - **Both hosts are judged after every run,** when each has a sample later than the end of the window. The Mac copies nothing before that, and finishes copying before the next run. After the series every run is judged again from the complete files. If the two answers differ, the stricter one counts, both are shown, and each point it touches is worked out again.
-- **No answer from the Mac** ends the series.
+- **No answer from the Mac** ends the series. So does a lost connection to the lab, and the run it falls into is not valid, also when its step still ends well: nobody judged the clocks and the host.
 - **A run that was set aside is always shown** with its reason. When it shows loss, or could not account for it, for any reason but the host, a pause or the receiver's limit, neither its rate nor any higher one is called loss-free until that is explained. An explanation found after the series is written beside its result; it does not change the result of this series. For those three, the loss is named beside the rate's result, with the number and the reason of each run.
 
 ## 4. What a point is
@@ -154,3 +154,4 @@ Each is reported alone. All four as predicted: "supported, not proven". Anything
 | 2 | 2026-12-30, before any run | Section 6: a copy is forced to the Mac's disk before it is checked |
 | 3 | 2026-12-30, before any run | Section 7: the loop must be shown to take nothing from the other programs; if not, the cause test is not made |
 | 4 | 2026-12-30, before any run | Section 7: the programs of the cause test stand side by side in scopes of their own and the loop's scope gives way, because in the pilot's place no loop can; the groups are a condition of every run; prediction 3 says nothing when the pilot's difference is not there without the loop |
+| 5 | 2026-12-30, before any run | Section 3: what a lost connection means for the run, said in words. The rule itself is not new |
