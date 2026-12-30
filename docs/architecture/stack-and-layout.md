@@ -43,7 +43,7 @@ AgentForge/
     web/                    Forge Web: a preview on example data, and a build that talks to the API (3D)
     admin/                  staff console: a preview on example data, and a build with real sign-in (3E)
   services/
-    api-gateway/            customer API, administration API and event relay (3A to 3C)
+    api-gateway/            customer API, administration API, event relay (3A to 3C) and decisions about steps (5A.2)
     sandbox-manager/        runtime broker, worker and a local backend that isolates nothing (4A)
   packages/
     contracts/              API description, events, permissions, evidence and sensor schemas
@@ -51,7 +51,7 @@ AgentForge/
     sdk-administration/     generated clients for the platform's staff (3C)
     email/                  messages, design and delivery of transactional email (3B)
     notification-design/    catalogue and preview of notification types
-    policy-engine/          rules that decide about one call, and its fingerprints; nothing calls it yet (5A.1, 5A.2)
+    policy-engine/          rules that decide about one call, and its fingerprints (5A.1, 5A.2)
     protobuf/               contract between the runtime broker and its workers (4A)
     ui/                     shared design tokens and components
   native/

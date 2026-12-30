@@ -7,7 +7,7 @@ What was checked for decisions, approvals and permissions, with which result, an
 | Part | What it brings | State |
 |---|---|---|
 | First | Contracts, fingerprints, limits for the work of one decision | This page |
-| Second | The database, the entry point for programs, decisions, a permission where nobody has to agree | Not begun |
+| Second | The database, the entry point for programs, decisions, a permission where nobody has to agree | Written, not tried against a database ([page](second-part.md)) |
 | Third | Requests for an approval, votes, and how a request ends | Not begun |
 | Fourth | A permission with an agreement, which is used up once | Not begun |
 | Fifth | The runtime broker asks this service | Not begun. It waits for the rest of Phase 4B |
