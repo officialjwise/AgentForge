@@ -38,6 +38,7 @@ var needs = map[string]auth.Permission{
 	rpc.CallerServiceGetRunProcedure:                   auth.Read,
 	rpc.CallerServiceCancelRunProcedure:                auth.Execute,
 	rpc.CallerServiceResumeRunProcedure:                auth.Execute,
+	rpc.CallerServiceSettleRunProcedure:                auth.Settle,
 	rpc.CallerServiceStreamRunEventsProcedure:          auth.Read,
 	rpc.CallerServiceStreamRunOutputProcedure:          auth.ReadOutput,
 	rpc.CallerServiceListArtifactsProcedure:            auth.Read,

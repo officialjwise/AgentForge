@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	osexec "os/exec"
@@ -25,9 +26,9 @@ type link struct {
 		SetReadDeadline(time.Time) error
 		SetWriteDeadline(time.Time) error
 	}
-	decoder *json.Decoder
-	pid     int        // The supervisor, if this worker started it.
-	mu      sync.Mutex // Held while something is sent.
+	from *messages
+	pid  int        // The supervisor, if this worker started it.
+	mu   sync.Mutex // Held while something is sent.
 }
 
 func (l *link) send(r request) error {
@@ -35,6 +36,35 @@ func (l *link) send(r request) error {
 	defer l.mu.Unlock()
 	l.conn.SetWriteDeadline(time.Now().Add(answerWithin))
 	return json.NewEncoder(l.conn).Encode(r)
+}
+
+// messages reads one message after the other, and none that is longer than allowed.
+type messages struct {
+	from    io.Reader
+	left    int64
+	decoder *json.Decoder
+}
+
+func reading(from io.Reader) *messages {
+	m := &messages{from: from}
+	m.decoder = json.NewDecoder(m)
+	return m
+}
+
+var errTooLong = errors.New("the message is too long")
+
+func (m *messages) Read(b []byte) (int, error) {
+	if m.left <= 0 {
+		return 0, errTooLong
+	}
+	n, err := m.from.Read(b[:min(int64(len(b)), m.left)])
+	m.left -= int64(n)
+	return n, err
+}
+
+func (m *messages) next(into any, most int64) error {
+	m.left = most
+	return m.decoder.Decode(into)
 }
 
 // next waits for a state. An error means that the supervisor is gone, or that it does not answer.
@@ -45,8 +75,29 @@ func (l *link) next(within time.Duration) (State, error) {
 	}
 	l.conn.SetReadDeadline(deadline)
 	var s State
-	err := l.decoder.Decode(&s)
+	err := l.from.next(&s, maxMessage)
+	if err == nil && s.Protocol == protocol && s.Result != nil && !s.Result.sound() {
+		err = errors.New("the result cannot be")
+	}
 	return s, err
+}
+
+// decided waits until the start of the program is decided. However often it hears that this is not so yet,
+// it does not wait longer than that takes.
+func (l *link) decided() (s State, err error) {
+	for deadline := time.Now().Add(2 * answerWithin); s.Phase == "" || s.Phase == Placed; {
+		left := time.Until(deadline)
+		if left <= 0 {
+			return State{}, errors.New("the start is not decided in time")
+		}
+		if s, err = l.next(left); err != nil {
+			return State{}, err
+		}
+		if s.Protocol != protocol {
+			return State{}, errOther
+		}
+	}
+	return s, nil
 }
 
 // launch starts a supervisor in the folder of an attempt and gives it its order. The supervisor does not
@@ -92,7 +143,7 @@ func launch(dir string, order Order) (l *link, exited <-chan struct{}, err error
 		command.Wait()
 		close(gone)
 	}()
-	l = &link{conn: mine, decoder: json.NewDecoder(mine), pid: command.Process.Pid}
+	l = &link{conn: mine, from: reading(mine), pid: command.Process.Pid}
 	order.Protocol = protocol
 	if err := l.send(request{Order: &order}); err != nil {
 		mine.Close()
@@ -124,7 +175,7 @@ func dial(folder string) (*link, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &link{conn: conn, decoder: json.NewDecoder(conn)}, nil
+	return &link{conn: conn, from: reading(conn)}, nil
 }
 
 // pair makes two connected ends. Neither is handed on to a process unless it is named.

@@ -97,6 +97,8 @@ type RunEvent struct {
 	//	*RunEvent_ProcessExited
 	//	*RunEvent_ArtifactCreated
 	//	*RunEvent_CleanupCompleted
+	//	*RunEvent_Settled
+	//	*RunEvent_SettlementContradicted
 	Payload       isRunEvent_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -242,6 +244,24 @@ func (x *RunEvent) GetCleanupCompleted() *CleanupCompleted {
 	return nil
 }
 
+func (x *RunEvent) GetSettled() *RunSettled {
+	if x != nil {
+		if x, ok := x.Payload.(*RunEvent_Settled); ok {
+			return x.Settled
+		}
+	}
+	return nil
+}
+
+func (x *RunEvent) GetSettlementContradicted() *SettlementContradicted {
+	if x != nil {
+		if x, ok := x.Payload.(*RunEvent_SettlementContradicted); ok {
+			return x.SettlementContradicted
+		}
+	}
+	return nil
+}
+
 type isRunEvent_Payload interface {
 	isRunEvent_Payload()
 }
@@ -270,6 +290,14 @@ type RunEvent_CleanupCompleted struct {
 	CleanupCompleted *CleanupCompleted `protobuf:"bytes,15,opt,name=cleanup_completed,json=cleanupCompleted,proto3,oneof"` // runtime.cleanup.completed
 }
 
+type RunEvent_Settled struct {
+	Settled *RunSettled `protobuf:"bytes,16,opt,name=settled,proto3,oneof"` // run.settled
+}
+
+type RunEvent_SettlementContradicted struct {
+	SettlementContradicted *SettlementContradicted `protobuf:"bytes,17,opt,name=settlement_contradicted,json=settlementContradicted,proto3,oneof"` // run.settlement.contradicted
+}
+
 func (*RunEvent_StateChanged) isRunEvent_Payload() {}
 
 func (*RunEvent_ProcessStarted) isRunEvent_Payload() {}
@@ -281,6 +309,10 @@ func (*RunEvent_ProcessExited) isRunEvent_Payload() {}
 func (*RunEvent_ArtifactCreated) isRunEvent_Payload() {}
 
 func (*RunEvent_CleanupCompleted) isRunEvent_Payload() {}
+
+func (*RunEvent_Settled) isRunEvent_Payload() {}
+
+func (*RunEvent_SettlementContradicted) isRunEvent_Payload() {}
 
 type RunStateChanged struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -610,6 +642,128 @@ func (x *ArtifactCreated) GetKind() string {
 	return ""
 }
 
+// A person has closed a run whose outcome nobody could determine.
+type RunSettled struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DecisionRef   string                 `protobuf:"bytes,1,opt,name=decision_ref,json=decisionRef,proto3" json:"decision_ref,omitempty"`
+	PrincipalId   string                 `protobuf:"bytes,2,opt,name=principal_id,json=principalId,proto3" json:"principal_id,omitempty"`
+	Statement     SettlementStatement    `protobuf:"varint,3,opt,name=statement,proto3,enum=forge.runtime.v1.SettlementStatement" json:"statement,omitempty"`
+	Worker        string                 `protobuf:"bytes,4,opt,name=worker,proto3" json:"worker,omitempty"` // as in RunSettlement
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RunSettled) Reset() {
+	*x = RunSettled{}
+	mi := &file_forge_runtime_v1_events_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunSettled) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunSettled) ProtoMessage() {}
+
+func (x *RunSettled) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_runtime_v1_events_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunSettled.ProtoReflect.Descriptor instead.
+func (*RunSettled) Descriptor() ([]byte, []int) {
+	return file_forge_runtime_v1_events_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *RunSettled) GetDecisionRef() string {
+	if x != nil {
+		return x.DecisionRef
+	}
+	return ""
+}
+
+func (x *RunSettled) GetPrincipalId() string {
+	if x != nil {
+		return x.PrincipalId
+	}
+	return ""
+}
+
+func (x *RunSettled) GetStatement() SettlementStatement {
+	if x != nil {
+		return x.Statement
+	}
+	return SettlementStatement_SETTLEMENT_STATEMENT_UNSPECIFIED
+}
+
+func (x *RunSettled) GetWorker() string {
+	if x != nil {
+		return x.Worker
+	}
+	return ""
+}
+
+// The process of a settled attempt was still there after all. The runtime ends it.
+type SettlementContradicted struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AttemptId     string                 `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"` // the settled one, which need not be the newest any more
+	Statement     SettlementStatement    `protobuf:"varint,2,opt,name=statement,proto3,enum=forge.runtime.v1.SettlementStatement" json:"statement,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SettlementContradicted) Reset() {
+	*x = SettlementContradicted{}
+	mi := &file_forge_runtime_v1_events_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SettlementContradicted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SettlementContradicted) ProtoMessage() {}
+
+func (x *SettlementContradicted) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_runtime_v1_events_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SettlementContradicted.ProtoReflect.Descriptor instead.
+func (*SettlementContradicted) Descriptor() ([]byte, []int) {
+	return file_forge_runtime_v1_events_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *SettlementContradicted) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *SettlementContradicted) GetStatement() SettlementStatement {
+	if x != nil {
+		return x.Statement
+	}
+	return SettlementStatement_SETTLEMENT_STATEMENT_UNSPECIFIED
+}
+
 type CleanupCompleted struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CleanupId     string                 `protobuf:"bytes,1,opt,name=cleanup_id,json=cleanupId,proto3" json:"cleanup_id,omitempty"` // cln_; the report itself is read through the API
@@ -622,7 +776,7 @@ type CleanupCompleted struct {
 
 func (x *CleanupCompleted) Reset() {
 	*x = CleanupCompleted{}
-	mi := &file_forge_runtime_v1_events_proto_msgTypes[6]
+	mi := &file_forge_runtime_v1_events_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -634,7 +788,7 @@ func (x *CleanupCompleted) String() string {
 func (*CleanupCompleted) ProtoMessage() {}
 
 func (x *CleanupCompleted) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_runtime_v1_events_proto_msgTypes[6]
+	mi := &file_forge_runtime_v1_events_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -647,7 +801,7 @@ func (x *CleanupCompleted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CleanupCompleted.ProtoReflect.Descriptor instead.
 func (*CleanupCompleted) Descriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_events_proto_rawDescGZIP(), []int{6}
+	return file_forge_runtime_v1_events_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *CleanupCompleted) GetCleanupId() string {
@@ -682,7 +836,7 @@ var File_forge_runtime_v1_events_proto protoreflect.FileDescriptor
 
 const file_forge_runtime_v1_events_proto_rawDesc = "" +
 	"\n" +
-	"\x1dforge/runtime/v1/events.proto\x12\x10forge.runtime.v1\x1a\x1dforge/runtime/v1/common.proto\x1a\x1aforge/runtime/v1/run.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe8\x05\n" +
+	"\x1dforge/runtime/v1/events.proto\x12\x10forge.runtime.v1\x1a\x1dforge/runtime/v1/common.proto\x1a\x1aforge/runtime/v1/run.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x87\a\n" +
 	"\bRunEvent\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1d\n" +
 	"\n" +
@@ -699,7 +853,9 @@ const file_forge_runtime_v1_events_proto_rawDesc = "" +
 	"\x0foutput_recorded\x18\f \x01(\v2 .forge.runtime.v1.OutputRecordedH\x00R\x0eoutputRecorded\x12H\n" +
 	"\x0eprocess_exited\x18\r \x01(\v2\x1f.forge.runtime.v1.ProcessExitedH\x00R\rprocessExited\x12N\n" +
 	"\x10artifact_created\x18\x0e \x01(\v2!.forge.runtime.v1.ArtifactCreatedH\x00R\x0fartifactCreated\x12Q\n" +
-	"\x11cleanup_completed\x18\x0f \x01(\v2\".forge.runtime.v1.CleanupCompletedH\x00R\x10cleanupCompletedB\t\n" +
+	"\x11cleanup_completed\x18\x0f \x01(\v2\".forge.runtime.v1.CleanupCompletedH\x00R\x10cleanupCompleted\x128\n" +
+	"\asettled\x18\x10 \x01(\v2\x1c.forge.runtime.v1.RunSettledH\x00R\asettled\x12c\n" +
+	"\x17settlement_contradicted\x18\x11 \x01(\v2(.forge.runtime.v1.SettlementContradictedH\x00R\x16settlementContradictedB\t\n" +
 	"\apayload\"\xd9\x01\n" +
 	"\x0fRunStateChanged\x129\n" +
 	"\n" +
@@ -734,7 +890,17 @@ const file_forge_runtime_v1_events_proto_rawDesc = "" +
 	"\trecovered\x18\x03 \x01(\bR\trecovered\"`\n" +
 	"\x0fArtifactCreated\x129\n" +
 	"\bartifact\x18\x01 \x01(\v2\x1d.forge.runtime.v1.ArtifactRefR\bartifact\x12\x12\n" +
-	"\x04kind\x18\x02 \x01(\tR\x04kind\"\x7f\n" +
+	"\x04kind\x18\x02 \x01(\tR\x04kind\"\xaf\x01\n" +
+	"\n" +
+	"RunSettled\x12!\n" +
+	"\fdecision_ref\x18\x01 \x01(\tR\vdecisionRef\x12!\n" +
+	"\fprincipal_id\x18\x02 \x01(\tR\vprincipalId\x12C\n" +
+	"\tstatement\x18\x03 \x01(\x0e2%.forge.runtime.v1.SettlementStatementR\tstatement\x12\x16\n" +
+	"\x06worker\x18\x04 \x01(\tR\x06worker\"|\n" +
+	"\x16SettlementContradicted\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12C\n" +
+	"\tstatement\x18\x02 \x01(\x0e2%.forge.runtime.v1.SettlementStatementR\tstatement\"\x7f\n" +
 	"\x10CleanupCompleted\x12\x1d\n" +
 	"\n" +
 	"cleanup_id\x18\x01 \x01(\tR\tcleanupId\x12\x18\n" +
@@ -755,44 +921,51 @@ func file_forge_runtime_v1_events_proto_rawDescGZIP() []byte {
 }
 
 var file_forge_runtime_v1_events_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_forge_runtime_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_forge_runtime_v1_events_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_forge_runtime_v1_events_proto_goTypes = []any{
-	(OutputRecorded_Stream)(0),    // 0: forge.runtime.v1.OutputRecorded.Stream
-	(*RunEvent)(nil),              // 1: forge.runtime.v1.RunEvent
-	(*RunStateChanged)(nil),       // 2: forge.runtime.v1.RunStateChanged
-	(*ProcessStarted)(nil),        // 3: forge.runtime.v1.ProcessStarted
-	(*OutputRecorded)(nil),        // 4: forge.runtime.v1.OutputRecorded
-	(*ProcessExited)(nil),         // 5: forge.runtime.v1.ProcessExited
-	(*ArtifactCreated)(nil),       // 6: forge.runtime.v1.ArtifactCreated
-	(*CleanupCompleted)(nil),      // 7: forge.runtime.v1.CleanupCompleted
-	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
-	(*TraceContext)(nil),          // 9: forge.runtime.v1.TraceContext
-	(RunState)(0),                 // 10: forge.runtime.v1.RunState
-	(RunResult)(0),                // 11: forge.runtime.v1.RunResult
-	(*ArtifactRef)(nil),           // 12: forge.runtime.v1.ArtifactRef
-	(*ExitStatus)(nil),            // 13: forge.runtime.v1.ExitStatus
+	(OutputRecorded_Stream)(0),     // 0: forge.runtime.v1.OutputRecorded.Stream
+	(*RunEvent)(nil),               // 1: forge.runtime.v1.RunEvent
+	(*RunStateChanged)(nil),        // 2: forge.runtime.v1.RunStateChanged
+	(*ProcessStarted)(nil),         // 3: forge.runtime.v1.ProcessStarted
+	(*OutputRecorded)(nil),         // 4: forge.runtime.v1.OutputRecorded
+	(*ProcessExited)(nil),          // 5: forge.runtime.v1.ProcessExited
+	(*ArtifactCreated)(nil),        // 6: forge.runtime.v1.ArtifactCreated
+	(*RunSettled)(nil),             // 7: forge.runtime.v1.RunSettled
+	(*SettlementContradicted)(nil), // 8: forge.runtime.v1.SettlementContradicted
+	(*CleanupCompleted)(nil),       // 9: forge.runtime.v1.CleanupCompleted
+	(*timestamppb.Timestamp)(nil),  // 10: google.protobuf.Timestamp
+	(*TraceContext)(nil),           // 11: forge.runtime.v1.TraceContext
+	(RunState)(0),                  // 12: forge.runtime.v1.RunState
+	(RunResult)(0),                 // 13: forge.runtime.v1.RunResult
+	(*ArtifactRef)(nil),            // 14: forge.runtime.v1.ArtifactRef
+	(*ExitStatus)(nil),             // 15: forge.runtime.v1.ExitStatus
+	(SettlementStatement)(0),       // 16: forge.runtime.v1.SettlementStatement
 }
 var file_forge_runtime_v1_events_proto_depIdxs = []int32{
-	8,  // 0: forge.runtime.v1.RunEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	9,  // 1: forge.runtime.v1.RunEvent.trace_context:type_name -> forge.runtime.v1.TraceContext
+	10, // 0: forge.runtime.v1.RunEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	11, // 1: forge.runtime.v1.RunEvent.trace_context:type_name -> forge.runtime.v1.TraceContext
 	2,  // 2: forge.runtime.v1.RunEvent.state_changed:type_name -> forge.runtime.v1.RunStateChanged
 	3,  // 3: forge.runtime.v1.RunEvent.process_started:type_name -> forge.runtime.v1.ProcessStarted
 	4,  // 4: forge.runtime.v1.RunEvent.output_recorded:type_name -> forge.runtime.v1.OutputRecorded
 	5,  // 5: forge.runtime.v1.RunEvent.process_exited:type_name -> forge.runtime.v1.ProcessExited
 	6,  // 6: forge.runtime.v1.RunEvent.artifact_created:type_name -> forge.runtime.v1.ArtifactCreated
-	7,  // 7: forge.runtime.v1.RunEvent.cleanup_completed:type_name -> forge.runtime.v1.CleanupCompleted
-	10, // 8: forge.runtime.v1.RunStateChanged.from_state:type_name -> forge.runtime.v1.RunState
-	10, // 9: forge.runtime.v1.RunStateChanged.to_state:type_name -> forge.runtime.v1.RunState
-	11, // 10: forge.runtime.v1.RunStateChanged.result:type_name -> forge.runtime.v1.RunResult
-	0,  // 11: forge.runtime.v1.OutputRecorded.stream:type_name -> forge.runtime.v1.OutputRecorded.Stream
-	12, // 12: forge.runtime.v1.OutputRecorded.artifact:type_name -> forge.runtime.v1.ArtifactRef
-	13, // 13: forge.runtime.v1.ProcessExited.exit:type_name -> forge.runtime.v1.ExitStatus
-	12, // 14: forge.runtime.v1.ArtifactCreated.artifact:type_name -> forge.runtime.v1.ArtifactRef
-	15, // [15:15] is the sub-list for method output_type
-	15, // [15:15] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	9,  // 7: forge.runtime.v1.RunEvent.cleanup_completed:type_name -> forge.runtime.v1.CleanupCompleted
+	7,  // 8: forge.runtime.v1.RunEvent.settled:type_name -> forge.runtime.v1.RunSettled
+	8,  // 9: forge.runtime.v1.RunEvent.settlement_contradicted:type_name -> forge.runtime.v1.SettlementContradicted
+	12, // 10: forge.runtime.v1.RunStateChanged.from_state:type_name -> forge.runtime.v1.RunState
+	12, // 11: forge.runtime.v1.RunStateChanged.to_state:type_name -> forge.runtime.v1.RunState
+	13, // 12: forge.runtime.v1.RunStateChanged.result:type_name -> forge.runtime.v1.RunResult
+	0,  // 13: forge.runtime.v1.OutputRecorded.stream:type_name -> forge.runtime.v1.OutputRecorded.Stream
+	14, // 14: forge.runtime.v1.OutputRecorded.artifact:type_name -> forge.runtime.v1.ArtifactRef
+	15, // 15: forge.runtime.v1.ProcessExited.exit:type_name -> forge.runtime.v1.ExitStatus
+	14, // 16: forge.runtime.v1.ArtifactCreated.artifact:type_name -> forge.runtime.v1.ArtifactRef
+	16, // 17: forge.runtime.v1.RunSettled.statement:type_name -> forge.runtime.v1.SettlementStatement
+	16, // 18: forge.runtime.v1.SettlementContradicted.statement:type_name -> forge.runtime.v1.SettlementStatement
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_forge_runtime_v1_events_proto_init() }
@@ -809,6 +982,8 @@ func file_forge_runtime_v1_events_proto_init() {
 		(*RunEvent_ProcessExited)(nil),
 		(*RunEvent_ArtifactCreated)(nil),
 		(*RunEvent_CleanupCompleted)(nil),
+		(*RunEvent_Settled)(nil),
+		(*RunEvent_SettlementContradicted)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -816,7 +991,7 @@ func file_forge_runtime_v1_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_forge_runtime_v1_events_proto_rawDesc), len(file_forge_runtime_v1_events_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   7,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

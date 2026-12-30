@@ -109,10 +109,10 @@ func (s *supervisor) work(closing error) error {
 		return err
 	}
 	parent := os.NewFile(0, "worker")
-	decoder := json.NewDecoder(parent)
+	from := reading(parent)
 	parent.SetReadDeadline(time.Now().Add(answerWithin))
 	var first request
-	if err := decoder.Decode(&first); err != nil {
+	if err := from.next(&first, maxOrder); err != nil {
 		return fmt.Errorf("no order came: %w", err)
 	}
 	parent.SetReadDeadline(time.Time{})
@@ -146,7 +146,7 @@ func (s *supervisor) work(closing error) error {
 	if err != nil {
 		return err
 	}
-	s.talk(parent, decoder, true)
+	s.talk(parent, from, true)
 	go s.listen(listener)
 	err = s.attempt()
 	// Whoever is connected still gets the last state. After that the closed lock says the same.
@@ -166,16 +166,16 @@ func (s *supervisor) listen(listener net.Listener) {
 		if err != nil {
 			return
 		}
-		s.talk(c, json.NewDecoder(c), false)
+		s.talk(c, reading(c), false)
 	}
 }
 
 // talk sends the state to a worker whenever it changes, and takes what it wants.
-func (s *supervisor) talk(c io.ReadWriteCloser, decoder *json.Decoder, parent bool) {
+func (s *supervisor) talk(c io.ReadWriteCloser, from *messages, parent bool) {
 	go func() {
 		for {
 			var r request
-			err := decoder.Decode(&r)
+			err := from.next(&r, maxMessage)
 			s.inputs <- input{request: r, parent: parent, ended: err != nil}
 			if err != nil {
 				return

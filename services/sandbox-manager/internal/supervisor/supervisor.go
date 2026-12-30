@@ -11,6 +11,7 @@ package supervisor
 
 import (
 	"os"
+	"regexp"
 	"sync/atomic"
 	"time"
 
@@ -50,6 +51,9 @@ const (
 	drainFor = 2 * time.Second
 	// answerWithin is how long the supervisor waits for the worker's word, and the other way round.
 	answerWithin = 15 * time.Second
+	// maxOrder is the most that an order can need, and maxMessage the most of any other message.
+	maxOrder   = 16 << 20
+	maxMessage = 64 << 10
 )
 
 // Hooks let a test decide when something happens. The programs that are delivered have none.
@@ -181,6 +185,20 @@ type Result struct {
 	// Unseen says that something may be left that nobody can see: a child that left the group on a system
 	// without adoption, or anything at all if the system did not answer.
 	Unseen bool `json:"unseen,omitempty"`
+}
+
+var signalText = regexp.MustCompile(`^SIG[A-Z0-9]{1,16}$`)
+
+// sound says whether a program can have ended like this. A result comes from a file or a socket that the
+// program can reach too, and nothing that others could not store may go further.
+func (r *Result) sound() bool {
+	switch r.Cause {
+	case domain.BySelf, domain.ByCancel, domain.ByTimeout, domain.ByKill:
+	default:
+		return false
+	}
+	ended := r.Signal == "" && r.Code >= 0 && r.Code <= 255 || r.Code == -1 && signalText.MatchString(r.Signal)
+	return ended && r.DurationMS >= 0
 }
 
 // Clock counts from some moment on. It has to count the sleep of the machine and must not follow the

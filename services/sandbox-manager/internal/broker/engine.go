@@ -155,7 +155,7 @@ func (d *driver) step() (closed bool, err error) {
 }
 
 // errWait is a run that waits for a place, or until it is known what became of another one in its
-// workspace.
+// workspace, or until a worker was asked about those that a person has settled there.
 var errWait = errors.New("not yet")
 
 // dispatch gives an accepted run to its backend (R2), or finds that this is not possible (R3).
@@ -194,6 +194,12 @@ func (d *driver) dispatch(r store.Run) error {
 		}
 		if err := ready(ctx, tx, w); err != nil {
 			return no(domain.CodeOf(err))
+		}
+		// A process of a run that was settled wrongly may still be there. The worker is asked first.
+		if free, err := d.b.reviewed(ctx, tx, conn, w.ID); err != nil {
+			return err
+		} else if !free {
+			return errWait
 		}
 		if asked, err := tx.RunsIn(ctx, w.ID, statemachine.RunLost, statemachine.RunReconciling); err != nil {
 			return err
@@ -317,7 +323,8 @@ func (d *driver) lose() error {
 func (d *driver) follow(r store.Run) error {
 	ctx, cancel := context.WithCancel(d.b.ctx)
 	defer cancel()
-	reports, err := d.conn.adapter.Events(ctx, r.ID, r.Last.ID, r.Last.Source+1)
+	attempt := r.Last.ID
+	reports, err := d.conn.adapter.Events(ctx, r.ID, attempt, r.Last.Source+1)
 	if err != nil {
 		return d.lose()
 	}
@@ -339,7 +346,9 @@ func (d *driver) follow(r store.Run) error {
 				}
 				return d.lose()
 			}
-			r, err = d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error { return apply(ctx, tx, r, e, false) })
+			r, err = d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error {
+				return apply(ctx, tx, r, attempt, e, false)
+			})
 			if err != nil {
 				if unclear(err) || domain.Is(err, domain.PreconditionFailed) {
 					return err // The database. The event is read again.
@@ -369,9 +378,14 @@ func (d *driver) pass(r store.Run) error {
 }
 
 // apply stores one report and what follows from it. Each is stored once: a repeated one is skipped,
-// and one with a gap before it is refused. InTime says whether a result can still replace an unknown
-// outcome.
-func apply(ctx context.Context, tx *store.Tx, r *store.Run, e domain.AttemptEvent, inTime bool) error {
+// and one with a gap before it is refused. A report about another attempt than the newest is skipped too:
+// only a settlement can have closed that one while its worker was asked. InTime says whether a result can
+// still replace an unknown outcome.
+func apply(ctx context.Context, tx *store.Tx, r *store.Run, attempt string, e domain.AttemptEvent, inTime bool) error {
+	if r.State == statemachine.RunClosed || r.Last.ID != attempt {
+		// Settled while the worker was being asked, and perhaps resumed since. Nothing changes that any more.
+		return nil
+	}
 	if e.Source <= r.Last.Source {
 		return nil
 	}
@@ -588,13 +602,14 @@ func (d *driver) unknown() error {
 func (d *driver) replay(conn *connection, r store.Run) (impossible bool, err error) {
 	ctx, cancel := context.WithTimeout(d.b.ctx, callTime)
 	defer cancel()
-	reports, err := conn.adapter.Events(ctx, r.ID, r.Last.ID, r.Last.Source+1)
+	attempt := r.Last.ID
+	reports, err := conn.adapter.Events(ctx, r.ID, attempt, r.Last.Source+1)
 	if err != nil {
 		return false, nil // Nothing to read. The state decides what follows.
 	}
 	for e := range reports {
 		if _, err := d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error {
-			return apply(ctx, tx, r, e, d.inTime(conn, r))
+			return apply(ctx, tx, r, attempt, e, d.inTime(conn, r))
 		}); err != nil {
 			if unclear(err) || domain.Is(err, domain.PreconditionFailed) {
 				return false, err // The database. The report is read again.
@@ -616,7 +631,7 @@ func (d *driver) stopLeft(conn *connection, r store.Run) error {
 		return nil
 	}
 	if conn != d.conn {
-		d.conn, d.sent, d.looks = conn, "", 0
+		d.conn, d.sent, d.looks, d.unheard = conn, "", 0, time.Time{} // What was wrong before says nothing now.
 	}
 	if r.CancelMode == "" || r.CancelMode == d.sent {
 		return nil
@@ -679,6 +694,9 @@ func (d *driver) hear(conn *connection, r store.Run) (now store.Run, what heard,
 	if now, err = d.look(); err != nil {
 		return r, heardPart, err
 	}
+	if now.State != statemachine.RunUnknownOutcome || now.Last.ID != r.Last.ID {
+		return now, heardAll, nil // Closed by its reports, or by a person meanwhile. Then the rest was skipped.
+	}
 	if !impossible && now.Last.Source < status.LastSource {
 		if now.Last.Source > r.Last.Source {
 			d.looks = 0 // It goes on, so the next try comes soon.
@@ -718,7 +736,8 @@ func (d *driver) cleanUp(r store.Run) error {
 		if r.State == statemachine.RunUnknownOutcome && conn.journal == r.Last.Journal {
 			var what heard
 			var err error
-			if r, what, err = d.hear(conn, r); err != nil || r.State != statemachine.RunUnknownOutcome {
+			attempt := r.Last.ID
+			if r, what, err = d.hear(conn, r); err != nil || r.State != statemachine.RunUnknownOutcome || r.Last.ID != attempt {
 				if conn.ended() {
 					return nil
 				}
@@ -809,7 +828,11 @@ func (d *driver) remove(conn *connection, r store.Run) (closed bool, err error) 
 		}
 		report = &done
 	}
+	attempt := r.Last.ID
 	_, err = d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error {
+		if r.State == statemachine.RunClosed || r.Last.ID != attempt {
+			return nil // Settled while the worker was cleaning up, and perhaps resumed since.
+		}
 		if r.State == statemachine.RunUnknownOutcome {
 			if err := tx.Move(ctx, r, "R15", store.Outcome{}); err != nil {
 				return err

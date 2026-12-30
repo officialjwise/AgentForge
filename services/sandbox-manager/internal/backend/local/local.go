@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
@@ -52,6 +53,8 @@ type Config struct {
 	Build    string
 	Grace    time.Duration
 	Executor exec.Executor
+	// Log gets the reasons that no event has. Without it they are lost.
+	Log *slog.Logger
 }
 
 // Adapter is the local backend.
@@ -126,6 +129,9 @@ func New(config Config) (*Adapter, error) {
 	}
 	if config.MaxRuns <= 0 {
 		config.MaxRuns = 4
+	}
+	if config.Log == nil {
+		config.Log = slog.New(slog.DiscardHandler)
 	}
 	if config.Grace <= 0 {
 		config.Grace = exec.DefaultGrace
@@ -382,6 +388,14 @@ func (a *Adapter) StartRun(ctx context.Context, req domain.StartRequest) (domain
 			return none, domain.Errorf(domain.OutcomeUnknown, "a process of an earlier attempt may still run")
 		}
 	}
+	// A person may have settled another run of this workspace whose process nobody follows any more. The broker
+	// cannot see it, and this worker can. Only a process that is certainly the right one counts here: a number
+	// that belongs to somebody else by now would block the workspace for good, in spite of the settlement.
+	for _, at := range a.log.Attempts(func(at attemptlog.Attempt) bool { return at.Workspace == spec.WorkspaceID && at.Run != req.Run }) {
+		if at.Phase() == domain.PhaseIndeterminate && at.Child != nil && supervisor.Look(*at.Child) == supervisor.There {
+			return none, domain.Errorf(domain.WorkspaceNotReady, "a process that nobody follows any more still runs in this workspace")
+		}
+	}
 	a.mu.Lock() // A stop that finds the attempt has to find it among the live ones too.
 	defer a.mu.Unlock()
 	status, fresh, err := a.log.Begin(req, a.config.MaxRuns)
@@ -496,6 +510,10 @@ func (a *Adapter) run(at *attempt, req domain.StartRequest, spec domain.RunSpec,
 		return // The journal failed. The worker reports itself as unavailable.
 	}
 	running, err := a.config.Executor.Start(process, o)
+	if err != nil {
+		// An event has only a code, and what the supervisor wrote goes with the cleanup.
+		a.config.Log.Warn("a program did not start", "run_id", req.Run, "attempt_id", id, "unknown", errors.Is(err, exec.ErrUnknown), "error", err)
+	}
 	if errors.Is(err, exec.ErrUnknown) {
 		a.log.Lose(id)
 		return
@@ -571,7 +589,7 @@ func (a *Adapter) takeUp(at attemptlog.Attempt) {
 		a: a, at: &attempt{}, attempt: at.ID, add: add, tenant: at.Tenant, process: ran(at), stored: map[string]bool{},
 		ready: make(chan struct{}),
 	}
-	running, living, err := supervisor.Attach(exec.Spec{Run: at.Run, Attempt: at.ID, Folder: folder}, *at.Child, o.past(at.Events), o)
+	running, living, err := supervisor.Attach(exec.Spec{Run: at.Run, Attempt: at.ID, Folder: folder, StreamLimit: streamOutput}, *at.Child, o.past(at.Events), o)
 	if errors.Is(err, exec.ErrUnknown) {
 		return
 	}

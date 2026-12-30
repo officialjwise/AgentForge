@@ -30,9 +30,10 @@ ForgeTerminal is part of `services/sandbox-manager` and no service of its own. T
 The worker does not start the program. It starts a small supervisor, which is the same binary with the argument `supervise`, in a session of its own and with an empty environment. The supervisor starts the program, keeps its time limit, its output and its result, and leaves last.
 
 - What to run reaches it through a socket pair and never through its arguments or environment, where other programs of the machine could read it.
-- The first thing it does is close every file that it was not given on purpose. Whoever started the worker can have left files open in it, and the system hands them on. The supervisor closes them and does not only keep them from the program, because it can outlive its worker and would hold somebody else's pipe open for all that time. So the program gets its input, its two outputs and no other open file. If the supervisor cannot list its open files, nothing starts. The run then ends as not started, with the general code `internal.error`, and the reason is in the errors file of the attempt until the cleanup.
+- The first thing it does is close every file that it was not given on purpose. Whoever started the worker can have left files open in it, and the system hands them on. The supervisor closes them and does not only keep them from the program, because it can outlive its worker and would hold somebody else's pipe open for all that time. So the program gets its input, its two outputs and no other open file. If the supervisor cannot list its open files, nothing starts. The run then ends as not started with a general error code, and the log of the worker has the reason and the ID of the run.
 - It holds a file lock for as long as it lives. A free lock means that it is gone, and no process number has to be guessed from.
 - It writes what happens to the file `record`, one JSON line each, and listens on a Unix socket in the private folder of the attempt. A worker that comes back connects there.
+- A program has the same user and can write in that folder too. So a worker that comes back opens only plain files there, reads neither a record nor a message beyond a fixed length, waits only for a fixed time until the start is decided, passes on no more of an output than the limit of each output, and believes no result that no program can have.
 - A worker that is stopped in the normal way still ends its runs first. The supervisor is for a worker that crashes or is killed.
 
 Every program that uses the local backend calls `supervisor.Handle()` first in `main`. The backend refuses to start without it.
@@ -72,7 +73,7 @@ A run that is lost for longer than 15 minutes, or whose worker cannot answer, go
 
 - it comes from the same backend and the same journal. The backend follows from the name in the credential of the worker, so a renewed credential with this name counts as the same;
 - the worker was back within 15 minutes after the run was last lost, and no more than 15 minutes have passed since it came back;
-- nobody has settled the run meanwhile. The way for a person to settle a run comes with the next slice.
+- nobody has settled the run meanwhile. [ADR-0059](ADR-0059-settling-a-run-with-an-unknown-outcome.md) describes how a person settles a run.
 
 A result that is too late is added as a note and changes no outcome. If the worker says only now that the program was never started, the run closes with an unknown outcome and without a note.
 
@@ -150,7 +151,7 @@ A worker sends event `n` of an attempt only if `n` is at most 128 above the last
 
 ## Follow-ups
 
-Later slices of 4B: on macOS, a search in the whole session for processes that only changed their group; a way for an authorized person to settle a run that nobody can determine; redaction; hashes of the files that a command changed; terminals; containment by cgroup on Linux. Phase 4C: isolation, a separate user and a closed network.
+Later slices of 4B: on macOS, a search in the whole session for processes that only changed their group; redaction; hashes of the files that a command changed; terminals; containment by cgroup on Linux. Phase 4C: isolation, a separate user and a closed network.
 
 A change of the time of day and a sleep of a real machine are not tested. Tests move the clock of the supervisor instead. A real test needs an administrator, and so the lab.
 

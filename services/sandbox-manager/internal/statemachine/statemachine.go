@@ -129,6 +129,7 @@ var Run = Table[RunState]{"run", []Rule[RunState]{
 	{"R20", []RunState{RunReconciling}, RunStopping},
 	{"R21", []RunState{RunReconciling}, RunReady},
 	{"R22", []RunState{RunUnknownOutcome}, RunExited},
+	{"R23", []RunState{RunUnknownOutcome}, RunClosed},
 }}
 
 // Attempt is section 2.

@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -12,13 +13,17 @@ import (
 // OpenOutput opens what is kept of an output. The program runs as the same user and may have put something
 // else there, so nothing but a plain file is opened, and nothing that would make the worker wait.
 func OpenOutput(folder, stream string) (*os.File, error) {
-	f, err := os.OpenFile(filepath.Join(folder, stream), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	return openPlain(filepath.Join(folder, stream), os.O_RDONLY)
+}
+
+func openPlain(path string, flags int) (*os.File, error) {
+	f, err := os.OpenFile(path, flags|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0o600)
 	if err != nil {
 		return nil, err
 	}
 	info, err := f.Stat()
 	if err == nil && !info.Mode().IsRegular() {
-		err = errors.New("the kept output is not a file")
+		err = fmt.Errorf("%s is not a plain file", filepath.Base(path))
 	}
 	if err != nil {
 		f.Close()
