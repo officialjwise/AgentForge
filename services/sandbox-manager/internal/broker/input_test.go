@@ -26,7 +26,7 @@ func (b *bench) inputs(run string) (n int) {
 func TestInputIsKeptWhileItIsNeeded(t *testing.T) {
 	b, _, _, w := simple(t, nil)
 	input := []byte("synthetic input\n")
-	good := b.start(command(w, "cat"), input)
+	good := b.runs(command(w, "cat"), input)
 	b.closes(good, domain.Succeeded)
 	if text, _, _, err := b.read(OutputRequest{Run: good, Stream: "stdout"}); err != nil || text != string(input) {
 		t.Errorf("%q, %v", text, err)
@@ -36,7 +36,7 @@ func TestInputIsKeptWhileItIsNeeded(t *testing.T) {
 	}
 
 	// After a failure another attempt gets the same input.
-	bad := b.start(command(w, fake.Fails), input)
+	bad := b.runs(command(w, fake.Fails), input)
 	first := b.closes(bad, domain.Failed).Last
 	if n := b.inputs(bad); n != 1 {
 		t.Fatalf("%d inputs of a run that can be resumed", n)
@@ -115,7 +115,7 @@ func TestResumeNeedsTheMarkAgain(t *testing.T) {
 	c.cut()
 	b.until("the worker is gone", func() bool { return b.b.connected(b.backendID()) == nil })
 	spec := inShell(w, "true")
-	run := b.start(spec, nil)
+	run := b.runs(spec, nil)
 	first := b.closes(run, "").Last // Nobody was there to start it.
 	hash := b.look(run).SpecHash
 	decision := b.decide(policy.ResumeRun, run, hash)

@@ -253,8 +253,8 @@ func inShell(workspace, script string) domain.RunSpec {
 	}
 }
 
-// start starts a run whose decision allows a shell, if there is one, with the input that it is given.
-func (b *bench) start(s domain.RunSpec, input []byte) string {
+// runs starts a run whose decision allows a shell, if there is one, with the input that it is given.
+func (b *bench) runs(s domain.RunSpec, input []byte) string {
 	b.Helper()
 	s.Command.Input = domain.NewInput(input)
 	q := b.request(s)

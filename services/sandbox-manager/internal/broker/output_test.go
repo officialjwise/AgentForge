@@ -114,7 +114,7 @@ func (b *bench) letGo(config local.Config, workspace string) {
 func TestLiveOutput(t *testing.T) {
 	b, a, config, connect, w := realBackend(t, nil)
 	connect(a)
-	run := b.start(inShell(w, script), nil)
+	run := b.runs(inShell(w, script), nil)
 	var text string
 	err := b.b.Output(t.Context(), b.tenant, OutputRequest{Run: run, Stream: "stdout", Follow: true}, func(p Piece) error {
 		if text == "" {
@@ -139,7 +139,7 @@ func TestLiveOutput(t *testing.T) {
 func TestOutputAcrossLostConnection(t *testing.T) {
 	b, a, config, connect, w := realBackend(t, nil)
 	c := connect(a)
-	run := b.start(inShell(w, script), nil)
+	run := b.runs(inShell(w, script), nil)
 	stop := context.Canceled
 	var before string
 	err := b.b.Output(t.Context(), b.tenant, OutputRequest{Run: run, Stream: "stdout", Follow: true}, func(p Piece) error {
@@ -215,7 +215,7 @@ func TestCutOutput(t *testing.T) {
 	connect(a)
 	spec := inShell(w, "i=0; while [ $i -lt 1000 ]; do echo 0123456789; i=$((i+1)); done")
 	spec.Limits.OutputBytes = &domain.Limit{Value: 1000}
-	run := b.start(spec, nil)
+	run := b.runs(spec, nil)
 	b.closes(run, domain.Succeeded)
 	q := OutputRequest{Run: run, Stream: "stdout", Follow: true}
 	text, missing, cut, err := b.read(q)
