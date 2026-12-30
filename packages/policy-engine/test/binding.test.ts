@@ -32,6 +32,7 @@ test("holds exactly what 5A-F06 asks for", () => {
   assert.deepEqual(JSON.parse(binding(call).text), {
     domain: "agentforge/approval-binding/v1",
     tenant_id: call.tenant.id,
+    project_id: id("prj"),
     principal_id: call.subject.principal_id,
     principal_type: "agent",
     action: "tool.invoke",
@@ -75,6 +76,7 @@ const parts = fc.record({
 const some = fc.record({
   args: parts,
   tenant: n,
+  project: n,
   principal: n,
   who: fc.constantFrom("agent" as const, "user" as const, "unknown" as const),
   branch: word,
@@ -98,6 +100,7 @@ const facts = (s: Some, turned = false): Facts => {
     tool: typed,
     arguments: mixed({ ...s.args, inner: mixed(s.args.inner) }),
     tenant: mixed({ id: tenant_id, state: "active", kind: "managed" }),
+    project_id: id("prj", s.project),
     subject: { type: s.who, principal_id: id("usr", s.principal) },
     resources: order(resources),
     environment: { class: s.place, id: id("env") },
@@ -108,7 +111,7 @@ const hash = (f: Facts) => binding(made(f)).hash;
 test("5A-N02: 10,000 calls, in any order of members, and with any one thing changed", async () => {
   // Each says how to change one thing, whatever it was before.
   const changes: ((s: Some) => Some)[] = [
-    ...(["tenant", "principal", "run", "attempt"] as const).map((k) => (s: Some) => ({
+    ...(["tenant", "project", "principal", "run", "attempt"] as const).map((k) => (s: Some) => ({
       ...s,
       [k]: s[k] + 1,
     })),
@@ -159,6 +162,8 @@ test("another tool, another version of it or another action is another fingerpri
     hash(create()),
     hash(create({ request_hash: "sha256:" + "1".repeat(64) })),
     hash(create({ run: null })),
+    hash(create({ project_id: id("prj", 2) })),
+    hash(invoke({ project_id: null })),
     hash(create({ environment: "unknown" })),
     hash(create({ environment: environment("test") })),
     hash(create({ environment: { class: "test", id: id("env", 2) } })),

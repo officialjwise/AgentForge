@@ -81,3 +81,102 @@ export interface Decision {
     readonly hash: string;
   })[];
 }
+
+// What programs, persons and the policy service say to each other (exchange-v1.md).
+export type RuntimeAction = Exclude<Action, "tool.invoke">;
+// One step of the runtime, as the question names it and the permission repeats it.
+export interface Step {
+  readonly action: RuntimeAction;
+  readonly tenant_id: string;
+  readonly project_id: string | null;
+  readonly principal_id: string;
+  readonly resource: { readonly type: "workspace" | "project" | "backend"; readonly id: string };
+  readonly request_hash: string;
+  readonly starts?: Way;
+  readonly run_id?: string;
+  readonly attempt_id?: string;
+  readonly previous_attempt_id?: string;
+}
+export interface Question extends Step {
+  readonly schema_version: "1.0";
+  readonly question_id: string;
+  readonly ask: "may_this_be" | "now";
+  readonly asked_id?: string;
+  readonly content?: object;
+}
+export interface Permission extends Step {
+  readonly schema_version: "1.0";
+  readonly permission_id: string;
+  readonly question_id: string;
+  readonly program_id: string;
+  readonly decision_id: string;
+  readonly approval_id: string | null;
+  // Who asked for this very step, and not what kind of ID the principal has.
+  readonly principal_type: Subject;
+  readonly mode: Mode;
+  readonly call_hash: string;
+  readonly obligations: Pick<
+    Obligations,
+    "egress_policy" | "max_output_bytes" | "redact_output" | "dry_run_only"
+  >;
+  readonly given_at: string;
+  readonly expires_at: string;
+  readonly seconds_left: number;
+}
+type Said<Outcome extends string, More> = {
+  readonly schema_version: "1.0";
+  readonly question_id: string;
+  readonly outcome: Outcome;
+} & More;
+interface Decided {
+  readonly decision_id: string;
+  readonly reasons: readonly Reason[];
+}
+export type Answer =
+  | Said<"allowed" | "denied", Decided>
+  | Said<
+      "needs_approval",
+      Decided & {
+        readonly approval: {
+          readonly approval_id: string;
+          readonly state: "open" | "agreed";
+          readonly expires_at: string;
+        } | null;
+      }
+    >
+  | Said<"refused", { readonly code: string }>
+  | Said<"permission", { readonly permission: Permission }>;
+export interface Asked {
+  readonly schema_version: "1.0";
+  readonly asked_id: string;
+  readonly tenant_id: string;
+  readonly principal_id: string;
+  readonly session_ref: string;
+  readonly mfa_fresh: boolean;
+  readonly asked_at: string;
+  readonly expires_at: string;
+  readonly asked_hash: string;
+}
+export interface ApprovalRequest {
+  readonly domain: "agentforge/approval-request/v1";
+  readonly approval_id: string;
+  readonly decision_id: string;
+  readonly tenant_id: string;
+  readonly project_id: string | null;
+  readonly call_hash: string;
+  readonly shown_hash: string;
+  readonly asked_by: readonly string[];
+  readonly approver_role: readonly ApproverRole[];
+  readonly approver_count: number;
+  readonly separation_of_duties: true;
+  readonly require_mfa_fresh: boolean;
+  readonly opened_at: string;
+  readonly expires_at: string;
+  readonly nonce: string;
+}
+export interface Shown {
+  readonly call: object;
+  readonly content: object | null;
+  readonly reasons: readonly { readonly code: string; readonly reason: string }[];
+  readonly notes: readonly ("input_not_shown" | "program_not_recognized")[];
+}

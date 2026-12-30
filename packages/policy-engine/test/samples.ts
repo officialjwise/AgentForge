@@ -100,6 +100,7 @@ export const repository = (
 
 const common = {
   tenant: { id: tnt, state: "active", kind: "managed" },
+  project_id: id("prj"),
   subject: { type: "agent", principal_id: id("usr") },
   mode: "agent",
   resources: [thing("workspace")],
@@ -154,6 +155,7 @@ export const steps = {
     request_hash,
     ...common,
     ...person,
+    project_id: null,
     run: null,
     resources: [thing("backend")],
     ...change,

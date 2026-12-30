@@ -185,6 +185,26 @@ test("each step of the runtime says what it is about", () => {
     [steps["run.settle"]({ run: null }), "run_missing at /run"],
     [steps["workspace.create"]({ run: create().run }), "run_not_possible at /run"],
     [steps["folder.open"]({ run: create().run }), "run_not_possible at /run"],
+    // The project decides who may agree, so none of them is left out in silence.
+    [create({ project_id: null }), "project_missing at /project_id"],
+    [steps["run.settle"]({ project_id: null }), "project_missing at /project_id"],
+    [steps["folder.open"]({ project_id: id("prj") }), "project_not_possible at /project_id"],
+    [steps["workspace.create"]({ project_id: id("prj", 2) }), "project_contradicts at /project_id"],
+    [invoke({ project_id: null }), "nothing"],
+    // The new attempt can come later, and nothing else can.
+    [steps["run.resume"]({ run: { run_id: id("run"), attempt_id: null } }), "nothing"],
+    [
+      create({ run: { run_id: id("run"), attempt_id: null } }),
+      "attempt_missing at /run/attempt_id",
+    ],
+    [
+      invoke({ run: { run_id: id("run"), attempt_id: null } }),
+      "attempt_missing at /run/attempt_id",
+    ],
+    [
+      steps["run.settle"]({ run: { run_id: id("run"), attempt_id: null } }),
+      "attempt_missing at /run/attempt_id",
+    ],
     // It cannot follow itself.
     [
       steps["run.resume"]({ previous_attempt_id: id("att", 2) }),
@@ -200,7 +220,7 @@ test("each step of the runtime says what it is about", () => {
       steps["workspace.create"]({ resources: [thing("workspace")] }),
       "resource_missing at /resources",
     ],
-    [steps["folder.open"]({ resources: [thing("project")] }), "resource_missing at /resources"],
+    [steps["folder.open"]({ resources: [thing("workspace")] }), "resource_missing at /resources"],
     [create({ previous_attempt_id: id("att") }), "unknown_member at /previous_attempt_id"],
     [steps["run.settle"]({ starts: "program" }), "unknown_member at /starts"],
     [invoke({ starts: "program" }), "unknown_member at /starts"],
@@ -218,6 +238,8 @@ test("each step of the runtime says what it is about", () => {
 });
 test("nobody gets a permission for a run that has no name yet", () => {
   assert.equal(isComplete(made(create({ run: null }))), false);
+  const early = steps["run.resume"]({ run: { run_id: id("run"), attempt_id: null } });
+  assert.equal(isComplete(made(early)), false);
   for (const step of Object.values(steps)) assert.equal(isComplete(made(step())), true);
   assert.equal(isComplete(made(invoke({ run: null }))), true);
 });

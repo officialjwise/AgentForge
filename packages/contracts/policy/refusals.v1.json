@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0",
+  "description": "Draft. Why a question got no decision or no permission. again: what helps. later: the same step can be asked about again after a while, with a new question. person: a person has to ask for the step again, which is a new record, and for a run a new run. never: nothing, as long as the question stays the same. A reader treats a code that it does not know like never.",
+  "refusals": {
+    "question_invalid": {
+      "means": "The question does not keep to its contract, or the parts of the call do not fit together.",
+      "again": "never"
+    },
+    "content_differs": {
+      "means": "The content and its hash do not belong together.",
+      "again": "never"
+    },
+    "secret_in_content": {
+      "means": "The content has something in it that looks like a secret. Nobody is asked to agree to it, and it is not stored.",
+      "again": "never"
+    },
+    "not_found": {
+      "means": "Something that the question names does not exist, belongs to another organization, or is nothing that this program can ask about. The answer does not say which.",
+      "again": "never"
+    },
+    "question_reused": {
+      "means": "The same question ID came with something else, from another program, or after its time.",
+      "again": "never"
+    },
+    "asked_differs": {
+      "means": "The person asked for something else.",
+      "again": "person"
+    },
+    "asked_used": {
+      "means": "The record that the person asked is used up, or belongs to another run already.",
+      "again": "person"
+    },
+    "asked_ended": {
+      "means": "It is too long ago that the person asked.",
+      "again": "person"
+    },
+    "mfa_not_fresh": {
+      "means": "The person has not just used their second factor.",
+      "again": "person"
+    },
+    "approval_missing": {
+      "means": "Somebody has to agree, and nobody was asked. Ask \"may this be?\" first.",
+      "again": "later"
+    },
+    "approval_open": {
+      "means": "Not enough people have agreed yet.",
+      "again": "later"
+    },
+    "approval_refused": {
+      "means": "Somebody said no.",
+      "again": "person"
+    },
+    "approval_withdrawn": {
+      "means": "The request was taken back, or its run was cancelled.",
+      "again": "person"
+    },
+    "approval_ended": {
+      "means": "The request is over.",
+      "again": "person"
+    },
+    "approval_used": {
+      "means": "The agreement is used up.",
+      "again": "person"
+    },
+    "approval_outdated": {
+      "means": "The call, the rules or somebody's rights have changed since the agreement, and it does not cover this step any more.",
+      "again": "person"
+    },
+    "evidence_unavailable": {
+      "means": "The step puts much at stake, and its records cannot be written as evidence now.",
+      "again": "later"
+    },
+    "too_many_questions": {
+      "means": "The organization, the person or everybody together has used up their share of the time for decisions.",
+      "again": "later"
+    }
+  }
+}

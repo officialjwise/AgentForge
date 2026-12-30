@@ -1,5 +1,11 @@
 // The schemas with which the engine checks what it is given.
 import { Ajv2020, type AnySchema, type ErrorObject } from "ajv/dist/2020.js";
+import answer from "@agentforge/contracts/policy/answer.v1.schema.json" with { type: "json" };
+import approval from "@agentforge/contracts/policy/approval-request.v1.schema.json" with { type: "json" };
+import bundle from "@agentforge/contracts/policy/bundle.v1.schema.json" with { type: "json" };
+import common from "@agentforge/contracts/policy/common.v1.schema.json" with { type: "json" };
+import decision from "@agentforge/contracts/policy/decision.v1.schema.json" with { type: "json" };
+import permission from "@agentforge/contracts/policy/permission.v1.schema.json" with { type: "json" };
 import { canonical, frozen, Refused, step, type Limits } from "./canonical.ts";
 const codes: Readonly<Record<string, string>> = {
   additionalProperties: "unknown_member",
@@ -21,6 +27,8 @@ export function refusal(errors: readonly ErrorObject[] | null | undefined, from:
   );
 }
 const ajv = new Ajv2020({ strictTypes: false, logger: false });
+// They refer to each other.
+ajv.addSchema([common, bundle, decision, permission, answer, approval] as AnySchema[]);
 // Gives back a copy that nobody can change, or says what is wrong.
 export function reader<T>(schema: object, from = "") {
   const valid = ajv.compile(schema as AnySchema);

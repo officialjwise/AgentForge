@@ -49,6 +49,8 @@ export interface Facts {
     readonly state: "active" | "suspended" | "pending_deletion";
     readonly kind: "managed" | "personal";
   };
+  // It decides who may agree. null: it belongs to no project, or a tool is about something else.
+  readonly project_id: string | null;
   // Who asked for exactly this step. An agent acts for the person who started its run, and it is an agent
   // all the same. unknown: nobody has a record of it. Then nothing is opened.
   readonly subject: { readonly type: Subject | "unknown"; readonly principal_id: string };
@@ -56,7 +58,8 @@ export interface Facts {
   readonly resources: readonly Resource[];
   readonly environment:
     { readonly class: EnvironmentClass; readonly id: string } | "none" | "unknown";
-  readonly run: { readonly run_id: string; readonly attempt_id: string } | null;
+  // The attempt is null only when a run is resumed and the new one does not exist yet.
+  readonly run: { readonly run_id: string; readonly attempt_id: string | null } | null;
   readonly budget: "within" | "exhausted" | "not_tracked" | "unknown";
 }
 type OfTheKind = "tool" | "arguments" | "request_hash" | "starts" | "previous_attempt_id";
@@ -102,6 +105,7 @@ const read = reader<Omit<Facts, "tool" | "arguments">>(
         state: { enum: ["active", "suspended", "pending_deletion"] },
         kind: { enum: ["managed", "personal"] },
       }),
+      project_id: { anyOf: [id("prj"), { type: "null" }] },
       subject: {
         anyOf: [
           only({ type: { enum: ["user", "agent"] }, principal_id: id("usr") }),
@@ -134,7 +138,12 @@ const read = reader<Omit<Facts, "tool" | "arguments">>(
           { enum: ["none", "unknown"] },
         ],
       },
-      run: { anyOf: [only({ run_id: id("run"), attempt_id: id("att") }), { type: "null" }] },
+      run: {
+        anyOf: [
+          only({ run_id: id("run"), attempt_id: { anyOf: [id("att"), { type: "null" }] } }),
+          { type: "null" },
+        ],
+      },
       budget: { enum: ["within", "exhausted", "not_tracked", "unknown"] },
     },
     ["request_hash", "starts", "previous_attempt_id"],
@@ -188,8 +197,18 @@ function make(facts: Facts): readonly [Call, Names] {
   own("request_hash", request_hash, about.runtime !== null);
   own("starts", starts, about.starts === true);
   own("previous_attempt_id", previous_attempt_id, about.previous_attempt);
-  if (about.run === "always" && !common.run) throw new Refused("run_missing", "/run");
+  if (about.project === "always" && !common.project_id)
+    throw new Refused("project_missing", "/project_id");
+  if (about.project === "never" && common.project_id)
+    throw new Refused("project_not_possible", "/project_id");
+  // A project that something is about is the one to which it belongs.
+  if (sorted.some((r) => r.type === "project" && r.id !== common.project_id))
+    throw new Refused("project_contradicts", "/project_id");
+  if ((about.run === "always" || about.run === "attempt_for_permission") && !common.run)
+    throw new Refused("run_missing", "/run");
   if (about.run === "never" && common.run) throw new Refused("run_not_possible", "/run");
+  if (common.run?.attempt_id === null && about.run !== "attempt_for_permission")
+    throw new Refused("attempt_missing", "/run/attempt_id");
   if (about.risk) {
     own("tool", tool, false);
     own("arguments", given, false);
@@ -255,5 +274,5 @@ export const namesOf = (call: Call) => calls.get(call)!;
 // Whether somebody may get a permission for it. A run is asked about before it exists, and a permission that
 // names no run would fit every one.
 export const isComplete = (call: Call) =>
-  actions[call.action].run !== "for_permission" || !!call.run;
+  !actions[call.action].run.endsWith("for_permission") || !!call.run?.attempt_id;
 export const isRefusal = (x: unknown): x is Refusal => isIn(refusals, x);

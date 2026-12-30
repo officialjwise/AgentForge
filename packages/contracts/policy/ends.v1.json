@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "description": "Draft. How long things are good, in seconds. An end is fixed when it is written, and nothing moves it later: no waiting, no agreement, no restart and no second question. A step that is not begun before the earliest of its ends is not begun at all. asked: the record that a person asked. permission: the permission for one step. same_question: how long the same question gets the same answer again. most_waiting: the longest that anybody can set for a run that waits for a free place. It makes nothing last longer, so today a run waits less than the record is good. most_approval: the longest that a rule can say for an agreement.",
+  "seconds": {
+    "asked": 300,
+    "permission": 60,
+    "same_question": 60,
+    "most_waiting": 600,
+    "most_approval": 86400
+  }
+}

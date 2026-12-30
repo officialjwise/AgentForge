@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:policy:answer:v1",
+  "title": "Answer to the question of a program, version 1",
+  "description": "Draft. Only the outcome \"permission\" lets a program act. A reader that meets another outcome, also one that it does not know, does not act.",
+  "type": "object",
+  "required": ["schema_version", "question_id", "outcome"],
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "question_id", "outcome", "decision_id", "reasons"],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "question_id": {
+          "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/question_id"
+        },
+        "outcome": {
+          "const": "allowed"
+        },
+        "decision_id": {
+          "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/decision_id"
+        },
+        "reasons": {
+          "$ref": "urn:agentforge:contracts:policy:decision:v1#/properties/reasons"
+        }
+      },
+      "description": "It may be, as far as anybody can say now. This is no permission: nothing was used up, and everything is judged again right before the step."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "question_id",
+        "outcome",
+        "decision_id",
+        "reasons",
+        "approval"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "question_id": {
+          "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/question_id"
+        },
+        "outcome": {
+          "const": "needs_approval"
+        },
+        "decision_id": {
+          "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/decision_id"
+        },
+        "reasons": {
+          "$ref": "urn:agentforge:contracts:policy:decision:v1#/properties/reasons"
+        },
+        "approval": {
+          "description": "null: the run has no ID yet, and nobody can agree to a run without a name. Whoever asks stores it first and asks again.",
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["approval_id", "state", "expires_at"],
+              "properties": {
+                "approval_id": {
+                  "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/approval_id"
+                },
+                "state": {
+                  "description": "open: not enough have agreed. agreed: the program can ask \"now\".",
+                  "enum": ["open", "agreed"]
+                },
+                "expires_at": {
+                  "description": "The end of the request, for agreeing and for using it. It is fixed when the request is opened and never moved.",
+                  "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/time"
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "description": "Somebody else has to agree first."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "question_id", "outcome", "decision_id", "reasons"],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "question_id": {
+          "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/question_id"
+        },
+        "outcome": {
+          "const": "denied"
+        },
+        "decision_id": {
+          "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/decision_id"
+        },
+        "reasons": {
+          "$ref": "urn:agentforge:contracts:policy:decision:v1#/properties/reasons"
+        }
+      },
+      "description": "The rules do not allow it. Asking again changes nothing as long as nothing else changes."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "question_id", "outcome", "code"],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "question_id": {
+          "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/question_id"
+        },
+        "outcome": {
+          "const": "refused"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        }
+      },
+      "description": "There is no decision, or no permission although the rules would allow it. refusals.v1.json says what each code means."
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "question_id", "outcome", "permission"],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "question_id": {
+          "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/question_id"
+        },
+        "outcome": {
+          "const": "permission"
+        },
+        "permission": {
+          "$ref": "urn:agentforge:contracts:policy:permission:v1"
+        }
+      },
+      "description": "The program can act."
+    }
+  ]
+}
