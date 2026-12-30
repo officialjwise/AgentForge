@@ -9,6 +9,7 @@ import (
 	osexec "os/exec"
 	"os/signal"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strconv"
@@ -268,7 +269,7 @@ func (s *started) end() Result {
 	<-s.exited
 	f, err := ReadRecord(s.dir, testRun, testAttempt)
 	must(s.t, err)
-	if f.Result == nil || *f.Result != *st.Result || !f.ResultOf.Same(s.child) {
+	if f.Result == nil || !reflect.DeepEqual(f.Result, st.Result) || !f.ResultOf.Same(s.child) {
 		s.t.Errorf("on disk: %+v, sent: %+v", f, st)
 	}
 	lock, err := takeLock(s.dir)

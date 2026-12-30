@@ -556,8 +556,11 @@ type CreateRunRequest struct {
 	Spec           *RunSpec `protobuf:"bytes,2,opt,name=spec,proto3" json:"spec,omitempty"`
 	// Verified by the DecisionVerifier; the decision binds spec_hash. Missing or unverifiable:
 	// policy.decision_required (4A-F05). One decision starts one attempt.
-	DecisionRef   string        `protobuf:"bytes,3,opt,name=decision_ref,json=decisionRef,proto3" json:"decision_ref,omitempty"`
-	TraceContext  *TraceContext `protobuf:"bytes,4,opt,name=trace_context,json=traceContext,proto3" json:"trace_context,omitempty"`
+	DecisionRef  string        `protobuf:"bytes,3,opt,name=decision_ref,json=decisionRef,proto3" json:"decision_ref,omitempty"`
+	TraceContext *TraceContext `protobuf:"bytes,4,opt,name=trace_context,json=traceContext,proto3" json:"trace_context,omitempty"`
+	// The bytes that spec.command.input names. They are stored apart from the run, only for as long as it can
+	// still get another attempt, and are never given back.
+	Input         []byte `protobuf:"bytes,5,opt,name=input,proto3" json:"input,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -616,6 +619,13 @@ func (x *CreateRunRequest) GetDecisionRef() string {
 func (x *CreateRunRequest) GetTraceContext() *TraceContext {
 	if x != nil {
 		return x.TraceContext
+	}
+	return nil
+}
+
+func (x *CreateRunRequest) GetInput() []byte {
+	if x != nil {
+		return x.Input
 	}
 	return nil
 }
@@ -1238,12 +1248,13 @@ const file_forge_runtime_v1_broker_proto_rawDesc = "" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"T\n" +
 	"\x17ReleaseWorkspaceRequest\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xd2\x01\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xe8\x01\n" +
 	"\x10CreateRunRequest\x12'\n" +
 	"\x0fidempotency_key\x18\x01 \x01(\tR\x0eidempotencyKey\x12-\n" +
 	"\x04spec\x18\x02 \x01(\v2\x19.forge.runtime.v1.RunSpecR\x04spec\x12!\n" +
 	"\fdecision_ref\x18\x03 \x01(\tR\vdecisionRef\x12C\n" +
-	"\rtrace_context\x18\x04 \x01(\v2\x1e.forge.runtime.v1.TraceContextR\ftraceContext\"&\n" +
+	"\rtrace_context\x18\x04 \x01(\v2\x1e.forge.runtime.v1.TraceContextR\ftraceContext\x12\x14\n" +
+	"\x05input\x18\x05 \x01(\fR\x05input\"&\n" +
 	"\rGetRunRequest\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\"[\n" +
 	"\x10CancelRunRequest\x12\x15\n" +
