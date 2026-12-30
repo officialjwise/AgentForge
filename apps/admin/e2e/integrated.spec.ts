@@ -74,9 +74,12 @@ async function holdsNothingOfThePreview(page: Page) {
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 
-const LIVE_PANELS = PANELS.filter((p) => p.id !== "walkthroughs");
+/** Pages without their data. A connected page has its own tests. */
+const EMPTY_PANELS = PANELS.filter(
+  (p) => p.id !== "walkthroughs" && p.serviceState !== "connected",
+);
 
-for (const panel of LIVE_PANELS) {
+for (const panel of EMPTY_PANELS) {
   test(`${panel.href} says that its data is not there, and shows none`, async ({ page }) => {
     const w = watch(page);
     await answerStaffSession(page, ALL_STAFF_ROLES);
