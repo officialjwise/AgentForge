@@ -64,3 +64,7 @@ What this shows: the generators build and behave on the lab guest without a sens
 ## 5. Baseline, part 1: pre-registration, 2026-12-30
 
 [baseline-preregistration.md](baseline-preregistration.md) fixes, before any of its runs, what the baseline on the ARM64 lab guest measures (I1, I1 without an event file and I2 at six rates, a narrowing, five runs at the highest loss-free rate, bursts), when a run counts, what each point may say, and the predictions of the test for the pilot's marked groups. **Not run.**
+
+## 6. The load of 8 December again (1D-P.1): pre-registration, 2026-12-30
+
+[h0-repeat-preregistration.md](h0-repeat-preregistration.md) fixes, before any build or run, how the load of the run of 8 December 2026 is repeated (1D-P.1): the code of that day against the Phase 1D merge in 18 paired runs, when a run counts, the rules of the answer, and why the old figure is not compared. **Not run.**
