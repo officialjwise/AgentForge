@@ -2,7 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Proposed (direction approved by the owner on 2026-12-08, DEC-PAM-31; acceptance of this record is the owner's) |
+| Status | Accepted (2026-12-29) for development only. The part about prompts, models and agents is accepted as a design: it is not built yet, and it is tested in Phases 6 and 7 |
+| Approval basis | The owner's written decision, 2026-12-29 (DEC-1D-308, recorded in coordination records not yet published), after the review of the [Phase 3 gate report](../planning/handoffs/2026-12-29-phase-3-gate.md#132-the-adrs-of-section-9). It covers this record as it was on that day, and closes no open owner decision. The owner had approved the direction on 2026-12-08 (DEC-PAM-31). What to build of the proposal workflow stays open (OD-33). |
 | Implementation | 2026-12-23: Phase 3C builds decision 4, typed settings and feature flags with numbered revisions ([ADR-0047](ADR-0047-administration-entry-point.md), decision 17). Nothing exists yet for prompts, models, routing or agents |
 | Date | 2026-12-08 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the platform administration and managed execution planning session |

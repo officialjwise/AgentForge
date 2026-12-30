@@ -34,6 +34,39 @@ releasable artifacts exist; until then entries are grouped by phase.
 - Moving quickly from one of these menus to the other no longer closes the second one.
 - The menu test waits until the page's scripts run before its first click.
 
+### Clearer words for an approval, and a test for the planned company sign-in
+
+- The administration API describes approving a request more exactly. The decision and the change are made
+  together. Work at the identity provider follows in the background, and the request becomes `executed` when
+  that is done. The behaviour is the same as before.
+- A new test shows that the application can read a planned company sign-in and can never write one. No
+  company can sign in through its own provider yet.
+
+### A shorter README, and one source for the status of each phase
+
+- The README is about a third of its former length: what AgentForge is, what works today and what does not yet,
+  screenshots with made-up data, the roadmap, the architecture, how to run it, security, and the licence.
+  The longer descriptions moved to `docs/product/overview.md` and `docs/architecture/stack-and-layout.md`.
+- `docs/planning/phase-status.json` holds the status of each phase. `node scripts/phase-status.mjs --write`
+  writes the README's roadmap and the meaning of each status from it, and CI fails when the README, `ROADMAP.md`, `prompts/PHASE-INDEX.md` or
+  the acceptance table of `current.md` disagree with it.
+- Corrected: Phase 1D-P has started, the repository is public as a recorded exception, and Phase 5A.1, Forge Web and
+  the staff console have their present status.
+
+### The Phase 3 exit gate, a new run (2026-12-29)
+
+- Every tested item passed on `b5db479d`: all backend suites, a first start in a fresh clone with a vault that stays
+  beside the local API, the API with the real process of the evidence vault, and the speed measurements.
+  All of it with made-up data on one computer. The run before it, on `d0333daa`, had not passed: a client lost
+  the answer to a body that was too large (DC-API-001). After the correction everything was run again.
+- [The report](docs/planning/handoffs/2026-12-29-phase-3-gate.md) names each item with its test, and what was
+  not run.
+- The owner accepted the report, and the gate is closed since 29 December 2026, for development with made-up data
+  only. Phase 4B may begin. The owner acknowledged the residual risks for the same use, and decides again
+  before staging, production or real customers. What is due before staging stays due.
+- The owner also accepted 11 ADRs for development only: 0018, 0035, 0042 to 0048, 0052 and 0057. Some
+  come back to the owner later, as their status says.
+
 ### The answer to a body that is too large arrives
 
 - Both APIs refuse a body above 1 MiB with 413 and end the connection. A client that was still sending
@@ -54,9 +87,9 @@ releasable artifacts exist; until then entries are grouped by phase.
 - **`scope_confirmed` of the customer API means more in a personal workspace.** Its form is the same. It is
   `true` only when the vault has confirmed the sources as well, so a client that shows "not confirmed yet"
   for `false` needs no change.
-- A case that is opened before its organization was added to the vault waits, and the relay asks again once a
-  day and when it starts. It logs `evidence.organization_not_enrolled`. Before, the relay took this for a
-  disagreement, and a person had to let the case go on (DC-EVD-044).
+- A case that is opened before its organization was added to the vault waits. The relay asks again once a day,
+  when it starts and after each change of the scope of the case. It logs `evidence.organization_not_enrolled`.
+  Before, the relay took this for a disagreement, and a person had to let the case go on (DC-EVD-044).
 
 ### The vault confirms the sources of a case (evidence access 1.1)
 

@@ -289,6 +289,7 @@ Before the session ends, and in the same PR as the work wherever possible:
 | File | Update |
 |---|---|
 | [docs/planning/current.md](../docs/planning/current.md) | Current phase and slice, status (Planned, In progress, Implemented, Verified, Blocked), what is next, active blockers, link to the new handoff |
+| [docs/planning/phase-status.json](../docs/planning/phase-status.json) | **The one source for the status of each phase.** Change it first, then run `node scripts/phase-status.mjs --write`, which writes the roadmap table of the README and names every record that disagrees. CI runs the same check. "Accepted for development" only after Daniel accepted it |
 | [docs/planning/implementation-status.md](../docs/planning/implementation-status.md) | Status of each module or capability touched, with evidence links |
 | [docs/planning/decisions.md](../docs/planning/decisions.md) | Decisions made, discrepancies reconciled, open owner decisions |
 | [docs/planning/roadmap.md](../docs/planning/roadmap.md) | Only if sequencing or dependencies changed (with the ADR or decision reference) |
@@ -297,7 +298,7 @@ Before the session ends, and in the same PR as the work wherever possible:
 | [CHANGELOG.md](../CHANGELOG.md) | User-visible and engineering changes under the unreleased section |
 | ADRs, SRS, contracts, threat model | Whatever the slice changed, in the same PR |
 
-Status vocabulary is exactly: **Planned**, **In progress**, **Implemented**, **Verified**, **Blocked**. "Verified" requires real evidence for the acceptance criteria; "Implemented" means code merged but not yet fully verified.
+Status vocabulary is exactly: **Planned**, **In progress**, **Implemented**, **Verified**, **Blocked**. "Verified" requires real evidence for the acceptance criteria; "Implemented" means code merged but not yet fully verified. The status file and the README use plainer words for readers: Planned, In progress, Built (Implemented, not accepted) and Accepted for development.
 
 ### 9.2 Write the handoff file
 

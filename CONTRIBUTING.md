@@ -93,6 +93,22 @@ docs(operations): record lab cleanup checklist
 - From Phase 0B onward, native, Python, Go and contract checks are added to CI as each language appears (build, format, lint, type checks, tests, sanitizers, contract drift, secret scanning, dependency and SBOM scanning, license inventory).
 - Never weaken, skip or disable a check to make CI pass. If a check cannot run (missing tool, missing credential, no Linux capability), record it as BLOCKED with the reason and the reproducible command.
 
+### Quality gates
+
+**Definition of done** (from the constitution): acceptance criteria linked to requirements, a reviewable diff, tests run with real output, docs, contracts and ADRs updated, security and evidence implications assessed, backward compatibility and migrations checked, operations and rollback documented, and no unresolved critical findings except an explicitly approved risk acceptance. A feature is not complete because a UI exists.
+
+| Gate type | Expectation |
+|---|---|
+| Per-language checks | Build, formatting, lint, type checks and tests for each language present |
+| Contracts | Contract drift detection and cross-language compatibility tests |
+| Supply chain | Secret scanning, dependency and SBOM scanning, license inventory |
+| Native | Warnings as configured, sanitizers (ASan, UBSan, TSan) in separate jobs, fuzzing, real Linux integration only in the authorized lab |
+| Web | Lint, typecheck, unit tests, production build, Playwright navigation, accessibility (target WCAG 2.2 AA) and screenshots at about 1440, 1024, 768 and 390 px |
+| CI hygiene | Least-privilege workflow tokens, pinned trusted actions, safe handling of untrusted PR input |
+| Evidence | Exact commands, exit codes, sanitized output and artifact paths recorded for every claim |
+
+Validation results use exactly these labels: **PASS**, **FAIL**, **BLOCKED**, **NOT RUN**, **NOT APPLICABLE**. Mocked, compile-only and live lab results are always reported separately. No test count, benchmark, CI result, merge or deployment is ever reported without evidence.
+
 ## 7. Delivery and merge policy
 
 This is the standing repository delivery and merge policy from [CLAUDE.md](CLAUDE.md) (revision 2.0) and the master initialization prompt.

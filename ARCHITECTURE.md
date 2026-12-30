@@ -1,8 +1,8 @@
 # AgentForge architecture
 
-**Status:** Target architecture approved in [CLAUDE.md](CLAUDE.md) Revision 2.0. Only the public website (`apps/website`) and design tokens (`packages/ui`) are being implemented (Phase 0A, In progress). Every other component on this page is **Planned**.
+**Status:** Target architecture approved in [CLAUDE.md](CLAUDE.md) Revision 2.0. This page describes the target. Which parts exist is in the [implementation status](docs/planning/implementation-status.md), and the status of each phase in the [roadmap table](README.md#roadmap).
 **Owner:** J-Wise Tech Solutions (product owner: Daniel Amoako Kodua)
-**Last updated:** 2026-12-08 (planning amendment of 2026-12-08 (DEC-PAM-01 to DEC-PAM-36): platform administration and managed cloud execution added as Planned design; the status line above predates Phases 0B to 1C, see [docs/planning/implementation-status.md](docs/planning/implementation-status.md) for current status)
+**Last updated:** 2026-12-08 (planning amendment of 2026-12-08 (DEC-PAM-01 to DEC-PAM-36): platform administration and managed cloud execution added as Planned design); 2026-12-29 (status line)
 
 This is the top-level entry point to the AgentForge architecture. It summarizes the planes, trust domains, module boundaries, dependency rules, communication patterns, data ownership and tenancy model, and links to the detailed documents. When this page and [CLAUDE.md](CLAUDE.md) disagree, CLAUDE.md wins until the difference is resolved through an ADR.
 
@@ -41,7 +41,7 @@ The planning amendment of 2026-12-08 adds no fifth domain. The administration pl
 
 ## 4. Logical architecture
 
-The constitution's logical diagram is reproduced in [README.md](README.md#-architecture). The view below groups the same components by plane.
+The constitution's logical diagram is reproduced in [README.md](README.md#architecture). The view below groups the same components by plane.
 
 ```mermaid
 flowchart TB
