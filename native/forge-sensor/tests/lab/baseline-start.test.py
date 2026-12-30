@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -203,6 +204,12 @@ class Trials(Bench):
             inside = [line for line in lines if window["cpu_start"]["utc"] < line["utc"] < window["cpu_end"]["utc"]]
             self.assertTrue(inside, row["number"])
             self.assertIsNotNone(inside[0]["cpu_others_percent"])
+        # The lab keeps these event files; the Mac gets only the compressed ones, and its copy is checked.
+        with_file = [row for row in self.rows() if row["configuration"] != "I1-null"]
+        self.assertTrue(with_file)
+        for row in with_file:
+            self.assertEqual((self.event_files(row), self.event_files(row, "mac")), (driver.KEPT, driver.KEPT[1:]))
+        self.assertTrue(self.read("transfer.json")["mac"]["verified"])
 
     def patched(self, old, new):
         test = self
@@ -273,14 +280,32 @@ class Cuts(Bench):
         (self.mac / "clock-faults").write_text("1-judge")
         self.assertEqual(self.go("trial"), 1)
         self.assertEqual([row["reasons"] for row in self.rows()], [["clock_guard"], [], []])
+        # A reason that only the first judgement found stays in the final record.
+        judge = self.out() / "clock" / "1-judge.json"
+        judge.write_text(judge.read_text().replace("FAIL", "PASS"))
+        series = next((self.out() / "lab").glob("*-baseline-series"))
+        subprocess.run([sys.executable, "-I", str(HERE / "baseline-final.py"), "--series", str(series), "--mac",
+                        str(self.out()), "--out", str(self.out() / "again.json")], check=True, stdout=subprocess.DEVNULL)
+        record = self.read("again.json")
+        first = record["runs"][0]
+        self.assertEqual((first["result"], first["reasons"], first["second_judgement"]["reasons"]),
+                         ("invalid", ["clock_guard"], []))
+        self.assertEqual(record["tries"]["valid"], 2)
 
     def test_finish_again(self):
         (self.mac / "copy-fault").write_text('[ "${1%baseline-series}" = "$1" ] || exit 12\n')
         self.assertEqual(self.go("trial"), 1)
         self.assertFalse((self.out() / "baseline-final.json").exists())
         (self.mac / "copy-fault").unlink()
+        # After a lost connection the lab's driver may still be writing: its summary comes 3 s late.
+        summary = self.series() / "baseline.json"
+        summary.rename(summary.with_name("late"))
+        late = threading.Timer(3, summary.with_name("late").rename, (summary,))
+        late.start()
+        self.addCleanup(late.join)
         self.assertEqual(self.go("finish", str(self.out())), 0)
         self.assertEqual(self.read("baseline-final.json")["status"], "complete")
+        self.assertTrue((self.out() / "lab" / self.series().name / "baseline.json").exists())
 
     def test_not_started(self):
         (self.mac / "names").write_text("clang\n")
