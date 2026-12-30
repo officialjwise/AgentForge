@@ -48,7 +48,9 @@ type Config struct {
 	// Roots are the directories in which workspaces may be made. There is no default.
 	Roots []string
 	// Path lists the directories in which programs are looked up.
-	Path     []string
+	Path []string
+	// Shells are the ones that the mode shell offers, by full path. By default these are sh and bash.
+	Shells   []string
 	MaxRuns  int
 	Build    string
 	Grace    time.Duration
@@ -126,6 +128,9 @@ func New(config Config) (*Adapter, error) {
 		if !filepath.IsAbs(dir) || strings.Contains(dir, ":") {
 			return nil, domain.Errorf(domain.Invalid, "every directory for programs is an absolute path")
 		}
+	}
+	if len(config.Shells) == 0 {
+		config.Shells = []string{"/bin/sh", "/bin/bash"}
 	}
 	if config.MaxRuns <= 0 {
 		config.MaxRuns = 4
@@ -366,6 +371,9 @@ func (a *Adapter) StartRun(ctx context.Context, req domain.StartRequest) (domain
 	if hash, err := spec.Hash(); err != nil || hash != req.SpecHash {
 		return none, domain.Errorf(domain.Invalid, "the run spec does not match its hash")
 	}
+	if err := errors.Join(spec.Command.CheckInput(req.Input), spec.Command.Startable()); err != nil {
+		return none, err
+	}
 	report, _ := a.Capabilities(ctx)
 	if err := report.Satisfies(spec); err != nil {
 		return none, err
@@ -458,9 +466,29 @@ func (a *Adapter) program(name string, files *workspacefs.FS, dir string) (strin
 		if info.Mode()&(os.ModeSetuid|os.ModeSetgid) != 0 {
 			return "", domain.Errorf(domain.PolicyDenied, "a program that runs with the rights of another user is not started")
 		}
+		if knownShell(info, a.config.Path) {
+			return "", domain.Errorf(domain.PolicyDenied, "a shell runs only in the mode shell, with a decision that allows it")
+		}
 		return found, nil
 	}
 	return "", missing
+}
+
+// command finds what is started, and its arguments.
+func (a *Adapter) command(c domain.Command, files *workspacefs.FS, dir string) (program string, argv []string, err error) {
+	if c.Mode != domain.ByShell {
+		program, err = a.program(c.Argv[0], files, dir)
+		return program, c.Argv, err
+	}
+	if !slices.Contains(a.config.Shells, c.Shell) {
+		return "", nil, domain.Errorf(domain.PolicyDenied, "this backend does not offer that shell")
+	}
+	info, err := os.Stat(c.Shell)
+	if err != nil || !info.Mode().IsRegular() || info.Mode()&0o111 == 0 || info.Mode()&(os.ModeSetuid|os.ModeSetgid) != 0 {
+		return "", nil, domain.Errorf(domain.NotFound, "the shell is not on this machine")
+	}
+	// The script is one argument, and "--" keeps it from being read as an option.
+	return c.Shell, []string{c.Shell, "-c", "--", c.Script}, nil
 }
 
 // run takes an attempt from its acceptance to its last event.
@@ -474,7 +502,7 @@ func (a *Adapter) run(at *attempt, req domain.StartRequest, spec domain.RunSpec,
 	if !add(domain.AttemptEvent{Kind: domain.Prepared}) {
 		return
 	}
-	program, err := a.program(spec.Command.Argv[0], files, dir)
+	program, argv, err := a.command(spec.Command, files, dir)
 	if err != nil {
 		refuse(domain.CodeOf(err))
 		return
@@ -495,7 +523,7 @@ func (a *Adapter) run(at *attempt, req domain.StartRequest, spec domain.RunSpec,
 	o := &observer{a: a, at: at, attempt: id, add: add, tenant: req.Tenant, process: domain.NewID(domain.Process), ready: make(chan struct{})}
 	process := exec.Spec{
 		Run: req.Run, Attempt: id, Folder: folder,
-		Program: program, Argv: spec.Command.Argv, Dir: filepath.Join(dir, spec.Command.WorkingDirectory),
+		Program: program, Argv: argv, Input: req.Input, Dir: filepath.Join(dir, spec.Command.WorkingDirectory),
 		Env:     environment(a.config.Path, home, temporary, spec.Command.Environment),
 		Timeout: defaultTimeout, Grace: a.config.Grace, OutputLimit: maxOutput, StreamLimit: streamOutput,
 	}
@@ -652,8 +680,8 @@ func (a *Adapter) folder(attempt string) string {
 	return filepath.Join(a.private(attempt), "supervisor")
 }
 
-// environment is all that a process gets: nothing of the worker's own (4A-F16). A run may replace
-// every variable by its own.
+// environment is all that a process gets: nothing of the worker's own (4A-F16). A run may replace PATH, LANG
+// and TMPDIR by its own. HOME is refused before it comes here (4B-F03).
 func environment(path []string, home, temporary string, wanted map[string]string) []string {
 	all := map[string]string{"PATH": strings.Join(path, ":"), "HOME": home, "TMPDIR": temporary, "LANG": "C.UTF-8"}
 	for name, value := range wanted {

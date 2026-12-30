@@ -1,6 +1,8 @@
 package supervisor
 
 import (
+	"bytes"
+	"encoding/base64"
 	"errors"
 	"os"
 	"path/filepath"
@@ -99,6 +101,40 @@ func TestExecutor(t *testing.T) {
 		if again, err := p.Wait(); err != nil || again.Cause != domain.BySelf {
 			t.Errorf("a stop after the end: %+v %v", again, err)
 		}
+	}
+}
+
+// A program gets its input whole and then its end. One that does not read it is not held up, and neither is
+// its supervisor. Nothing of it is on disk.
+func TestInput(t *testing.T) {
+	input := []byte(strings.Repeat("synthetic input\n", 1<<16)) // More than any pipe holds.
+	for name, c := range map[string]struct{ text, want string }{
+		"all":         {"wc -c | tr -d ' '", "1048576\n"},
+		"a part":      {"head -c 9; echo; exit 0", "synthetic\n"},
+		"not at all":  {"echo done", "done\n"},
+		"closed soon": {"exec <&-; echo done", "done\n"},
+	} {
+		s, spec := observer(), script(t, c.text)
+		spec.Input = input
+		if e, err := execute(t, spec, s).Wait(); err != nil || e.Code != 0 || s.get(stdoutFile) != c.want || s.get(stderrFile) != "" {
+			t.Errorf("%s: %+v %v %+v", name, e, err, s)
+		}
+		files, err := os.ReadDir(spec.Folder)
+		must(t, err)
+		for _, f := range files {
+			if f.Name() == stdoutFile || !f.Type().IsRegular() {
+				continue
+			}
+			content, err := os.ReadFile(filepath.Join(spec.Folder, f.Name()))
+			must(t, err)
+			if bytes.Contains(content, input[:16]) || bytes.Contains(content, []byte(base64.StdEncoding.EncodeToString(input[:15]))) {
+				t.Errorf("%s: the input is in the file %s", name, f.Name())
+			}
+		}
+	}
+	s, spec := observer(), script(t, "wc -c | tr -d ' '")
+	if _, err := execute(t, spec, s).Wait(); err != nil || s.get(stdoutFile) != "0\n" {
+		t.Errorf("without an input: %v %+v", err, s)
 	}
 }
 

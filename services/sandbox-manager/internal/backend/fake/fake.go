@@ -4,6 +4,7 @@ package fake
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -222,6 +223,9 @@ func (a *Adapter) StartRun(_ context.Context, req domain.StartRequest) (domain.A
 	if hash, err := spec.Hash(); err != nil || hash != req.SpecHash {
 		return none, domain.Errorf(domain.Invalid, "the run spec does not match its hash")
 	}
+	if err := errors.Join(spec.Command.CheckInput(req.Input), spec.Command.Startable()); err != nil {
+		return none, err
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err := a.report.Satisfies(spec); err != nil {
@@ -255,7 +259,10 @@ func (a *Adapter) play(req domain.StartRequest, spec domain.RunSpec, p *play) {
 	add := func(e domain.AttemptEvent) { a.log.Append(req.Attempt, e) }
 	add(domain.AttemptEvent{Kind: domain.Prepared})
 	argv := spec.Command.Argv
-	known := []string{"true", "false", "echo", "env", "sleep", Stubborn, Chatty, Loud, Fails, Forgets, Waits}
+	if spec.Command.Mode == domain.ByShell {
+		argv = []string{"echo", spec.Command.Shell, spec.Command.Script} // It only says what it was given.
+	}
+	known := []string{"true", "false", "echo", "env", "sleep", "cat", Stubborn, Chatty, Loud, Fails, Forgets, Waits}
 	if !slices.Contains(known, argv[0]) {
 		add(domain.AttemptEvent{Kind: domain.NotStarted, ReasonCode: domain.NotFound})
 		return
@@ -299,6 +306,8 @@ func (a *Adapter) play(req domain.StartRequest, spec domain.RunSpec, p *play) {
 	case Fails:
 		say(req.Attempt + "\n")
 		exit.Code = 1
+	case "cat":
+		say(string(req.Input))
 	case "echo":
 		say(strings.Join(argv[1:], " ") + "\n")
 	case "env":

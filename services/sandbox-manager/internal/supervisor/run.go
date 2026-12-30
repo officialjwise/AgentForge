@@ -42,7 +42,7 @@ func (Executor) Start(spec exec.Spec, observer exec.Observer) (exec.Process, err
 	l, exited, err := launch(spec.Folder, Order{
 		Run: spec.Run, Attempt: spec.Attempt, Program: spec.Program, Argv: spec.Argv, Dir: spec.Dir, Env: spec.Env,
 		Timeout: spec.Timeout, Grace: spec.Grace, OutputLimit: spec.OutputLimit, StreamLimit: spec.StreamLimit,
-		Secrets: spec.Secrets,
+		Secrets: spec.Secrets, Input: spec.Input,
 	})
 	if err != nil {
 		return nil, err

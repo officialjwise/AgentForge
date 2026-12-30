@@ -53,6 +53,8 @@ type StartRequest struct {
 	Token                uint64
 	Spec                 RunSpec
 	SpecHash             string
+	// Input is what Spec names. It is content of a customer and belongs in no file, log or error.
+	Input []byte
 }
 
 // CancelRequest stops one attempt.

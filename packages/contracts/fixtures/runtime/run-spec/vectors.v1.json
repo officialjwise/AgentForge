@@ -270,6 +270,70 @@
       },
       "canonical": "{\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"environment\":{},\"working_directory\":\"\"},\"limits\":{},\"required_isolation\":\"microvm\",\"trust\":\"untrusted\",\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\"}",
       "spec_hash": "sha256:cfb9462a9f7d1f374e2d9e90202668f7d7722bf5da70577246e3700a382c8cfe"
+    },
+    {
+      "name": "shell",
+      "projection": {
+        "workspace_id": "wsp_01jz4z0000e00800000000000a",
+        "trust": "trusted",
+        "command": {
+          "argv": [],
+          "working_directory": "",
+          "environment": {},
+          "mode": "shell",
+          "shell": "/bin/sh",
+          "script": "# two lines\nset -eu\nprintf '%s\\n' \"$NAME\" | tr a-z A-Z\t> \"out put\"\n"
+        },
+        "limits": {},
+        "required_isolation": "trusted_local_none"
+      },
+      "canonical": "{\"command\":{\"argv\":[],\"environment\":{},\"mode\":\"shell\",\"script\":\"# two lines\\nset -eu\\nprintf '%s\\\\n' \\\"$NAME\\\" | tr a-z A-Z\\t> \\\"out put\\\"\\n\",\"shell\":\"/bin/sh\",\"working_directory\":\"\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\",\"trust\":\"trusted\",\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\"}",
+      "spec_hash": "sha256:a9c7db83869190f6cdb498a32b66a63eb39400c57ad74cf68fa09ae94aaa53aa"
+    },
+    {
+      "name": "input",
+      "projection": {
+        "workspace_id": "wsp_01jz4z0000e00800000000000a",
+        "trust": "trusted",
+        "command": {
+          "argv": [
+            "cat"
+          ],
+          "working_directory": "",
+          "environment": {},
+          "input": {
+            "sha256": "3099b6c8cfec72b28f3150fc80c97025ae313d03dc9c72dc9a5556523b939456",
+            "size": "16"
+          }
+        },
+        "limits": {},
+        "required_isolation": "trusted_local_none"
+      },
+      "canonical": "{\"command\":{\"argv\":[\"cat\"],\"environment\":{},\"input\":{\"sha256\":\"3099b6c8cfec72b28f3150fc80c97025ae313d03dc9c72dc9a5556523b939456\",\"size\":\"16\"},\"working_directory\":\"\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\",\"trust\":\"trusted\",\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\"}",
+      "spec_hash": "sha256:a3c783d0145ee0ad2fda85a937e4d6d5ed77b58549b1661c6670024f129014cd"
+    },
+    {
+      "name": "shell-with-input",
+      "projection": {
+        "workspace_id": "wsp_01jz4z0000e00800000000000a",
+        "trust": "trusted",
+        "command": {
+          "argv": [],
+          "working_directory": "",
+          "environment": {},
+          "mode": "shell",
+          "shell": "/bin/bash",
+          "script": "cat",
+          "input": {
+            "sha256": "3099b6c8cfec72b28f3150fc80c97025ae313d03dc9c72dc9a5556523b939456",
+            "size": "16"
+          }
+        },
+        "limits": {},
+        "required_isolation": "trusted_local_none"
+      },
+      "canonical": "{\"command\":{\"argv\":[],\"environment\":{},\"input\":{\"sha256\":\"3099b6c8cfec72b28f3150fc80c97025ae313d03dc9c72dc9a5556523b939456\",\"size\":\"16\"},\"mode\":\"shell\",\"script\":\"cat\",\"shell\":\"/bin/bash\",\"working_directory\":\"\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\",\"trust\":\"trusted\",\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\"}",
+      "spec_hash": "sha256:c0fccd1207c4b8464d43bd000f6a9c327599e7e1ff47366949b93bcca6967305"
     }
   ],
   "invalid": [
@@ -380,6 +444,74 @@
     {
       "name": "foreign-workspace-id",
       "document": "{\"workspace_id\":\"prj_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "mode-written-out",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{},\"mode\":\"argv\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "mode-empty",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{},\"mode\":\"\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "mode-unknown",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[],\"working_directory\":\"\",\"environment\":{},\"mode\":\"terminal\",\"shell\":\"/bin/sh\",\"script\":\"true\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "shell-with-argv",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{},\"mode\":\"shell\",\"shell\":\"/bin/sh\",\"script\":\"true\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "shell-without-script",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[],\"working_directory\":\"\",\"environment\":{},\"mode\":\"shell\",\"shell\":\"/bin/sh\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "script-empty",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[],\"working_directory\":\"\",\"environment\":{},\"mode\":\"shell\",\"shell\":\"/bin/sh\",\"script\":\"\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "shell-by-name",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[],\"working_directory\":\"\",\"environment\":{},\"mode\":\"shell\",\"shell\":\"sh\",\"script\":\"true\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "shell-path-not-clean",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[],\"working_directory\":\"\",\"environment\":{},\"mode\":\"shell\",\"shell\":\"/bin/../bin/sh\",\"script\":\"true\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "script-without-mode",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{},\"shell\":\"/bin/sh\",\"script\":\"true\"},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "input-null",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{},\"input\":null},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "input-empty",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{},\"input\":{\"sha256\":\"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\",\"size\":\"0\"}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "input-too-large",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{},\"input\":{\"sha256\":\"3099b6c8cfec72b28f3150fc80c97025ae313d03dc9c72dc9a5556523b939456\",\"size\":\"1048577\"}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "input-size-as-number",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{},\"input\":{\"sha256\":\"3099b6c8cfec72b28f3150fc80c97025ae313d03dc9c72dc9a5556523b939456\",\"size\":16}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "input-size-leading-zero",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{},\"input\":{\"sha256\":\"3099b6c8cfec72b28f3150fc80c97025ae313d03dc9c72dc9a5556523b939456\",\"size\":\"016\"}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "input-hash-upper-case",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{},\"input\":{\"sha256\":\"3099B6C8CFEC72B28F3150FC80C97025AE313D03DC9C72DC9A5556523B939456\",\"size\":\"16\"}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "input-hash-with-prefix",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{},\"input\":{\"sha256\":\"sha256:3099b6c8cfec72b28f3150fc80c97025ae313d03dc9c72dc9a5556523b939456\",\"size\":\"16\"}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
+    },
+    {
+      "name": "input-with-content",
+      "document": "{\"workspace_id\":\"wsp_01jz4z0000e00800000000000a\",\"trust\":\"trusted\",\"command\":{\"argv\":[\"go\",\"test\",\"./...\"],\"working_directory\":\"\",\"environment\":{},\"input\":{\"sha256\":\"3099b6c8cfec72b28f3150fc80c97025ae313d03dc9c72dc9a5556523b939456\",\"size\":\"16\",\"content\":\"c3ludGhldGljIGlucHV0Cg==\"}},\"limits\":{},\"required_isolation\":\"trusted_local_none\"}"
     }
   ]
 }

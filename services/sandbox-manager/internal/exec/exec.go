@@ -27,6 +27,7 @@ type Spec struct {
 	Argv    []string // Including the name of the program.
 	Dir     string
 	Env     []string // All of it. Nothing is inherited.
+	Input   []byte   // Without one the program finds its input closed.
 
 	Timeout time.Duration
 	Grace   time.Duration

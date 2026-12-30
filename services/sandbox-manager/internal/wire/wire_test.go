@@ -31,7 +31,9 @@ func full() domain.RunSpec {
 // Every field survives, so the hash that a worker computes is the one that was decided about.
 func TestRunSpecRoundTrip(t *testing.T) {
 	for _, s := range []domain.RunSpec{full(), {WorkspaceID: workspace, Trust: domain.Trusted, RequiredIsolation: domain.TrustedLocalNone,
-		Command: domain.Command{Argv: []string{"a"}}}} {
+		Command: domain.Command{Argv: []string{"a"}}},
+		{WorkspaceID: workspace, Trust: domain.Trusted, RequiredIsolation: domain.TrustedLocalNone,
+			Command: domain.Command{Mode: domain.ByShell, Shell: "/bin/sh", Script: "true", Input: domain.NewInput([]byte("x"))}}} {
 		back, err := FromRunSpec(RunSpec(s))
 		if err != nil || !reflect.DeepEqual(back, s) {
 			t.Errorf("%+v became %+v, %v", s, back, err)
@@ -124,6 +126,8 @@ func TestEventsAndReports(t *testing.T) {
 func TestRefusedSpecs(t *testing.T) {
 	for name, change := range map[string]func(*runtimev1.RunSpec){
 		"no command":            func(p *runtimev1.RunSpec) { p.Command = nil },
+		"unknown mode":          func(p *runtimev1.RunSpec) { p.Command.Mode = 99 },
+		"empty input":           func(p *runtimev1.RunSpec) { p.Command.Input = &runtimev1.CommandInput{} },
 		"unknown trust":         func(p *runtimev1.RunSpec) { p.Trust = 9 },
 		"unknown isolation":     func(p *runtimev1.RunSpec) { p.RequiredIsolation = 99 },
 		"part of a millisecond": func(p *runtimev1.RunSpec) { p.Limits.WallTimeout = durationpb.New(1500 * time.Microsecond) },

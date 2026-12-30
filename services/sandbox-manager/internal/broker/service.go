@@ -259,6 +259,7 @@ func (s *callers) CreateRun(ctx context.Context, q *connect.Request[runtimev1.Cr
 	}
 	r, err := s.b.CreateRun(ctx, from(ctx).Tenant, RunRequest{
 		Origin: origin(ctx, q.Msg.TraceContext), Key: q.Msg.IdempotencyKey, Decision: q.Msg.DecisionRef, Spec: spec,
+		Input: q.Msg.Input,
 	})
 	return s.run(ctx, r.ID, err)
 }

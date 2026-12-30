@@ -272,7 +272,7 @@ func (l *Link) StartRun(ctx context.Context, req domain.StartRequest) (domain.At
 	r, err := l.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_StartAttempt{
 		StartAttempt: &runtimev1.StartAttempt{
 			RunId: req.Run, AttemptId: req.Attempt, FencingToken: req.Token, Spec: wire.RunSpec(req.Spec),
-			SpecHash: req.SpecHash, PreviousAttemptId: req.Previous, TenantId: req.Tenant,
+			SpecHash: req.SpecHash, PreviousAttemptId: req.Previous, TenantId: req.Tenant, Input: req.Input,
 		},
 	}})
 	return wire.FromStatus(r.GetAttempt()), err

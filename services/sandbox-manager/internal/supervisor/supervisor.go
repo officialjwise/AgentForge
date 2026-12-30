@@ -108,6 +108,7 @@ type Order struct {
 	Argv    []string `json:"argv"`
 	Dir     string   `json:"dir"`
 	Env     []string `json:"env"`
+	Input   []byte   `json:"input,omitempty"` // Like the secrets below, it is in no file and in no message back.
 
 	Timeout time.Duration `json:"timeout_ns"`
 	Grace   time.Duration `json:"grace_ns"`

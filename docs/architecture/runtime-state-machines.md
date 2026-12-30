@@ -149,7 +149,11 @@ A run has the trust of its workspace. Otherwise a trusted run would execute what
   "command": {
     "argv": ["…"],
     "working_directory": "relative/path or empty string",
-    "environment": { "NAME": "value" }
+    "environment": { "NAME": "value" },
+    "mode": "shell",
+    "shell": "/bin/sh",
+    "script": "…",
+    "input": { "sha256": "64 lower-case hex digits", "size": "decimal string" }
   },
   "limits": {
     "cpu_millis":   { "value": "decimal string", "required": true },
@@ -170,6 +174,8 @@ Rules:
 - A limit that is not requested is **absent**, not `null` and not zero, so that "no limit" and "limit 0" hash differently.
 - `limits` is always present, as an empty object if nothing is limited. `profile` is absent when no profile is named.
 - `environment` is always present, `working_directory` is an empty string for the workspace root, and `required_isolation` is `container` for untrusted runs that name nothing, `trusted_local_none` for trusted ones.
+- `mode`, `shell` and `script` are there only for a run in the mode shell, and `argv` is an empty array then. `mode` is never written as `argv`: a run without a shell has the hash that it had before these members existed.
+- `input` is absent if a run has none. The bytes themselves are not in the projection. The broker and the worker compare them with it.
 - A value that is not in this projection does not exist for a run: the broker refuses request fields it does not know.
 - Enum values are lower-case names without the Protobuf prefix; an unknown or `UNSPECIFIED` value makes the spec invalid (`request.validation_failed`) before any hash is computed.
 - Object member order is the profile's (UTF-16 code units). `environment` is an object, so its keys are ordered the same way.

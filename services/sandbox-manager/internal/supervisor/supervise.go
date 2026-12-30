@@ -33,6 +33,7 @@ type supervisor struct {
 	inputs  chan input
 	out     *outputs
 	began   time.Duration // When the gate opened, by the clock of the limit.
+	feed    *os.File      // Where the program's input is written. Nil if it has none.
 
 	mu      sync.Mutex
 	state   State
@@ -299,11 +300,15 @@ func (s *supervisor) place() (w *waiting, err error) {
 		}
 		mine, theirs = append(mine, r), append(theirs, w)
 	}
-	null, err := os.Open(os.DevNull)
-	if err != nil {
+	var stdin *os.File
+	if len(s.order.Input) > 0 {
+		if stdin, s.feed, err = os.Pipe(); err != nil { // Not a file, which could stay behind.
+			return nil, err
+		}
+	} else if stdin, err = os.Open(os.DevNull); err != nil {
 		return nil, err
 	}
-	theirs = append(theirs, null)
+	theirs = append(theirs, stdin)
 	gate, stdout, stderr, answer := theirs[0], theirs[1], theirs[2], theirs[3]
 
 	out := &outputs{budget: newBudget(s.order.OutputLimit, s.order.StreamLimit), changed: func() { s.change(func(*State) {}) }}
@@ -320,7 +325,7 @@ func (s *supervisor) place() (w *waiting, err error) {
 	}
 	pid, err := syscall.ForkExec(path, []string{path, gateArgument}, &syscall.ProcAttr{
 		Dir: s.order.Dir, Env: []string{},
-		Files: []uintptr{null.Fd(), stdout.Fd(), stderr.Fd(), gate.Fd(), answer.Fd()},
+		Files: []uintptr{stdin.Fd(), stdout.Fd(), stderr.Fd(), gate.Fd(), answer.Fd()},
 		Sys:   &syscall.SysProcAttr{Setpgid: true},
 	})
 	if err != nil {
@@ -390,6 +395,13 @@ func (s *supervisor) watch(w *waiting) error {
 	clock, began := s.hooks.Clock, s.began
 	for i := range s.out.pipes {
 		s.out.reading.Go(func() { s.out.read(i) })
+	}
+	if s.feed != nil {
+		// Nobody waits for this. A program need not read what it was given.
+		go func() {
+			s.feed.Write(s.order.Input)
+			s.feed.Close()
+		}()
 	}
 	s.change(func(st *State) { st.Phase = Running })
 	s.hooks.at("running")

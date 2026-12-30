@@ -207,8 +207,8 @@ func (tx *Tx) RunsIn(ctx context.Context, workspace string, states ...statemachi
 	return n, err
 }
 
-// AddRun stores a new run and its first attempt (R1, A1). False means that the key is taken.
-func (tx *Tx) AddRun(ctx context.Context, r *Run) (bool, error) {
+// AddRun stores a new run, its input and its first attempt (R1, A1). False means that the key is taken.
+func (tx *Tx) AddRun(ctx context.Context, r *Run, input []byte) (bool, error) {
 	id, err1 := raw(domain.Run, r.ID)
 	tenant, err2 := raw(domain.Tenant, tx.Tenant)
 	project, err3 := raw(domain.Project, r.Project)
@@ -231,6 +231,11 @@ func (tx *Tx) AddRun(ctx context.Context, r *Run) (bool, error) {
 	}
 	if err != nil {
 		return false, err
+	}
+	if len(input) > 0 {
+		if _, err := tx.Exec(ctx, "INSERT INTO runtime.run_inputs(run_id,tenant_id,content) VALUES($1,$2,$3)", id, tenant, input); err != nil {
+			return false, err
+		}
 	}
 	if err := tx.addAttempt(ctx, r); err != nil {
 		return false, err
@@ -258,6 +263,22 @@ func (tx *Tx) addAttempt(ctx context.Context, r *Run) error {
 	_, err := tx.Exec(ctx, `INSERT INTO runtime.run_attempts(id,tenant_id,run_id,attempt_no,parent_attempt_id,backend_id,state,
  fencing_token,decision_id,grant_id,valid_until) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
 		id, tenant, run, a.No, parent, b, a.State, int64(a.Token), decision, text(a.Grant), a.Until)
+	return err
+}
+
+// Input returns the bytes that a run was given.
+func (tx *Tx) Input(ctx context.Context, run string) (content []byte, err error) {
+	id, err := raw(domain.Run, run)
+	if err != nil {
+		return nil, err
+	}
+	err = tx.QueryRow(ctx, "SELECT content FROM runtime.run_inputs WHERE run_id=$1", id).Scan(&content)
+	return content, err
+}
+
+// dropInputs deletes the inputs of runs that get no other attempt, in the transaction that decides so.
+func (tx *Tx) dropInputs(ctx context.Context, which string, id [16]byte) error {
+	_, err := tx.Exec(ctx, "DELETE FROM runtime.run_inputs WHERE run_id IN (SELECT id FROM runtime.runs WHERE "+which+"=$1)", id)
 	return err
 }
 
@@ -335,6 +356,15 @@ func (tx *Tx) Move(ctx context.Context, r *Run, rule string, o Outcome) error {
 	}
 	if o.Result != "" {
 		r.Result = o.Result
+	}
+	if to == statemachine.RunClosed && r.Result == domain.Succeeded {
+		id, err := raw(domain.Run, r.ID)
+		if err != nil {
+			return err
+		}
+		if err := tx.dropInputs(ctx, "id", id); err != nil {
+			return err
+		}
 	}
 	if o.Reason != "" {
 		r.Reason = o.Reason

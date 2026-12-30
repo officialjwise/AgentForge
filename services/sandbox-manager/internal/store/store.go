@@ -500,6 +500,15 @@ func (tx *Tx) MoveWorkspace(ctx context.Context, w *Workspace, rule string, reas
 	if to == statemachine.WorkspaceIdle {
 		w.LastActivity = time.Now()
 	}
+	if to == statemachine.WorkspaceTerminated || to == statemachine.WorkspaceFailed {
+		id, err := raw(domain.Workspace, w.ID) // Nothing runs in it any more.
+		if err != nil {
+			return err
+		}
+		if err := tx.dropInputs(ctx, "workspace_id", id); err != nil {
+			return err
+		}
+	}
 	return tx.workspaceEvent(ctx, w, events.WorkspaceChange{
 		Workspace: w.ID, Project: w.Project, Backend: w.Backend, From: text(from), To: string(to), Reason: text(reason),
 	})

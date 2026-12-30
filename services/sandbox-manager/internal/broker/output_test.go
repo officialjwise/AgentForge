@@ -114,7 +114,7 @@ func (b *bench) letGo(config local.Config, workspace string) {
 func TestLiveOutput(t *testing.T) {
 	b, a, config, connect, w := realBackend(t, nil)
 	connect(a)
-	run := b.run(w, "/bin/sh", "-c", script)
+	run := b.start(inShell(w, script), nil)
 	var text string
 	err := b.b.Output(t.Context(), b.tenant, OutputRequest{Run: run, Stream: "stdout", Follow: true}, func(p Piece) error {
 		if text == "" {
@@ -139,7 +139,7 @@ func TestLiveOutput(t *testing.T) {
 func TestOutputAcrossLostConnection(t *testing.T) {
 	b, a, config, connect, w := realBackend(t, nil)
 	c := connect(a)
-	run := b.run(w, "/bin/sh", "-c", script)
+	run := b.start(inShell(w, script), nil)
 	stop := context.Canceled
 	var before string
 	err := b.b.Output(t.Context(), b.tenant, OutputRequest{Run: run, Stream: "stdout", Follow: true}, func(p Piece) error {
@@ -213,14 +213,11 @@ func TestMissingOutput(t *testing.T) {
 func TestCutOutput(t *testing.T) {
 	b, a, _, connect, w := realBackend(t, nil)
 	connect(a)
-	spec := command(w, "/bin/sh", "-c", "i=0; while [ $i -lt 1000 ]; do echo 0123456789; i=$((i+1)); done")
+	spec := inShell(w, "i=0; while [ $i -lt 1000 ]; do echo 0123456789; i=$((i+1)); done")
 	spec.Limits.OutputBytes = &domain.Limit{Value: 1000}
-	r, err := b.b.CreateRun(t.Context(), b.tenant, b.request(spec))
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.closes(r.ID, domain.Succeeded)
-	q := OutputRequest{Run: r.ID, Stream: "stdout", Follow: true}
+	run := b.start(spec, nil)
+	b.closes(run, domain.Succeeded)
+	q := OutputRequest{Run: run, Stream: "stdout", Follow: true}
 	text, missing, cut, err := b.read(q)
 	if err != nil || text == "" || !strings.HasPrefix(strings.Repeat("0123456789\n", 1000), text) || len(text) > 1000 || missing != 0 || !cut {
 		t.Errorf("%d bytes, %d missing, cut %v, %v", len(text), missing, cut, err)

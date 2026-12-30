@@ -54,13 +54,34 @@ enum CancelMode {
   CANCEL_MODE_TERMINATE = 2; // immediate kill
 }
 
-// The command of a run. It is started from argv, without a shell.
+// How a program is started. It is part of the spec, so a decision about a program is never one about a shell.
+enum CommandMode {
+  COMMAND_MODE_UNSPECIFIED = 0; // the same as ARGV, and with the same hash
+  COMMAND_MODE_ARGV = 1; // argv goes to the operating system as it is
+  // A shell runs a script. It needs a decision that allows a shell (4B-F02).
+  COMMAND_MODE_SHELL = 2;
+}
+
+// Names the bytes that a program reads from its standard input. The bytes themselves are sent beside the
+// spec. They are content of a customer and no place for secrets.
+message CommandInput {
+  string sha256 = 1; // 64 lowercase hex digits
+  uint64 size_bytes = 2; // 1 to 1048576
+}
+
+// The command of a run. Without a mode it is started from argv, without a shell. A known shell as argv[0]
+// is refused.
 message Command {
   repeated string argv = 1; // argv[0] is resolved inside the workspace or allowlist
   string working_directory = 2; // relative to the workspace root
   // Environment passed to the child: an explicit allowlist. The worker's own environment is never
   // inherited (4A-F16).
+  // HOME, XDG_CONFIG_HOME, and the variables of Git, of shells and of the loader are refused (4B-F03).
   map<string, string> environment = 3;
+  CommandMode mode = 4;
+  string shell = 5; // only with SHELL: the full path of a shell that the backend offers
+  string script = 6; // only with SHELL: one argument of the shell; argv is empty then
+  CommandInput input = 7; // missing: the program finds its input closed
 }
 
 // Everything that determines what a run does. spec_hash is computed over the canonical

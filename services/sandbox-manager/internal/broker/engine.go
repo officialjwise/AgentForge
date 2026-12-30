@@ -227,6 +227,12 @@ func (d *driver) dispatch(r store.Run) error {
 		} else if over {
 			return no(domain.DecisionRequired)
 		}
+		var input []byte
+		if r.Spec.Command.Input != nil {
+			if input, err = tx.Input(ctx, r.ID); err != nil {
+				return err
+			}
+		}
 		r.Last.Journal, r.Last.Boot = conn.journal, conn.boot
 		if err := tx.Move(ctx, r, "R2", store.Outcome{}); err != nil {
 			return err
@@ -238,6 +244,7 @@ func (d *driver) dispatch(r store.Run) error {
 		}
 		request = domain.StartRequest{
 			Tenant: r.Tenant, Run: r.ID, Attempt: r.Last.ID, Previous: r.Last.Parent, Token: r.Last.Token, Spec: r.Spec, SpecHash: r.SpecHash,
+			Input: input,
 		}
 		return nil
 	})

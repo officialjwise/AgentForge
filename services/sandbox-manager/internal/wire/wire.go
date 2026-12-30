@@ -160,6 +160,12 @@ func RunSpec(s domain.RunSpec) *runtimev1.RunSpec {
 	if s.Profile != nil {
 		out.Profile = &runtimev1.ComputeProfileRef{ProfileId: s.Profile.ProfileID, CatalogueVersion: s.Profile.CatalogueVersion}
 	}
+	if s.Command.Mode == domain.ByShell {
+		out.Command.Mode, out.Command.Shell, out.Command.Script = runtimev1.CommandMode_COMMAND_MODE_SHELL, s.Command.Shell, s.Command.Script
+	}
+	if i := s.Command.Input; i != nil {
+		out.Command.Input = &runtimev1.CommandInput{Sha256: i.SHA256, SizeBytes: i.Size}
+	}
 	return out
 }
 
@@ -179,12 +185,20 @@ func FromRunSpec(p *runtimev1.RunSpec) (domain.RunSpec, error) {
 		WorkspaceID: p.WorkspaceId, Trust: Name[domain.Trust]("TRUST", p.Trust),
 		Command: domain.Command{
 			Argv: p.Command.Argv, WorkingDirectory: p.Command.WorkingDirectory, Environment: p.Command.Environment,
+			Mode:  Name[domain.StartMode]("COMMAND_MODE", p.Command.Mode),
+			Shell: p.Command.Shell, Script: p.Command.Script,
 		},
 		Limits: domain.Limits{
 			CPUMillis: limit(l.GetCpuMillis()), MemoryBytes: limit(l.GetMemoryBytes()), PIDs: limit(l.GetPids()),
 			DiskBytes: limit(l.GetDiskBytes()), OpenFiles: limit(l.GetOpenFiles()), OutputBytes: limit(l.GetOutputBytes()),
 		},
 		RequiredIsolation: Name[domain.Isolation]("ISOLATION_LEVEL", p.RequiredIsolation),
+	}
+	if p.Command.Mode != 0 && s.Command.Mode == "" {
+		return s, domain.Errorf(domain.Invalid, "unknown mode of a command")
+	}
+	if i := p.Command.Input; i != nil {
+		s.Command.Input = &domain.Input{SHA256: i.Sha256, Size: i.SizeBytes}
 	}
 	if p.RequiredIsolation != 0 && s.RequiredIsolation == "" {
 		return s, domain.Errorf(domain.Invalid, "unknown isolation level")

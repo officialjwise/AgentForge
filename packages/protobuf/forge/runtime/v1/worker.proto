@@ -168,6 +168,7 @@ message StartAttempt {
   string previous_attempt_id = 6;
   // The worker refuses if the workspace was prepared for another tenant.
   string tenant_id = 7;
+  bytes input = 8; // what spec.command.input names; the worker compares the two and refuses a mismatch
 }
 
 message CancelAttempt {

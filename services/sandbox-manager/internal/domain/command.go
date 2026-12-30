@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"path"
 	"regexp"
 	"slices"
@@ -23,14 +25,32 @@ const (
 // MaxInput is how many bytes a run can be given as its input.
 const MaxInput = 1 << 20
 
-// Input names the bytes that a program reads from its standard input. The bytes are kept apart from the spec,
-// since they can hold a secret. Whoever approves the run sees only this.
+// Input names the bytes that a program reads from its standard input. The bytes are content of a customer and
+// are kept apart from the spec. Whoever approves the run sees only this.
 type Input struct {
 	SHA256 string
 	Size   uint64
 }
 
 var digestText = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// NewInput names bytes. Nothing at all is no input.
+func NewInput(content []byte) *Input {
+	if len(content) == 0 {
+		return nil
+	}
+	sum := sha256.Sum256(content)
+	return &Input{SHA256: hex.EncodeToString(sum[:]), Size: uint64(len(content))}
+}
+
+// CheckInput refuses bytes that are not the ones that the spec names, and so the ones that were approved.
+func (c Command) CheckInput(content []byte) error {
+	given := NewInput(content)
+	if (given == nil) != (c.Input == nil) || given != nil && *given != *c.Input {
+		return Errorf(Invalid, "the input is not the one that the spec names")
+	}
+	return nil
+}
 
 // checkMode checks what belongs to the mode, apart from the length of the texts.
 func (c Command) checkMode() error {
