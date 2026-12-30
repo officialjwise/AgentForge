@@ -25,11 +25,7 @@
       "enum": ["process_ended", "machine_restarted", "machine_gone"]
     },
     "worker": {
-      "enum": [
-        "away",
-        "same_records",
-        "other_records"
-      ]
+      "enum": ["away", "same_records", "other_records"]
     }
   }
 }
