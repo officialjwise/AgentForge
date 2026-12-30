@@ -47,6 +47,11 @@ func supervise(hooks Hooks) int {
 		fmt.Fprintln(os.Stderr, "only a worker starts a supervisor")
 		return 2
 	}
+	// Before anything else, so that nothing can be started that still has them.
+	if hooks.Files == "" {
+		hooks.Files = "/dev/fd"
+	}
+	closing := closeInherited(hooks.Files)
 	// The end of a session or of the machine sends these to everybody. The program gets its own and ends,
 	// and that is worth recording. They are caught and not ignored, since the program would inherit that.
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM)
@@ -57,14 +62,49 @@ func supervise(hooks Hooks) int {
 	if hooks.Clock == nil {
 		hooks.Clock = systemClock{}
 	}
-	if err := (&supervisor{hooks: hooks, inputs: make(chan input), changed: make(chan struct{})}).work(); err != nil {
+	if err := (&supervisor{hooks: hooks, inputs: make(chan input), changed: make(chan struct{})}).work(closing); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
 	return 0
 }
 
-func (s *supervisor) work() error {
+// closeInherited closes every file that this process was given beyond its three: the connection to the worker,
+// an output that leads nowhere, and the file for what goes wrong. Whoever started the worker can have left
+// files open in it, and they are handed on to everything that is started from there. The program could use
+// them, and a supervisor would hold them for as long as its program runs, also without a worker. Closing is
+// therefore better than only not handing them on. What the system or Go has opened for this process itself
+// stays: it has a mark that no file keeps when a program starts.
+func closeInherited(list string) error {
+	folder, err := os.Open(list)
+	if err != nil {
+		return err
+	}
+	defer folder.Close()
+	names, err := folder.Readdirnames(-1)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		number, err := strconv.Atoi(name)
+		if err != nil {
+			return fmt.Errorf("%q is not the number of a file", name)
+		}
+		if number <= 2 {
+			continue
+		}
+		// One that is not open any more, or has the mark, was not handed on.
+		if flags, err := unix.FcntlInt(uintptr(number), unix.F_GETFD, 0); err != nil || flags&unix.FD_CLOEXEC != 0 {
+			continue
+		}
+		if err := unix.Close(number); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *supervisor) work(closing error) error {
 	if err := unix.SetNonblock(0, true); err != nil { // Or it knows no deadline.
 		return err
 	}
@@ -80,6 +120,13 @@ func (s *supervisor) work() error {
 		return errors.New("the worker speaks another version")
 	}
 	s.order = *first.Order
+	if closing != nil {
+		closing = fmt.Errorf("the files that were handed on cannot be closed: %w", closing)
+		json.NewEncoder(parent).Encode(State{
+			Protocol: protocol, Run: s.order.Run, Attempt: s.order.Attempt, Phase: NotStarted, Reason: closing.Error(),
+		})
+		return closing
+	}
 
 	s.hooks.at("before_lock")
 	lock, err := takeLock(".")

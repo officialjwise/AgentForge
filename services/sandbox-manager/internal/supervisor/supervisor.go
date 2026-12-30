@@ -58,6 +58,8 @@ type Hooks struct {
 	Clock Clock
 	// Point is called at places where a test wants to stop the supervisor.
 	Point func(name string)
+	// Files replaces the folder in which the system lists the open files of a process.
+	Files string
 }
 
 func (h Hooks) at(point string) {

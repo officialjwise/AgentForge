@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -31,11 +33,17 @@ func TestMain(m *testing.M) {
 	if _, err := os.Stat(clockFile); err == nil {
 		hooks.Clock = fileClock{}
 	}
+	if _, err := os.Stat(noListFile); err == nil {
+		hooks.Files = "/does/not/exist"
+	}
 	HandleWith(hooks)
 	os.Exit(m.Run())
 }
 
 const clockFile = "test-clock"
+
+// With this file in its folder, a supervisor cannot find out which files it has open.
+const noListFile = "test-no-list"
 
 // fileClock stands still until the test writes another number of milliseconds.
 type fileClock struct{}
@@ -310,6 +318,52 @@ func TestProgramGetsNothingElse(t *testing.T) {
 		t.Errorf("open files: %q", got)
 	}
 	t.Logf("opened by the test program itself: %q", s.output(stderrFile))
+}
+
+// Whoever started the worker can have left files open in it, here a pipe with a high number and a file with a
+// lock. The program gets neither of them, and the supervisor keeps neither: when the worker closes them, the
+// pipe ends and the lock is free, although both of them still run.
+func TestInheritedFilesAreClosed(t *testing.T) {
+	const high = 200
+	var ends [2]int
+	must(t, unix.Pipe(ends[:]))       // Without the mark that closes them when a program starts,
+	must(t, unix.Dup2(ends[1], high)) // and this copy has none either.
+	must(t, unix.Close(ends[1]))
+	must(t, unix.SetNonblock(ends[0], true)) // Or it knows no deadline.
+	mine := os.NewFile(uintptr(ends[0]), "pipe")
+	defer mine.Close()
+	path := filepath.Join(t.TempDir(), "file")
+	file, err := unix.Open(path, unix.O_CREAT|unix.O_RDWR, 0o600)
+	must(t, err)
+	must(t, unix.Flock(file, unix.LOCK_EX))
+	theirs := sync.OnceFunc(func() { unix.Close(high); unix.Close(file) })
+	defer theirs()
+
+	s := start(t, t.TempDir(), this(t, "files"))
+	s.end()
+	for line := range strings.Lines(s.output(stdoutFile)) {
+		if number, _, _ := strings.Cut(line, ":"); !slices.Contains([]string{"0", "1", "2"}, number) {
+			t.Errorf("the program got %q", line)
+		}
+	}
+
+	s = start(t, t.TempDir(), shell("exec sleep 600"))
+	theirs()
+	must(t, mine.SetReadDeadline(time.Now().Add(10*time.Second)))
+	if n, err := mine.Read(make([]byte, 1)); n != 0 || err != io.EOF {
+		t.Errorf("somebody still has the pipe: %d %v", n, err)
+	}
+	again, err := os.Open(path)
+	must(t, err)
+	defer again.Close()
+	if err := unix.Flock(int(again.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		t.Errorf("somebody still has the file: %v", err)
+	}
+	if !alive(s.link.pid) || !alive(s.child.PID) {
+		t.Error("they do not run any more, so this shows nothing")
+	}
+	s.stop(domain.Terminate)
+	s.end()
 }
 
 // Neither the program nor what it starts can gain rights through a setuid program. macOS has no such switch.

@@ -30,6 +30,7 @@ ForgeTerminal is part of `services/sandbox-manager` and no service of its own. T
 The worker does not start the program. It starts a small supervisor, which is the same binary with the argument `supervise`, in a session of its own and with an empty environment. The supervisor starts the program, keeps its time limit, its output and its result, and leaves last.
 
 - What to run reaches it through a socket pair and never through its arguments or environment, where other programs of the machine could read it.
+- The first thing it does is close every file that it was not given on purpose. Whoever started the worker can have left files open in it, and the system hands them on. The supervisor closes them and does not only keep them from the program, because it can outlive its worker and would hold somebody else's pipe open for all that time. So the program gets its input, its two outputs and no other open file. If the supervisor cannot list its open files, nothing starts, and the run says why.
 - It holds a file lock for as long as it lives. A free lock means that it is gone, and no process number has to be guessed from.
 - It writes what happens to the file `record`, one JSON line each, and listens on a Unix socket in the private folder of the attempt. A worker that comes back connects there.
 - A worker that is stopped in the normal way still ends its runs first. The supervisor is for a worker that crashes or is killed.

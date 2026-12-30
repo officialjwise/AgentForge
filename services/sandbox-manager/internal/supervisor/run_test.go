@@ -119,6 +119,20 @@ func TestNothingRunsUnrecorded(t *testing.T) {
 	}
 }
 
+// A supervisor that cannot say which files it was given starts nothing, and the worker hears why.
+func TestNoListOfOpenFiles(t *testing.T) {
+	ran := filepath.Join(t.TempDir(), "ran")
+	spec := script(t, "touch "+ran)
+	must(t, os.WriteFile(filepath.Join(spec.Folder, noListFile), nil, 0o600))
+	_, err := Executor{}.Start(spec, observer())
+	if err == nil || errors.Is(err, exec.ErrUnknown) || !strings.Contains(err.Error(), "handed on cannot be closed") {
+		t.Errorf("it has to say that nothing was started, and why: %v", err)
+	}
+	if exists(ran) {
+		t.Error("the program ran")
+	}
+}
+
 func TestExecutorCannotStart(t *testing.T) {
 	spec := script(t, "")
 	spec.Program = "/does/not/exist"
