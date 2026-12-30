@@ -726,13 +726,13 @@ func TestSame(t *testing.T) {
 	if !c.Same(c) {
 		t.Error("the same one")
 	}
-	for _, other := range []Child{{8, "1", 6, "b"}, {7, "2", 6, "b"}, {7, "1", 5, "b"}, {7, "1", 6, "c"}} {
+	for _, other := range []Child{{PID: 8, Start: "1", Session: 6, Boot: "b"}, {PID: 7, Start: "2", Session: 6, Boot: "b"}, {PID: 7, Start: "1", Session: 5, Boot: "b"}, {PID: 7, Start: "1", Session: 6, Boot: "c"}} {
 		if c.Same(other) {
 			t.Errorf("%+v is taken for the same", other)
 		}
 	}
 	// What nobody knows is not equal, not even to itself.
-	for _, open := range []Child{{}, {7, "", 6, "b"}, {7, "1", 6, ""}, {7, "1", 0, "b"}} {
+	for _, open := range []Child{{}, {PID: 7, Start: "", Session: 6, Boot: "b"}, {PID: 7, Start: "1", Session: 6, Boot: ""}, {PID: 7, Start: "1", Session: 0, Boot: "b"}} {
 		if open.Same(open) {
 			t.Errorf("%+v is taken for the same", open)
 		}

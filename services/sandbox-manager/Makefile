@@ -5,7 +5,7 @@ export GOFLAGS ?= -p=2
 BIN := $(CURDIR)/.bin
 PROTO := ../../packages/protobuf
 
-.PHONY: tools generate generate-check lint-proto breaking fmt-check vet staticcheck licenses test race fuzz check
+.PHONY: tools generate generate-check lint-proto breaking fmt-check vet staticcheck licenses test race limits fuzz check
 
 tools: $(BIN)/buf $(BIN)/protoc-gen-go $(BIN)/protoc-gen-connect-go $(BIN)/staticcheck
 
@@ -51,6 +51,9 @@ test:
 	go test -count=1 ./...
 race:
 	go test -race -count=1 ./...
+# What the race detector would falsify or make too slow: memory during a flood, and a thousand programs.
+limits:
+	go test -v -count=1 -run '^(TestFlood|TestManyPrograms)$$' ./internal/supervisor
 FUZZTIME ?= 30s
 fuzz:
 	go test -run '^$$' -fuzz FuzzNormalizePath -fuzztime $(FUZZTIME) ./internal/workspacefs

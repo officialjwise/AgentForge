@@ -866,6 +866,9 @@ jobs:
       - name: Tests with the race detector, on a disposable PostgreSQL
         if: ${{ !cancelled() }}
         run: make race
+      - name: Memory and open files over many programs, without the race detector
+        if: ${{ !cancelled() }}
+        run: make limits
       - name: Short fuzzing of what reads untrusted input
         if: ${{ !cancelled() }}
         run: make fuzz FUZZTIME=20s

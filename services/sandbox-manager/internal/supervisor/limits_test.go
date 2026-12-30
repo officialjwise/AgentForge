@@ -51,7 +51,7 @@ func (c *counting) Output(stream string, offset uint64, content []byte, truncate
 }
 
 // 4B-N02: the output is read to its end and thrown away above the limit, and neither the worker nor the
-// supervisor holds it in memory.
+// supervisor holds it in memory. With the race detector the memory is logged only: it measures the detector.
 func TestFlood(t *testing.T) {
 	if testing.Short() {
 		t.Skip("writes 1 GiB")
@@ -91,17 +91,18 @@ func TestFlood(t *testing.T) {
 	}
 	for i, who := range []string{"worker", "supervisor"} {
 		t.Logf("%s: %d MiB, then at most %d", who, before[i]>>20, peak[i]>>20)
-		if peak[i]-before[i] > most {
+		if peak[i]-before[i] > most && !raceDetector {
 			t.Errorf("the %s grew by %d bytes", who, peak[i]-before[i])
 		}
 	}
 }
 
 // 4B-N05: nothing piles up over many programs. The times are logged for 4B-N01 and judged by nobody here,
-// since they say more about the machine than about the code.
+// since they say more about the machine than about the code. "make limits" runs all of them: with the race
+// detector each one takes a second longer.
 func TestManyPrograms(t *testing.T) {
 	count := 1000
-	if testing.Short() {
+	if testing.Short() || raceDetector {
 		count = 30
 	}
 	spec := script(t, "")
