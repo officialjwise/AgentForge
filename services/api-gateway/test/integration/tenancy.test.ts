@@ -118,6 +118,35 @@ test("organizations", async (t) => {
       { code: "23505", constraint: "one_organization_per_tenant" },
     );
   });
+  // Prepared only (docs/architecture/identity-federation.md). Until people can sign in through their
+  // company's own provider, no row may come from the application.
+  await t.test("a planned sign-in of a company can be read and never written", async () => {
+    const [org, other] = [
+      await f.organization(await f.person()),
+      await f.organization(await f.person()),
+    ];
+    const plan = `INSERT INTO control.organization_identity_providers
+ (id,tenant_id,organization_id,type,issuer,domain)
+ VALUES ($1,$2,$3,'oidc','https://idp.test','northwind.test')`;
+    for (const o of [org, other]) await f.beyond(plan + " RETURNING 1", [uuid(), o.tenant, o.uuid]);
+    const inside = (sql: string, values: unknown[] = []) =>
+      scoped(f.db, cfg, { tenant: org.tenant }, (tx) => tx.query(sql, values));
+    const { rows } = await inside(
+      "SELECT organization_id,status FROM control.organization_identity_providers",
+    );
+    assert.deepEqual(rows, [{ organization_id: org.uuid, status: "planned" }]);
+    // Row-level security lets each of these through, so the missing right is what refuses it.
+    for (const [sql, values] of [
+      [plan, [uuid(), org.tenant, org.uuid]],
+      ["UPDATE control.organization_identity_providers SET domain_state='verified'", []],
+      ["DELETE FROM control.organization_identity_providers", []],
+    ] as const)
+      await assert.rejects(
+        inside(sql, [...values]),
+        { code: "42501", message: /^permission denied for table/ },
+        sql,
+      );
+  });
   await t.test("a person owns at most 20", async () => {
     const ama = await f.person();
     for (let i = 0; i < 20; i++) await f.organization(ama);
