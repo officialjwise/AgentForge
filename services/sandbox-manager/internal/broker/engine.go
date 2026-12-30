@@ -619,7 +619,7 @@ func (d *driver) stopLeft(conn *connection, r store.Run) error {
 		return nil
 	}
 	if conn != d.conn {
-		d.conn, d.sent, d.looks = conn, "", 0
+		d.conn, d.sent, d.looks, d.unheard = conn, "", 0, time.Time{} // What was wrong before says nothing now.
 	}
 	if r.CancelMode == "" || r.CancelMode == d.sent {
 		return nil

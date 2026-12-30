@@ -1468,7 +1468,7 @@ func TestReportsRefused(t *testing.T) {
 	p.mu.Lock()
 	*p.plans = slices.Repeat([]reading{{refused: true}}, 1000)
 	p.mu.Unlock()
-	b.attach("one", p)
+	_, cable = b.attach("one", p)
 	b.until("it was asked three times", func() bool {
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -1486,16 +1486,22 @@ func TestReportsRefused(t *testing.T) {
 		t.Errorf("the run is %s", r.State)
 	}
 	b.spaceIs(w, statemachine.WorkspaceInUse)
-	// The log says once why nothing goes on.
-	var warnings []string
-	for _, line := range out.all() {
-		if strings.Contains(line, "does not give all its reports") {
-			warnings = append(warnings, line)
+	// The log says once why nothing goes on, and once more when the worker has come back.
+	said := func() (warnings []string) {
+		for _, line := range out.all() {
+			if strings.Contains(line, "does not give all its reports") {
+				warnings = append(warnings, line)
+			}
 		}
+		return warnings
 	}
-	if len(warnings) != 1 || !strings.Contains(warnings[0], `"run_id":"`+run+`","phase":"finished","stored_reports":2,"reports_of_worker":4`) {
+	if warnings := said(); len(warnings) != 1 || !strings.Contains(warnings[0], `"run_id":"`+run+`","phase":"finished","stored_reports":2,"reports_of_worker":4`) {
 		t.Errorf("%d warnings: %s", len(warnings), warnings)
 	}
+	cable.cut()
+	b.until("the worker is gone", func() bool { return b.b.connected(last.Backend) == nil })
+	b.attach("one", p)
+	b.until("the log says it again", func() bool { return len(said()) == 2 })
 	p.mu.Lock()
 	*p.plans = nil
 	p.mu.Unlock()
