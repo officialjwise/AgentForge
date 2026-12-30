@@ -9,6 +9,7 @@ releasable artifacts exist; until then entries are grouped by phase.
 ### Phase 5A.2, second part: a process that answers whether a step may happen
 
 - **Nothing asks it yet.** The runtime goes on with the decisions that it has, until its own part follows.
+- **Its tests against a database have not run yet.** What follows is how it is built.
 - A process of its own with a database role of its own. It answers programs of the platform and nobody else. Each program
   signs every question with its key.
 - It finds out by itself who asked, in which session, with which role and for which environment. The question only names

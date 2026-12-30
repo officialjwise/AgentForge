@@ -69,6 +69,10 @@ One question can also be expensive. An organization can have many rules, and all
 - Everybody shares the counters of one process. With a second one, each would count for itself.
 - The process has to be signed in to before the JSON of a question is looked at, but the framework has parsed the text by then. The size limit applies before that.
 
+### Not shown yet
+
+The process and its migration are written, and their tests against a database have not run. That the locks hold, that the audit trail verifies with entries of both kinds, and that the rights of the older roles stay as they were is therefore an intention and not a result.
+
 ### What this does not do
 
 - It gives no protection against somebody who controls the program that asks. Such a program can start something without asking. What it says about its own records is believed.

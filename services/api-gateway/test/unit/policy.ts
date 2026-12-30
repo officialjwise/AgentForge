@@ -8,10 +8,11 @@ import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import type { FastifyRequest } from "fastify";
 import { SignJWT } from "jose";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import askers from "@agentforge/contracts/policy/askers.v1.json";
 import table from "@agentforge/contracts/policy/actions.v1.json";
-import { canonical } from "@agentforge/policy-engine";
+import reviewed from "@agentforge/contracts/policy/bundles/platform-default.v1.json";
+import { canonical, loadBundle } from "@agentforge/policy-engine";
 import { delegatedOperations, operations as customers } from "../../src/app.module";
 import { operations as staff } from "../../src/admin/app.module";
 import type { Operation } from "../../src/api/operation";
@@ -24,6 +25,7 @@ import { activate, addProgram, endProgram } from "../../src/policy/owner.main";
 import { audience, digest, kind, Programs } from "../../src/policy/programs";
 import { ordered, questionIn, room } from "../../src/policy/question";
 import { time } from "../../src/policy/questions.service";
+import { Rules } from "../../src/policy/rules";
 import { Bill, Full, shares, Turns, type Shares } from "../../src/policy/turns";
 import { fixture, sink } from "../fixtures";
 const text = (value: unknown) =>
@@ -276,6 +278,58 @@ test("whoever has used up a share waits, and nobody else does", async () => {
     }),
   );
   assert.ok(bill.milliseconds >= 5);
+});
+
+test("reading rules counts for whoever has them, and wrong ones judge nothing", async () => {
+  const theirs = {
+    schema_version: "1.0",
+    bundle_id: "theirs",
+    version: 1,
+    scope: "tenant",
+    tenant_id: question.tenant_id,
+    rules: Array.from({ length: 300 }, (_, i) => ({
+      id: "rule_" + i,
+      reason: "Never applies.",
+      effect: "deny",
+      when: { modes: ["ask"], resource_ids: ["wsp" + suffix(), "wsp" + suffix()] },
+    })),
+  };
+  const row = (value: object, platform: boolean) => ({
+    platform,
+    hash: loadBundle(value).hash,
+    bundle: text(value),
+  });
+  const [ours, own] = [row(reviewed, true), row(theirs, false)];
+  // The database leaves out the text of what the process knows already.
+  const asked: string[][] = [];
+  const active = (rules: Rules, bill: Bill, ...rows: (typeof ours)[]) =>
+    rules.active(
+      {
+        query: async (_: string, [known]: [string[]]) => {
+          asked.push(known);
+          return { rows: rows.map((r) => (known.includes(r.hash) ? { ...r, bundle: null } : r)) };
+        },
+      } as unknown as PoolClient,
+      bill,
+    );
+  const rules = new Rules(),
+    [first, second] = [new Bill(), new Bill()];
+  const found = await active(rules, first, own, ours);
+  assert.equal(found.platform.bundle.bundle_id, reviewed.bundle_id);
+  assert.equal(found.tenant?.bundle.bundle_id, "theirs");
+  assert.ok(first.milliseconds > 0);
+  // Read once for each version, and counted once.
+  await active(rules, second, own, ours);
+  assert.equal(second.milliseconds, 0);
+  assert.deepEqual(asked, [[], [ours.hash, own.hash]]);
+  // Without rules of the platform there is no answer, whatever an organization has.
+  await assert.rejects(active(new Rules(), new Bill(), own), { code: "service.unavailable" });
+  for (const wrong of [
+    [{ ...ours, hash: own.hash }],
+    [{ ...own, platform: true }],
+    [ours, { ...ours, platform: false }],
+  ])
+    await assert.rejects(active(new Rules(), new Bill(), ...wrong), /not what they were/);
 });
 
 test("only a question to this process is read as it was sent", () => {

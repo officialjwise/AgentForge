@@ -7,7 +7,6 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Permission, Question } from "@agentforge/contracts/policy/v1";
 import reviewed from "@agentforge/contracts/policy/bundles/platform-default.v1.json";
-import { contentHash } from "@agentforge/policy-engine";
 import { external, internal, uuid } from "../../src/common/ids";
 import { judging } from "../../src/config/config";
 import { append, verify } from "../../src/db/audit";
@@ -63,7 +62,7 @@ test("whether a step may happen", async (t) => {
     await other();
     const q = await place.asked(place.question()),
       permission = await s.permitted(q);
-    assert.equal(permission.seconds_left, 59 + Number(permission.seconds_left === 60));
+    assert.ok([59, 60].includes(permission.seconds_left), String(permission.seconds_left));
     assert.deepEqual(
       [permission.principal_type, permission.mode, permission.approval_id, permission.obligations],
       ["user", "agent", null, { egress_policy: "none", max_output_bytes: 1048576 }],
@@ -181,6 +180,21 @@ test("whether a step may happen", async (t) => {
  AND scope_type='project'`,
           [p.person.id],
         )),
+    ],
+    "a role in another project": [
+      "person_not_permitted",
+      async (p) => {
+        const other = uuid();
+        await f.beyond(
+          `INSERT INTO control.projects (id,tenant_id,organization_id,slug,name,created_by)
+ VALUES ($1,$2,$3,$4,'Another',$5)`,
+          [other, p.org.tenant, p.org.uuid, "p-" + other, p.owner.id],
+        );
+        await f.beyond(
+          `UPDATE control.role_grants SET scope_id=$2 WHERE principal_id=$1 AND scope_type='project'`,
+          [p.person.id, other],
+        );
+      },
     ],
     "a role that is over": [
       "person_not_permitted",
@@ -374,6 +388,12 @@ test("whether a step may happen", async (t) => {
         [place.org.uuid, place.org.tenant, place.owner.id, randomBytes(32)],
       );
       assert.equal(await s.told(await at()), "denied");
+      // Until it becomes an organization with other people in it.
+      await f.beyond(
+        "UPDATE control.personal_workspaces SET ended_at=now(),ended_by=owner_id WHERE tenant_id=$1",
+        [place.org.tenant],
+      );
+      assert.equal(await s.told(await at()), "approval_missing");
     });
     assert.equal(await permissions(place), 0);
   });
@@ -710,6 +730,27 @@ test("whether a step may happen", async (t) => {
     }
   });
 
+  await t.test("the time counts at which the answer is given", async () => {
+    // Long enough when the question comes, and over while it waits for somebody else.
+    const place = await s.scene(),
+      q = await place.asked(place.question());
+    const changing = await s.root.connect();
+    try {
+      await changing.query("BEGIN");
+      await changing.query("UPDATE control.projects SET name='Atlas 2' WHERE id=$1", [
+        place.project,
+      ]);
+      await s.older(q, 298);
+      const asked = s.told(q);
+      await delay(1400);
+      await changing.query("COMMIT");
+      assert.equal(await asked, "asked_ended");
+    } finally {
+      changing.release();
+    }
+    assert.equal(await permissions(place), 0);
+  });
+
   await t.test("without a line in the trail there is no permission", async () => {
     const place = await s.scene(),
       q = await place.asked(place.question());
@@ -921,6 +962,65 @@ test("the database refuses what the process must not do", async (t) => {
         set,
       );
   });
+  await t.test("a second permission, a longer one and one after a no", async () => {
+    // Written past the service, by its own role: the tables hold these rules as well.
+    const zeros = "sha256:" + "0".repeat(64);
+    interface Wrong {
+      readonly effect?: string;
+      readonly call_hash?: string;
+      readonly seconds?: number;
+      readonly question?: string;
+      readonly decision?: string;
+      readonly asked?: string | null;
+    }
+    const give = (w: Wrong = {}) =>
+      scoped(policy, cfg, { tenant }, async (tx) => {
+        const question = w.question ?? thing("qst"),
+          decision = w.decision ?? uuid();
+        if (!w.question)
+          await tx.query(
+            `INSERT INTO policy.questions
+ (id,tenant_id,program_id,question_hash,ask,action,outcome,answer,answered_at)
+ VALUES ($1,$2,$3,$4,'now','run.create','permission','{}',now())`,
+            [question, tenant, s.broker.id, zeros],
+          );
+        if (!w.decision)
+          await tx.query(
+            `INSERT INTO policy.decisions (id,tenant_id,question_id,call_hash,effect,decision,decided_at)
+ VALUES ($1,$2,$3,$4,$5,'{}',now())`,
+            [decision, tenant, question, zeros, w.effect ?? "allow"],
+          );
+        await tx.query(
+          `INSERT INTO policy.permissions
+ (id,tenant_id,question_id,decision_id,asked_id,call_hash,given_at,expires_at)
+ VALUES ($1,$2,$3,$4,$5,$6,now(),now()+$7*interval '1 second')`,
+          [
+            uuid(),
+            tenant,
+            question,
+            decision,
+            w.asked ?? null,
+            w.call_hash ?? zeros,
+            w.seconds ?? 60,
+          ],
+        );
+        return { question, decision };
+      });
+    const q = await place.asked(place.question()),
+      asked = internal("ask", q.asked_id!)!;
+    const first = await give({ asked });
+    const no = {
+      "for the same question": [{ question: first.question, decision: first.decision }, "23505"],
+      "out of the same record": [{ asked }, "23505"],
+      "after a no": [{ effect: "deny" }, "23503"],
+      "where somebody has to agree": [{ effect: "require_approval" }, "23503"],
+      "for another call": [{ call_hash: "sha256:" + "1".repeat(64) }, "23503"],
+      "for more than a minute": [{ seconds: 61 }, "23514"],
+      "for no time at all": [{ seconds: 0 }, "23514"],
+    } as const;
+    for (const [what, [wrong, code]] of Object.entries(no))
+      await assert.rejects(give(wrong), { code }, what);
+  });
   await t.test("the role that locks rows cannot change one of them", async () => {
     await place.rules([
       { id: "a", reason: "Never applies.", effect: "deny", when: { resource_ids: [thing("wsp")] } },
@@ -1036,8 +1136,14 @@ test("the commands for the rules and the programs", async (t) => {
     [{ ...later, rules: reviewed.rules.slice(1) }, /with another content/],
     [{ ...later, version: version + 2, bundle_id: "another" }, /nothing goes back/],
     [
-      { ...later, version: version + 2, scope: "tenant", tenant_id: external("tnt") },
-      /no rules of the platform|./,
+      {
+        ...later,
+        version: version + 2,
+        scope: "tenant",
+        tenant_id: external("tnt"),
+        rules: [{ id: "a", reason: "Never applies.", effect: "deny", when: { modes: ["ask"] } }],
+      },
+      /no rules of the platform/,
     ],
   ] as const)
     await assert.rejects(activate(admin, value), why);
@@ -1052,5 +1158,4 @@ test("the commands for the rules and the programs", async (t) => {
   );
   await endProgram(admin, id);
   await assert.rejects(endProgram(admin, id), /ended already/);
-  assert.equal(contentHash("agentforge/runtime/run-spec/v1", "{}").startsWith("sha256:"), true);
 });

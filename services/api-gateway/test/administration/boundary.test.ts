@@ -369,7 +369,9 @@ test("the role that locks rows can do nothing else, and nobody signs in as it", 
     for (const [table, all] of await columns(schema))
       await hold(db, schema + "." + table, all, holding[schema + "." + table]);
   const { rows } = await root.query(
-    `SELECT rolcanlogin,rolinherit,ARRAY(SELECT polrelid::regclass||' '||polname||' '||polcmd||' '||
+    `SELECT rolcanlogin,rolinherit,ARRAY(SELECT nspname::text FROM pg_namespace n
+  WHERE has_schema_privilege(r.oid,n.oid,'CREATE')) AS creates,
+ ARRAY(SELECT polrelid::regclass||' '||polname||' '||polcmd||' '||
   coalesce(pg_get_expr(polwithcheck,polrelid),'-') FROM pg_policy WHERE r.oid=ANY(polroles)
   AND polcmd<>'r' ORDER BY polrelid::regclass::text COLLATE "C") AS changes FROM pg_roles r
  WHERE rolname='af_policy_hold'`,
@@ -378,6 +380,8 @@ test("the role that locks rows can do nothing else, and nobody signs in as it", 
     {
       rolcanlogin: false,
       rolinherit: true,
+      // It could for a moment, while the migration gave it the function.
+      creates: [],
       changes: Object.keys(holding).map((table) => table + " holding w false"),
     },
   ]);
