@@ -226,6 +226,7 @@ class Verdict(unittest.TestCase):
     def test_maintains_is_within_the_limit(self):
         for changes, expected in (([400] * 6, "maintains"), ([380, 420, 400, 400, 400, 400], "maintains"),
                                   ([401, 401, 401, 419, 419, 419], "maintains"),
+                                  ([399, 399, 399, 381, 381, 381], "maintains"),
                                   ([379, 400, 400, 400, 400, 400], "no clear answer"),
                                   ([421, 400, 400, 400, 400, 400], "no clear answer"),
                                   ([401, 401, 401, 419, 419, 500], "no clear answer")):
@@ -262,6 +263,9 @@ class Verdict(unittest.TestCase):
         found = repeat.answer(rows, "debug")
         self.assertEqual((found["verdict"], found["valid_pairs"], found["text"]),
                          (None, 5, "incomplete: 5 of 6 pairs count"))
+        # A series that was cut off inside the repeat: one run is not a pair.
+        found = repeat.answer([*rows, row(repeat.runs_of(3, 2)[0], 40000, numbered=100000)], "debug")
+        self.assertEqual((found["verdict"], found["valid_pairs"]), (None, 5))
         # Its repeat counts, with both runs of the repeat and neither of the first try.
         rows += [row(run, 40000 if run["code"] == "A" else 43000, numbered=100000) for run in repeat.runs_of(3, 2)]
         found = repeat.answer(rows, "debug")
@@ -318,6 +322,7 @@ class Records(unittest.TestCase):
         load = {"opens": 600000, "failed": 0, "elapsed_ns": 30 * 10**9}
         for changes, expected in (({}, True), ({"opens": 599400}, True), ({"opens": 599399}, False),
                                   ({"elapsed_ns": 30030030030}, True), ({"elapsed_ns": 30030030031}, False),
+                                  ({"opens": 300000, "elapsed_ns": 15 * 10**9}, False),
                                   ({"failed": 1}, None), ({"opens": None}, None), ({"elapsed_ns": 0}, None),
                                   ({"met_requested_rate": False}, True), ({"met_requested_rate": None}, True)):
             self.assertIs(repeat.met_rate({**load, **changes}), expected, changes)
@@ -477,6 +482,14 @@ class Series(unittest.TestCase):
         self.assertIn("59 lines in the event file, 60 records accepted", lab.result["stop_reason"])
         self.assertEqual((lab.files(1), lab.files(2)), (REMOVED, STAYS))
         self.assertNotIn((2, "copy"), [asked[:2] for asked in lab.asked])
+
+    def test_the_clocks_after_a_run(self):
+        lab = Lab(answers={(2, "after"): {"verdict": "fail", "reason": "made up"}})
+        self.assertEqual((lab.code, lab.result["status"], len(lab.rows)), (0, "complete", 20), lab.log)
+        self.assertEqual([(each["result"], each["reasons"]) for each in lab.rows[:3]],
+                         [("valid", []), ("invalid", ["clock_guard"]), ("valid", [])])
+        self.assertEqual([(each["pair"], each["attempt"], each["code"]) for each in lab.rows[18:]],
+                         [(1, 2, "A"), (1, 2, "B")])
 
     def test_the_copy(self):
         for wrong, status in (({"verdict": "fail", "reason": "made up"}, "stopped_copy"), (None, "stopped_no_answer"),
@@ -687,6 +700,7 @@ class Build(unittest.TestCase):
         self.assertEqual(self.said.count("machine code the same"), 2)
         # The real digests: none of these files has them.
         self.assertEqual(self.call("same-code", "--kept", str(kept)), 1)
+        self.assertIn("has the recorded digest of forge_sensor_smoke", self.said)
         program = self.place() / "native/forge-sensor/linux/af_lab_workload"
         program.write_text("other code\n")
         self.assertEqual(self.call("same-code", "--kept", str(kept), lab=place), 1)
@@ -739,11 +753,12 @@ class Mac(unittest.TestCase):
     def test_the_copy_of_a_build(self):
         home = self.out / "lab-home"
         make_builds(home)
-        real = subprocess.run
+        real, copies = subprocess.run, []
 
         def local(command, **options):
             # The lab is a directory of this machine.
             if command[0] == "rsync":
+                copies.append(command)
                 command = [each for each in command if each not in ("-e", "ssh -o BatchMode=yes -o ConnectTimeout=10")]
                 command = [each.replace("agentforge-lab:", f"{home}/") for each in command]
             return real(command, **options)
@@ -762,8 +777,12 @@ class Mac(unittest.TestCase):
             self.assertIsNone(copy(2))
         (source / KEPT[0]).write_text("not as listed")
         self.assertIsNone(copy(3))
-        (source / "digests.sha256").write_text(f"{'0' * 64}  ../../x\n")
-        self.assertIsNone(copy(4))
+        self.assertEqual(len(copies), 2)
+        # A name that leads out of the folder: nothing is copied at all.
+        for number, name in ((4, "../../x"), (5, "/x")):
+            (source / "digests.sha256").write_text(f"{'0' * 64}  {name}\n")
+            self.assertIsNone(copy(number))
+        self.assertEqual(len(copies), 2)
 
     def test_the_room_on_the_mac(self):
         need = 13 * 10**9 + (10 << 30)
