@@ -75,10 +75,18 @@ test("signing in with Google and GitHub", async (t) => {
   await people.kc.put("/" + realm, { ...policy, otpPolicyLookAheadWindow: 40 });
   assert.equal((await people.kc.get("/" + realm)).otpPolicyLookAheadWindow, 40);
   let step = 0;
+  const used = new Set<string>();
   const code = () => {
     const now = Math.floor(Date.now() / 30_000);
-    step = Math.max(step + 1, now);
-    return people.code(undefined, step - now);
+    // Two steps can have the same six digits, and that has happened.
+    for (;;) {
+      step = Math.max(step + 1, now);
+      const next = people.code(undefined, step - now);
+      if (!used.has(next)) {
+        used.add(next);
+        return next;
+      }
+    }
   };
   const account = (name: string, options = {}) =>
     people.account(name, { client: { realm }, ...options });
