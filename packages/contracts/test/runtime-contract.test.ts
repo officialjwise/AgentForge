@@ -69,8 +69,13 @@ describe("events", () => {
       expect(check(rest), name).toBe(["recovered", "program"].includes(name));
     }
     expect(check({ ...e.data, output: "text" })).toBe(false);
-    const c3 = ["workspace.file.changed", "run.process.started"].includes(e.event_type);
-    expect(e.data_classification).toBe(c3 ? "c3" : "c2");
+    const c3 = [
+      "workspace.file.changed",
+      "run.process.started",
+      "run.output.recorded",
+      "run.artifact.created",
+    ];
+    expect(e.data_classification).toBe(c3.includes(e.event_type) ? "c3" : "c2");
   });
   it("refuses an exit with a code and a signal", () => {
     const { data: d } = envelopes.find((e) => e.event_type === "run.process.exited")!;
@@ -81,7 +86,10 @@ describe("events", () => {
   });
   it("accepts exits and starts of the versions before", () => {
     for (const [type, change] of [
-      ["run.process.exited", (d: Record<string, unknown>) => delete (d.exit as Record<string, unknown>).details],
+      [
+        "run.process.exited",
+        (d: Record<string, unknown>) => delete (d.exit as Record<string, unknown>).details,
+      ],
       ["run.process.exited", (d: Record<string, unknown>) => delete d.recovered],
       ["run.process.started", (d: Record<string, unknown>) => delete d.program],
     ] as const) {
