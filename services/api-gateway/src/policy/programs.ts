@@ -32,6 +32,8 @@ export class Programs extends Authenticator {
   async authenticate(req: FastifyRequest): Promise<Principal | undefined> {
     const { authorization } = req.headers;
     if (authorization === undefined) return;
+    // Without its text there is nothing to hold the signature against. That says nothing about a program.
+    if (!req.rawBody) throw new Problem("request.unsupported_media_type");
     const [, token] = /^Bearer ([\w-]+\.[\w-]+\.[\w-]+)$/.exec(authorization) ?? [];
     const id = token && token.length <= 2048 ? issuer(token) : undefined;
     const key = id && (await this.key(id));

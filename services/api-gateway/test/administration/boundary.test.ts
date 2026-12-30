@@ -151,7 +151,7 @@ const judged: Readonly<Record<string, Rights>> = {
   audit_events: { sees: "tenant_id seq entry_hash", adds: true },
   migrations: { sees: "name digest applied_at" },
   organizations: { sees: "id tenant_id status" },
-  personal_workspaces: { sees: "tenant_id ended_at" },
+  personal_workspaces: { sees: "organization_id tenant_id ended_at" },
   project_environments: { sees: "id tenant_id project_id class" },
   projects: { sees: "id tenant_id status" },
   role_grants: {
@@ -371,7 +371,7 @@ test("the role that locks rows can do nothing else, and nobody signs in as it", 
   const { rows } = await root.query(
     `SELECT rolcanlogin,rolinherit,ARRAY(SELECT nspname::text FROM pg_namespace n
   WHERE has_schema_privilege(r.oid,n.oid,'CREATE')) AS creates,
- ARRAY(SELECT polrelid::regclass||' '||polname||' '||polcmd||' '||
+ ARRAY(SELECT polrelid::regclass||' '||polname||' '||polcmd::text||' '||
   coalesce(pg_get_expr(polwithcheck,polrelid),'-') FROM pg_policy WHERE r.oid=ANY(polroles)
   AND polcmd<>'r' ORDER BY polrelid::regclass::text COLLATE "C") AS changes FROM pg_roles r
  WHERE rolname='af_policy_hold'`,

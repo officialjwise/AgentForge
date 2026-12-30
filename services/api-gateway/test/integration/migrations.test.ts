@@ -465,7 +465,7 @@ test("that file gives up if somebody uses one of the tables, and can be run agai
   try {
     await reader.query("BEGIN");
     await reader.query("SELECT 1 FROM control.audit_events");
-    const cut = assert.rejects(migrate(admin), { code: "57P01" });
+    const cut = assert.rejects(migrate(admin), /terminat/);
     let ended = 0;
     for (const until = performance.now() + 900; !ended && performance.now() < until;)
       ended = (

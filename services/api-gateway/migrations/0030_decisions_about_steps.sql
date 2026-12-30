@@ -210,7 +210,7 @@ GRANT SELECT (id,status,sessions_from) ON control.users TO af_policy;
 GRANT SELECT (id,user_id,auth_time,not_before,revoked_at) ON control.auth_sessions TO af_policy;
 GRANT SELECT (tenant_id,principal_id,role,scope_type,scope_id,valid_from,valid_until,revoked_at)
  ON control.role_grants TO af_policy;
-GRANT SELECT (tenant_id,ended_at) ON control.personal_workspaces TO af_policy;
+GRANT SELECT (organization_id,tenant_id,ended_at) ON control.personal_workspaces TO af_policy;
 -- It adds what it decided to the trail of the organization, in its own name and about nothing else.
 CREATE POLICY judging ON control.audit_events FOR SELECT TO af_policy USING (tenant_id=control.scope());
 CREATE POLICY decided ON control.audit_events FOR INSERT TO af_policy

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Permission, Question } from "@agentforge/contracts/policy/v1";
 import reviewed from "@agentforge/contracts/policy/bundles/platform-default.v1.json";
-import { actions, binding, prepare } from "@agentforge/policy-engine";
+import { actions, answerIn, binding, prepare } from "@agentforge/policy-engine";
 import { external, internal, uuid } from "../../src/common/ids";
 import { judging } from "../../src/config/config";
 import { append, verify } from "../../src/db/audit";
@@ -728,7 +728,8 @@ test("whether a step may happen", async (t) => {
       ["suspending the tenant", "denied"],
       ["suspending the organization", "denied"],
       ["archiving the project", "not_found"],
-      ["changing the class of the environment", "evidence_unavailable"],
+      // The person asked for a step in development, and this is none any more.
+      ["changing the class of the environment", "asked_differs"],
     ];
     for (const [what, code] of cases) {
       const place = await s.scene(),
@@ -796,6 +797,8 @@ test("whether a step may happen", async (t) => {
     const code = async (body: string, sent?: Parameters<typeof s.post>[1]) => {
       const { status, text: said } = await s.post(body, sent);
       const { code, outcome } = JSON.parse(said) as Record<string, string>;
+      // Also a refusal has the one spelling that a program reads.
+      if (outcome) answerIn(said);
       return [status, outcome ?? "none", code];
     };
     assert.deepEqual(await code(" " + text(q)), [200, "refused", "question_invalid"]);
@@ -822,10 +825,10 @@ test("whether a step may happen", async (t) => {
     const content = { command: { argv: [mark] } };
     const early = place.question({ ask: "may_this_be", content });
     assert.equal(await s.told(await place.asked(early)), "allowed");
-    assert.equal(
-      await s.told({ ...early, question_id: thing("qst"), content: { a: mark } } as Question),
-      "denied",
-    );
+    const again = { ...early, question_id: thing("qst") };
+    assert.equal(await s.told(again), "denied");
+    const other = { ...again, question_id: thing("qst"), content: { a: mark } };
+    assert.equal(await s.told(other as Question), "content_differs");
     assert.ok(!s.lines.some((line) => line.includes(mark)));
     for (const table of ["questions", "decisions", "asked", "things", "permissions"])
       assert.deepEqual(
@@ -1014,36 +1017,49 @@ test("the database refuses what the process must not do", async (t) => {
  VALUES ($1,$2,$3,$4,$5,'{}',now())`,
             [decision, tenant, question, zeros, w.effect ?? "allow"],
           );
-        await tx.query(
-          `INSERT INTO policy.permissions
+        await tx
+          .query(
+            `INSERT INTO policy.permissions
  (id,tenant_id,question_id,decision_id,asked_id,call_hash,given_at,expires_at)
  VALUES ($1,$2,$3,$4,$5,$6,now(),now()+$7*interval '1 second')`,
-          [
-            uuid(),
-            tenant,
-            question,
-            decision,
-            w.asked ?? null,
-            w.call_hash ?? zeros,
-            w.seconds ?? 60,
-          ],
-        );
+            [
+              uuid(),
+              tenant,
+              question,
+              decision,
+              w.asked ?? null,
+              w.call_hash ?? zeros,
+              w.seconds ?? 60,
+            ],
+          )
+          .catch(({ constraint }: { constraint?: string }) => {
+            throw Error("Refused by " + constraint);
+          });
         return { question, decision };
       });
     const q = await place.asked(place.question()),
       asked = internal("ask", q.asked_id!)!;
     const first = await give({ asked });
     const no = {
-      "for the same question": [{ question: first.question, decision: first.decision }, "23505"],
-      "out of the same record": [{ asked }, "23505"],
-      "after a no": [{ effect: "deny" }, "23503"],
-      "where somebody has to agree": [{ effect: "require_approval" }, "23503"],
-      "for another call": [{ call_hash: "sha256:" + "1".repeat(64) }, "23503"],
-      "for more than a minute": [{ seconds: 61 }, "23514"],
-      "for no time at all": [{ seconds: 0 }, "23514"],
+      "for the same question": [
+        { question: first.question, decision: first.decision },
+        "question_id_key",
+      ],
+      "out of the same record": [{ asked }, "asked_id_key"],
+      "after a no": [{ effect: "deny" }, "tenant_id_decision_id_call_hash_effect_fkey"],
+      "where somebody has to agree": [
+        { effect: "require_approval" },
+        "tenant_id_decision_id_call_hash_effect_fkey",
+      ],
+      "for another call": [
+        { call_hash: "sha256:" + "1".repeat(64) },
+        "tenant_id_decision_id_call_hash_effect_fkey",
+      ],
+      "for more than a minute": [{ seconds: 61 }, "check"],
+      "for no time at all": [{ seconds: 0 }, "check"],
     } as const;
-    for (const [what, [wrong, code]] of Object.entries(no))
-      await assert.rejects(give(wrong), { code }, what);
+    for (const [what, [wrong, by]] of Object.entries(no))
+      await assert.rejects(give(wrong), { message: "Refused by permissions_" + by }, what);
   });
   await t.test("the role that locks rows cannot change one of them", async () => {
     await place.rules([

@@ -152,14 +152,16 @@ export class Questions {
   }
   // Counts what is left of a permission when the answer leaves.
   private sent({ answer, now, at }: Given): Answer {
-    if (answer.outcome !== "permission") return ordered(answer);
+    if (answer.outcome !== "permission") return answer;
     const gone = now.getTime() + performance.now() - at,
       left = Math.floor((Date.parse(answer.permission.expires_at) - gone) / 1000);
     if (left < 1) return refused(answer.question_id, "permission_ended");
-    return ordered({ ...answer, permission: { ...answer.permission, seconds_left: left } });
+    return { ...answer, permission: { ...answer.permission, seconds_left: left } };
   }
-  private said(program: string, answer: Answer, ms?: number) {
-    const { question_id, outcome } = answer,
+  // Every answer leaves through here, in the one spelling that a program reads.
+  private said(program: string, given: Answer, ms?: number) {
+    const answer = ordered(given),
+      { question_id, outcome } = answer,
       code = answer.outcome === "refused" ? answer.code : undefined;
     this.log.info({ event: "policy.answered", program, question_id, outcome, code, ms });
     return answer;

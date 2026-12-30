@@ -60,7 +60,8 @@ export async function stateOf(tx: PoolClient, project: string | null, asked: Ask
     `SELECT date_trunc('milliseconds',c.at) AS now,date_trunc('milliseconds',a.expires_at) AS ends,
  t.status AS tenant,
  ARRAY(SELECT o.status FROM control.organizations o WHERE o.tenant_id=t.id) AS organizations,
- EXISTS (SELECT 1 FROM control.personal_workspaces w WHERE w.tenant_id=t.id AND w.ended_at IS NULL)
+ EXISTS (SELECT 1 FROM control.organizations o JOIN control.personal_workspaces w
+  ON w.organization_id=o.id AND w.tenant_id=o.tenant_id WHERE o.tenant_id=t.id AND w.ended_at IS NULL)
   AS personal,
  p.status AS project,e.class,u.status AS person,
  s.id IS NOT NULL AND s.revoked_at IS NULL AND NOT coalesce(u.sessions_from>=s.auth_time,false)
