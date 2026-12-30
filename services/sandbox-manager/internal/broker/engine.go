@@ -551,14 +551,14 @@ func (d *driver) reconcile(r store.Run) error {
 		return resume("R13") // Or R20.
 	case domain.PhaseFinished:
 		d.doubt(conn) // If the reports do not come to their end now, the next try waits.
-		if err := d.replay(conn, r); err != nil || left > 0 {
+		if _, err := d.replay(conn, r); err != nil || left > 0 {
 			return err
 		}
 		return d.unknown() // Unless the reports have ended it.
 	case domain.PhaseUnknown:
 		return d.move("R19", store.Outcome{Reason: domain.BackendUnavailable})
 	}
-	if err := d.replay(conn, r); err != nil {
+	if _, err := d.replay(conn, r); err != nil {
 		return err
 	}
 	return d.unknown()
@@ -580,30 +580,31 @@ func (d *driver) unknown() error {
 	return err
 }
 
-// replay stores the reports that were missed. The last one ends the run (R12, R22). It stops at one that is
-// impossible, so that such a worker does not keep the run in reconciliation.
-func (d *driver) replay(conn *connection, r store.Run) error {
+// replay stores the reports that were missed. The last one ends the run (R12, R22). It can break off before that,
+// without an error: the worker refuses, or its time is over. Whoever needs all of them compares the numbers. It
+// also stops at a report that is impossible and says so, since reading on would not help.
+func (d *driver) replay(conn *connection, r store.Run) (impossible bool, err error) {
 	ctx, cancel := context.WithTimeout(d.b.ctx, callTime)
 	defer cancel()
 	reports, err := conn.adapter.Events(ctx, r.ID, r.Last.ID, r.Last.Source+1)
 	if err != nil {
-		return nil // Nothing to read. The state decides what follows.
+		return false, nil // Nothing to read. The state decides what follows.
 	}
 	for e := range reports {
 		if _, err := d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error {
 			return apply(ctx, tx, r, e, d.inTime(conn, r))
 		}); err != nil {
 			if unclear(err) || domain.Is(err, domain.PreconditionFailed) {
-				return err // The database. The report is read again.
+				return false, err // The database. The report is read again.
 			}
 			d.b.Log.Error("a backend reported something impossible", "run_id", d.run, "kind", e.Kind, "source_seq", e.Source)
-			return nil
+			return true, nil
 		}
 		if e.Kind.Last() {
 			break
 		}
 	}
-	return nil
+	return false, nil
 }
 
 // stopLeft passes a stop on to a worker that is there again after the outcome of the run was called
@@ -629,23 +630,52 @@ func (d *driver) stopLeft(conn *connection, r store.Run) error {
 	return nil
 }
 
+// heard is what a worker said about a run with an unknown outcome.
+type heard int
+
+const (
+	// heardAll means that nothing more can be learned from its reports.
+	heardAll heard = iota
+	// heardAlive means that the process had not ended when the worker was asked.
+	heardAlive
+	// heardPart means that the process has ended and that the worker has reports that are not stored yet.
+	heardPart
+)
+
 // hear asks a worker that is back whether the process of a run with an unknown outcome has ended, and
-// stores what it has to say. Whether that still is the outcome of the run is decided there. Nothing is
-// removed before that, since the reports would be gone too. There means that the process has not ended, as far
-// as the worker knew when it was asked.
-func (d *driver) hear(conn *connection, r store.Run) (now store.Run, there bool, err error) {
+// stores what it has to say. Whether that still is the outcome of the run is decided there. Only after
+// heardAll may anything be removed, since the reports go with it.
+func (d *driver) hear(conn *connection, r store.Run) (now store.Run, what heard, err error) {
 	ctx, cancel := context.WithTimeout(d.b.ctx, callTime)
 	defer cancel()
 	status, err := conn.adapter.Attempt(ctx, r.ID, r.Last.ID)
-	there = err == nil && (status.Phase == domain.PhasePrepared || status.Phase == domain.PhaseRunning)
-	if err != nil || status.Phase != domain.PhaseFinished || status.LastSource <= r.Last.Source {
-		return r, there, err
+	if err != nil {
+		return r, heardPart, err
 	}
-	if err := d.replay(conn, r); err != nil {
-		return r, false, err
+	switch status.Phase {
+	case domain.PhasePrepared, domain.PhaseRunning:
+		return r, heardAlive, nil
+	case domain.PhaseFinished, domain.PhaseIndeterminate:
+	default:
+		return r, heardAll, nil
 	}
-	now, err = d.look()
-	return now, false, err
+	if status.LastSource <= r.Last.Source {
+		return r, heardAll, nil
+	}
+	impossible, err := d.replay(conn, r)
+	if err != nil {
+		return r, heardPart, err
+	}
+	if now, err = d.look(); err != nil {
+		return r, heardPart, err
+	}
+	if !impossible && now.Last.Source < status.LastSource {
+		if now.Last.Source > r.Last.Source {
+			d.looks = 0 // It goes on, so the next try comes soon.
+		}
+		return now, heardPart, nil
+	}
+	return now, heardAll, nil
 }
 
 // cleanUp lets the backend remove what the attempts left, and closes the run (R16). A run whose outcome
@@ -666,17 +696,22 @@ func (d *driver) cleanUp(r store.Run) error {
 			return err
 		}
 		if r.State == statemachine.RunUnknownOutcome && conn.journal == r.Last.Journal {
-			var there bool
+			var what heard
 			var err error
-			if r, there, err = d.hear(conn, r); err != nil || r.State != statemachine.RunUnknownOutcome {
+			if r, what, err = d.hear(conn, r); err != nil || r.State != statemachine.RunUnknownOutcome {
 				if conn.ended() {
 					return nil
 				}
 				return err
 			}
-			if there {
-				// No cleanup now. The process could end before it, and its result would be removed unheard.
-				if err := d.note(processLeft(r, stillRuns)); err != nil {
+			if what != heardAll {
+				// No cleanup now. It would remove what was not read yet. A process that is still there could end
+				// before the cleanup, so that goes for its result as well.
+				report := domain.NewCleanupReport("run", r.ID)
+				if what == heardAlive {
+					report = processLeft(r, stillRuns)
+				}
+				if err := d.note(report); err != nil {
 					return err
 				}
 				d.rest(r, changes)

@@ -1313,6 +1313,175 @@ func TestResultAfterLoss(t *testing.T) {
 	}
 }
 
+// reading is one subscription to the reports of an attempt that does not give all of them.
+type reading struct {
+	refused bool
+	reports int  // So many come.
+	open    bool // Then nothing more comes, instead of the end of the channel.
+	gap     bool // The first one is missing.
+}
+
+// partly is a worker whose reports are read as planned, one subscription after the other, and whole after that.
+type partly struct {
+	*fake.Adapter
+	mu    *sync.Mutex
+	plans *[]reading
+}
+
+func (p partly) Events(ctx context.Context, run, attempt string, from uint64) (<-chan domain.AttemptEvent, error) {
+	p.mu.Lock()
+	var plan *reading
+	if len(*p.plans) > 0 {
+		plan, *p.plans = &(*p.plans)[0], (*p.plans)[1:]
+	}
+	p.mu.Unlock()
+	if plan == nil {
+		return p.Adapter.Events(ctx, run, attempt, from)
+	}
+	if plan.refused {
+		return nil, domain.Errorf(domain.BackendUnavailable, "not now")
+	}
+	if plan.gap {
+		return p.Adapter.Events(ctx, run, attempt, from+1)
+	}
+	all, err := p.Adapter.Events(ctx, run, attempt, from)
+	if err != nil {
+		return nil, err
+	}
+	out := make(chan domain.AttemptEvent)
+	go func() {
+		defer close(out)
+		for range plan.reports {
+			select {
+			case e := <-all:
+				select {
+				case out <- e:
+				case <-ctx.Done():
+					return
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+		if plan.open {
+			<-ctx.Done()
+		}
+	}()
+	return out, nil
+}
+
+// The reports of a worker that is back are read to their end before it removes anything, however often the
+// reading breaks off. Only a worker that reports something impossible is not asked again.
+func TestReportsReadInPart(t *testing.T) {
+	const lines = 12 // After two reports, and the end comes after them.
+	for name, c := range map[string]struct {
+		plans  []reading
+		output int
+		ends   string
+		result domain.Result
+	}{
+		"the first try is refused":      {[]reading{{refused: true}}, lines, "unknown_outcome/true", domain.Succeeded},
+		"it breaks off half way":        {[]reading{{reports: 3}}, lines, "unknown_outcome/true", domain.Succeeded},
+		"it breaks off before the end":  {[]reading{{reports: lines}}, lines, "unknown_outcome/true", domain.Succeeded},
+		"it breaks off again and again": {[]reading{{reports: 1}, {refused: true}, {}, {reports: 2}, {}}, lines, "unknown_outcome/true", domain.Succeeded},
+		// With growing pauses between them, so many tries would take minutes.
+		"each try brings one report":   {slices.Repeat([]reading{{reports: 1}}, lines), lines, "unknown_outcome/true", domain.Succeeded},
+		"something impossible is told": {[]reading{{gap: true}, {gap: true}, {gap: true}}, 0, "", ""},
+		"impossible after half of it":  {[]reading{{reports: 3}, {gap: true}, {gap: true}, {gap: true}}, 3, "", ""},
+	} {
+		for _, late := range []bool{false, true} {
+			t.Run(name+", too late "+strconv.FormatBool(late), func(t *testing.T) {
+				b := newBench(t, nil)
+				a := scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone))
+				// At first the broker hears of the start and of nothing after it.
+				p := partly{a, &sync.Mutex{}, &[]reading{{reports: 2, open: true}}}
+				id, cable := b.attach("one", p)
+				w := b.workspace(id)
+				run := b.run(w, fake.Chatty, strconv.Itoa(lines))
+				last := b.reaches(run, statemachine.RunRunning).Last
+				b.until("the program has ended", func() bool {
+					s, _ := a.Attempt(t.Context(), run, last.ID)
+					return s.Phase == domain.PhaseFinished
+				})
+				cable.cut()
+				b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+				_, cable = b.attach("one", scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone)))
+				b.leaves(run, "may_still_run")
+				cable.cut()
+				b.until("the other worker is gone", func() bool { return b.b.connected(last.Backend) == nil })
+				if late {
+					b.longAgo()
+				}
+				p.mu.Lock()
+				*p.plans = slices.Clone(c.plans)
+				p.mu.Unlock()
+				b.attach("one", p)
+				want := c.result
+				if late {
+					want = "" // It is a note then.
+				}
+				r := b.closes(run, want)
+				if shown := want != ""; r.Last.Recovered != shown || (r.Last.Exit != nil) != shown || (r.Reason == domain.OutcomeUnknown) == shown {
+					t.Errorf("%q, %+v", r.Reason, r.Last)
+				}
+				same(t, "ends", b.exits(run), c.ends)
+				var n int
+				if err := b.db.Owner.QueryRow(t.Context(), "SELECT count(*) FROM runtime.run_events WHERE type='run.output.recorded'").Scan(&n); err != nil {
+					t.Fatal(err)
+				}
+				if n != c.output {
+					t.Errorf("%d parts of the output are noted instead of %d", n, c.output)
+				}
+				b.spaceIs(w, statemachine.WorkspaceIdle)
+				once(t, a)
+			})
+		}
+	}
+}
+
+// For as long as a worker does not give its reports, the run stays as it is and nothing is removed. The note
+// about its process does not say any more that it may be there.
+func TestReportsRefused(t *testing.T) {
+	b := newBench(t, nil)
+	a := scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone))
+	p := partly{a, &sync.Mutex{}, &[]reading{{reports: 2, open: true}}}
+	id, cable := b.attach("one", p)
+	w := b.workspace(id)
+	run := b.run(w, fake.Chatty, "1")
+	last := b.reaches(run, statemachine.RunRunning).Last
+	cable.cut()
+	_, cable = b.attach("one", scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone)))
+	b.leaves(run, "may_still_run")
+	cable.cut()
+	b.until("the other worker is gone", func() bool { return b.b.connected(last.Backend) == nil })
+	p.mu.Lock()
+	*p.plans = slices.Repeat([]reading{{refused: true}}, 1000)
+	p.mu.Unlock()
+	b.attach("one", p)
+	b.until("it was asked three times", func() bool {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return len(*p.plans) <= 997
+	})
+	var report domain.CleanupReport
+	err := b.b.Store.In(t.Context(), b.tenant, func(tx *store.Tx) (err error) {
+		report, err = tx.LastCleanup(t.Context(), domain.Run, run)
+		return err
+	})
+	if err != nil || len(report.Retained)+len(report.Removed) != 0 {
+		t.Errorf("%v, %+v", err, report)
+	}
+	if r := b.look(run); r.State != statemachine.RunUnknownOutcome {
+		t.Errorf("the run is %s", r.State)
+	}
+	b.spaceIs(w, statemachine.WorkspaceInUse)
+	p.mu.Lock()
+	*p.plans = nil
+	p.mu.Unlock()
+	b.closes(run, domain.Succeeded)
+	once(t, a)
+}
+
 // endsAfterAnswer is a worker whose program ends right after it has said that the program still runs.
 type endsAfterAnswer struct {
 	*fake.Adapter

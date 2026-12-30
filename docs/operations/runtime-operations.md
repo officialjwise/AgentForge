@@ -72,6 +72,7 @@ Only what was committed counts. A termination after a graceful stop is one cance
 |---|---|---|
 | No report yet | The worker has not been back | Start the worker with the same state folder |
 | `still_runs` | The worker is back and holds the process | Let it end, or stop it: `runtimectl runs cancel -run <ID>` |
+| Nothing is kept, and the run is still unknown | The process has ended, and the worker has not given all its reports yet | Wait: the broker asks again. If it stays so, look into the logs of the broker and the worker |
 | `may_still_run` | Nobody can stop the process any more, and `runs cancel` fails with `run.outcome_unknown`. If its supervisor is gone, or a worker of 4A started it, no time limit holds any more | Look for it on the machine of the worker and end it by hand. The event `run.process.started` has its process ID. Another process may have that ID by now: compare the start time and the command first |
 
 Once the process has ended, the worker finds that out by itself, at the latest after about half a minute, and the run closes. Its reason stays `run.outcome_unknown`, unless the worker was back in time with the true result. Then the run has that result, and the events show that it was unknown first. In a held workspace nobody looks before the release.
