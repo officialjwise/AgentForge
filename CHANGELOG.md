@@ -6,6 +6,14 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Public website: the header menus stay open when clicked
+
+- Pointing at Product or Developers in the header opens its menu. The click that often follows closed
+  it again. Now that click keeps it open, and the next one closes it. The keyboard, Escape and the return
+  of focus work as before.
+- Moving quickly from one of these menus to the other no longer closes the second one.
+- The menu test waits until the page's scripts run before its first click.
+
 ### Clearer words for an approval, and a test for the planned company sign-in
 
 - The administration API describes approving a request more exactly. The decision and the change are made
