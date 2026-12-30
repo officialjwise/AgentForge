@@ -114,6 +114,13 @@ func (c *cable) Events(ctx context.Context, run, attempt string, from uint64) (<
 	return c.Adapter.Events(ctx, run, attempt, from)
 }
 
+func (c *cable) Artifact(ctx context.Context, tenant, sha256 string) ([]byte, error) {
+	if err := c.broken(); err != nil {
+		return nil, err
+	}
+	return c.Adapter.Artifact(ctx, tenant, sha256)
+}
+
 func (c *cable) Cleanup(ctx context.Context, run string) (domain.CleanupReport, error) {
 	if err := c.broken(); err != nil {
 		return domain.CleanupReport{}, err
@@ -138,7 +145,7 @@ func newBench(t *testing.T, change func(*Config)) *bench {
 		T: t, db: pgtest.New(t), desk: &desk{grants: map[policy.Request]policy.Grant{}},
 		tenant: domain.NewID(domain.Tenant), project: domain.NewID(domain.Project), person: domain.NewID(domain.User),
 	}
-	b.config = Config{Policy: b.desk, Patience: 5 * time.Second, Reconcile: time.Minute, Health: 50 * time.Millisecond, Sweep: 50 * time.Millisecond}
+	b.config = Config{Stage: "test", Policy: b.desk, Patience: 5 * time.Second, Reconcile: time.Minute, Health: 50 * time.Millisecond, Sweep: 50 * time.Millisecond}
 	if change != nil {
 		change(&b.config)
 	}

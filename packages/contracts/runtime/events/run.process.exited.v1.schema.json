@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The process of an attempt ended, with a code or by a signal.",
+  "description": "The process of an attempt ended, with a code or by a signal. Version 1.1 adds recovered.",
   "type": "object",
   "required": ["run_id", "attempt_id", "process_id", "exit"],
   "additionalProperties": false,
@@ -62,6 +62,10 @@
           }
         }
       ]
+    },
+    "recovered": {
+      "description": "True when this became known only after the worker had lost the process, or after the outcome of the run was called unknown. If the run is in unknown_outcome before and after this event, it came too late and changes nothing about the run.",
+      "type": "boolean"
     }
   }
 }

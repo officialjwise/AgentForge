@@ -19,6 +19,8 @@ type Registration struct {
 	Build        string
 	JournalID    string
 	Capabilities CapabilityReport
+	// BootID identifies the present start of the machine. It is empty if the system does not say.
+	BootID string
 }
 
 // HealthState is healthy, degraded or unavailable (4A-F03).
@@ -103,4 +105,18 @@ func NewCleanupReport(scopeType, scopeID string) CleanupReport {
 		ID: NewID(Cleanup), ScopeType: scopeType, ScopeID: scopeID, CompletedAt: time.Now().UTC(),
 		Removed: []CleanupItem{}, Retained: []CleanupItem{}, Failed: []CleanupItem{},
 	}
+}
+
+// Child is the process of an attempt, as it is recognized after a restart of the worker. Its number is
+// also that of its group. A number alone proves nothing, since the system gives it out again.
+type Child struct {
+	PID     int    `json:"pid"`
+	Start   string `json:"start"`   // When it began, as the system counts it.
+	Session int    `json:"session"` // The number of its supervisor.
+	Boot    string `json:"boot"`    // The start of the machine. Empty if the system does not say.
+}
+
+// Same says whether two descriptions mean the same process. What nobody knows is not equal.
+func (c Child) Same(other Child) bool {
+	return c.PID > 0 && c.Start != "" && c.Session > 0 && c.Boot != "" && c == other
 }

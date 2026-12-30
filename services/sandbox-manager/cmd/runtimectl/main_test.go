@@ -13,6 +13,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -75,7 +77,10 @@ func put(t *testing.T, path string, v any) {
 	}
 }
 
-func newStack(t *testing.T) *stack {
+func newStack(t *testing.T) *stack { return stackWith(t, 0) }
+
+// stackWith lets a reader of output take only so long for one part.
+func stackWith(t *testing.T, reader time.Duration) *stack {
 	t.Helper()
 	db := pgtest.New(t)
 	s := &stack{
@@ -89,7 +94,7 @@ func newStack(t *testing.T) *stack {
 	directory := filepath.Join(t.TempDir(), "directory.json")
 	put(t, directory, map[string]any{
 		"services": []any{
-			service("orchestrator", s.tenant, auth.Read, auth.Execute, auth.ManageWorkspace, auth.ReadFiles, auth.WriteFiles),
+			service("orchestrator", s.tenant, auth.Read, auth.ReadOutput, auth.Execute, auth.ManageWorkspace, auth.ReadFiles, auth.WriteFiles),
 			service("viewer", s.tenant, auth.Read), service("stranger", domain.NewID(domain.Tenant), auth.Read, auth.Execute),
 		},
 		"workers": []any{map[string]any{"credential_sha256": hex.EncodeToString(sum[:]), "tenant_id": s.tenant, "backend_name": "one", "backend_kind": "fake"}},
@@ -103,7 +108,7 @@ func newStack(t *testing.T) *stack {
 		t.Fatal(err)
 	}
 	b, err := broker.Start(t.Context(), broker.Config{
-		Store: store.New(db.Runtime, "test"), Policy: decisions, Log: slog.New(slog.NewJSONHandler(s.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		Stage: "test", Reader: reader, Store: store.New(db.Runtime, "test"), Policy: decisions, Log: slog.New(slog.NewJSONHandler(s.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -172,69 +177,95 @@ func (s *stack) must(args ...string) string {
 	return out
 }
 
-func TestEverything(t *testing.T) {
-	s := newStack(t)
+// begin waits for the worker and makes a workspace on it.
+func (s *stack) begin() (backend, workspace string) {
+	s.Helper()
 	s.work()
 	var list runtimev1.ListBackendsResponse
 	for limit := time.Now().Add(10 * time.Second); len(list.Backends) == 0; time.Sleep(10 * time.Millisecond) {
 		if err := protojson.Unmarshal([]byte(s.must("backends", "list")), &list); err != nil {
-			t.Fatal(err)
+			s.Fatal(err)
 		}
 		if time.Now().After(limit) {
-			t.Fatal("the worker does not come")
+			s.Fatal("the worker does not come")
 		}
 	}
-	id := list.Backends[0].BackendId
+	backend = list.Backends[0].BackendId
 	if l := list.Backends[0].Capabilities.IsolationLevel.Value; l != runtimev1.IsolationLevel_ISOLATION_LEVEL_TRUSTED_LOCAL_NONE {
-		t.Errorf("isolation %s", l)
+		s.Errorf("isolation %s", l)
 	}
 
-	hash, err := broker.WorkspaceRequest{Project: s.project, Backend: id, Trust: domain.Trusted, IdleTTL: time.Minute}.Hash()
+	hash, err := broker.WorkspaceRequest{Project: s.project, Backend: backend, Trust: domain.Trusted, IdleTTL: time.Minute}.Hash()
 	if err != nil {
-		t.Fatal(err)
+		s.Fatal(err)
 	}
 	var w runtimev1.Workspace
-	out := s.must("workspaces", "create", "-project", s.project, "-backend", id, "-ttl", "1m", "-key", domain.NewID(domain.Request),
+	out := s.must("workspaces", "create", "-project", s.project, "-backend", backend, "-ttl", "1m", "-key", domain.NewID(domain.Request),
 		"-decision", s.decide(policy.CreateWorkspace, s.project, hash))
 	if err := protojson.Unmarshal([]byte(out), &w); err != nil || w.State != runtimev1.WorkspaceState_WORKSPACE_STATE_READY {
-		t.Fatalf("%s, %v", out, err)
+		s.Fatalf("%s, %v", out, err)
 	}
+	return backend, w.WorkspaceId
+}
 
-	const private = "text-that-belongs-in-no-log"
-	spec, err := domain.RunSpec{WorkspaceID: w.WorkspaceId, Trust: domain.Trusted, Command: domain.Command{
-		Argv: []string{"echo", private}, Environment: map[string]string{"NAME": private},
-	}}.Normalize()
+// launch starts a run and returns it with its decision.
+func (s *stack) launch(workspace string, c domain.Command) (run, decision string) {
+	s.Helper()
+	spec, err := domain.RunSpec{WorkspaceID: workspace, Trust: domain.Trusted, Command: c}.Normalize()
 	if err != nil {
-		t.Fatal(err)
+		s.Fatal(err)
 	}
 	text, err := spec.Canonical()
 	if err != nil {
-		t.Fatal(err)
+		s.Fatal(err)
 	}
-	file := filepath.Join(t.TempDir(), "spec.json")
+	file := filepath.Join(s.TempDir(), "spec.json")
 	if err := os.WriteFile(file, text, 0o600); err != nil {
-		t.Fatal(err)
+		s.Fatal(err)
 	}
-	decision := s.decide(policy.StartRun, w.WorkspaceId, s.must("runs", "hash", "-spec", file))
+	decision = s.decide(policy.StartRun, workspace, s.must("runs", "hash", "-spec", file))
 	var r runtimev1.Run
-	out = s.must("runs", "create", "-spec", file, "-decision", decision, "-key", domain.NewID(domain.Request))
+	out := s.must("runs", "create", "-spec", file, "-decision", decision, "-key", domain.NewID(domain.Request))
 	if err := protojson.Unmarshal([]byte(out), &r); err != nil || r.PrincipalId != s.person {
-		t.Fatalf("%s, %v", out, err)
+		s.Fatalf("%s, %v", out, err)
 	}
-	lines := strings.Split(s.must("runs", "events", "-run", r.RunId, "-follow"), "\n")
+	return r.RunId, decision
+}
+
+func TestEverything(t *testing.T) {
+	s := newStack(t)
+	id, w := s.begin()
+	const private = "text-that-belongs-in-no-log"
+	run, decision := s.launch(w, domain.Command{Argv: []string{"echo", private}, Environment: map[string]string{"NAME": private}})
+	var r runtimev1.Run
+	lines := strings.Split(s.must("runs", "events", "-run", run, "-follow"), "\n")
 	for i, line := range lines {
 		var e runtimev1.RunEvent
 		if err := protojson.Unmarshal([]byte(line), &e); err != nil || e.Seq != uint64(i)+1 || e.TenantId != s.tenant {
 			t.Errorf("event %d: %s, %v", i+1, line, err)
 		}
 	}
-	if err := protojson.Unmarshal([]byte(s.must("runs", "get", "-run", r.RunId)), &r); err != nil ||
+	if err := protojson.Unmarshal([]byte(s.must("runs", "get", "-run", run)), &r); err != nil ||
 		r.State != runtimev1.RunState_RUN_STATE_CLOSED || r.Result != runtimev1.RunResult_RUN_RESULT_SUCCEEDED || len(r.Attempts) != 1 {
 		t.Errorf("%v, %v", &r, err)
 	}
 	rest := strings.Split(s.must("runs", "events", "-run", r.RunId, "-from", "5"), "\n")
 	if strings.Join(rest, "\n") != strings.Join(lines[4:], "\n") {
 		t.Error("the events from number 5 on are others")
+	}
+	if out := s.must("runs", "output", "-run", r.RunId, "-follow"); out != private {
+		t.Errorf("the output is %q", out)
+	}
+	if out := s.must("runs", "output", "-run", r.RunId, "-from", "5"); out != private[5:] {
+		t.Errorf("the output from byte 5 on is %q", out)
+	}
+	if out := s.must("runs", "output", "-run", r.RunId, "-stream", "stderr"); out != "" {
+		t.Errorf("the other output is %q", out)
+	}
+	for client, want := range map[string]domain.Code{"viewer": domain.Forbidden, "unknown": domain.Forbidden, "stranger": domain.Forbidden} {
+		if out, err := s.ctl(client, "runs", "output", "-run", r.RunId); err == nil || !strings.Contains(err.Error(), string(want)) || out != "" {
+			t.Errorf("%s reads the output: %q, %v instead of %s", client, out, err, want)
+		}
 	}
 	if out := s.must("runs", "cancel", "-run", r.RunId); !strings.Contains(out, "RUN_STATE_CLOSED") {
 		t.Errorf("cancelling what has ended: %s", out)
@@ -244,7 +275,7 @@ func TestEverything(t *testing.T) {
 	if err := protojson.Unmarshal([]byte(s.must("runs", "cleanup", "-run", r.RunId)), &report); err != nil || report.ScopeId != r.RunId || report.CleanupId == "" {
 		t.Errorf("the cleanup report of the run: %v, %v", &report, err)
 	}
-	if _, err := s.ctl("orchestrator", "workspaces", "cleanup", "-workspace", w.WorkspaceId); err == nil || !strings.Contains(err.Error(), string(domain.NotFound)) {
+	if _, err := s.ctl("orchestrator", "workspaces", "cleanup", "-workspace", w); err == nil || !strings.Contains(err.Error(), string(domain.NotFound)) {
 		t.Errorf("a report that is not there: %v", err)
 	}
 	if _, err := s.ctl("stranger", "runs", "cleanup", "-run", r.RunId); err == nil || !strings.Contains(err.Error(), string(domain.NotFound)) {
@@ -263,10 +294,10 @@ func TestEverything(t *testing.T) {
 	if _, err := s.ctl("orchestrator", "roots", "authorize", "-backend", id, "-root", "/x", "-decision", decision); err == nil || !strings.Contains(err.Error(), string(domain.Forbidden)) {
 		t.Errorf("a permission that the service does not have: %v", err)
 	}
-	s.files(w.WorkspaceId)
-	if out := s.must("workspaces", "destroy", "-workspace", w.WorkspaceId); !strings.Contains(out, `"removed"`) {
+	s.files(w)
+	if out := s.must("workspaces", "destroy", "-workspace", w); !strings.Contains(out, `"removed"`) {
 		t.Errorf("destroying: %s", out)
-	} else if again := s.must("workspaces", "cleanup", "-workspace", w.WorkspaceId); again != out {
+	} else if again := s.must("workspaces", "cleanup", "-workspace", w); again != out {
 		t.Errorf("the report afterwards is %s instead of %s", again, out)
 	}
 
@@ -278,6 +309,58 @@ func TestEverything(t *testing.T) {
 	}
 	if !strings.Contains(log, `"correlation_id":"req_`) || !strings.Contains(log, r.RunId) && !strings.Contains(log, s.tenant) {
 		t.Error("the log does not say what happened")
+	}
+}
+
+// Whoever does not read is cut off and can go on from its position. The program does not wait for it.
+func TestSlowReaderOfOutput(t *testing.T) {
+	const parts = 20
+	s := stackWith(t, 300*time.Millisecond)
+	_, w := s.begin()
+	run, _ := s.launch(w, domain.Command{Argv: []string{fake.Loud, strconv.Itoa(parts)}})
+	_, token := s.client()
+	protocols := new(http.Protocols)
+	protocols.SetUnencryptedHTTP2(true)
+	// The smallest window there is, so that the broker soon has to wait for the reader.
+	small := &http.Client{Transport: &http.Transport{Protocols: protocols, HTTP2: &http.HTTP2Config{MaxReceiveBufferPerStream: 64 << 10}}}
+	// Compressed, the repeated letters would fit into the window all at once.
+	plain := connect.WithAcceptCompression("gzip", nil, nil)
+	stream, err := rpc.NewCallerServiceClient(small, s.address, connect.WithGRPC(), plain).StreamRunOutput(t.Context(),
+		with(token, &runtimev1.StreamRunOutputRequest{RunId: run, Stream: runtimev1.OutputRecorded_STREAM_STDOUT}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	if !stream.Receive() {
+		t.Fatal(stream.Err())
+	}
+	have := string(stream.Msg().Content)
+	refused := func() bool {
+		return slices.ContainsFunc(strings.Split(s.log.String(), "\n"), func(line string) bool {
+			return strings.Contains(line, "/StreamRunOutput") && strings.Contains(line, "call refused")
+		})
+	}
+	for limit := time.Now().Add(20 * time.Second); !refused(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(limit) {
+			t.Fatal("the broker goes on waiting for the reader")
+		}
+	}
+	for stream.Receive() {
+		have += string(stream.Msg().Content)
+	}
+	if stream.Err() == nil {
+		t.Error("the reader is not told that this was not everything")
+	}
+	var whole string
+	for i := range parts {
+		whole += strings.Repeat(string(rune('a'+i)), 64<<10)
+	}
+	if len(have) >= len(whole) {
+		t.Fatalf("the reader has all %d bytes", len(have))
+	}
+	s.must("runs", "events", "-run", run, "-follow") // It has ended, whoever reads.
+	if have += s.must("runs", "output", "-run", run, "-from", strconv.Itoa(len(have)), "-follow"); have != whole {
+		t.Errorf("%d bytes instead of %d", len(have), len(whole))
 	}
 }
 

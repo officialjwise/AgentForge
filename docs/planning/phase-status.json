@@ -135,6 +135,12 @@
       "details": "docs/planning/handoffs/2026-12-24-phase-4a-backend-contract.md"
     },
     {
+      "id": "4B",
+      "line": "Commands with a time limit that holds without the worker, live output, and true results after a crash",
+      "status": "In progress",
+      "details": "docs/adr/ADR-0054-supervised-execution.md"
+    },
+    {
       "id": "5",
       "line": "ForgeMCP and Git: tools, approvals, connectors, pull requests",
       "status": "In progress",

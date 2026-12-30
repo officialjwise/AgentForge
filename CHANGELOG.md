@@ -15,6 +15,20 @@ releasable artifacts exist; until then entries are grouped by phase.
 - A request that happens by itself after a waiting time no longer names a time until which it can be
   decided.
 
+### Commands that survive a crash of their worker (Phase 4B, first slice)
+
+- Each run of the local backend now has a small supervisor process. It keeps the time limit, the output and the result, also
+  while the worker is gone. The default time limit is 10 minutes and no longer one hour.
+- A program starts only after the worker has recorded its process, so a crash in between leaves no doubt.
+- If the same worker is back within 15 minutes with a result that matches its records, the run shows that result, marked as
+  recovered. The events still show that the outcome was unknown first.
+- `runtimectl runs output` reads the output of a run while it goes on. It needs the permission
+  `runtime.output.read`. The output is limited in size and **not redacted**, so this works in `dev` and `test` only.
+- A stop ends the whole process group, and on Linux also what has left the group.
+- **Nothing is isolated.** A program still has every right of the user who runs the worker. On macOS a child that has left the
+  process group is not found, and the cleanup report says so. Only made-up test work may run.
+- Database migration `0004_recovered_results.sql`. Decision record: ADR-0054, Proposed.
+
 ### Phase 3E-4, second slice: approvals in the staff console
 
 - `/approvals` lists the requests that the API shows to this person: to decide, their own, or all. A

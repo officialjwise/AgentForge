@@ -174,6 +174,7 @@ func toAttempt(run string, a store.Attempt) *runtimev1.Attempt {
 	out := &runtimev1.Attempt{
 		AttemptId: a.ID, RunId: run, AttemptNo: uint32(a.No), ParentAttemptId: a.Parent, BackendId: a.Backend, FencingToken: a.Token,
 		State: wire.Enum[runtimev1.AttemptState](runtimev1.AttemptState_value, "ATTEMPT_STATE", a.State), Exit: wire.Exit(a.Exit), DecisionRef: a.Decision,
+		Recovered: a.Recovered,
 	}
 	if a.Started != nil {
 		out.StartedAt = wire.Time(*a.Started)
@@ -290,6 +291,22 @@ func (s *callers) StreamRunEvents(ctx context.Context, q *connect.Request[runtim
 	})
 }
 
+func (s *callers) StreamRunOutput(ctx context.Context, q *connect.Request[runtimev1.StreamRunOutputRequest], stream *connect.ServerStream[runtimev1.RunOutput]) error {
+	if err := wire.Known(q.Msg); err != nil {
+		return err
+	}
+	request := OutputRequest{
+		Run: q.Msg.RunId, Attempt: q.Msg.AttemptId, Stream: wire.Name[string]("STREAM", q.Msg.Stream), From: q.Msg.FromByte, Follow: !q.Msg.NoFollow,
+	}
+	return s.b.Output(ctx, from(ctx).Tenant, request, func(p Piece) error {
+		return within(ctx, s.b.Reader, func() error {
+			return stream.Send(&runtimev1.RunOutput{
+				AttemptId: p.Attempt, Stream: q.Msg.Stream, ByteOffset: p.Offset, Content: p.Content, MissingBytes: p.Missing, Truncated: p.Cut,
+			})
+		})
+	})
+}
+
 func text(s *string) string {
 	if s == nil {
 		return ""
@@ -332,7 +349,9 @@ func toEvent(r store.Run, e store.Event) (*runtimev1.RunEvent, error) {
 		var d events.Exited
 		read(&d)
 		exit := d.Exit.Exit()
-		out.Payload = &runtimev1.RunEvent_ProcessExited{ProcessExited: &runtimev1.ProcessExited{ProcessId: d.Process, Exit: wire.Exit(&exit)}}
+		out.Payload = &runtimev1.RunEvent_ProcessExited{ProcessExited: &runtimev1.ProcessExited{
+			ProcessId: d.Process, Exit: wire.Exit(&exit), Recovered: d.Recovered,
+		}}
 	case events.ArtifactCreated:
 		var d events.Artifact
 		read(&d)

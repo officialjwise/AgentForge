@@ -216,7 +216,7 @@
       "envelope_version": "2.0",
       "event_id": "evt_01kd800000e008000000000035",
       "event_type": "run.process.exited",
-      "schema_version": "1.0",
+      "schema_version": "1.1",
       "tenant_id": "tnt_01kd800000e00800000000003m",
       "occurred_at": "2026-12-24T08:00:00.123Z",
       "published_at": "2026-12-24T08:00:00.123Z",
@@ -247,14 +247,15 @@
           "duration_ms": 5,
           "output_truncated": false,
           "cause": "self"
-        }
+        },
+        "recovered": false
       }
     },
     {
       "envelope_version": "2.0",
       "event_id": "evt_01kd800000e008000000000035",
       "event_type": "run.process.exited",
-      "schema_version": "1.0",
+      "schema_version": "1.1",
       "tenant_id": "tnt_01kd800000e00800000000003m",
       "occurred_at": "2026-12-24T08:00:00.123Z",
       "published_at": "2026-12-24T08:00:00.123Z",
@@ -285,7 +286,8 @@
           "duration_ms": 0,
           "output_truncated": false,
           "cause": "killed"
-        }
+        },
+        "recovered": true
       }
     },
     {

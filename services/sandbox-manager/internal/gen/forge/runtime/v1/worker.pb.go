@@ -220,8 +220,11 @@ type Hello struct {
 	WorkerBuild string                 `protobuf:"bytes,1,opt,name=worker_build,json=workerBuild,proto3" json:"worker_build,omitempty"`
 	// Identity of the worker's durable journal. An attempt that the broker dispatched and this
 	// journal does not know was never started only if the journal is still the same one.
-	JournalId     string            `protobuf:"bytes,2,opt,name=journal_id,json=journalId,proto3" json:"journal_id,omitempty"`
-	Capabilities  *CapabilityReport `protobuf:"bytes,3,opt,name=capabilities,proto3" json:"capabilities,omitempty"`
+	JournalId    string            `protobuf:"bytes,2,opt,name=journal_id,json=journalId,proto3" json:"journal_id,omitempty"`
+	Capabilities *CapabilityReport `protobuf:"bytes,3,opt,name=capabilities,proto3" json:"capabilities,omitempty"`
+	// Identity of the present start of the machine. Nothing that ran under another one still runs. Empty
+	// if the system does not say.
+	BootId        string `protobuf:"bytes,4,opt,name=boot_id,json=bootId,proto3" json:"boot_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -277,6 +280,13 @@ func (x *Hello) GetCapabilities() *CapabilityReport {
 	return nil
 }
 
+func (x *Hello) GetBootId() string {
+	if x != nil {
+		return x.BootId
+	}
+	return ""
+}
+
 // Every 10 seconds; 30 seconds without one makes the backend unavailable (4A-F03).
 type Heartbeat struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -330,7 +340,7 @@ func (x *Heartbeat) GetHealth() *HealthReport {
 	return nil
 }
 
-// Reply to one BrokerCommand. Exactly one reply per command.
+// Reply to one BrokerCommand. Exactly one reply per command, except for ConfirmEvents, which has none.
 type CommandResult struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	CommandId string                 `protobuf:"bytes,1,opt,name=command_id,json=commandId,proto3" json:"command_id,omitempty"`
@@ -346,6 +356,7 @@ type CommandResult struct {
 	//	*CommandResult_CreateFile
 	//	*CommandResult_EditFile
 	//	*CommandResult_DeleteFile
+	//	*CommandResult_ReadArtifact
 	Detail        isCommandResult_Detail `protobuf_oneof:"detail"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -483,6 +494,15 @@ func (x *CommandResult) GetDeleteFile() *DeleteFileResponse {
 	return nil
 }
 
+func (x *CommandResult) GetReadArtifact() *ReadArtifactResponse {
+	if x != nil {
+		if x, ok := x.Detail.(*CommandResult_ReadArtifact); ok {
+			return x.ReadArtifact
+		}
+	}
+	return nil
+}
+
 type isCommandResult_Detail interface {
 	isCommandResult_Detail()
 }
@@ -523,6 +543,10 @@ type CommandResult_DeleteFile struct {
 	DeleteFile *DeleteFileResponse `protobuf:"bytes,18,opt,name=delete_file,json=deleteFile,proto3,oneof"`
 }
 
+type CommandResult_ReadArtifact struct {
+	ReadArtifact *ReadArtifactResponse `protobuf:"bytes,19,opt,name=read_artifact,json=readArtifact,proto3,oneof"`
+}
+
 func (*CommandResult_Cleanup) isCommandResult_Detail() {}
 
 func (*CommandResult_Attempt) isCommandResult_Detail() {}
@@ -540,6 +564,8 @@ func (*CommandResult_CreateFile) isCommandResult_Detail() {}
 func (*CommandResult_EditFile) isCommandResult_Detail() {}
 
 func (*CommandResult_DeleteFile) isCommandResult_Detail() {}
+
+func (*CommandResult_ReadArtifact) isCommandResult_Detail() {}
 
 type AttemptStatus struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -675,6 +701,9 @@ type AttemptEvent struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	SourceSeq  uint64                 `protobuf:"varint,1,opt,name=source_seq,json=sourceSeq,proto3" json:"source_seq,omitempty"` // from 1, without gaps
 	OccurredAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=occurred_at,json=occurredAt,proto3" json:"occurred_at,omitempty"`
+	// The worker did not follow this itself: it has it from the supervisor or the record of a program
+	// that an earlier life of the worker started.
+	Recovered bool `protobuf:"varint,3,opt,name=recovered,proto3" json:"recovered,omitempty"`
 	// Types that are valid to be assigned to Payload:
 	//
 	//	*AttemptEvent_Prepared
@@ -731,6 +760,13 @@ func (x *AttemptEvent) GetOccurredAt() *timestamppb.Timestamp {
 		return x.OccurredAt
 	}
 	return nil
+}
+
+func (x *AttemptEvent) GetRecovered() bool {
+	if x != nil {
+		return x.Recovered
+	}
+	return false
 }
 
 func (x *AttemptEvent) GetPayload() isAttemptEvent_Payload {
@@ -994,6 +1030,8 @@ type BrokerCommand struct {
 	//	*BrokerCommand_SubscribeAttempt
 	//	*BrokerCommand_CleanupAttempts
 	//	*BrokerCommand_ListArtifacts
+	//	*BrokerCommand_ConfirmEvents
+	//	*BrokerCommand_ReadArtifact
 	//	*BrokerCommand_ReadFile
 	//	*BrokerCommand_ListFiles
 	//	*BrokerCommand_StatFile
@@ -1121,6 +1159,24 @@ func (x *BrokerCommand) GetListArtifacts() *ListAttemptArtifacts {
 	return nil
 }
 
+func (x *BrokerCommand) GetConfirmEvents() *ConfirmEvents {
+	if x != nil {
+		if x, ok := x.Body.(*BrokerCommand_ConfirmEvents); ok {
+			return x.ConfirmEvents
+		}
+	}
+	return nil
+}
+
+func (x *BrokerCommand) GetReadArtifact() *ReadArtifact {
+	if x != nil {
+		if x, ok := x.Body.(*BrokerCommand_ReadArtifact); ok {
+			return x.ReadArtifact
+		}
+	}
+	return nil
+}
+
 func (x *BrokerCommand) GetReadFile() *ReadFileRequest {
 	if x != nil {
 		if x, ok := x.Body.(*BrokerCommand_ReadFile); ok {
@@ -1211,6 +1267,14 @@ type BrokerCommand_ListArtifacts struct {
 	ListArtifacts *ListAttemptArtifacts `protobuf:"bytes,17,opt,name=list_artifacts,json=listArtifacts,proto3,oneof"`
 }
 
+type BrokerCommand_ConfirmEvents struct {
+	ConfirmEvents *ConfirmEvents `protobuf:"bytes,18,opt,name=confirm_events,json=confirmEvents,proto3,oneof"`
+}
+
+type BrokerCommand_ReadArtifact struct {
+	ReadArtifact *ReadArtifact `protobuf:"bytes,19,opt,name=read_artifact,json=readArtifact,proto3,oneof"`
+}
+
 type BrokerCommand_ReadFile struct {
 	ReadFile *ReadFileRequest `protobuf:"bytes,20,opt,name=read_file,json=readFile,proto3,oneof"`
 }
@@ -1250,6 +1314,10 @@ func (*BrokerCommand_SubscribeAttempt) isBrokerCommand_Body() {}
 func (*BrokerCommand_CleanupAttempts) isBrokerCommand_Body() {}
 
 func (*BrokerCommand_ListArtifacts) isBrokerCommand_Body() {}
+
+func (*BrokerCommand_ConfirmEvents) isBrokerCommand_Body() {}
+
+func (*BrokerCommand_ReadArtifact) isBrokerCommand_Body() {}
 
 func (*BrokerCommand_ReadFile) isBrokerCommand_Body() {}
 
@@ -1592,7 +1660,9 @@ func (x *QueryAttempt) GetAttemptId() string {
 	return ""
 }
 
-// Sends the events from from_source_seq on, and then new ones as they happen.
+// Sends the events from from_source_seq on, and then new ones as they happen. The worker is never more
+// than 128 events ahead of what the broker has confirmed; at the start that is from_source_seq - 1. A
+// broker that is slow with one attempt therefore holds up that one only, and nothing has to be sent twice.
 type SubscribeAttempt struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	RunId          string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
@@ -1661,6 +1731,164 @@ func (x *SubscribeAttempt) GetSubscriptionId() string {
 	return ""
 }
 
+// The broker has dealt with every event of a subscription up to source_seq. It has no reply.
+type ConfirmEvents struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	SubscriptionId string                 `protobuf:"bytes,1,opt,name=subscription_id,json=subscriptionId,proto3" json:"subscription_id,omitempty"`
+	SourceSeq      uint64                 `protobuf:"varint,2,opt,name=source_seq,json=sourceSeq,proto3" json:"source_seq,omitempty"`
+	Stop           bool                   `protobuf:"varint,3,opt,name=stop,proto3" json:"stop,omitempty"` // the broker wants no more events of this subscription
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *ConfirmEvents) Reset() {
+	*x = ConfirmEvents{}
+	mi := &file_forge_runtime_v1_worker_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ConfirmEvents) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ConfirmEvents) ProtoMessage() {}
+
+func (x *ConfirmEvents) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_runtime_v1_worker_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ConfirmEvents.ProtoReflect.Descriptor instead.
+func (*ConfirmEvents) Descriptor() ([]byte, []int) {
+	return file_forge_runtime_v1_worker_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *ConfirmEvents) GetSubscriptionId() string {
+	if x != nil {
+		return x.SubscriptionId
+	}
+	return ""
+}
+
+func (x *ConfirmEvents) GetSourceSeq() uint64 {
+	if x != nil {
+		return x.SourceSeq
+	}
+	return 0
+}
+
+func (x *ConfirmEvents) GetStop() bool {
+	if x != nil {
+		return x.Stop
+	}
+	return false
+}
+
+// Asks for a part of an output by its digest. Anything larger than 64 KiB is refused.
+type ReadArtifact struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TenantId      string                 `protobuf:"bytes,1,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	Sha256        string                 `protobuf:"bytes,2,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadArtifact) Reset() {
+	*x = ReadArtifact{}
+	mi := &file_forge_runtime_v1_worker_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadArtifact) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadArtifact) ProtoMessage() {}
+
+func (x *ReadArtifact) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_runtime_v1_worker_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadArtifact.ProtoReflect.Descriptor instead.
+func (*ReadArtifact) Descriptor() ([]byte, []int) {
+	return file_forge_runtime_v1_worker_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *ReadArtifact) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *ReadArtifact) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+type ReadArtifactResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Content       []byte                 `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadArtifactResponse) Reset() {
+	*x = ReadArtifactResponse{}
+	mi := &file_forge_runtime_v1_worker_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadArtifactResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadArtifactResponse) ProtoMessage() {}
+
+func (x *ReadArtifactResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_runtime_v1_worker_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadArtifactResponse.ProtoReflect.Descriptor instead.
+func (*ReadArtifactResponse) Descriptor() ([]byte, []int) {
+	return file_forge_runtime_v1_worker_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *ReadArtifactResponse) GetContent() []byte {
+	if x != nil {
+		return x.Content
+	}
+	return nil
+}
+
 type CleanupAttempts struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	RunId         string                 `protobuf:"bytes,1,opt,name=run_id,json=runId,proto3" json:"run_id,omitempty"`
@@ -1670,7 +1898,7 @@ type CleanupAttempts struct {
 
 func (x *CleanupAttempts) Reset() {
 	*x = CleanupAttempts{}
-	mi := &file_forge_runtime_v1_worker_proto_msgTypes[17]
+	mi := &file_forge_runtime_v1_worker_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1682,7 +1910,7 @@ func (x *CleanupAttempts) String() string {
 func (*CleanupAttempts) ProtoMessage() {}
 
 func (x *CleanupAttempts) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_runtime_v1_worker_proto_msgTypes[17]
+	mi := &file_forge_runtime_v1_worker_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1695,7 +1923,7 @@ func (x *CleanupAttempts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CleanupAttempts.ProtoReflect.Descriptor instead.
 func (*CleanupAttempts) Descriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_worker_proto_rawDescGZIP(), []int{17}
+	return file_forge_runtime_v1_worker_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *CleanupAttempts) GetRunId() string {
@@ -1714,7 +1942,7 @@ type ListAttemptArtifacts struct {
 
 func (x *ListAttemptArtifacts) Reset() {
 	*x = ListAttemptArtifacts{}
-	mi := &file_forge_runtime_v1_worker_proto_msgTypes[18]
+	mi := &file_forge_runtime_v1_worker_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1726,7 +1954,7 @@ func (x *ListAttemptArtifacts) String() string {
 func (*ListAttemptArtifacts) ProtoMessage() {}
 
 func (x *ListAttemptArtifacts) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_runtime_v1_worker_proto_msgTypes[18]
+	mi := &file_forge_runtime_v1_worker_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1739,7 +1967,7 @@ func (x *ListAttemptArtifacts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAttemptArtifacts.ProtoReflect.Descriptor instead.
 func (*ListAttemptArtifacts) Descriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_worker_proto_rawDescGZIP(), []int{18}
+	return file_forge_runtime_v1_worker_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListAttemptArtifacts) GetRunId() string {
@@ -1762,15 +1990,16 @@ const file_forge_runtime_v1_worker_proto_rawDesc = "" +
 	"\theartbeat\x18\v \x01(\v2\x1b.forge.runtime.v1.HeartbeatH\x00R\theartbeat\x129\n" +
 	"\x06result\x18\f \x01(\v2\x1f.forge.runtime.v1.CommandResultH\x00R\x06result\x12H\n" +
 	"\x0eattempt_events\x18\r \x01(\v2\x1f.forge.runtime.v1.AttemptEventsH\x00R\rattemptEventsB\x06\n" +
-	"\x04body\"\x91\x01\n" +
+	"\x04body\"\xaa\x01\n" +
 	"\x05Hello\x12!\n" +
 	"\fworker_build\x18\x01 \x01(\tR\vworkerBuild\x12\x1d\n" +
 	"\n" +
 	"journal_id\x18\x02 \x01(\tR\tjournalId\x12F\n" +
-	"\fcapabilities\x18\x03 \x01(\v2\".forge.runtime.v1.CapabilityReportR\fcapabilities\"x\n" +
+	"\fcapabilities\x18\x03 \x01(\v2\".forge.runtime.v1.CapabilityReportR\fcapabilities\x12\x17\n" +
+	"\aboot_id\x18\x04 \x01(\tR\x06bootId\"x\n" +
 	"\tHeartbeat\x123\n" +
 	"\asent_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x06sentAt\x126\n" +
-	"\x06health\x18\x02 \x01(\v2\x1e.forge.runtime.v1.HealthReportR\x06health\"\xd8\x05\n" +
+	"\x06health\x18\x02 \x01(\v2\x1e.forge.runtime.v1.HealthReportR\x06health\"\xa7\x06\n" +
 	"\rCommandResult\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12:\n" +
@@ -1787,7 +2016,8 @@ const file_forge_runtime_v1_worker_proto_rawDesc = "" +
 	"createFile\x12A\n" +
 	"\tedit_file\x18\x11 \x01(\v2\".forge.runtime.v1.EditFileResponseH\x00R\beditFile\x12G\n" +
 	"\vdelete_file\x18\x12 \x01(\v2$.forge.runtime.v1.DeleteFileResponseH\x00R\n" +
-	"deleteFileB\b\n" +
+	"deleteFile\x12M\n" +
+	"\rread_artifact\x18\x13 \x01(\v2&.forge.runtime.v1.ReadArtifactResponseH\x00R\freadArtifactB\b\n" +
 	"\x06detail\"\xa3\x01\n" +
 	"\rAttemptStatus\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1d\n" +
@@ -1798,12 +2028,13 @@ const file_forge_runtime_v1_worker_proto_rawDesc = "" +
 	"\rAttemptEvents\x12'\n" +
 	"\x0fsubscription_id\x18\x01 \x01(\tR\x0esubscriptionId\x126\n" +
 	"\x06events\x18\x02 \x03(\v2\x1e.forge.runtime.v1.AttemptEventR\x06events\x12\x10\n" +
-	"\x03end\x18\x03 \x01(\bR\x03end\"\xf3\x04\n" +
+	"\x03end\x18\x03 \x01(\bR\x03end\"\x91\x05\n" +
 	"\fAttemptEvent\x12\x1d\n" +
 	"\n" +
 	"source_seq\x18\x01 \x01(\x04R\tsourceSeq\x12;\n" +
 	"\voccurred_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"occurredAt\x12?\n" +
+	"occurredAt\x12\x1c\n" +
+	"\trecovered\x18\x03 \x01(\bR\trecovered\x12?\n" +
 	"\bprepared\x18\n" +
 	" \x01(\v2!.forge.runtime.v1.AttemptPreparedH\x00R\bprepared\x12K\n" +
 	"\x0fprocess_started\x18\v \x01(\v2 .forge.runtime.v1.ProcessStartedH\x00R\x0eprocessStarted\x12K\n" +
@@ -1820,7 +2051,7 @@ const file_forge_runtime_v1_worker_proto_rawDesc = "" +
 	"\x11AttemptNotStarted\x12\x1f\n" +
 	"\vreason_code\x18\x01 \x01(\tR\n" +
 	"reasonCode\x12\x1c\n" +
-	"\tcancelled\x18\x02 \x01(\bR\tcancelled\"\xca\b\n" +
+	"\tcancelled\x18\x02 \x01(\bR\tcancelled\"\xdb\t\n" +
 	"\rBrokerCommand\x12\x1d\n" +
 	"\n" +
 	"command_id\x18\x01 \x01(\tR\tcommandId\x12Q\n" +
@@ -1832,7 +2063,9 @@ const file_forge_runtime_v1_worker_proto_rawDesc = "" +
 	"\rquery_attempt\x18\x0e \x01(\v2\x1e.forge.runtime.v1.QueryAttemptH\x00R\fqueryAttempt\x12Q\n" +
 	"\x11subscribe_attempt\x18\x0f \x01(\v2\".forge.runtime.v1.SubscribeAttemptH\x00R\x10subscribeAttempt\x12N\n" +
 	"\x10cleanup_attempts\x18\x10 \x01(\v2!.forge.runtime.v1.CleanupAttemptsH\x00R\x0fcleanupAttempts\x12O\n" +
-	"\x0elist_artifacts\x18\x11 \x01(\v2&.forge.runtime.v1.ListAttemptArtifactsH\x00R\rlistArtifacts\x12@\n" +
+	"\x0elist_artifacts\x18\x11 \x01(\v2&.forge.runtime.v1.ListAttemptArtifactsH\x00R\rlistArtifacts\x12H\n" +
+	"\x0econfirm_events\x18\x12 \x01(\v2\x1f.forge.runtime.v1.ConfirmEventsH\x00R\rconfirmEvents\x12E\n" +
+	"\rread_artifact\x18\x13 \x01(\v2\x1e.forge.runtime.v1.ReadArtifactH\x00R\freadArtifact\x12@\n" +
 	"\tread_file\x18\x14 \x01(\v2!.forge.runtime.v1.ReadFileRequestH\x00R\breadFile\x12C\n" +
 	"\n" +
 	"list_files\x18\x15 \x01(\v2\".forge.runtime.v1.ListFilesRequestH\x00R\tlistFiles\x12@\n" +
@@ -1875,7 +2108,17 @@ const file_forge_runtime_v1_worker_proto_rawDesc = "" +
 	"\n" +
 	"attempt_id\x18\x02 \x01(\tR\tattemptId\x12&\n" +
 	"\x0ffrom_source_seq\x18\x03 \x01(\x04R\rfromSourceSeq\x12'\n" +
-	"\x0fsubscription_id\x18\x04 \x01(\tR\x0esubscriptionId\"(\n" +
+	"\x0fsubscription_id\x18\x04 \x01(\tR\x0esubscriptionId\"k\n" +
+	"\rConfirmEvents\x12'\n" +
+	"\x0fsubscription_id\x18\x01 \x01(\tR\x0esubscriptionId\x12\x1d\n" +
+	"\n" +
+	"source_seq\x18\x02 \x01(\x04R\tsourceSeq\x12\x12\n" +
+	"\x04stop\x18\x03 \x01(\bR\x04stop\"C\n" +
+	"\fReadArtifact\x12\x1b\n" +
+	"\ttenant_id\x18\x01 \x01(\tR\btenantId\x12\x16\n" +
+	"\x06sha256\x18\x02 \x01(\tR\x06sha256\"0\n" +
+	"\x14ReadArtifactResponse\x12\x18\n" +
+	"\acontent\x18\x01 \x01(\fR\acontent\"(\n" +
 	"\x0fCleanupAttempts\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\"-\n" +
 	"\x14ListAttemptArtifacts\x12\x15\n" +
@@ -1904,7 +2147,7 @@ func file_forge_runtime_v1_worker_proto_rawDescGZIP() []byte {
 }
 
 var file_forge_runtime_v1_worker_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_forge_runtime_v1_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_forge_runtime_v1_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_forge_runtime_v1_worker_proto_goTypes = []any{
 	(AttemptPhase)(0),               // 0: forge.runtime.v1.AttemptPhase
 	(*WorkerMessage)(nil),           // 1: forge.runtime.v1.WorkerMessage
@@ -1924,88 +2167,94 @@ var file_forge_runtime_v1_worker_proto_goTypes = []any{
 	(*CancelAttempt)(nil),           // 15: forge.runtime.v1.CancelAttempt
 	(*QueryAttempt)(nil),            // 16: forge.runtime.v1.QueryAttempt
 	(*SubscribeAttempt)(nil),        // 17: forge.runtime.v1.SubscribeAttempt
-	(*CleanupAttempts)(nil),         // 18: forge.runtime.v1.CleanupAttempts
-	(*ListAttemptArtifacts)(nil),    // 19: forge.runtime.v1.ListAttemptArtifacts
-	(*CapabilityReport)(nil),        // 20: forge.runtime.v1.CapabilityReport
-	(*timestamppb.Timestamp)(nil),   // 21: google.protobuf.Timestamp
-	(*HealthReport)(nil),            // 22: forge.runtime.v1.HealthReport
-	(*RuntimeErrorDetail)(nil),      // 23: forge.runtime.v1.RuntimeErrorDetail
-	(*CleanupReport)(nil),           // 24: forge.runtime.v1.CleanupReport
-	(*ListArtifactsResponse)(nil),   // 25: forge.runtime.v1.ListArtifactsResponse
-	(*ReadFileResponse)(nil),        // 26: forge.runtime.v1.ReadFileResponse
-	(*ListFilesResponse)(nil),       // 27: forge.runtime.v1.ListFilesResponse
-	(*StatFileResponse)(nil),        // 28: forge.runtime.v1.StatFileResponse
-	(*CreateFileResponse)(nil),      // 29: forge.runtime.v1.CreateFileResponse
-	(*EditFileResponse)(nil),        // 30: forge.runtime.v1.EditFileResponse
-	(*DeleteFileResponse)(nil),      // 31: forge.runtime.v1.DeleteFileResponse
-	(*ProcessStarted)(nil),          // 32: forge.runtime.v1.ProcessStarted
-	(*OutputRecorded)(nil),          // 33: forge.runtime.v1.OutputRecorded
-	(*ArtifactCreated)(nil),         // 34: forge.runtime.v1.ArtifactCreated
-	(*ProcessExited)(nil),           // 35: forge.runtime.v1.ProcessExited
-	(StopCause)(0),                  // 36: forge.runtime.v1.StopCause
-	(*ReadFileRequest)(nil),         // 37: forge.runtime.v1.ReadFileRequest
-	(*ListFilesRequest)(nil),        // 38: forge.runtime.v1.ListFilesRequest
-	(*StatFileRequest)(nil),         // 39: forge.runtime.v1.StatFileRequest
-	(*CreateFileRequest)(nil),       // 40: forge.runtime.v1.CreateFileRequest
-	(*EditFileRequest)(nil),         // 41: forge.runtime.v1.EditFileRequest
-	(*DeleteFileRequest)(nil),       // 42: forge.runtime.v1.DeleteFileRequest
-	(Trust)(0),                      // 43: forge.runtime.v1.Trust
-	(*RunSpec)(nil),                 // 44: forge.runtime.v1.RunSpec
-	(CancelMode)(0),                 // 45: forge.runtime.v1.CancelMode
+	(*ConfirmEvents)(nil),           // 18: forge.runtime.v1.ConfirmEvents
+	(*ReadArtifact)(nil),            // 19: forge.runtime.v1.ReadArtifact
+	(*ReadArtifactResponse)(nil),    // 20: forge.runtime.v1.ReadArtifactResponse
+	(*CleanupAttempts)(nil),         // 21: forge.runtime.v1.CleanupAttempts
+	(*ListAttemptArtifacts)(nil),    // 22: forge.runtime.v1.ListAttemptArtifacts
+	(*CapabilityReport)(nil),        // 23: forge.runtime.v1.CapabilityReport
+	(*timestamppb.Timestamp)(nil),   // 24: google.protobuf.Timestamp
+	(*HealthReport)(nil),            // 25: forge.runtime.v1.HealthReport
+	(*RuntimeErrorDetail)(nil),      // 26: forge.runtime.v1.RuntimeErrorDetail
+	(*CleanupReport)(nil),           // 27: forge.runtime.v1.CleanupReport
+	(*ListArtifactsResponse)(nil),   // 28: forge.runtime.v1.ListArtifactsResponse
+	(*ReadFileResponse)(nil),        // 29: forge.runtime.v1.ReadFileResponse
+	(*ListFilesResponse)(nil),       // 30: forge.runtime.v1.ListFilesResponse
+	(*StatFileResponse)(nil),        // 31: forge.runtime.v1.StatFileResponse
+	(*CreateFileResponse)(nil),      // 32: forge.runtime.v1.CreateFileResponse
+	(*EditFileResponse)(nil),        // 33: forge.runtime.v1.EditFileResponse
+	(*DeleteFileResponse)(nil),      // 34: forge.runtime.v1.DeleteFileResponse
+	(*ProcessStarted)(nil),          // 35: forge.runtime.v1.ProcessStarted
+	(*OutputRecorded)(nil),          // 36: forge.runtime.v1.OutputRecorded
+	(*ArtifactCreated)(nil),         // 37: forge.runtime.v1.ArtifactCreated
+	(*ProcessExited)(nil),           // 38: forge.runtime.v1.ProcessExited
+	(StopCause)(0),                  // 39: forge.runtime.v1.StopCause
+	(*ReadFileRequest)(nil),         // 40: forge.runtime.v1.ReadFileRequest
+	(*ListFilesRequest)(nil),        // 41: forge.runtime.v1.ListFilesRequest
+	(*StatFileRequest)(nil),         // 42: forge.runtime.v1.StatFileRequest
+	(*CreateFileRequest)(nil),       // 43: forge.runtime.v1.CreateFileRequest
+	(*EditFileRequest)(nil),         // 44: forge.runtime.v1.EditFileRequest
+	(*DeleteFileRequest)(nil),       // 45: forge.runtime.v1.DeleteFileRequest
+	(Trust)(0),                      // 46: forge.runtime.v1.Trust
+	(*RunSpec)(nil),                 // 47: forge.runtime.v1.RunSpec
+	(CancelMode)(0),                 // 48: forge.runtime.v1.CancelMode
 }
 var file_forge_runtime_v1_worker_proto_depIdxs = []int32{
 	2,  // 0: forge.runtime.v1.WorkerMessage.hello:type_name -> forge.runtime.v1.Hello
 	3,  // 1: forge.runtime.v1.WorkerMessage.heartbeat:type_name -> forge.runtime.v1.Heartbeat
 	4,  // 2: forge.runtime.v1.WorkerMessage.result:type_name -> forge.runtime.v1.CommandResult
 	6,  // 3: forge.runtime.v1.WorkerMessage.attempt_events:type_name -> forge.runtime.v1.AttemptEvents
-	20, // 4: forge.runtime.v1.Hello.capabilities:type_name -> forge.runtime.v1.CapabilityReport
-	21, // 5: forge.runtime.v1.Heartbeat.sent_at:type_name -> google.protobuf.Timestamp
-	22, // 6: forge.runtime.v1.Heartbeat.health:type_name -> forge.runtime.v1.HealthReport
-	23, // 7: forge.runtime.v1.CommandResult.error:type_name -> forge.runtime.v1.RuntimeErrorDetail
-	24, // 8: forge.runtime.v1.CommandResult.cleanup:type_name -> forge.runtime.v1.CleanupReport
+	23, // 4: forge.runtime.v1.Hello.capabilities:type_name -> forge.runtime.v1.CapabilityReport
+	24, // 5: forge.runtime.v1.Heartbeat.sent_at:type_name -> google.protobuf.Timestamp
+	25, // 6: forge.runtime.v1.Heartbeat.health:type_name -> forge.runtime.v1.HealthReport
+	26, // 7: forge.runtime.v1.CommandResult.error:type_name -> forge.runtime.v1.RuntimeErrorDetail
+	27, // 8: forge.runtime.v1.CommandResult.cleanup:type_name -> forge.runtime.v1.CleanupReport
 	5,  // 9: forge.runtime.v1.CommandResult.attempt:type_name -> forge.runtime.v1.AttemptStatus
-	25, // 10: forge.runtime.v1.CommandResult.artifacts:type_name -> forge.runtime.v1.ListArtifactsResponse
-	26, // 11: forge.runtime.v1.CommandResult.read_file:type_name -> forge.runtime.v1.ReadFileResponse
-	27, // 12: forge.runtime.v1.CommandResult.list_files:type_name -> forge.runtime.v1.ListFilesResponse
-	28, // 13: forge.runtime.v1.CommandResult.stat_file:type_name -> forge.runtime.v1.StatFileResponse
-	29, // 14: forge.runtime.v1.CommandResult.create_file:type_name -> forge.runtime.v1.CreateFileResponse
-	30, // 15: forge.runtime.v1.CommandResult.edit_file:type_name -> forge.runtime.v1.EditFileResponse
-	31, // 16: forge.runtime.v1.CommandResult.delete_file:type_name -> forge.runtime.v1.DeleteFileResponse
-	0,  // 17: forge.runtime.v1.AttemptStatus.phase:type_name -> forge.runtime.v1.AttemptPhase
-	7,  // 18: forge.runtime.v1.AttemptEvents.events:type_name -> forge.runtime.v1.AttemptEvent
-	21, // 19: forge.runtime.v1.AttemptEvent.occurred_at:type_name -> google.protobuf.Timestamp
-	8,  // 20: forge.runtime.v1.AttemptEvent.prepared:type_name -> forge.runtime.v1.AttemptPrepared
-	32, // 21: forge.runtime.v1.AttemptEvent.process_started:type_name -> forge.runtime.v1.ProcessStarted
-	33, // 22: forge.runtime.v1.AttemptEvent.output_recorded:type_name -> forge.runtime.v1.OutputRecorded
-	34, // 23: forge.runtime.v1.AttemptEvent.artifact_created:type_name -> forge.runtime.v1.ArtifactCreated
-	9,  // 24: forge.runtime.v1.AttemptEvent.stopping:type_name -> forge.runtime.v1.AttemptStopping
-	35, // 25: forge.runtime.v1.AttemptEvent.process_exited:type_name -> forge.runtime.v1.ProcessExited
-	10, // 26: forge.runtime.v1.AttemptEvent.not_started:type_name -> forge.runtime.v1.AttemptNotStarted
-	36, // 27: forge.runtime.v1.AttemptStopping.cause:type_name -> forge.runtime.v1.StopCause
-	12, // 28: forge.runtime.v1.BrokerCommand.prepare_workspace:type_name -> forge.runtime.v1.PrepareWorkspace
-	13, // 29: forge.runtime.v1.BrokerCommand.destroy_workspace:type_name -> forge.runtime.v1.DestroyWorkspaceCommand
-	14, // 30: forge.runtime.v1.BrokerCommand.start_attempt:type_name -> forge.runtime.v1.StartAttempt
-	15, // 31: forge.runtime.v1.BrokerCommand.cancel_attempt:type_name -> forge.runtime.v1.CancelAttempt
-	16, // 32: forge.runtime.v1.BrokerCommand.query_attempt:type_name -> forge.runtime.v1.QueryAttempt
-	17, // 33: forge.runtime.v1.BrokerCommand.subscribe_attempt:type_name -> forge.runtime.v1.SubscribeAttempt
-	18, // 34: forge.runtime.v1.BrokerCommand.cleanup_attempts:type_name -> forge.runtime.v1.CleanupAttempts
-	19, // 35: forge.runtime.v1.BrokerCommand.list_artifacts:type_name -> forge.runtime.v1.ListAttemptArtifacts
-	37, // 36: forge.runtime.v1.BrokerCommand.read_file:type_name -> forge.runtime.v1.ReadFileRequest
-	38, // 37: forge.runtime.v1.BrokerCommand.list_files:type_name -> forge.runtime.v1.ListFilesRequest
-	39, // 38: forge.runtime.v1.BrokerCommand.stat_file:type_name -> forge.runtime.v1.StatFileRequest
-	40, // 39: forge.runtime.v1.BrokerCommand.create_file:type_name -> forge.runtime.v1.CreateFileRequest
-	41, // 40: forge.runtime.v1.BrokerCommand.edit_file:type_name -> forge.runtime.v1.EditFileRequest
-	42, // 41: forge.runtime.v1.BrokerCommand.delete_file:type_name -> forge.runtime.v1.DeleteFileRequest
-	43, // 42: forge.runtime.v1.PrepareWorkspace.trust:type_name -> forge.runtime.v1.Trust
-	44, // 43: forge.runtime.v1.StartAttempt.spec:type_name -> forge.runtime.v1.RunSpec
-	45, // 44: forge.runtime.v1.CancelAttempt.mode:type_name -> forge.runtime.v1.CancelMode
-	1,  // 45: forge.runtime.v1.WorkerService.Connect:input_type -> forge.runtime.v1.WorkerMessage
-	11, // 46: forge.runtime.v1.WorkerService.Connect:output_type -> forge.runtime.v1.BrokerCommand
-	46, // [46:47] is the sub-list for method output_type
-	45, // [45:46] is the sub-list for method input_type
-	45, // [45:45] is the sub-list for extension type_name
-	45, // [45:45] is the sub-list for extension extendee
-	0,  // [0:45] is the sub-list for field type_name
+	28, // 10: forge.runtime.v1.CommandResult.artifacts:type_name -> forge.runtime.v1.ListArtifactsResponse
+	29, // 11: forge.runtime.v1.CommandResult.read_file:type_name -> forge.runtime.v1.ReadFileResponse
+	30, // 12: forge.runtime.v1.CommandResult.list_files:type_name -> forge.runtime.v1.ListFilesResponse
+	31, // 13: forge.runtime.v1.CommandResult.stat_file:type_name -> forge.runtime.v1.StatFileResponse
+	32, // 14: forge.runtime.v1.CommandResult.create_file:type_name -> forge.runtime.v1.CreateFileResponse
+	33, // 15: forge.runtime.v1.CommandResult.edit_file:type_name -> forge.runtime.v1.EditFileResponse
+	34, // 16: forge.runtime.v1.CommandResult.delete_file:type_name -> forge.runtime.v1.DeleteFileResponse
+	20, // 17: forge.runtime.v1.CommandResult.read_artifact:type_name -> forge.runtime.v1.ReadArtifactResponse
+	0,  // 18: forge.runtime.v1.AttemptStatus.phase:type_name -> forge.runtime.v1.AttemptPhase
+	7,  // 19: forge.runtime.v1.AttemptEvents.events:type_name -> forge.runtime.v1.AttemptEvent
+	24, // 20: forge.runtime.v1.AttemptEvent.occurred_at:type_name -> google.protobuf.Timestamp
+	8,  // 21: forge.runtime.v1.AttemptEvent.prepared:type_name -> forge.runtime.v1.AttemptPrepared
+	35, // 22: forge.runtime.v1.AttemptEvent.process_started:type_name -> forge.runtime.v1.ProcessStarted
+	36, // 23: forge.runtime.v1.AttemptEvent.output_recorded:type_name -> forge.runtime.v1.OutputRecorded
+	37, // 24: forge.runtime.v1.AttemptEvent.artifact_created:type_name -> forge.runtime.v1.ArtifactCreated
+	9,  // 25: forge.runtime.v1.AttemptEvent.stopping:type_name -> forge.runtime.v1.AttemptStopping
+	38, // 26: forge.runtime.v1.AttemptEvent.process_exited:type_name -> forge.runtime.v1.ProcessExited
+	10, // 27: forge.runtime.v1.AttemptEvent.not_started:type_name -> forge.runtime.v1.AttemptNotStarted
+	39, // 28: forge.runtime.v1.AttemptStopping.cause:type_name -> forge.runtime.v1.StopCause
+	12, // 29: forge.runtime.v1.BrokerCommand.prepare_workspace:type_name -> forge.runtime.v1.PrepareWorkspace
+	13, // 30: forge.runtime.v1.BrokerCommand.destroy_workspace:type_name -> forge.runtime.v1.DestroyWorkspaceCommand
+	14, // 31: forge.runtime.v1.BrokerCommand.start_attempt:type_name -> forge.runtime.v1.StartAttempt
+	15, // 32: forge.runtime.v1.BrokerCommand.cancel_attempt:type_name -> forge.runtime.v1.CancelAttempt
+	16, // 33: forge.runtime.v1.BrokerCommand.query_attempt:type_name -> forge.runtime.v1.QueryAttempt
+	17, // 34: forge.runtime.v1.BrokerCommand.subscribe_attempt:type_name -> forge.runtime.v1.SubscribeAttempt
+	21, // 35: forge.runtime.v1.BrokerCommand.cleanup_attempts:type_name -> forge.runtime.v1.CleanupAttempts
+	22, // 36: forge.runtime.v1.BrokerCommand.list_artifacts:type_name -> forge.runtime.v1.ListAttemptArtifacts
+	18, // 37: forge.runtime.v1.BrokerCommand.confirm_events:type_name -> forge.runtime.v1.ConfirmEvents
+	19, // 38: forge.runtime.v1.BrokerCommand.read_artifact:type_name -> forge.runtime.v1.ReadArtifact
+	40, // 39: forge.runtime.v1.BrokerCommand.read_file:type_name -> forge.runtime.v1.ReadFileRequest
+	41, // 40: forge.runtime.v1.BrokerCommand.list_files:type_name -> forge.runtime.v1.ListFilesRequest
+	42, // 41: forge.runtime.v1.BrokerCommand.stat_file:type_name -> forge.runtime.v1.StatFileRequest
+	43, // 42: forge.runtime.v1.BrokerCommand.create_file:type_name -> forge.runtime.v1.CreateFileRequest
+	44, // 43: forge.runtime.v1.BrokerCommand.edit_file:type_name -> forge.runtime.v1.EditFileRequest
+	45, // 44: forge.runtime.v1.BrokerCommand.delete_file:type_name -> forge.runtime.v1.DeleteFileRequest
+	46, // 45: forge.runtime.v1.PrepareWorkspace.trust:type_name -> forge.runtime.v1.Trust
+	47, // 46: forge.runtime.v1.StartAttempt.spec:type_name -> forge.runtime.v1.RunSpec
+	48, // 47: forge.runtime.v1.CancelAttempt.mode:type_name -> forge.runtime.v1.CancelMode
+	1,  // 48: forge.runtime.v1.WorkerService.Connect:input_type -> forge.runtime.v1.WorkerMessage
+	11, // 49: forge.runtime.v1.WorkerService.Connect:output_type -> forge.runtime.v1.BrokerCommand
+	49, // [49:50] is the sub-list for method output_type
+	48, // [48:49] is the sub-list for method input_type
+	48, // [48:48] is the sub-list for extension type_name
+	48, // [48:48] is the sub-list for extension extendee
+	0,  // [0:48] is the sub-list for field type_name
 }
 
 func init() { file_forge_runtime_v1_worker_proto_init() }
@@ -2035,6 +2284,7 @@ func file_forge_runtime_v1_worker_proto_init() {
 		(*CommandResult_CreateFile)(nil),
 		(*CommandResult_EditFile)(nil),
 		(*CommandResult_DeleteFile)(nil),
+		(*CommandResult_ReadArtifact)(nil),
 	}
 	file_forge_runtime_v1_worker_proto_msgTypes[6].OneofWrappers = []any{
 		(*AttemptEvent_Prepared)(nil),
@@ -2054,6 +2304,8 @@ func file_forge_runtime_v1_worker_proto_init() {
 		(*BrokerCommand_SubscribeAttempt)(nil),
 		(*BrokerCommand_CleanupAttempts)(nil),
 		(*BrokerCommand_ListArtifacts)(nil),
+		(*BrokerCommand_ConfirmEvents)(nil),
+		(*BrokerCommand_ReadArtifact)(nil),
 		(*BrokerCommand_ReadFile)(nil),
 		(*BrokerCommand_ListFiles)(nil),
 		(*BrokerCommand_StatFile)(nil),
@@ -2067,7 +2319,7 @@ func file_forge_runtime_v1_worker_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_forge_runtime_v1_worker_proto_rawDesc), len(file_forge_runtime_v1_worker_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   19,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

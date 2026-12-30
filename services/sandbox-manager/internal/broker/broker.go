@@ -13,6 +13,7 @@ import (
 
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/auth"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/devfile"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/policy"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/store"
@@ -23,6 +24,8 @@ type Config struct {
 	Store  *store.Store
 	Policy policy.DecisionVerifier
 	Log    *slog.Logger
+	// Stage is where the broker runs. The output of programs is shown in dev and test only.
+	Stage devfile.Stage
 	// ChooseFake lets the broker choose a fake backend by itself, which is for tests. Otherwise somebody
 	// has to name it, as they have to for the local one.
 	ChooseFake bool
@@ -31,13 +34,16 @@ type Config struct {
 	// Patience is how long an accepted run waits for a backend that is not there, from the moment it
 	// finds it missing. What it waited for before does not count.
 	Patience time.Duration
-	// Reconcile is how long a lost run waits for its worker before its outcome counts as unknown.
+	// Reconcile is how long a lost run waits for its worker before its outcome counts as unknown. A worker
+	// that comes back later cannot change the outcome any more.
 	Reconcile time.Duration
 	// Health is how often the health of backends is stored, and Sweep how often workspaces are
 	// looked through.
 	Health, Sweep time.Duration
 	// Count is how often the counters are logged, if they have changed.
 	Count time.Duration
+	// Reader is how long somebody who reads output may take for one part. Then the connection ends.
+	Reader time.Duration
 }
 
 const (
@@ -70,9 +76,11 @@ type Broker struct {
 
 // connection is a backend that is there now.
 type connection struct {
-	backend, tenant, journal string
-	adapter                  backend.Adapter
-	gone                     <-chan struct{}
+	backend, tenant, journal, boot string
+	adapter                        backend.Adapter
+	gone                           <-chan struct{}
+	// since is when it came.
+	since time.Time
 }
 
 func (c *connection) ended() bool {
@@ -97,6 +105,7 @@ func Start(ctx context.Context, c Config) (*Broker, error) {
 	def(&c.Health, 10*time.Second)
 	def(&c.Sweep, 15*time.Second)
 	def(&c.Count, time.Minute)
+	def(&c.Reader, 30*time.Second)
 	if c.PerTenant <= 0 {
 		c.PerTenant = 20
 	}
@@ -187,7 +196,7 @@ func (b *Broker) Attach(ctx context.Context, w auth.Worker, adapter backend.Adap
 		if b.live[stored.ID] != nil {
 			return domain.Errorf(domain.Conflict, "a worker for this backend is connected already")
 		}
-		b.live[stored.ID] = &connection{stored.ID, w.Tenant, r.JournalID, adapter, gone}
+		b.live[stored.ID] = &connection{stored.ID, w.Tenant, r.JournalID, r.BootID, adapter, gone, time.Now()}
 		return nil
 	})
 	if err != nil {

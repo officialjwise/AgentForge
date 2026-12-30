@@ -481,6 +481,49 @@ func Cases() []Case {
 			}
 			return nil
 		}},
+		{"output can be read by its digest and tenant", func(ctx context.Context, b *Bench) error {
+			w, err := b.workspace(ctx)
+			if err != nil {
+				return err
+			}
+			req := b.request(w, nil, "echo", "to be read")
+			_, all, err := b.finish(ctx, req)
+			if err != nil {
+				return err
+			}
+			var output string
+			for _, e := range all {
+				if e.Kind != domain.OutputRecorded || e.Artifact == nil {
+					continue
+				}
+				content, err := b.Adapter.Artifact(ctx, b.tenant, e.Artifact.SHA256)
+				if err != nil {
+					return err
+				}
+				if uint64(len(content)) != e.Length || uint64(len(output)) != e.Offset {
+					return fmt.Errorf("%d bytes at %d for %+v", len(content), len(output), e)
+				}
+				output += string(content)
+			}
+			if output != "to be read\n" {
+				return fmt.Errorf("the output is %q", output)
+			}
+			digest := workspacefs.Digest([]byte(output))
+			for _, c := range []struct {
+				tenant, digest string
+				want           domain.Code
+			}{
+				{domain.NewID(domain.Tenant), digest, domain.NotFound},
+				{b.tenant, workspacefs.Digest([]byte("never written")), domain.NotFound},
+				{b.tenant, "sha256:../../journal.jsonl", domain.Invalid},
+				{"../" + b.tenant, digest, domain.Invalid},
+			} {
+				if _, err := b.Adapter.Artifact(ctx, c.tenant, c.digest); !domain.Is(err, c.want) {
+					return fmt.Errorf("%s of %s: %v instead of %s", c.digest, c.tenant, err, c.want)
+				}
+			}
+			return nil
+		}},
 		{"cleanup can be repeated and ends the attempts for good", func(ctx context.Context, b *Bench) error {
 			w, err := b.workspace(ctx)
 			if err != nil {
