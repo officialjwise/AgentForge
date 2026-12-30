@@ -73,11 +73,35 @@ Only what was committed counts. A termination after a graceful stop is one cance
 | No report yet | The worker has not been back | Start the worker with the same state folder |
 | `still_runs` | The worker is back and holds the process | Let it end, or stop it: `runtimectl runs cancel -run <ID>` |
 | Nothing is kept, and the run is still unknown | The process has ended, and the worker has not given all its reports yet | Wait: the broker asks again, at least about once a minute. Its log has a warning with `run_id`, `stored_reports` and `reports_of_worker`, at once and then every 10 minutes. If the first number does not grow, restart the worker with the same state folder |
-| `may_still_run` | Nobody can stop the process any more, and `runs cancel` fails with `run.outcome_unknown`. If its supervisor is gone, or a worker of 4A started it, no time limit holds any more | Look for it on the machine of the worker and end it by hand. The event `run.process.started` has its process ID. Another process may have that ID by now: compare the start time and the command first |
+| `may_still_run` | Nobody can stop the process any more, and `runs cancel` fails with `run.outcome_unknown`. If its supervisor is gone, or a worker of 4A started it, no time limit holds any more | Look for it on the machine of the worker and end it by hand. The event `run.process.started` has its process ID. Another process may have that ID by now: compare the start time and the command first. The same is said if the broker does not know the answer of the worker, because their versions differ: then update the older one |
 
 Once the process has ended, the worker finds that out by itself, at the latest after about half a minute, and the run closes. Its reason stays `run.outcome_unknown`, unless the worker was back in time with the true result. Then the run has that result, and the events show that it was unknown first. In a held workspace nobody looks before the release.
 
-**Some of these runs never close.** If the state folder of the worker is lost, nobody can say that nothing is left. The same is true for a run of a 4A worker that crashed in the moment in which it started the process. The run and its workspace stay blocked, and there is no command to settle it yet (the next slice of 4B). Use a new workspace. **Do not repair such a run in the database by hand:** its state, its events and its workspace belong together, and a workspace that is made usable again may still have a process in it.
+**Some of these runs never close by themselves.** If the state folder of the worker is lost, nobody can say that nothing is left. The same is true for a run of a 4A worker that crashed in the moment in which it started the process. The run and its workspace stay blocked until a person settles the run (next section). **Do not repair such a run in the database by hand:** its state, its events and its workspace belong together, and a workspace that is made usable again may still have a process in it.
+
+### Settle such a run
+
+Only a person can do this, and only after looking. The outcome stays unknown for good. What the person states decides whether the workspace is used again, so a wrong statement can let two programs write to the same files.
+
+1. Find out what became of the process, on the machine of the worker. If it is still there, end it.
+2. Choose the statement that is true: `process_ended`, `machine_restarted` or `machine_gone`. While a worker is connected, the last two are refused unless it reports another start of the machine.
+3. `runtimectl runs settle-hash -run <ID> -statement <STATEMENT> -reason "<WORDS>"` prints the attempt, what is known now, and the hash that the decision is bound to.
+4. Get a policy decision for the action `runtime.run.settle` on this run with that hash. It has to name the person and carry `asked_by_person`. On a development machine it is a file in `RUNTIME_DECISIONS`.
+5. `runtimectl runs settle` with the same values and `-decision <ID>`. The caller needs the permission `runtime.run.settle`.
+
+| Refused with | Meaning |
+|---|---|
+| `run.outcome_unknown` | The worker has the process. Stop the run instead |
+| `run.invalid_state_transition` | The run is not in this state, or the worker knows the result and the run closes by itself. If it does not close because the worker never gives its reports, stop that worker first |
+| `backend.unavailable` | The worker is connected and does not answer. Try again, or stop the worker |
+| `precondition.failed` | More is known since step 3, or the statement does not fit the machine. Begin again at step 3 |
+| `policy.denied` | The decision is for a service or an agent, or does not say that the person asked |
+
+If the worker of the run comes back with its records and still has the process, the event `run.settlement.contradicted` says so and the log has a warning. The process is ended and the workspace is on hold. Look at its files before the release.
+
+**This does not find every process.** One that the worker cannot follow any more is neither reported nor ended. If the worker can still recognize it, it refuses each new run in that workspace with `workspace.not_ready`: end the process by hand then. If the worker has lost its records or cannot recognize the process, nothing keeps a new run out. So step 1 counts.
+
+Right after a worker has connected, a run may have to wait until the worker was asked about the settled runs of the workspace. A use of the files and a removal fail with `workspace.not_ready` until then. The removal is then done by itself, unless the worker still has a process: the workspace goes on hold, and after the release the removal has to be asked for again or waits for the idle time.
 
 "Nothing is left" means the process group. On macOS a child that has left the group is seen by nobody, so the report of every run has `process_outside_group` with `cannot_be_seen`, also after a normal end. On Linux the supervisor finds such a child as long as it lives itself.
 
@@ -99,6 +123,10 @@ Such a run holds no place in the limits, so its process can run beside others, i
 `failed` lists what could not be removed.
 
 A workspace whose files may still be there is `failed` and not `terminated`. Once the cause is gone, `runtimectl workspaces destroy` tries again. After files were removed by hand, a workspace of a lost worker stays `failed`, since nobody can confirm it.
+
+## A program that did not start
+
+A run that ends with `internal.error` before its program has started shows no reason. The log of the worker has it, in a warning `a program did not start` with the ID of the run and of the attempt. With `"unknown":true` the program may have run all the same, and the run stays unknown.
 
 ## The output of a run
 

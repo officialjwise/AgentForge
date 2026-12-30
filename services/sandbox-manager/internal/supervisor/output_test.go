@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -87,5 +88,52 @@ func TestHooksAreForTests(t *testing.T) {
 	// The declaration, and Handle, which has no hooks.
 	if err != nil || calls != 2 || files < 20 {
 		t.Errorf("%d uses in %d files, %v", calls, files, err)
+	}
+}
+
+// The same holds for the record and the lock. A worker looks at them when it starts, so one that makes it wait
+// would keep it from starting ever again.
+func TestOnlyPlainFiles(t *testing.T) {
+	for name, put := range map[string]func(string) error{
+		"plain file": func(path string) error { return os.WriteFile(path, nil, 0o600) },
+		"pipe":       func(path string) error { return syscall.Mkfifo(path, 0o600) },
+		"link": func(path string) error {
+			return errors.Join(os.WriteFile(path+"-target", nil, 0o600), os.Symlink(path+"-target", path))
+		},
+		"folder": func(path string) error { return os.Mkdir(path, 0o700) },
+	} {
+		dir := t.TempDir()
+		must(t, errors.Join(put(filepath.Join(dir, recordFile)), put(filepath.Join(dir, lockFile))))
+		for what, open := range map[string]func() error{
+			"record": func() error {
+				_, err := ReadRecord(dir, testRun, testAttempt)
+				return err
+			},
+			"record for writing": func() error {
+				j, _, err := openJournal(dir, testRun, testAttempt)
+				if err == nil {
+					j.file.Close()
+				}
+				return err
+			},
+			"lock": func() error {
+				f, err := takeLock(dir)
+				if err == nil {
+					f.Close()
+				}
+				return err
+			},
+		} {
+			opened := make(chan error, 1)
+			go func() { opened <- open() }()
+			select {
+			case err := <-opened:
+				if (err == nil) != (name == "plain file") {
+					t.Errorf("a %s as the %s: %v", name, what, err)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatalf("a %s as the %s makes the worker wait", name, what)
+			}
+		}
 	}
 }

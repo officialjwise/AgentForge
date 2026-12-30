@@ -73,10 +73,7 @@ func (Executor) Start(spec exec.Spec, observer exec.Observer) (exec.Process, err
 	// From here on the program may run. An error of the connection says nothing about it any more.
 	err = l.send(request{Go: true})
 	if err == nil {
-		state, err = l.next(answerWithin)
-		for err == nil && state.Phase == Placed {
-			state, err = l.next(answerWithin)
-		}
+		state, err = l.decided()
 	}
 	if err == nil && state.Phase == NotStarted {
 		p.closeTails()
@@ -155,13 +152,8 @@ func (p *process) connect() (state State, err error) {
 	if p.link, err = dial(p.spec.Folder); err != nil {
 		return state, err
 	}
-	for state.Phase == "" || state.Phase == Placed {
-		if state, err = p.link.next(answerWithin); err != nil {
-			return State{}, err
-		}
-		if state.Protocol != protocol {
-			return State{}, errOther
-		}
+	if state, err = p.link.decided(); err != nil {
+		return State{}, err
 	}
 	if state.Run != p.spec.Run || state.Attempt != p.spec.Attempt || !state.Child.Same(p.child) {
 		return State{}, errOther
@@ -234,11 +226,13 @@ func (p *process) tell(cause domain.StopCause) {
 
 // finish passes the rest of the output on and says how the program ended.
 func (p *process) finish(r Result) {
+	r.Stdout, r.Stderr = p.bounded(r.Stdout), p.bounded(r.Stderr)
 	p.tell(r.Cause)
 	p.show(r.Stdout, r.Stderr, true)
 	p.exit = domain.Exit{
 		Code: r.Code, Signal: r.Signal, DurationMS: r.DurationMS, Cause: r.Cause,
-		OutputTruncated: r.Stdout.Cut != "" || r.Stderr.Cut != "",
+		// Also if less was there than the record says.
+		OutputTruncated: p.tails[0].over || p.tails[1].over,
 	}
 	if p.exited != nil {
 		select {
@@ -305,8 +299,17 @@ func (p *process) closeTails() {
 // show passes on what is there: whole parts, or everything.
 func (p *process) show(stdout, stderr Stream, all bool) {
 	for i, known := range []Stream{stdout, stderr} {
-		p.tails[i].pass(p.observer, known, all)
+		p.tails[i].pass(p.observer, p.bounded(known), all)
 	}
+}
+
+// bounded cuts what was said about an output. A supervisor never keeps more than the limit. What says so is
+// not from it, or was changed.
+func (p *process) bounded(s Stream) Stream {
+	if s.Kept > p.spec.StreamLimit {
+		s.Kept, s.Cut = p.spec.StreamLimit, CutByStream
+	}
+	return s
 }
 
 func (t *tail) pass(observer exec.Observer, known Stream, all bool) {

@@ -120,6 +120,112 @@ func TestVerify(t *testing.T) {
 	})
 }
 
+// Only a person can ask for some steps. Each case that is refused says why in its own words, so nobody
+// takes one for another.
+func TestOfPerson(t *testing.T) {
+	user, service := domain.NewID(domain.User), "svc_"+strings.TrimPrefix(domain.NewID(domain.User), "usr_")
+	said := map[string]string{}
+	for name, c := range map[string]struct {
+		grant Grant
+		good  bool
+	}{
+		"the person asked":                     {Grant{Principal: user, Mode: "plan", AskedByPerson: true}, true},
+		"another mode, and the person asked":   {Grant{Principal: user, Mode: "edit", AskedByPerson: true}, true},
+		"the person asks":                      {Grant{Principal: user, Mode: "ask", AskedByPerson: true}, true},
+		"a mode without a person":              {Grant{Principal: user, Mode: "security", AskedByPerson: true}, false},
+		"a service":                            {Grant{Principal: service, Mode: "plan", AskedByPerson: true}, false},
+		"an agent for the person":              {Grant{Principal: user, Mode: "agent"}, false},
+		"an agent, and the person asked":       {Grant{Principal: user, Mode: "agent", AskedByPerson: true}, false},
+		"nobody says whether the person asked": {Grant{Principal: user, Mode: "plan"}, false},
+	} {
+		err := c.grant.OfPerson()
+		if c.good {
+			if err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+			continue
+		}
+		if !domain.Is(err, domain.PolicyDenied) {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if other := said[err.Error()]; other != "" {
+			t.Errorf("%s and %s are told the same", name, other)
+		}
+		said[err.Error()] = name
+	}
+	for _, mode := range []string{"", "forensics", "Plan", "a mode of later"} {
+		if err := (Grant{Principal: user, Mode: mode, AskedByPerson: true}).OfPerson(); !domain.Is(err, domain.PolicyDenied) {
+			t.Errorf("the mode %q: %v", mode, err)
+		}
+	}
+	for _, marked := range []bool{false, true} {
+		if err := (Grant{Principal: user, Mode: "autonomous", AskedByPerson: marked}).OfPerson(); !domain.Is(err, domain.PolicyDenied) {
+			t.Errorf("an autonomous agent with the mark %v: %v", marked, err)
+		}
+	}
+}
+
+// The mark comes from the document of the decision and from nowhere else.
+func TestMarkOfPerson(t *testing.T) {
+	folder := t.TempDir()
+	v, err := NewStaticDevVerifier("test", folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, attempt := domain.NewID(domain.Run), domain.NewID(domain.Attempt)
+	hash, err := SettlementHash(run, attempt, domain.ProcessEnded, "a reason", 7, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := Request{Ref: domain.NewID(domain.Decision), Tenant: domain.NewID(domain.Tenant), Action: SettleRun, Resource: run, Hash: hash}
+	for _, marked := range []bool{true, false} {
+		var d Document
+		d.Decision.ID, d.Decision.Effect, d.Decision.Action = r.Ref, "allow", r.Action
+		d.Decision.Resource.Type, d.Decision.Resource.ID, d.Decision.Resource.Tenant = "run", run, r.Tenant
+		d.Binding.Hash, d.Binding.Project, d.Binding.Principal = hash, domain.NewID(domain.Project), domain.NewID(domain.User)
+		d.Binding.Mode, d.Binding.Grant, d.Binding.Expires, d.Binding.AskedByPerson = "plan", "grant-1", time.Now().Add(time.Minute), marked
+		write(t, folder, r.Ref, d, 0o600)
+		if g, err := v.Verify(t.Context(), r); err != nil || g.AskedByPerson != marked {
+			t.Errorf("a decision with the mark %v gives %+v, %v", marked, g, err)
+		}
+	}
+}
+
+// A decision about a settlement is worth nothing for one that differs in any way.
+func TestSettlementHash(t *testing.T) {
+	run, attempt, report := domain.NewID(domain.Run), domain.NewID(domain.Attempt), domain.NewID(domain.Cleanup)
+	seen := map[string]string{}
+	for name, make := range map[string]func() (string, error){
+		"the first": func() (string, error) {
+			return SettlementHash(run, attempt, domain.ProcessEnded, "a reason", 7, report)
+		},
+		"another run": func() (string, error) {
+			return SettlementHash(domain.NewID(domain.Run), attempt, domain.ProcessEnded, "a reason", 7, report)
+		},
+		"another attempt": func() (string, error) {
+			return SettlementHash(run, domain.NewID(domain.Attempt), domain.ProcessEnded, "a reason", 7, report)
+		},
+		"another statement": func() (string, error) { return SettlementHash(run, attempt, domain.MachineGone, "a reason", 7, report) },
+		"another reason": func() (string, error) {
+			return SettlementHash(run, attempt, domain.ProcessEnded, "a Reason", 7, report)
+		},
+		"another event": func() (string, error) {
+			return SettlementHash(run, attempt, domain.ProcessEnded, "a reason", 8, report)
+		},
+		"no report": func() (string, error) { return SettlementHash(run, attempt, domain.ProcessEnded, "a reason", 7, "") },
+	} {
+		hash, err := make()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if other := seen[hash]; other != "" {
+			t.Errorf("%s has the hash of %s", name, other)
+		}
+		seen[hash] = name
+	}
+}
+
 func write(t *testing.T, folder, name string, d Document, mode os.FileMode) {
 	t.Helper()
 	content, err := json.Marshal(d)

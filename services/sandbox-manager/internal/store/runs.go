@@ -272,6 +272,12 @@ func (tx *Tx) Over(ctx context.Context, attempt string) (over bool, err error) {
 	return over, err
 }
 
+// Passed says whether a time is over, by the same clock as Over. Nil is never over.
+func (tx *Tx) Passed(ctx context.Context, until *time.Time) (over bool, err error) {
+	err = tx.QueryRow(ctx, "SELECT coalesce($1::timestamptz<=clock_timestamp(),false)", until).Scan(&over)
+	return over, err
+}
+
 // Resume adds an attempt to a closed run (R17).
 func (tx *Tx) Resume(ctx context.Context, r *Run, next Attempt) error {
 	next.No, next.Token, next.Parent, next.Backend = r.Last.No+1, r.Last.Token+1, r.Last.ID, r.Backend

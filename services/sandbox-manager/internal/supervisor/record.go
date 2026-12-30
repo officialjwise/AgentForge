@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -36,6 +37,9 @@ const (
 	recordResult     = "result"      // The program has ended.
 	recordAbandoned  = "abandoned"   // By a worker: nobody took the attempt up, and nobody may any more.
 )
+
+// maxRecord is more than the few lines of a record can need.
+const maxRecord = 1 << 20
 
 // journal is the open record file.
 type journal struct {
@@ -77,12 +81,20 @@ var errForeign = errors.New("the record belongs to another attempt")
 // out. Every other damage is an error, since a record with a hole must not answer.
 func ReadRecord(dir, run, attempt string) (Found, error) {
 	var f Found
-	content, err := os.ReadFile(filepath.Join(dir, recordFile))
+	file, err := openPlain(filepath.Join(dir, recordFile), os.O_RDONLY)
 	if errors.Is(err, os.ErrNotExist) {
 		return f, nil
 	}
 	if err != nil {
 		return f, err
+	}
+	defer file.Close()
+	content, err := io.ReadAll(io.LimitReader(file, maxRecord+1))
+	if err != nil {
+		return f, err
+	}
+	if len(content) > maxRecord {
+		return f, errors.New("the record is longer than any that a supervisor writes")
 	}
 	content = content[:bytes.LastIndexByte(content, '\n')+1]
 	number := 0
@@ -113,6 +125,9 @@ func ReadRecord(dir, run, attempt string) (Found, error) {
 			if r.Result == nil || r.Child == nil {
 				return Found{}, fmt.Errorf("line %d of the record has no result", number)
 			}
+			if !r.Result.sound() {
+				return Found{}, fmt.Errorf("line %d of the record has a result that cannot be", number)
+			}
 			f.Result, f.ResultOf = r.Result, *r.Child
 		default:
 			return Found{}, fmt.Errorf("line %d of the record is of an unknown kind", number)
@@ -127,7 +142,7 @@ var errHeld = errors.New("a supervisor holds the lock of this attempt")
 // takeLock takes the lock of an attempt, or fails at once with errHeld. Closing the file releases it, and
 // so does the end of the process. It is never handed on to the program.
 func takeLock(dir string) (*os.File, error) {
-	f, err := os.OpenFile(filepath.Join(dir, lockFile), os.O_CREATE|os.O_RDWR, 0o600)
+	f, err := openPlain(filepath.Join(dir, lockFile), os.O_CREATE|os.O_RDWR)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +164,7 @@ func takeLock(dir string) (*os.File, error) {
 
 // openJournal opens the record file for writing. The caller holds the lock.
 func openJournal(dir, run, attempt string) (j *journal, empty bool, err error) {
-	f, err := os.OpenFile(filepath.Join(dir, recordFile), os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
+	f, err := openPlain(filepath.Join(dir, recordFile), os.O_CREATE|os.O_RDWR|os.O_APPEND)
 	if err != nil {
 		return nil, false, err
 	}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"hash/fnv"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -70,6 +71,8 @@ type Broker struct {
 	changed chan struct{}
 	// news is closed when a run has a new event. It exists while somebody waits.
 	news map[string]chan struct{}
+	// reviews has the connections that are being asked about settled runs, and whether to look once more.
+	reviews map[*connection]bool
 	// gates are shared by workspaces whose IDs have the same hash, so that their number is bounded.
 	gates [1024]sync.RWMutex
 }
@@ -81,6 +84,29 @@ type connection struct {
 	gone                           <-chan struct{}
 	// since is when it came.
 	since time.Time
+
+	mu sync.Mutex
+	// free has what the worker said last about settled attempts: true if it has no process of one, or
+	// cannot know. An attempt that is not in here was not asked about on this connection.
+	free map[string]bool
+}
+
+// answered notes what the worker said about a settled attempt. True means that somebody may go on now.
+func (c *connection) answered(attempt string, free bool) (news bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	news = free && !c.free[attempt]
+	if c.free == nil {
+		c.free = map[string]bool{}
+	}
+	c.free[attempt] = free
+	return news
+}
+
+func (c *connection) allFree(attempts []string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return !slices.ContainsFunc(attempts, func(a string) bool { return !c.free[a] })
 }
 
 func (c *connection) ended() bool {
@@ -114,7 +140,7 @@ func Start(ctx context.Context, c Config) (*Broker, error) {
 	}
 	b := &Broker{
 		Config: c, live: map[string]*connection{}, drivers: map[string]chan struct{}{}, changed: make(chan struct{}),
-		news: map[string]chan struct{}{},
+		news: map[string]chan struct{}{}, reviews: map[*connection]bool{},
 	}
 	b.ctx, b.stop = context.WithCancel(context.WithoutCancel(ctx))
 	tenants, err := c.Store.Tenants(ctx)
@@ -196,7 +222,9 @@ func (b *Broker) Attach(ctx context.Context, w auth.Worker, adapter backend.Adap
 		if b.live[stored.ID] != nil {
 			return domain.Errorf(domain.Conflict, "a worker for this backend is connected already")
 		}
-		b.live[stored.ID] = &connection{stored.ID, w.Tenant, r.JournalID, r.BootID, adapter, gone, time.Now()}
+		b.live[stored.ID] = &connection{
+			backend: stored.ID, tenant: w.Tenant, journal: r.JournalID, boot: r.BootID, adapter: adapter, gone: gone, since: time.Now(),
+		}
 		return nil
 	})
 	if err != nil {
@@ -217,6 +245,7 @@ func (b *Broker) Attach(ctx context.Context, w auth.Worker, adapter backend.Adap
 	b.work.Go(func() { b.watch(c) })
 	b.mu.Unlock()
 	b.Log.Info("backend connected", "backend_id", stored.ID, "tenant_id", w.Tenant, "kind", w.Kind)
+	b.review(c)
 	b.wakeAll()
 	return stored.ID, nil
 }
