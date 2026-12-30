@@ -50,6 +50,8 @@ function prepare(env) {
   const options = { cwd: gateway, env };
   run("The migration", process.execPath, ["dist/db/migrate.js", "up"], options);
   run("Preparing the event stream", process.execPath, ["dist/messaging/setup.js"], options);
+  const rules = ["dist/policy/owner.main.js", "rules"];
+  run("Activating the rules of the platform", process.execPath, rules, options);
 }
 
 function tools() {
@@ -92,6 +94,7 @@ function processes(env, title) {
     ["api", "Customer API"],
     ["admin", "Administration"],
     ["relay", "Relay"],
+    ["policy", "Decisions"],
     ["migrate", "Commands"],
   ]) {
     const found = problems(env, service);
@@ -114,7 +117,8 @@ function check([flag, path]) {
   const unknown = Object.keys(env).filter((name) => !described.has(name));
   if (unknown.length) line("Not a setting", unknown.join(", "));
   if (local) sound = workstation(env, file) && sound;
-  if (!sound) throw new Stop("Not ready");
+  if (!sound)
+    throw new Stop("Not ready." + (local ? " What this computer can make itself: pnpm setup:dev" : ""));
 }
 function workstation(env, file) {
   const open = (statSync(file).mode & 0o077) !== 0;

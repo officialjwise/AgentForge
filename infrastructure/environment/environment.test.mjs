@@ -25,7 +25,7 @@ const cli = (args, env = {}) =>
     // Not this process's own settings: the suites run with TEST_AUTH.
     env: { PATH: process.env.PATH, HOME: process.env.HOME, AGENTFORGE_DEV_HOME: folder, ...env },
   });
-const processes = ["api", "admin", "relay", "migrate"];
+const processes = ["api", "admin", "relay", "policy", "migrate"];
 const template = (name) => root + `.env${name}.example`;
 
 test("templates and guide are up to date, and every variable in the code is described", () => {

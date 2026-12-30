@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "description": "Draft. Which persons can ask for a step of the runtime. One of these roles is enough, in the organization or in the project to which the step belongs. It is looked up in the records of the server at the moment of the question, and once more right before the step. Having the role is not enough: the rules decide as well. organization: roles in the organization. project: roles in the project; a step that belongs to no project has none. A person without such a role is refused with person_not_permitted. This list is about persons only. What a program can ask about stands in the server's list of programs.",
+  "actions": {
+    "run.create": {
+      "organization": ["org_owner", "org_admin"],
+      "project": ["project_admin", "project_maintainer", "project_developer"]
+    },
+    "run.resume": {
+      "organization": ["org_owner", "org_admin"],
+      "project": ["project_admin", "project_maintainer", "project_developer"]
+    },
+    "run.settle": {
+      "organization": ["org_owner", "org_admin"],
+      "project": ["project_admin", "project_maintainer"]
+    },
+    "workspace.create": {
+      "organization": ["org_owner", "org_admin"],
+      "project": ["project_admin", "project_maintainer", "project_developer"]
+    },
+    "folder.open": {
+      "organization": ["org_owner", "org_admin"],
+      "project": []
+    }
+  }
+}

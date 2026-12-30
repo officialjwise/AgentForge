@@ -5,11 +5,12 @@
 \getenv app_pass PG_APP_PASSWORD
 \getenv relay_pass PG_RELAY_PASSWORD
 \getenv admin_pass PG_ADMIN_PASSWORD
+\getenv policy_pass PG_POLICY_PASSWORD
 SELECT format('CREATE ROLE %I LOGIN PASSWORD %L',r.name,r.password)
 FROM (VALUES ('af_owner',:'owner_pass'),('af_app',:'app_pass'),('af_relay',:'relay_pass'),
- ('af_admin',:'admin_pass')) AS r(name,password)
+ ('af_admin',:'admin_pass'),('af_policy',:'policy_pass')) AS r(name,password)
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=r.name) \gexec
 REVOKE ALL ON DATABASE agentforge FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT CONNECT, CREATE ON DATABASE agentforge TO af_owner;
-GRANT CONNECT ON DATABASE agentforge TO af_app, af_relay, af_admin;
+GRANT CONNECT ON DATABASE agentforge TO af_app, af_relay, af_admin, af_policy;
