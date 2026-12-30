@@ -113,7 +113,7 @@ CREATE TABLE policy.decisions (
  -- What the engine said, with the hashes of the rules (decision.v1).
  decision jsonb NOT NULL,
  decided_at timestamptz NOT NULL,
- UNIQUE (tenant_id,id,call_hash,effect),
+ UNIQUE (tenant_id,id,question_id,call_hash,effect),
  FOREIGN KEY (tenant_id,question_id) REFERENCES policy.questions (tenant_id,id)
 );
 COMMENT ON TABLE policy.decisions IS 'C3. What the rules said about one call, and which rules they were.';
@@ -121,7 +121,7 @@ COMMENT ON TABLE policy.decisions IS 'C3. What the rules said about one call, an
 CREATE TABLE policy.permissions (
  id uuid PRIMARY KEY,
  tenant_id uuid NOT NULL,
- question_id text NOT NULL UNIQUE,
+ question_id text NOT NULL,
  decision_id uuid NOT NULL UNIQUE,
  -- Null: a program asked for itself.
  asked_id uuid UNIQUE,
@@ -130,9 +130,9 @@ CREATE TABLE policy.permissions (
  given_at timestamptz NOT NULL,
  expires_at timestamptz NOT NULL,
  CHECK (expires_at>given_at AND expires_at<=given_at+interval '60 seconds'),
- FOREIGN KEY (tenant_id,question_id) REFERENCES policy.questions (tenant_id,id),
- FOREIGN KEY (tenant_id,decision_id,call_hash,effect)
-  REFERENCES policy.decisions (tenant_id,id,call_hash,effect),
+ -- A question has one decision, so this also names the question, and only once.
+ CONSTRAINT permissions_decision_fkey FOREIGN KEY (tenant_id,decision_id,question_id,call_hash,effect)
+  REFERENCES policy.decisions (tenant_id,id,question_id,call_hash,effect),
  FOREIGN KEY (tenant_id,asked_id) REFERENCES policy.asked (tenant_id,id)
 );
 COMMENT ON TABLE policy.permissions IS 'C3. Permissions for one step, once.';

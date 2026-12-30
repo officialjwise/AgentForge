@@ -371,9 +371,9 @@ test("the role that locks rows can do nothing else, and nobody signs in as it", 
   const { rows } = await root.query(
     `SELECT rolcanlogin,rolinherit,ARRAY(SELECT nspname::text FROM pg_namespace n
   WHERE has_schema_privilege(r.oid,n.oid,'CREATE')) AS creates,
- ARRAY(SELECT polrelid::regclass||' '||polname||' '||polcmd::text||' '||
-  coalesce(pg_get_expr(polwithcheck,polrelid),'-') FROM pg_policy WHERE r.oid=ANY(polroles)
-  AND polcmd<>'r' ORDER BY polrelid::regclass::text COLLATE "C") AS changes FROM pg_roles r
+ ARRAY(SELECT concat(relnamespace::regnamespace,'.',relname,' ',polname,' ',polcmd,' ',
+  coalesce(pg_get_expr(polwithcheck,polrelid),'-')) FROM pg_policy JOIN pg_class c ON c.oid=polrelid
+  WHERE r.oid=ANY(polroles) AND polcmd<>'r' ORDER BY 1) AS changes FROM pg_roles r
  WHERE rolname='af_policy_hold'`,
   );
   assert.deepEqual(rows, [
@@ -382,7 +382,9 @@ test("the role that locks rows can do nothing else, and nobody signs in as it", 
       rolinherit: true,
       // It could for a moment, while the migration gave it the function.
       creates: [],
-      changes: Object.keys(holding).map((table) => table + " holding w false"),
+      changes: Object.keys(holding)
+        .map((table) => table + " holding w false")
+        .sort(),
     },
   ]);
 });

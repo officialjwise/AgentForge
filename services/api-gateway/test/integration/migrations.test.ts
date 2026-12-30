@@ -460,12 +460,12 @@ test("that file gives up if somebody uses one of the tables, and can be run agai
     assert.equal(await current(admin), false);
   }
   // Once its connection is cut off while it waits. The connection reports that as well as the statement.
-  admin.on("connect", (client) => void client.on("error", () => {}));
+  admin.on("acquire", (client) => void client.on("error", () => {}));
   const reader = await root.connect();
   try {
     await reader.query("BEGIN");
     await reader.query("SELECT 1 FROM control.audit_events");
-    const cut = assert.rejects(migrate(admin), /terminat/);
+    const cut = assert.rejects(migrate(admin), { code: "57P01", migration: files[deciding] });
     let ended = 0;
     for (const until = performance.now() + 900; !ended && performance.now() < until;)
       ended = (

@@ -999,6 +999,8 @@ test("the database refuses what the process must not do", async (t) => {
       readonly question?: string;
       readonly decision?: string;
       readonly asked?: string | null;
+      // A decision that nobody uses.
+      readonly unused?: true;
     }
     const give = (w: Wrong = {}) =>
       scoped(policy, cfg, { tenant }, async (tx) => {
@@ -1017,6 +1019,7 @@ test("the database refuses what the process must not do", async (t) => {
  VALUES ($1,$2,$3,$4,$5,'{}',now())`,
             [decision, tenant, question, zeros, w.effect ?? "allow"],
           );
+        if (w.unused) return { question, decision };
         await tx
           .query(
             `INSERT INTO policy.permissions
@@ -1039,22 +1042,22 @@ test("the database refuses what the process must not do", async (t) => {
       });
     const q = await place.asked(place.question()),
       asked = internal("ask", q.asked_id!)!;
-    const first = await give({ asked });
+    const first = await give({ asked }),
+      spare = (await give({ unused: true })).decision;
     const no = {
       "for the same question": [
         { question: first.question, decision: first.decision },
-        "question_id_key",
+        "decision_id_key",
       ],
+      "for the question of another decision": [
+        { question: first.question, decision: spare },
+        "decision_fkey",
+      ],
+      "from the decision of another question": [{ decision: spare }, "decision_fkey"],
       "out of the same record": [{ asked }, "asked_id_key"],
-      "after a no": [{ effect: "deny" }, "tenant_id_decision_id_call_hash_effect_fkey"],
-      "where somebody has to agree": [
-        { effect: "require_approval" },
-        "tenant_id_decision_id_call_hash_effect_fkey",
-      ],
-      "for another call": [
-        { call_hash: "sha256:" + "1".repeat(64) },
-        "tenant_id_decision_id_call_hash_effect_fkey",
-      ],
+      "after a no": [{ effect: "deny" }, "decision_fkey"],
+      "where somebody has to agree": [{ effect: "require_approval" }, "decision_fkey"],
+      "for another call": [{ call_hash: "sha256:" + "1".repeat(64) }, "decision_fkey"],
       "for more than a minute": [{ seconds: 61 }, "check"],
       "for no time at all": [{ seconds: 0 }, "check"],
     } as const;
