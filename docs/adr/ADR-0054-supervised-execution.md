@@ -75,6 +75,8 @@ A run that is lost for longer than 15 minutes, or whose worker cannot answer, go
 
 A result that is too late is added as a note and changes no outcome.
 
+The broker asks for the result before it lets the worker remove anything. If the worker says that the process is still there, nothing is removed until it has ended: a program that ends between the answer and the cleanup would lose its result.
+
 ### 5. The time limit
 
 10 minutes by default (4A: one hour). It is wall-clock time and counts the sleep of the machine: `CLOCK_BOOTTIME` on Linux, `CLOCK_MONOTONIC_RAW` on macOS. Neither follows a change of the time of day, by their documentation. The supervisor reads the clock at least every 250 ms, since a timer of the system does not count the sleep. At the limit it sends SIGTERM to the group, waits 5 seconds and sends SIGKILL.
@@ -134,7 +136,7 @@ A worker sends event `n` of an attempt only if `n` is at most 128 above the last
 
 **Negative and risks**
 
-- **Slower start.** Two more programs start before the real one, and the journal is synced once more. The target is 50 ms at p95 (N01). It is **not measured yet**.
+- **Slower start.** Two more programs start before the real one, and the journal is synced once more. The target is 50 ms at p95 (N01). On an Apple M2 with macOS, 1,000 starts took 10 ms at the median and 12 ms at p95; the longest took 85 ms (2026-12-30). Linux is measured in the hosted checks and not in the lab yet.
 - **The supervisor has the same user as the program.** A program can kill its supervisor, connect to its socket or write into the folder of its attempt. The comparison with the journal finds a record of another process. It does not find a result that the program itself forges in its own record. A separate user comes with the first isolated backend.
 - If the supervisor is killed, the result is lost, and on Linux descendants outside the group are not found.
 - Between the last look at a group and the signal lies a moment in which its number could be given out again. This concerns only a worker whose supervisor is gone.
