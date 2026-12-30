@@ -92,7 +92,7 @@ Each burst is shown with its real duration. The words are "no loss in 3 of 3 bur
 - A series starts only if the lab has the room its first block needs, with every event file that stays there. Only the baseline itself removes event files.
 - A run starts only with room for its largest size (1,250 bytes for each event, its compressed copy, and 128 MiB for the collector's spool and the small files) plus 2 GiB. The free space is read once a second through load, drain, export and compression.
 - Events are kept compressed. In I2 the export is compressed while it is written; in I1 the file is compressed after the run. Lines, bytes and SHA-256 of the content and of the compressed file are recorded in the lab.
-- After its row is written, a finished run is copied to the Mac, which must keep 10 GiB free. The Mac checks the compressed file and the content unpacked from it against the lab's record. Only then is that run's event file removed from the lab, and nothing else (DEC-1D-311). When a copy fails or differs, nothing is deleted and the series ends.
+- After its row is written, a finished run is copied to the Mac, which must keep 10 GiB free. The Mac forces the copied files and their directories to its disk, past the disk's own memory, because after the removal it holds the only copy. Then it checks the compressed file and the content unpacked from it against the lab's record. Only then is that run's event file removed from the lab, and nothing else (DEC-1D-311). When a copy fails or differs, nothing is deleted and the series ends.
 
 ## 7. Cause test
 
@@ -134,3 +134,4 @@ Each is reported alone. All four as predicted: "supported, not proven". Anything
 | Revision | Date | Change |
 | --- | --- | --- |
 | 1 | 2026-12-30 | First text |
+| 2 | 2026-12-30, before any run | Section 6: a copy is forced to the Mac's disk before it is checked |

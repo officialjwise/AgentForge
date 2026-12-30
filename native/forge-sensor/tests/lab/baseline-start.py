@@ -23,21 +23,25 @@ During the series it answers the lab's questions (run-baseline.py):
   after   the judgement of the clocks, and that of both hosts by the rules and limits of the pilot
           (pilot-final.py). It waits until both hosts have a sample later than the end of the window; when none
           comes in time there is no answer
-  copy    copies the run directory without the original event file, when 10 GiB stay free, and checks the
-          compressed file and its content against the lab's record. A copy that failed is an answer: the lab
-          then deletes nothing and ends the series
+  copy    copies the run directory without the original event file, when 10 GiB stay free; forces every
+          copied file and its directories to the disk itself, past the disk's own memory (F_FULLFSYNC),
+          because after the removal the Mac has the only copy; then reads the compressed file and its content
+          and compares them with the lab's record. A copy that failed is an answer: the lab then deletes
+          nothing and ends the series
 
 Exit status: 0 the series ended as it should and is copied and checked; 1 it is not; 2 usage; 3 not started.
 """
 
 import argparse
 import datetime
+import fcntl
 import importlib.util
 import json
 import os
 import pathlib
 import re
 import shlex
+import stat
 import subprocess
 import sys
 import time
@@ -67,6 +71,35 @@ SAMPLE_NOW = "[baseline] sample now"
 def clock_s():
     """Seconds on a clock that goes on while the Mac sleeps."""
     return time.clock_gettime(time.CLOCK_MONOTONIC)
+
+
+def force_to_disk(path):
+    """What path holds is on the disk when this returns. On macOS fsync() alone may leave it in the disk's own
+    memory; F_FULLFSYNC does not. Other systems (the tests in CI) have fsync() only."""
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        if sys.platform == "darwin":
+            fcntl.fcntl(descriptor, fcntl.F_FULLFSYNC)
+        else:
+            os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def force_copy(run_copy, out):
+    """Every file of a copied run, then its directories up to the one that holds out. OSError when one of them
+    could not be read or forced."""
+    def fail(error):
+        raise error
+
+    for directory, _, names in os.walk(run_copy, topdown=False, onerror=fail):
+        for name in names:
+            path = os.path.join(directory, name)
+            if stat.S_ISREG(os.lstat(path).st_mode):  # a link or a pipe is only an entry of its directory
+                force_to_disk(path)
+        force_to_disk(directory)
+    for directory in (run_copy.parent, out, out.parent):
+        force_to_disk(directory)
 
 
 class Answers(start.Answers):
@@ -143,11 +176,17 @@ class Answers(start.Answers):
         return [value for value in found if isinstance(value, dict)]
 
     def copy(self, number, run_dir, _window):
-        """Whether the Mac holds the event file as the lab recorded it."""
+        """Whether the Mac holds the event file as the lab recorded it, on its disk."""
         start.say(f"run {number}: copying")
         copies = self.out / "lab"
         result = {"verified": False, "reason": "the run could not be copied"}
-        if start.copy_from_lab(run_dir, copies, ["events.ndjson"]):
+        copied = start.copy_from_lab(run_dir, copies, ["events.ndjson"])
+        if copied:
+            try:
+                force_copy(copies / os.path.basename(run_dir), self.out)
+            except OSError as error:
+                copied, result["reason"] = False, f"the copy could not be forced to the Mac's disk: {error}"
+        if copied:
             done = subprocess.run([sys.executable, "-I", str(HERE / "event-file.py"), "verify", "--run-dir",
                                    str(copies / os.path.basename(run_dir))], capture_output=True, text=True,
                                   timeout=COPY_TIMEOUT_S, check=False, stdin=subprocess.DEVNULL)

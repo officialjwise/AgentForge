@@ -1,4 +1,4 @@
-# Classifies one capacity step (capacity-step.json, schema 1.1 to 1.6) for the Phase 1D capacity sweep
+# Classifies one capacity step (capacity-step.json, schema 1.1 to 1.7) for the Phase 1D capacity sweep
 # (DC-SEN-023). Input: the step object. Output: {class, reasons, counters}.
 #
 #   class "invalid"   a counter is missing or is not a decimal string, the sensor's own

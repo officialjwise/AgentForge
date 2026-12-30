@@ -13,7 +13,9 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.dont_write_bytecode = True
@@ -248,6 +250,13 @@ class Copies(Bench):
         (self.lab / "facts" / "size").write_text(f"{30 * GIB + 1}\n")
         self.stopped("could not be copied")
 
+    @unittest.skipIf(os.geteuid() == 0, "root reads every file")
+    def test_not_forced_to_the_disk(self):
+        """The event file is as recorded, but one copied file cannot be opened to force it to the disk."""
+        (self.mac / "copy-fault").write_text('for d in "$last"/*-file-net-capacity; do [ ! -d "$d" ] || '
+                                             '{ : >"$d/x"; chmod 000 "$d/x"; }; done\n')
+        self.stopped("could not be forced to the Mac's disk")
+
     def test_rsync_fails(self):
         (self.mac / "copy-fault").write_text("exit 12\n")
         self.stopped("could not be copied")
@@ -323,9 +332,83 @@ class Answer(unittest.TestCase):
     def test_ten_gib(self):
         self.free = 10 * GIB - 1
         self.assertEqual(self.ask("before")["verdict"], "fail")
-        self.setUp()
+        self.answers.given.clear()
         self.free = 10 * GIB
         self.assertEqual(self.ask("before")["verdict"], "pass")
+
+    def copied(self, force):
+        """The answer about a good copy, with force() in the place of the system's call; what it was given."""
+        out = pathlib.Path(os.path.realpath(tempfile.mkdtemp(prefix="baseline-answer.")))
+        self.addCleanup(shutil.rmtree, out)
+        run, forced = out / "evening/lab/run", []
+        (run / "delivery").mkdir(parents=True)
+        (run / "events.ndjson").write_text('{"sequence": "1"}\n')
+        subprocess.run([sys.executable, "-I", str(HERE / "event-file.py"), "pack", "--run-dir", str(run)], check=True)
+        (run / "events.ndjson").unlink()
+        (run / "delivery/r1.json").write_text("{}")
+        (run / "link").symlink_to("/nowhere")
+
+        real = subprocess.run
+
+        def check(*arguments, **options):
+            forced.append("read back")
+            return real(*arguments, **options)
+
+        def each(path):
+            self.assertEqual(self.sent, [], "nothing is answered before")
+            forced.append(str(pathlib.Path(path).relative_to(out)))
+            force(path)
+        self.answers.out = out / "evening"
+        with mock.patch.object(start.start, "copy_from_lab", lambda *_: True), \
+                mock.patch.object(start, "force_to_disk", each), mock.patch.object(start.subprocess, "run", check):
+            return self.ask("copy"), forced
+
+    def test_a_copy_is_on_the_disk_first(self):
+        answer, forced = self.copied(lambda _: None)
+        self.assertEqual((answer["verdict"], answer["verified"]), ("pass", True))
+        run = "evening/lab/run"
+        self.assertEqual(forced.pop(), "read back", "after all of them")
+        self.assertEqual(sorted(forced), sorted([f"{run}/event-file.json", f"{run}/events.ndjson.gz",
+                                                 f"{run}/delivery/r1.json", f"{run}/delivery", run, "evening/lab",
+                                                 "evening", "."]))
+        for before, after in ((f"{run}/events.ndjson.gz", run), (f"{run}/delivery/r1.json", f"{run}/delivery"),
+                              (f"{run}/delivery", run)):
+            self.assertLess(forced.index(before), forced.index(after), "a directory after what it holds")
+
+    def test_a_copy_that_is_not_on_the_disk(self):
+        for name in ("events.ndjson.gz", "r1.json", "run", "lab", "evening"):
+            def force(path, name=name):
+                if os.path.basename(path) == name:
+                    raise OSError(5, "planted")
+            with self.subTest(name=name):
+                self.sent.clear()
+                self.answers.given.clear()
+                answer, _ = self.copied(force)
+                self.assertEqual((answer["verdict"], answer["verified"]), ("fail", False))
+                self.assertIn("could not be forced to the Mac's disk", answer["reason"])
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads every directory")
+    def test_a_directory_that_cannot_be_read(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run = pathlib.Path(directory, "evening/lab/run")
+            (run / "delivery").mkdir(parents=True)
+            (run / "delivery").chmod(0)
+            try:
+                with self.assertRaises(PermissionError):
+                    start.force_copy(run, run.parent.parent)
+            finally:
+                (run / "delivery").chmod(0o700)
+
+    def test_the_call_of_the_system(self):
+        with tempfile.NamedTemporaryFile() as file:
+            with mock.patch.object(start.fcntl, "fcntl") as full, mock.patch.object(start.os, "fsync") as plain:
+                start.force_to_disk(file.name)
+            start.force_to_disk(file.name)  # and it works on a file and on a directory of this system
+            start.force_to_disk(os.path.dirname(file.name))
+        if sys.platform == "darwin":
+            self.assertEqual([call.args[1] for call in full.call_args_list], [start.fcntl.F_FULLFSYNC])
+        else:
+            plain.assert_called_once()
 
     def test_after_waits_for_both_hosts(self):
         window = "2026-12-30T20:00:10Z,2026-12-30T20:00:30Z"
