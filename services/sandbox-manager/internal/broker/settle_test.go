@@ -3,8 +3,11 @@ package broker
 import (
 	"context"
 	"encoding/json"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -406,12 +409,34 @@ type mine struct{}
 // The worker that has the process comes back after another one was asked and before the run is closed. It is
 // asked as well, so nothing is settled.
 func TestSettleWhileWorkerReturns(t *testing.T) {
+	// The engine asks the worker as well, and stores a new report. Either of the two can be first.
+	for name, c := range map[string]struct {
+		engineFirst bool
+		code        domain.Code
+	}{
+		"the settlement asks first": {false, domain.OutcomeUnknown},
+		"the engine asks first":     {true, domain.PreconditionFailed},
+	} {
+		t.Run(name, func(t *testing.T) { settleWhileWorkerReturns(t, c.engineFirst, c.code) })
+	}
+}
+
+func settleWhileWorkerReturns(t *testing.T, engineFirst bool, code domain.Code) {
 	b, a, c, w := simple(t, nil)
-	worker := tell(a, "fake")
+	worker, back := tell(a, "fake"), tell(a, "fake")
 	var now *cable
-	back := tell(a, "fake")
-	once := sync.Once{}
 	var run string
+	var q SettleRequest
+	settled := make(chan struct{})
+	back.asked = func(ctx context.Context, _ string) {
+		if ctx.Value(mine{}) == nil && !engineFirst {
+			select { // The engine waits until the settlement has its answer.
+			case <-settled:
+			case <-ctx.Done():
+			}
+		}
+	}
+	once := sync.Once{}
 	worker.asked = func(ctx context.Context, _ string) {
 		if ctx.Value(mine{}) == nil {
 			return // The engine asks too.
@@ -420,12 +445,19 @@ func TestSettleWhileWorkerReturns(t *testing.T) {
 			now.cut()
 			back.say(run, domain.PhaseRunning, nil)
 			b.attach("one", back)
+			if engineFirst {
+				b.until("the engine has stored what it heard", func() bool {
+					report, err := b.report(run)
+					return err == nil && report.ID != q.SeenReport
+				})
+			}
 		})
 	}
 	run, now = b.open(w, c, worker)
-	q := b.statement(run, domain.ProcessEnded, nil)
+	q = b.statement(run, domain.ProcessEnded, nil)
 	_, err := b.b.SettleRun(context.WithValue(t.Context(), mine{}, true), b.tenant, q)
-	refuses(t, "a settlement although the process is there", err, domain.OutcomeUnknown)
+	close(settled)
+	refuses(t, "a settlement although the process is there", err, code)
 	if _, err := b.settlement(q.Attempt); !domain.Is(err, domain.NotFound) {
 		t.Errorf("it was settled: %v", err)
 	}
@@ -536,6 +568,40 @@ func TestResultAndSettlement(t *testing.T) {
 	}
 }
 
+// A report that was read before the settlement was stored and arrives after it changes nothing.
+func TestReportAfterSettlement(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	run, _ := b.open(w, c, tell(a, "fake"))
+	b.settle(b.statement(run, domain.ProcessEnded, nil))
+	was, kinds := b.look(run), b.kinds(run)
+
+	for _, e := range []domain.AttemptEvent{
+		{Kind: domain.ProcessStarted, Process: "late", PID: 1},
+		{Kind: domain.OutputRecorded, Process: "late", Stream: "stdout", Length: 1},
+		{Kind: domain.Stopping},
+		{Kind: domain.ProcessExited, Process: "late", Exit: &domain.Exit{}},
+		{Kind: domain.NotStarted, ReasonCode: domain.Internal},
+	} {
+		e.Source, e.OccurredAt = was.Last.Source+1, time.Now()
+		err := b.b.Store.In(t.Context(), b.tenant, func(tx *store.Tx) error {
+			r, err := tx.Run(t.Context(), run, true)
+			if err != nil {
+				return err
+			}
+			return apply(t.Context(), tx, &r, e, true)
+		})
+		if err != nil {
+			t.Errorf("%s: %v", e.Kind, err)
+		}
+		if now := b.look(run); !reflect.DeepEqual(now, was) {
+			t.Errorf("%s changed the run from\n%+v to\n%+v", e.Kind, was, now)
+		}
+		if now := b.kinds(run); !slices.Equal(now, kinds) {
+			t.Errorf("%s: the events were %v and are %v", e.Kind, kinds, now)
+		}
+	}
+}
+
 // A hold is not touched by a settlement. The workspace is free after its release.
 func TestSettleOnHold(t *testing.T) {
 	b, a, c, w := simple(t, nil)
@@ -543,6 +609,12 @@ func TestSettleOnHold(t *testing.T) {
 	if err := b.hold(w, true); err != nil {
 		t.Fatal(err)
 	}
+	// The broker looks at the run again because of the hold and stores what it found. What a person decided
+	// before that would be refused, since more is known then.
+	b.until("the report after the hold", func() bool {
+		r, err := b.report(run)
+		return err == nil && len(r.Retained) == 1 && r.Retained[0].Ref == b.look(run).Last.ID
+	})
 	b.settle(b.statement(run, domain.ProcessEnded, nil))
 	b.isUnknown(run)
 	b.spaceIs(w, statemachine.WorkspaceQuarantined)
@@ -658,6 +730,12 @@ func TestReviewCannotReadAnswer(t *testing.T) {
 	}
 	// Whichever comes first in the list, the other one is looked at.
 	back := tell(a, "fake")
+	var questions atomic.Int64
+	back.asked = func(_ context.Context, run string) {
+		if run == one {
+			questions.Add(1)
+		}
+	}
 	back.say(one, "a phase of a newer worker", nil)
 	back.say(two, domain.PhaseRunning, nil)
 	b.attach("one", back)
@@ -666,6 +744,10 @@ func TestReviewCannotReadAnswer(t *testing.T) {
 		t.Error("an answer that cannot be read contradicts a settlement")
 	}
 	back.say(two, domain.PhaseIndeterminate, nil) // Only the first one is a reason to ask again now.
+	// The next question can still belong to the look that saw the second one running, and the one after it to the
+	// first look without that. A third one is there only because of the answer that cannot be read.
+	before := questions.Load()
+	b.until("the worker is asked again", func() bool { return questions.Load() >= before+3 })
 	back.say(one, domain.PhaseRunning, nil)
 	b.until("the first one is contradicted", func() bool { return contradicted(one) })
 	b.spaceIs(w, statemachine.WorkspaceQuarantined)
