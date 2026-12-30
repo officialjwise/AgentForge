@@ -494,7 +494,7 @@ start_control() {
 # this shell, also when it is killed.
 calculation_pid=""
 idle_loop_pid=""
-start_cause_test() {
+start_cause_test() { # start_cause_test <loader pid>
   [[ "$calculation" -gt 0 ]] || return 0
   if [[ "$idle_loop" -eq 1 ]]; then
     python3 -I "$here/cause-test.py" loop --out "$run_dir/idle-loop.json" </dev/null &
@@ -504,6 +504,11 @@ start_cause_test() {
       [[ -s "$run_dir/idle-loop.json" ]] && break
       sleep 0.1
     done
+    # Whether the scheduler lets the loop give way to these programs; the record of the step keeps it.
+    local programs=("loop=$idle_loop_pid" "loader=$1" "generator=$workload_pid")
+    [[ $delivery -eq 0 ]] || programs+=("receiver=$delivery_receiver_pid")
+    python3 -I "$here/cause-test.py" groups --out "$run_dir/idle-loop-groups.json" "${programs[@]}" ||
+      log "the groups of the scheduler are not known; the step's record will say so"
   fi
   python3 -I "$here/cause-test.py" calculation --rounds "$calculation" --out "$run_dir/calculation.json" </dev/null &
   calculation_pid=$!
@@ -535,7 +540,7 @@ watch_and_drive() {
   log "loader attached (pid $loader_pid); opening the gate"
   if [[ "$mode" == "file-net-capacity" ]]; then
     start_control
-    start_cause_test
+    start_cause_test "$loader_pid"
     cpu_reading "$loader_pid" "$run_dir/cpu-start.json"
     thread_cpu "$loader_pid" >"$run_dir/loader-cpu-start.txt"
     memory_sample "$loader_pid" >"$run_dir/loader-mem-start.txt"

@@ -124,9 +124,21 @@ def setUpModule():
     for name in ("run-baseline.py", "baseline-rules.py", "baseline-reasons.jq", "event-file.py"):
         shutil.copy(HERE / name, LAB)
     (LAB / "step.py").write_text(STEP)
+    (LAB / "cause-test.py").write_text(CHECK)
     (WORK / "bin" / "fallocate").write_text('#!/bin/sh\n[ "$1 $2" = "-l 536870912" ] && : >"$3"\n')
     (WORK / "bin" / "fallocate").chmod(0o755)
     (LAB / "run-file-net.sh").write_text('exec python3 -I "$(dirname -- "$0")/step.py" "$@"\n')
+
+
+CHECK = '''
+import json, os, sys
+assert sys.argv[1:3] == ["check", "--out"]
+answer, status = os.environ.get("SHIM_LOOP", "true 0").split()
+if answer != "none":
+    with open(sys.argv[3], "w") as file:
+        json.dump({"takes_nothing": answer == "true", "problems": [] if answer == "true" else ["loader: made up"]}, file)
+sys.exit(int(status))
+'''
 
 
 def tearDownModule():
@@ -268,11 +280,24 @@ class Whole(unittest.TestCase):
         self.assertEqual({run: runs.count(run) for run in runs}, {
             (form, rate, loop): 5 for form in ("I1", "I2") for rate in (1000, 2500) for loop in (False, True)})
         self.assertEqual(series.result["calculation_rounds"], 1500)
+        self.assertEqual(series.result["loop_check"], {"takes_nothing": True, "problems": []})
         self.assertEqual([("--calculation" in call, "--idle-loop" in call) for call in series.calls],
                          [(True, False), (True, True), (True, False)])
         # A record without the loop that was asked for is another run.
         self.assertEqual([row["reasons"] for row in series.rows], [[], ["record_mismatch"], []])
         self.assertEqual(series.files(1), KEPT)
+
+    def test_a_loop_that_takes_something(self):
+        for answer, check, why in (
+                ("false 1", {"takes_nothing": False, "problems": ["loader: made up"]}, "loader: made up"),
+                ("false 0", {"takes_nothing": False, "problems": ["loader: made up"]}, "loader: made up"),
+                ("true 1", {"takes_nothing": True, "problems": []}, "no answer"), ("none 1", None, "no answer")):
+            with self.subTest(answer):
+                series = Series("cause-test", environment={"SHIM_LOOP": answer})
+                self.assertEqual((series.result["status"], series.rows, series.calls), ("stopped_loop", [], []))
+                self.assertEqual(series.result["loop_check"], check)
+                self.assertTrue(series.result["stop_reason"].endswith("other programs: " + why), series.result)
+        self.assertNotIn("loop_check", Series("trial", environment={"SHIM_LOOP": "false 1"}).result)
 
     def test_other_rounds(self):
         series = Series("cause-test", answers={(2, "before"): None}, options=["--rounds", "3000"])

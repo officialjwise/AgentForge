@@ -166,6 +166,16 @@ CAUSE_EQUAL, CAUSE_SLOWER, CAUSE_CV = 0.05, 1.10, 0.05
 CAUSE_RUNS = 5
 
 
+def cause_test_record(series, records):
+    """The answer of a cause test, with what was measured of the idle loop before its first run."""
+    check = series.get("loop_check")
+    result = {"loop_check": check, **cause_test(records)}
+    if member(check, "takes_nothing") is not True:
+        result.update(predictions=None, answer="not measured: it is not shown that the loop takes nothing from the "
+                                               "other programs")
+    return result
+
+
 def cause_test(records):
     """The four predictions of the cause test, each on its own, with the numbers fixed in the pre-registration.
     The time of the calculation is the processor time of its later part, as the median of a run."""
@@ -182,14 +192,18 @@ def cause_test(records):
     def loader(key):
         return [record["figures"]["loader_cpu"] for record in groups[key]]
 
+    def by_thread(own, field):
+        roles = sorted({thread["role"] for run in own for thread in run["loader_threads"]})
+        return {role: summary([sum(thread[field] for thread in run["loader_threads"] if thread["role"] == role)
+                               for run in own]) for role in roles}
+
     shown = [{"configuration": key[0], "rate": key[1], "loop": key[2], "runs": [run["number"] for run in own],
               "loader_cpu": summary(loader(key)),
               "calculation": {part: summary(medians(key, part)) for part in
                               ("first_cpu_ns", "first_elapsed_ns", "later_cpu_ns", "later_elapsed_ns")},
-              "times_a_thread_went_to_sleep": {
-                  role: summary([sum(thread["slept"] for thread in run["loader_threads"] if thread["role"] == role)
-                                 for run in own]) for role in sorted({thread["role"] for run in own
-                                                                      for thread in run["loader_threads"]})}}
+              # For information: neither of the two decides a prediction.
+              "times_a_thread_went_to_sleep": by_thread(own, "slept"),
+              "time_a_thread_waited_ns": by_thread(own, "wait_ns")}
              for key, own in groups.items()]
     result = {"groups": shown, "limits": {"equal": CAUSE_EQUAL, "slower": CAUSE_SLOWER, "cv": CAUSE_CV},
               "predictions": None, "answer": "incomplete: not judged"}
@@ -320,7 +334,7 @@ def main():
         "status": series.get("status"), "stop_reason": series.get("stop_reason"),
         "series": os.path.basename(series_dir), "commit": series.get("commit"), "method": METHOD,
         "limits": {"cv": rules.CV_LIMIT, "spread": rules.SPREAD_LIMITS}, "tries": counts, "forms": forms,
-        **({"cause_test": cause_test(records)} if series.get("purpose") == "cause-test" else {}),
+        **({"cause_test": cause_test_record(series, records)} if series.get("purpose") == "cause-test" else {}),
         "points": points, "changed_points": changed, "unfinished": unfinished, "runs": records,
         "host_samples": {"mac": len(mac), "lab": len(lab), "unreadable": mac_bad + lab_bad}, "checks": checks,
         "usable": series.get("purpose") == "baseline" and all(entry["met"] for entry in checks),

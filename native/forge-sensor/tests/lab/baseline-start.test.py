@@ -452,7 +452,8 @@ class Predictions(unittest.TestCase):
                 records.append({
                     "number": len(records) + 1, "result": "valid", "configuration": key[0], "rate": key[1],
                     "loop": key[2], "figures": {"loader_cpu": loader * factor * 1e9, "receiver_cpu": factor * 1e9},
-                    "loader_threads": [{"role": "consumer", "slept": 40}],
+                    "loader_threads": [{"role": "consumer", "slept": 40, "wait_ns": 7},
+                                       {"role": "consumer", "slept": 2, "wait_ns": 5}],
                     "cause_test": {"calculation": {"median_ns": {
                         "first_cpu_ns": first * 1e6, "first_elapsed_ns": first * 1e6, "later_cpu_ns": later * 1e6,
                         "later_elapsed_ns": later * 1e6}}}})
@@ -468,7 +469,19 @@ class Predictions(unittest.TestCase):
         information = final.cause_test(self.records())["predictions"][3]["for_information_receiver_cv"]
         self.assertGreater(information[0], 0.1)
         self.assertLess(information[1], 0.05)
-        self.assertEqual((len(groups), groups[0]["times_a_thread_went_to_sleep"]["consumer"]["mean"]), (8, 40))
+        self.assertEqual((len(groups), groups[0]["times_a_thread_went_to_sleep"]["consumer"]["mean"]), (8, 42))
+        self.assertEqual(groups[0]["time_a_thread_waited_ns"]["consumer"]["mean"], 12)
+
+    def test_the_check_of_the_loop(self):
+        good = {"takes_nothing": True, "problems": []}
+        found = final.cause_test_record({"loop_check": good}, self.records())
+        self.assertEqual((found["loop_check"], found["answer"]), (good, "supported, not proven"))
+        # Without it nothing is judged, also when there are runs.
+        for check in (None, {}, {"takes_nothing": False, "problems": ["x"]}):
+            for records in ([], self.records()):
+                found = final.cause_test_record({"loop_check": check}, records)
+                self.assertEqual((found["loop_check"], found["predictions"]), (check, None))
+                self.assertTrue(found["answer"].startswith("not measured: "), found)
 
     def expect(self, number, answer, *arguments):
         found, together = self.answers(*arguments)

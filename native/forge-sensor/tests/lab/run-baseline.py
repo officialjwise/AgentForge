@@ -34,7 +34,9 @@ deleted then.
 Output: ~/agentforge-lab-runs/<utc>-baseline-series/ with series.json (before the first run), starts.ndjson,
 rows.ndjson (one row per run that came to its end, also a failed one) and baseline.json (header, rows, table,
 status), which is written however the series ends: complete, incomplete, stopped_failed, stopped_disk,
-stopped_invalid, stopped_time, stopped_mac, stopped_no_answer, stopped_copy, stopped_removal or interrupted.
+stopped_invalid, stopped_time, stopped_mac, stopped_no_answer, stopped_copy, stopped_removal, stopped_loop or
+interrupted. A cause test begins with cause-test.py check (cause-check.json); when the idle loop takes something
+from the other programs, or that is not known, no run is made (stopped_loop).
 
 Exit status: 0 the series is complete ("space": it stopped for lack of space); 1 it ended otherwise; 2 usage or refusal.
 """
@@ -393,8 +395,24 @@ class Driver:
 
     # --- the series -------------------------------------------------------------------------------
 
+    def check_loop(self):
+        """Before the first run of a cause test: the idle loop takes nothing from the other programs."""
+        say("whether the idle loop takes anything from the other programs; about 30 s, twice that when it is repeated")
+        path = self.directory / "cause-check.json"
+        done = subprocess.run([sys.executable, "-I", str(HERE / "cause-test.py"), "check", "--out", str(path)],
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+        found = self.header["loop_check"] = load(path)
+        self.check_signal()
+        if done.returncode != 0 or not isinstance(found, dict) or found.get("takes_nothing") is not True:
+            why = found.get("problems") if isinstance(found, dict) else None
+            raise End("stopped_loop", "the idle loop may take time from the other programs: "
+                      + ("; ".join(why) if why else done.stderr.strip()[-500:] or "no answer"))
+        say("the idle loop takes nothing")
+
     def run(self):
         """(status, reason)"""
+        if self.arguments.purpose == "cause-test":
+            self.check_loop()
         while True:
             self.check_signal()
             decision = rules.decide(self.series, self.rows, 0)

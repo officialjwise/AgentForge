@@ -167,7 +167,7 @@ if program == "af_lab_workload":
         print(json.dumps(fixture.control_record(start, clock(), operations=done)))
         sys.exit(3 if rule == "control_same_cgroup_failed" else 0)
     else:
-        time.sleep(30 if rule == "low_in_load" else 0.2)
+        time.sleep({"low_in_load": 30, "long_load": 1.3}.get(rule, 0.2))
         print(json.dumps(fixture.load_record(start, clock())))
 elif program == "forge_sensor_smoke":
     configuration = "I2" if option("--delivery-config") else "I1"
@@ -555,15 +555,21 @@ reasons "a paced run: the control's number decides" '["control_incomplete"]' i2 
 ledger_end 8
 
 ledger_begin 9
-# The loop needs Linux's idle class (cause-test.test.py tests it there); here a stand-in says that it ran.
+# The loop needs Linux's idle class (cause-test.test.py tests it there); here a stand-in says that it ran, and
+# what the scheduler's groups are.
 cat >"$lab/cause-test.py" <<LOOP
 import json, os, runpy, signal, sys, time
+if sys.argv[1] == "groups":
+    names = sorted(entry.partition("=")[0] for entry in sys.argv[4:] if entry.partition("=")[2].isdigit())
+    with open(sys.argv[3], "w") as file:
+        json.dump({"programs": names, "problems": ["loader: made up"] if os.path.exists("$lab/no-way") else []}, file)
+    sys.exit()
 if sys.argv[1] != "loop":
     runpy.run_path("$here/cause-test.py", run_name="__main__")
     sys.exit()
 out, stopped = sys.argv[3], []
 signal.signal(signal.SIGTERM, lambda *_: stopped.append(True))
-record = {"running": True, "policy": "stand-in", "processors": [0], "begin_monotonic_ns": str(time.monotonic_ns()),
+record = {"running": True, "policy": "stand-in", "processors": [0], "begin_monotonic_ns": str(time.clock_gettime_ns(time.CLOCK_MONOTONIC)),
           "end_monotonic_ns": None, "used_ns": None}
 def write(value):
     with open(out + ".tmp", "w") as file:
@@ -572,19 +578,26 @@ def write(value):
 write(record)
 while not stopped:
     time.sleep(0.05)
-write({**record, "end_monotonic_ns": str(time.monotonic_ns()), "used_ns": {"0": 1000}})
+write({**record, "end_monotonic_ns": str(time.clock_gettime_ns(time.CLOCK_MONOTONIC)), "used_ns": {"0": 1000}})
 LOOP
-step I1 "" --compress-events --calculation 1500
+# The calculation runs once a second, so the load must last longer than that.
+step I1 long_load --compress-events --calculation 1500
 check "the calculation: a good step with its times, no loop" "${good/1.6/1.7} and
   (.step.cause_test | .loop == false and .faults == [] and .calculation.first_rounds == 1500 and .calculation.calculations >= 1 and
    .calculation.median_ns.later_cpu_ns > .calculation.median_ns.first_cpu_ns)
   and all(.step.loader_cpu.threads[]; .slept == 0)" "$record"
-step I2 "" --compress-events --calculation 1500 --idle-loop
+step I2 long_load --compress-events --calculation 1500 --idle-loop
 check "with the idle loop as well" "${good/1.6/1.7} and .step.cause_test.loop and
-  .step.cause_test.loop_figures.processors == [0]" "$record"
+  .step.cause_test.loop_figures.processors == [0] and
+  .step.cause_test.loop_figures.groups.programs == [\"generator\", \"loader\", \"loop\", \"receiver\"]" "$record"
 check "nothing of the cause test is left" \
   "$([[ -z "$(pgrep -f "$lab/cause-test.py" || true)" ]] && echo true || echo false)" "$record"
-rm -- "$lab/cause-test.py"
+touch "$lab/no-way"
+step I1 long_load --compress-events --calculation 1500 --idle-loop
+check "a loop that may not give way is a fault of the measures" \
+  '.step.measure_faults == ["cause_test: loop: it may not give way: loader: made up"] and
+   .step.cause_test.loop_figures.groups.programs == ["generator", "loader", "loop"]' "$record"
+rm -- "$lab/cause-test.py" "$lab/no-way"
 step I1 "" --compress-events --calculation 1500
 check "a calculation that never ran is a fault of the measures" \
   '(.step.measure_faults | any(startswith("cause_test"))) and .step.cause_test == null' "$record"

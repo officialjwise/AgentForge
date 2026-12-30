@@ -7,7 +7,7 @@ set -euo pipefail
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/testing/scenario-ledger.sh
 . "$here/../../../../scripts/testing/scenario-ledger.sh"
-scenarios=(Calculation Loop Figures)
+scenarios=(Calculation Loop Groups Check Figures)
 ledger_init cause-test.test.sh "${scenarios[@]}"
 failed=0
 for scenario in "${scenarios[@]}"; do

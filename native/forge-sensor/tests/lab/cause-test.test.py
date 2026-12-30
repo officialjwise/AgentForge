@@ -4,6 +4,7 @@ idle class; elsewhere its tests are skipped, and say so."""
 
 import contextlib
 import importlib.util
+import io
 import json
 import os
 import pathlib
@@ -13,6 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 TOOL = str(HERE / "cause-test.py")
@@ -105,6 +107,11 @@ class Loop(Files):
         self.assertEqual(sorted(tuple(os.sched_getaffinity(int(child))) for child in children),
                          [(processor,) for processor in record["processors"]])
         self.assertEqual({os.sched_getscheduler(int(child)) for child in children}, {os.SCHED_IDLE})
+        self.assertEqual({os.getsid(int(child)) for child in children}, {process.pid})
+        self.assertEqual({cause.group_facts(child)["autogroup"] for child in children}, {record["autogroup"]})
+        self.assertEqual(record["policy"], "SCHED_IDLE")
+        if record["autogroup"]:  # none without that part of the kernel, "" outside the automatic groups
+            self.assertTrue(record["autogroup"].endswith(" nice 19"), record)
         time.sleep(1)
         process.send_signal(signal.SIGTERM)
         self.assertEqual(process.wait(10), 0)
@@ -127,6 +134,184 @@ class Loop(Files):
                 return True
         wait_for(lambda: all(gone(child) for child in children))
 
+    def test_the_ordinary_loop(self):
+        process = self.start("loop", "--ordinary")
+        wait_for(lambda: os.path.exists(self.out))
+        record = cause.load(self.out)
+        children = pathlib.Path(f"/proc/{process.pid}/task/{process.pid}/children").read_text().split()
+        self.assertEqual({os.sched_getscheduler(int(child)) for child in children}, {os.SCHED_OTHER})
+        self.assertEqual({os.getsid(int(child)) for child in children}, {process.pid})
+        self.assertEqual((record["running"], record["policy"], record["autogroup"]), (True, "SCHED_OTHER", None))
+        self.assertFalse((cause.group_facts(process.pid)["autogroup"] or "").endswith(" nice 19"))
+
+    def test_a_rival_beside_an_ordinary_loop(self):
+        with mock.patch.object(cause, "PLACES", ("loader",)):
+            measured = {"loader": {kind: {way: [] for way in ("with", "without", "ordinary")} for kind in cause.KINDS}}
+            programs = {}
+            cause.one_round("with", self.out, measured, programs)
+            os.unlink(self.out)
+            cause.one_round("ordinary", self.out + ".ordinary", measured, programs)
+        busy = measured["loader"]["busy"]
+        # No limit here: this machine is not the lab and has other work. Only that there is a share, and that an
+        # ordinary loop is seen.
+        self.assertEqual([len(busy[way]) for way in ("with", "without", "ordinary")], [1, 0, 1])
+        self.assertEqual([len(measured["loader"]["waking"][way]) for way in ("with", "ordinary")], [1, 0])
+        self.assertTrue(0 <= busy["with"][0] <= 1, busy)
+        self.assertGreater(busy["ordinary"][0], 0.1)
+        self.assertEqual(set(programs), {"loop", "loader"})
+        self.assertNotIn(None, (programs["loop"]["cgroup"], programs["loader"]["cgroup"]))
+
+
+def facts(cgroup="/user.slice/session-4.scope", on=(), autogroup="/autogroup-9 nice 0"):
+    return {"cgroup": cgroup, "cpu_switched_on_in": None if on is None else list(on), "autogroup": autogroup}
+
+
+class Groups(Files):
+    LOWEST = "/autogroup-7 nice 19"
+
+    def test_the_processor_group(self):
+        path = "/user.slice/user-1000.slice/session-4.scope"
+        for on, group in (((), ""), (("/",), "/user.slice"), (("/", "/user.slice"), "/user.slice/user-1000.slice"),
+                          (("/", "/user.slice", "/user.slice/user-1000.slice"), path)):
+            with self.subTest(on):
+                self.assertEqual(cause.processor_group(facts(path, on)), group)
+        self.assertEqual(cause.processor_group(facts("/", ())), "")
+
+    def test_what_is_read(self):
+        files = {"/proc/5/cgroup": "0::/a/b/c\n", "/proc/5/autogroup": "/autogroup-3 nice 0\n",
+                 "/sys/fs/cgroup/cgroup.subtree_control": "cpuset cpu io\n",
+                 "/sys/fs/cgroup/a/cgroup.subtree_control": "cpu\n",
+                 "/sys/fs/cgroup/a/b/cgroup.subtree_control": "cpuset memory\n"}
+        with mock.patch.object(cause, "read_text", lambda path: files.get(os.path.normpath(path))):
+            self.assertEqual(cause.group_facts(5), {"cgroup": "/a/b/c", "cpu_switched_on_in": ["/", "/a"],
+                                                    "autogroup": "/autogroup-3 nice 0"})
+            self.assertEqual(cause.processor_group(cause.group_facts(5)), "/a/b")
+            del files["/sys/fs/cgroup/a/cgroup.subtree_control"]
+            self.assertIsNone(cause.group_facts(5)["cpu_switched_on_in"])
+            self.assertEqual(cause.group_facts(6), {"cgroup": None, "cpu_switched_on_in": None, "autogroup": None})
+
+    def test_whether_it_gives_way(self):
+        same, on = "/user.slice/session-4.scope", ("/", "/user.slice")
+        for name, loop, other, enabled, why in (
+                ("the same group", facts(same, on), facts(same, on), None, None),
+                ("two scopes", facts(same, on), facts("/user.slice/x.scope", on), "0", "another processor group"),
+                ("two scopes, one level up", facts(same, ("/",)), facts("/user.slice/x.scope", ("/",)), None, None),
+                ("no controller, lowest weight", facts(autogroup=self.LOWEST), facts("/x"), "1", None),
+                ("no controller, normal weight", facts(autogroup="/autogroup-7 nice 0"), facts(), "1", "the loop's"),
+                ("no controller, the same automatic group", facts(), facts(), "1", None),
+                ("no controller, automatic groups off", facts(), facts("/x", autogroup=None), "0", None),
+                ("whether they are on is not known", facts(autogroup=self.LOWEST), facts(), None, "the automatic"),
+                ("the automatic group is not known", facts(autogroup=self.LOWEST), facts(autogroup=None), "1",
+                 "the automatic"),
+                ("the loop's cgroup is not known", facts(None, None), facts(), "0", "the cgroups"),
+                ("the other's controllers are not known", facts(), facts(on=None), "0", "the cgroups")):
+            with self.subTest(name):
+                found = cause.problems({"loop": loop, "loader": other}, enabled)
+                self.assertEqual(list(found), ["loader"] if why else [])
+                self.assertTrue(found.get("loader", "").startswith(why or ""), found)
+
+    def test_the_command(self):
+        def groups(*programs):
+            return subprocess.run([sys.executable, "-I", TOOL, "groups", "--out", self.out, *programs],
+                                  stderr=subprocess.DEVNULL, check=False).returncode
+        for refused in (["loop=1", "loader=1"], ["loop=1", "loader=1", "generator="], ["loader=1", "generator=1"],
+                        ["loop=1", "loader=1", "generator=1", "other=1"]):
+            self.assertEqual((groups(*refused), os.path.exists(self.out)), (2, False), refused)
+        own = str(os.getpid())
+        self.assertEqual(groups(f"loop={own}", f"loader={own}", f"generator={own}", f"receiver={own}"), 0)
+        record = cause.load(self.out)
+        self.assertEqual(set(record["programs"]), {"loop", "loader", "generator", "receiver"})
+        if not os.path.exists("/proc/self/cgroup"):
+            self.assertEqual(record["problems"], [f"{name}: the cgroups are not known"
+                                                  for name in ("loader", "generator", "receiver")])
+
+
+class Check(Files):
+    """The rule on made-up shares; the lab measures them."""
+
+    GOOD = {"without": 0.001, "with": 0.004, "ordinary": 0.5}
+
+    def check(self, *changes, where=None):
+        """command_check on one table of shares for each measurement: {(place, kind, way): [three shares]}."""
+        made = []
+
+        def one_round(way, _, measured, programs):
+            if way == "without" and not measured["loader"]["busy"]["without"]:
+                made.append(changes[len(made)])
+            programs.update({"loop": facts(autogroup=Groups.LOWEST), "loader": facts(), "generator": facts("/x"),
+                             **(where or {})})
+            for place, kinds in measured.items():
+                for kind, ways in kinds.items():
+                    if way in ways:
+                        shares = made[-1].get((place, kind, way), [self.GOOD[way]] * 3)
+                        ways[way].append(shares[len(ways[way])])
+        read = cause.read_text
+        with mock.patch.object(cause, "one_round", one_round), contextlib.redirect_stderr(io.StringIO()), \
+                mock.patch.object(cause, "read_text", lambda path: "1" if "autogroup_enabled" in path else read(path)):
+            code = cause.command_check(mock.Mock(out=self.out))
+        self.assertEqual(len(made), len(changes))
+        record = cause.load(self.out)
+        self.assertEqual((record["takes_nothing"], len(record["measurements"])), (code == 0, len(changes)))
+        for kinds in (kinds for one in record["measurements"] for kinds in one["waited_share"].values()):
+            self.assertEqual({(kind, way): len(shares) for kind, ways in kinds.items() for way, shares in ways.items()},
+                             {("busy", "without"): 3, ("busy", "with"): 3, ("busy", "ordinary"): 1,
+                              ("waking", "without"): 3, ("waking", "with"): 3})
+        return record["problems"]
+
+    def test_it_takes_nothing(self):
+        self.assertEqual(self.check({}), [])
+        # At the limits: 2 % more than the largest without, 2 % without, 10 % more beside an ordinary loop.
+        self.assertEqual(self.check({("loader", "busy", "without"): [0, 0.02, 0],
+                                     ("loader", "busy", "with"): [0.04] * 3,
+                                     ("loader", "busy", "ordinary"): [0.12000001]}), [])
+
+    def test_it_takes_something(self):
+        for place in cause.PLACES:
+            for kind in cause.KINDS:
+                with self.subTest((place, kind)):
+                    found = self.check({(place, kind, "with"): [0.001, 0.0211, 0.001]})
+                    self.assertEqual(found, [f"{place}, {kind}: it waits 2.1% of the time with the loop, "
+                                             "0.1% without it"])
+        # Quiet, so it is not measured again.
+        self.assertEqual(len(self.check({(place, "busy", "with"): [0.9] * 3 for place in cause.PLACES})), 2)
+
+    def test_the_counter_test(self):
+        found = self.check({("generator", "busy", "ordinary"): [0.1009]})
+        self.assertEqual(len(found), 1)
+        self.assertTrue(found[0].startswith("generator, busy: the measurement cannot see competition"), found)
+
+    def test_a_disturbed_measurement_is_repeated_once(self):
+        disturbed = {("loader", "waking", "without"): [0.001, 0.021, 0.001]}
+        self.assertEqual(self.check(disturbed, {}), [])
+        found = self.check(disturbed, disturbed)
+        self.assertEqual(len(found), 1)
+        self.assertTrue(found[0].startswith("loader, waking: disturbed"), found)
+        # The second one counts, whatever the first one said of the loop.
+        self.assertEqual(len(self.check(disturbed, {("loader", "busy", "with"): [0.9] * 3})), 1)
+
+    def test_what_was_not_measured(self):
+        for way in ("without", "with", "ordinary"):
+            self.assertEqual(self.check({("loader", "busy", way): [None] * 3}), ["loader, busy: not measured"])
+
+    def test_the_groups_count_as_well(self):
+        self.assertEqual(self.check({}, where={"loader": facts("/x", ("/",))}),
+                         ["loader: another processor group than the loop's"])
+        self.assertEqual(self.check({}, where={"generator": None}), ["generator: the cgroups are not known"])
+
+    def test_a_program_that_cannot_start(self):
+        with mock.patch.object(cause.sys, "executable", os.path.join(self.out, "none")), \
+                contextlib.redirect_stderr(io.StringIO()):
+            found = cause.rivals(cause.PLACES, "busy")
+        self.assertEqual(found, {place: {"groups": None, "waited_share": None} for place in cause.PLACES})
+
+    def test_a_loop_that_does_not_run(self):
+        measured = {place: {kind: {"with": []} for kind in cause.KINDS} for place in cause.PLACES}
+        with mock.patch.object(cause.subprocess, "Popen", return_value=mock.Mock(pid=1, poll=lambda: 1)), \
+                mock.patch.object(cause, "rivals", lambda places, _: {
+                    place: {"groups": None, "waited_share": 0.0} for place in places}):
+            cause.one_round("with", self.out, measured, {})
+        self.assertEqual(measured, {place: {kind: {"with": [None]} for kind in cause.KINDS} for place in cause.PLACES})
+
 
 class Figures(Files):
     """Made-up records: a calculation at each second from 10 to 70, the load from 12 to 62 s."""
@@ -138,15 +323,16 @@ class Figures(Files):
             for second in range(10, 71)]}
         idle = {"running": True, "policy": "SCHED_IDLE", "processors": [0, 1], "begin_monotonic_ns": str(9 * S),
                 "end_monotonic_ns": str(69 * S), "used_ns": {"0": 30 * S, "1": 45 * S}}
+        where = {"problems": []}
         if change is not None:
-            change(calculation, idle)
+            change(calculation, idle, where)
         paths = {}
-        for name, value in (("calculation", calculation), ("loop", idle)):
+        for name, value in (("calculation", calculation), ("loop", idle), ("groups", where)):
             paths[name] = f"{self.out}.{name}"
             if value:
                 cause.write_json(paths[name], value)
         done = subprocess.run([sys.executable, "-I", TOOL, "figures", "--loop", paths["loop"] if loop else "none",
-                               "--calculation", paths["calculation"], "--from", str(12 * S), "--to", str(62 * S)],
+                               "--groups", paths["groups"], "--calculation", paths["calculation"], "--from", str(12 * S), "--to", str(62 * S)],
                               capture_output=True, text=True, check=True)
         for path in paths.values():
             pathlib.Path(path).unlink(missing_ok=True)
@@ -158,20 +344,24 @@ class Figures(Files):
         self.assertEqual(found["calculation"], {"first_rounds": 1, "later_rounds": 9, "calculations": 51, "median_ns": {
             "first_cpu_ns": 137, "first_elapsed_ns": 200, "later_cpu_ns": 2037, "later_elapsed_ns": 3000}})
         self.assertEqual(found["loop_figures"]["share_of_processor"], {"0": 0.5, "1": 0.75})
+        self.assertEqual(found["loop_figures"]["groups"], {"problems": []})
         without = self.figures(loop=False)
         self.assertEqual((without["loop"], without["loop_figures"], without["faults"]), (False, None, []))
 
     def test_faults(self):
         for name, change in (
-                ("calculation: no record", lambda calculation, _: calculation.clear()),
-                ("calculation: 44 in", lambda calculation, _: calculation["calculations"].__delitem__(slice(10, 17))),
-                ("calculation: not always", lambda calculation, _: calculation["calculations"][3].update(value=6)),
-                ("loop: it did not run as", lambda _, idle: idle.clear()),
-                ("loop: it did not run as", lambda _, idle: idle.update(running=False)),
-                ("loop: it did not run as", lambda _, idle: idle.update(used_ns=None)),
-                ("loop: it did not run from", lambda _, idle: idle.update(begin_monotonic_ns=str(13 * S))),
-                ("loop: it did not run from", lambda _, idle: idle.update(end_monotonic_ns=str(61 * S))),
-                ("loop: a processor", lambda _, idle: idle["used_ns"].pop("1"))):
+                ("calculation: no record", lambda calculation, *_: calculation.clear()),
+                ("calculation: 44 in", lambda calculation, *_: calculation["calculations"].__delitem__(slice(10, 17))),
+                ("calculation: not always", lambda calculation, *_: calculation["calculations"][3].update(value=6)),
+                ("loop: it did not run as", lambda _, idle, __: idle.clear()),
+                ("loop: it did not run as", lambda _, idle, __: idle.update(running=False)),
+                ("loop: it did not run as", lambda _, idle, __: idle.update(used_ns=None)),
+                ("loop: it did not run from", lambda _, idle, __: idle.update(begin_monotonic_ns=str(13 * S))),
+                ("loop: it did not run from", lambda _, idle, __: idle.update(end_monotonic_ns=str(61 * S))),
+                ("loop: a processor", lambda _, idle, __: idle["used_ns"].pop("1")),
+                ("loop: whether it gives way", lambda _, __, where: where.clear()),
+                ("loop: whether it gives way", lambda _, __, where: (where.clear(), where.update(programs={}))),
+                ("loop: it may not give way: loader: x", lambda _, __, where: where.update(problems=["loader: x"]))):
             with self.subTest(name):
                 faults = self.figures(change)["faults"]
                 self.assertEqual(len(faults), 1, faults)

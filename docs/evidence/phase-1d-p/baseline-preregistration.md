@@ -98,12 +98,23 @@ Each burst is shown with its real duration. The words are "no loss in 3 of 3 bur
 
 **Question.** In the pilot the loader needed more processor time at 1,000/s than at 2,500/s in I1 (8.88 s against 7.09 s for each run), for the same events and the same code. Two explanations fit: a nearly idle virtual machine runs on slower cores or at a lower clock, or each wake-up after idling costs extra time. The test is never part of the curves.
 
-**Runs.** Four points (I1 and I2 at 1,000 and 2,500/s), each 5 times as usual and 5 times with one loop on each guest processor that runs only when nothing else wants it (`SCHED_IDLE`) and keeps the machine awake. The two kinds alternate: 40 runs. Under the limits of section 3 a run that is not valid is repeated. A test with fewer than 5 valid runs in any of the 8 groups is "incomplete" and not judged.
+**Runs.** Four points (I1 and I2 at 1,000 and 2,500/s), each 5 times as usual and 5 times with one loop on each guest processor that keeps the machine awake and is meant to run only when nothing else wants the processor (`SCHED_IDLE`). The two kinds alternate: 40 runs. Under the limits of section 3 a run that is not valid is repeated. A test with fewer than 5 valid runs in any of the 8 groups is "incomplete" and not judged.
+
+**The loop must take nothing.** The kernel lets the idle class give way only inside one group of its scheduler; between groups the groups' weights count. So the loop gives its own session the lowest weight, and two things are checked. Both look at the loader and at the load generator: a load that a loop delays comes in bunches, spares the loader wake-ups, and would imitate prediction 3.
+
+1. Once, before the first run (`cause-test.py check`, about 30 s). A stand-in is started at the loader's place and one at the load generator's place, on every processor for 1 s, always busy and waking about 1,000 times a second, three times without the loop and three times with it. The figure is the longest waiting for a processor, as a share of the time.
+   - The machine is quiet: without the loop no figure is above 2 %. Only when this fails is the whole check made a second time, once. Both are kept, and the second one counts.
+   - The loop takes nothing: no figure with the loop is more than 2 percentage points above the largest one without it.
+   - The check can see competition: beside the same loop as an ordinary program, measured once, the always busy stand-in waits at least 10 percentage points more than the largest figure without a loop.
+   - The groups allow it, by the rule in 2.
+2. In every run with the loop, the groups of the loop, the loader, the load generator and the receiver are recorded. The run is valid only if each of the other programs is in the loop's processor group: the nearest control group on its path, itself included, whose parent has the `cpu` controller switched on. Where there is none, the automatic groups must be switched off, or be the same, or the loop's must have the lowest weight (nice 19). Not known counts as not met.
+
+If the check fails, no run of the cause test is made. The answer is "not measured", the cause stays unknown, the pilot's two groups keep the mark "high variability", and the baseline may go on. The check is never repeated because the loop did not pass.
 
 **In all 40 runs:**
 
 - The same small calculation runs once a second during the load. Its amount of work is one fixed number (1,500 and then 9 times as many rounds, about 1 ms), set before the test, given to the programs as an argument and recorded with every run. The first part, about 0.1 ms, is timed apart from the rest: it pays for the wake-up itself. Processor time decides; elapsed time is recorded beside it. The value of a run is the median of its calculations.
-- For each loader thread, how often it went to sleep, from the kernel's own counter.
+- For each loader thread, how often it went to sleep and how long it waited for a processor, from the kernel's own counters. Both are shown for each group, for information; they decide no prediction.
 
 **Numbers.** "Equal": the spread (largest - smallest) / median is at most 5 %. "Slower": at least 10 % longer, comparing the medians of the values of the 5 runs.
 
@@ -121,7 +132,7 @@ Each is reported alone. All four as predicted: "supported, not proven". Anything
 1. A stop for lack of space: one short run with a minimum just below what is free, while a file of the script's own takes the space.
 2. One run of each form at 100,000/s, 60 s. Reported, never part of the curves.
 3. A short pass of each new step at 2,000/s and 10 s, one burst of each form, and one run with the idle loop. It also shows how long the calculation of section 7 takes in the lab. Only the run with the idle loop is looked at for this. If the later part is not between 0.5 and 2 ms there, the number of rounds is changed before the cause test starts: once, both parts by the same factor, as the argument `--rounds`; no program changes.
-4. The cause test.
+4. The cause test, which begins with the check of its loop.
 
 **Before the baseline,** any reason for "invalid" that the load itself causes at 100,000/s gets its rule in this text. Two repeats for a point and eight for the series are meant for chance; six points at 50,000 and 100,000/s could use them up. One rate is enough: three planned runs of each of the three forms at 100,000/s are already 9 tries. If the load itself made them invalid, the series would end inside the grid with every low rate still incomplete.
 
@@ -135,3 +146,4 @@ Each is reported alone. All four as predicted: "supported, not proven". Anything
 | --- | --- | --- |
 | 1 | 2026-12-30 | First text |
 | 2 | 2026-12-30, before any run | Section 6: a copy is forced to the Mac's disk before it is checked |
+| 3 | 2026-12-30, before any run | Section 7: the loop must be shown to take nothing from the other programs; if not, the cause test is not made |
