@@ -131,6 +131,30 @@ To see that the tests still find a slow engine, `evaluate()` was made slower on 
 - **Four times slower is not found on this computer** (3.97 ms), and was not found by the clock either (3.99 ms). It takes about five times.
 - **The failure itself could not be repeated here.** With 16 busy programs on the 8 processors of the MacBook, half of the decisions still took 1.00 ms at most, by the clock too. Only with the engine 8 times slower did the two differ: 7.84 ms of work, 20.22 ms by the clock. Whether the change is enough on hosted CI, its own runs have to show. The log of every run now names both times for each call.
 
+## Added on 2026-12-30: slower rules were found later
+
+"The slowest that we found" above was not the slowest there is. On 30 December 2026, before the next part began to use the engine, we looked again: with rules whose characters stand for several others (one "…" is compared as three dots), and with long names of ordinary dots. At commit `066d8bd56663903d72112ce246a074a079f0df54`, on the same computer, the middle of 5 decisions took:
+
+| What | Milliseconds |
+|---|---|
+| An organization's rules with "⁗" (four signs in one) in their globs | 1,176 |
+| The same with "…" | 906 |
+| The default rules only, 16 names of files with 4,070 ordinary dots each | 11.5 |
+| The same, with a first letter that is not ASCII | 11.3 |
+
+There were four causes:
+
+- The limits counted the text as it is written, and not as it is compared.
+- The name of a branch was brought into the form in which it is compared again for each glob.
+- A glob could have more parts than the engine can count once its characters were replaced. Then it could mean files that it does not name, and miss files that a rule is meant to protect.
+- The search for a piece of a glob, such as `.env`, stopped at every character that is the same as the first one of the piece. In a name full of dots it stopped thousands of times.
+
+Neither the tests nor the reviews of Phase 5A.1 had found this. Nothing called the engine and nobody could store rules, so nobody was exposed.
+
+[PR #127](https://github.com/officialjwise/AgentForge/pull/127) (`ada1fd5de2eee06da2ec5a0951137c885b046c45`) corrects all four. Every limit holds before and after the characters are replaced, a name is brought into the form for comparing once, the search begins at the rarest character of a piece, and the work for a decision is counted before it is done. [The page of Phase 5A.2](../phase-5a2/README.md) has the tests.
+
+The rows of 5A-N01 above were measured with ordinary names and stand as measured. They say how long 95 of 100 decisions take, not how long the slowest can take. 5A-N01 was not measured again with these names yet.
+
 ## Review
 
 On 2026-12-25 a session that did not write the library compared the default rules at commit `c2f41f4bb4850d4a61602529ed605f8453f2c945` with the phase prompts. It also read the evaluator, the paths, the canonical form and the fingerprint. It read neither the tests nor the code that checks tools, and only skimmed the code that loads bundles and prepares calls. It found nothing critical or high, two points of medium weight and two small ones:
