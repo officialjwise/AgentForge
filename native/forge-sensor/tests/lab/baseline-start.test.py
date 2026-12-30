@@ -507,6 +507,15 @@ class Predictions(unittest.TestCase):
         self.assertEqual([len(shown[name]) for name in ("later_part_ratios", "first_part_ratios")], [2, 2])
         self.assertEqual(self.answers({here: (0.2, 1.65001, 8.9)})[0][1], "as predicted")
 
+    def test_nothing_to_explain(self):
+        """Without the pilot's difference nothing is refuted; what prediction 2 says otherwise stays."""
+        here, nothing = ("I1", 1000, False), "says nothing: without the loop the lower rate does not need more"
+        for first, later, answer in ((0.1, 1.0, nothing), (0.3, 1.0, "not separated: only the first part is slower"),
+                                     (0.2, 1.0, "not as predicted, not refuted"), (0.3, 2.0, "as predicted")):
+            with self.subTest(answer):
+                found, together = self.answers({here: (first, later, 7.1)})
+                self.assertEqual((found[1], found[2], together), (answer, nothing, "cause not known"))
+
     def test_too_few_runs(self):
         records = self.records()
         for change in ({"result": "invalid"}, {"cause_test": None}, {"figures": {"loader_cpu": None}}):

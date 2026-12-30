@@ -115,7 +115,7 @@ This is another place than the pilot's. The 40 runs are compared only with each 
 - The check can see competition: beside the same loop as an ordinary program in a scope of the usual weight, measured once, the always busy stand-in waits at least 10 percentage points more than the largest figure without a loop.
 - The groups are as described above.
 
-If the check fails, no run of the cause test is made. The answer is "not measured", the cause stays unknown, the pilot's two groups keep the mark "high variability", and the baseline may go on. The check is never repeated because the loop did not pass.
+If the check fails, no run of the cause test is made. The answer is "not measured", the cause stays unknown, the pilot's two groups keep the mark "high variability", and the baseline may go on. The check is never repeated because the loop did not pass. It may be started again only when a program of it failed and there is no figure with the loop; what failed is repaired in a new, reviewed commit, and every attempt is kept and shown. Never because of a figure or of the groups.
 
 **In all 40 runs:**
 
@@ -127,7 +127,7 @@ If the check fails, no run of the cause test is made. The answer is "not measure
 | | Prediction | If not |
 | --- | --- | --- |
 | 1 | With the loop, the later part takes equal time at all four points: the spread over all 20 values is at most 5 % | not as predicted |
-| 2 | Without the loop, the later part is slower at I1 1,000 than at I1 2,500, and slower than at I1 1,000 with the loop | Neither part slower in either comparison: slower cores are **refuted**, whatever the other predictions show. Only the first part slower, in both comparisons: **not separated**, a slow start of the core and cold caches both fit. Everything else: **not as predicted, not refuted**. All four ratios are shown |
+| 2 | Without the loop, the later part is slower at I1 1,000 than at I1 2,500, and slower than at I1 1,000 with the loop | Neither part slower in either comparison: slower cores are **refuted**, whatever the other predictions show; only when the pilot's difference is not there without the loop (see 3), there is nothing to refute and this prediction says nothing. Only the first part slower, in both comparisons: **not separated**, a slow start of the core and cold caches both fit. Everything else: **not as predicted, not refuted**. All four ratios are shown |
 | 3 | With the loop, I1 1,000 needs less loader processor time than I1 2,500 (means of the 5 runs) | idling as the cause is refuted. When I1 1,000 does not need more than I1 2,500 without the loop either, the pilot's difference is not there in this place and this prediction says nothing |
 | 4 | With the loop, the variation (standard deviation / mean) of the loader's processor time at I2 1,000 is below 5 % | not as predicted. When it is below 5 % without the loop too, this prediction says nothing. The variation of the receiver's processor time stands beside it, for information |
 
@@ -155,3 +155,4 @@ Each is reported alone. All four as predicted: "supported, not proven". Anything
 | 3 | 2026-12-30, before any run | Section 7: the loop must be shown to take nothing from the other programs; if not, the cause test is not made |
 | 4 | 2026-12-30, before any run | Section 7: the programs of the cause test stand side by side in scopes of their own and the loop's scope gives way, because in the pilot's place no loop can; the groups are a condition of every run; prediction 3 says nothing when the pilot's difference is not there without the loop |
 | 5 | 2026-12-30, before any run | Section 3: what a lost connection means for the run, said in words. The rule itself is not new |
+| 6 | 2026-12-30, before any run | Section 7: prediction 2 refutes nothing when the pilot's difference is not there without the loop; when the check of the loop may be started again |

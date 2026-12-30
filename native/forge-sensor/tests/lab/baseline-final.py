@@ -164,6 +164,7 @@ def point_records(series, first_rows, rows, records):
 PILOT_MARKED = {("I2", 1000), ("I2", 2500)}
 CAUSE_EQUAL, CAUSE_SLOWER, CAUSE_CV = 0.05, 1.10, 0.05
 CAUSE_RUNS = 5
+NOTHING = "says nothing: without the loop the lower rate does not need more"
 
 
 def cause_test_record(series, records):
@@ -224,15 +225,16 @@ def cause_test(records):
     without, with_loop = (rules.cv(loader(("I2", 1000, loop))) for loop in (False, True))
     receiver = [rules.cv([record["figures"]["receiver_cpu"] for record in groups["I2", 1000, loop]])
                 for loop in (False, True)]
+    # The programs stand in other groups than in the pilot: its difference must be there without the loop.
+    absent = plain[0] <= plain[1]
     second = ("as predicted" if all(later_slower)
               else "not separated: only the first part is slower" if all(first_slower) and not any(later_slower)
               else "not as predicted, not refuted" if any(later_slower + first_slower)
-              else "refuted: no slower cores")
+              else NOTHING if absent else "refuted: no slower cores")
     fourth = ("says nothing: below the limit without the loop too" if without < CAUSE_CV
               else "as predicted" if with_loop < CAUSE_CV else "not as predicted")
-    # The programs stand in other groups than in the pilot: its difference must be there without the loop.
-    third = ("says nothing: without the loop the lower rate does not need more" if plain[0] <= plain[1]
-             else "as predicted" if means[0] < means[1] else "refuted: idling is not the cause")
+    third = (NOTHING if absent else "as predicted" if means[0] < means[1]
+             else "refuted: idling is not the cause")
     predictions = [
         {"prediction": 1, "answer": "as predicted" if equal <= CAUSE_EQUAL else "not as predicted",
          "spread_with_the_loop": equal},
