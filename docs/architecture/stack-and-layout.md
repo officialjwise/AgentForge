@@ -51,7 +51,7 @@ AgentForge/
     sdk-administration/     generated clients for the platform's staff (3C)
     email/                  messages, design and delivery of transactional email (3B)
     notification-design/    catalogue and preview of notification types
-    policy-engine/          rules that decide about one tool call; nothing calls it yet (5A.1)
+    policy-engine/          rules that decide about one call, and its fingerprints; nothing calls it yet (5A.1, 5A.2)
     protobuf/               contract between the runtime broker and its workers (4A)
     ui/                     shared design tokens and components
   native/
