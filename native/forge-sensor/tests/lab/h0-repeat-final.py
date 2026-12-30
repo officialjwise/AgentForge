@@ -5,8 +5,9 @@
 
 Both hosts are judged a second time for every run, from the complete files, by the pilot's code and limits; a
 reason that one of the two judgements found stays. The answer is then worked out again by the rules of
-h0-repeat.py. H-0 stands on its own line, with its conditions: no figure here is an improvement over it. Every
-attempt is in the record.
+h0-repeat.py. There is no answer when a start condition did not hold, when the toolchain, the installed packages
+or the programs changed, or when the copy is not verified ("checks"). H-0 stands on its own line, with its
+conditions: no figure here is an improvement over it. Every attempt is in the record.
 
 Exit status: 0 the record was written, whatever it says; 2 usage, or a series that cannot be read.
 """
@@ -44,6 +45,28 @@ def second_look(rows, mac, lab):
     return result
 
 
+def series_checks(mac, unchanged):
+    """What must hold for the whole series before its pairs may give an answer; a missing record does not hold."""
+    load, member = repeat.load, repeat.member
+    conditions, transfer = load(mac / "conditions.json"), load(mac / "transfer.json")
+    entries = member(conditions, "checks") or []
+    failed = [entry.get("name") for entry in entries if entry.get("ok") is not True]
+    quiet = member(conditions, "quiet", "ok")
+    same = member(load(mac / "toolchain-verdict.json"), "unchanged")
+    packages = [member(load(mac / f"toolchain-{when}.json"), "dpkg_history", "last_entry")
+                for when in ("before", "after")]
+    verified = member(transfer, "mac", "verified")
+    return [
+        {"rule": "every start condition held", "met": bool(entries) and not failed and quiet is True,
+         "value": {"checks": len(entries), "failed": failed, "quiet": quiet}},
+        {"rule": "the toolchain and the installed packages did not change",
+         "met": same is True and packages[0] is not None and packages[0] == packages[1],
+         "value": {"build_inputs_unchanged": same, "last_package_change": packages}},
+        {"rule": "the programs did not change", "met": unchanged is True, "value": unchanged},
+        {"rule": "the copy is verified", "met": verified is True,
+         "value": {"copy_verified": verified, "manifest_sha256": member(transfer, "mac", "manifest_sha256")}}]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for name in ("series", "mac", "out"):
@@ -68,10 +91,11 @@ def main():
               "programs_unchanged": summary.get("programs_unchanged") if summary else None,
               "programs": header.get("programs_start"), "answers": answers, "h0": H0,
               "unreadable_rows": cut_off,
+              "checks": series_checks(arguments.mac, summary.get("programs_unchanged") if summary else None),
               "changed_runs": [row["number"] for row in judged if row["result"] != row["first"]], "runs": judged}
-    if record["programs_unchanged"] is not True:
+    if not_met := [each["rule"] for each in record["checks"] if not each["met"]]:
         for each in answers.values():
-            each.update(verdict=None, text="no answer: the programs were not the same from the start to the end")
+            each.update(verdict=None, text="no answer; not shown: " + "; ".join(not_met))
     arguments.out.write_text(json.dumps(record, indent=1) + "\n", encoding="utf-8")
     for build, found in answers.items():
         print(f"{build}: {found['verdict'] or 'no verdict'}; {found['text']}")

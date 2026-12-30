@@ -44,7 +44,7 @@ For each Debug pair: stored records of B divided by stored records of A, minus 1
 | no clear answer | anything else |
 | no verdict word | the medians of A and of B are both 95 % stored or more; the text says that loss does not tell them apart, and gives the consumer's processor time for each stored record |
 
-All six values are shown in every case, and no runs are added to get an answer. 5 % is the limit accepted for the spread of repeated runs (DEC-1D-310), chosen before any run and not a measured property of these builds. "No clear answer" is likely even when A and B are equal: single runs that spread by 3 % would give it in about 81 of 100 such series.
+There is no answer when a start condition did not hold, the lab's toolchain, its packages or the programs changed during the series, or the copy on the owner's computer is not verified. All six values are shown in every case, and no runs are added to get an answer. 5 % is the limit accepted for the spread of repeated runs (DEC-1D-310), chosen before any run and not a measured property of these builds. "No clear answer" is likely even when A and B are equal: single runs that spread by 3 % would give it in about 81 of 100 such series.
 
 ## 5. Conditions, and the old figure
 

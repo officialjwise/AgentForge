@@ -641,6 +641,18 @@ class Build(unittest.TestCase):
         self.assertEqual(self.files(), files)
         self.assertEqual(self.clean(), 0, self.said)
 
+    def test_nothing_without_the_owners_decision(self):
+        place = pathlib.Path(tempfile.mkdtemp(dir=WORK)) / "lab"
+        shutil.copytree(LAB, place)
+        change(place / "h0-repeat.py", 'OWNER_DECISION = "a test"', "OWNER_DECISION = None")
+        self.assertEqual(self.call("sources", "--from", str(self.work / "origin"), lab=place), 1)
+        self.assertIn("the owner has not decided", self.said)
+        self.assertFalse((self.home / "src").exists())
+        self.sources()
+        self.assertEqual(self.call("make", "--code", "A", "--build", "debug", lab=place), 1)
+        self.assertIn("the owner has not decided", self.said)
+        self.assertEqual((self.place().exists(), (self.work / "cmake").exists()), (False, False))
+
     def test_a_build_directory_that_is_a_link(self):
         self.sources()
         self.assertEqual(self.call("make", "--code", "A", "--build", "debug"), 0, self.said)
@@ -805,7 +817,7 @@ class Mac(unittest.TestCase):
 
 
 class Final(unittest.TestCase):
-    def final(self, lab, quiet=True, spoil=None):
+    def final(self, lab, quiet=True, spoil=None, mac_files=None):
         """The final record of a copied series, with samples of both hosts every 5 s around it."""
         mac = pathlib.Path(tempfile.mkdtemp(dir=WORK, prefix="final."))
         series = mac / "lab" / lab.dir.name
@@ -813,6 +825,13 @@ class Final(unittest.TestCase):
         rows = [json.loads(line) for line in (series / "rows.ndjson").read_text().splitlines()]
         if spoil:
             spoil(series, rows)
+        last = {"dpkg_history": {"last_entry": "2026-12-19 08:59:39"}}
+        files = {"conditions": {"checks": [{"name": "power", "ok": True}], "quiet": {"ok": True}},
+                 "toolchain-verdict": {"unchanged": True}, "toolchain-before": last, "toolchain-after": last,
+                 "transfer": {"mac": {"verified": True, "manifest_sha256": "0" * 64}}, **(mac_files or {})}
+        for name, value in files.items():
+            if value is not None:
+                (mac / f"{name}.json").write_text(json.dumps(value))
         out = mac / "h0-repeat-final.json"
         # The pilot's judgement has its own tests; here only what is done with it.
         code = ("import runpy, sys, types; m = runpy.run_path(sys.argv[1], run_name='final'); "
@@ -847,7 +866,26 @@ class Final(unittest.TestCase):
             (series / "h0-repeat.json").write_text(json.dumps({**summary, "programs_unchanged": False}))
         code, record = self.final(self.lab, spoil=spoil)
         self.assertEqual((code, record["answers"]["debug"]["verdict"]), (0, None))
-        self.assertIn("the programs were not the same", record["answers"]["debug"]["text"])
+        self.assertEqual(record["answers"]["debug"]["text"], "no answer; not shown: the programs did not change")
+
+    def test_no_answer_on_a_basis_that_is_not_good(self):
+        conditions, toolchain, copy = ("every start condition held",
+                                       "the toolchain and the installed packages did not change", "the copy is verified")
+        good, bad = {"name": "power", "ok": True}, {"name": "updates", "ok": False}
+        for files, rule in (({"conditions": {"checks": [good, bad], "quiet": {"ok": True}}}, conditions),
+                            ({"conditions": {"checks": [good], "quiet": {"ok": False}}}, conditions),
+                            ({"conditions": {"checks": [], "quiet": {"ok": True}}}, conditions),
+                            ({"conditions": None}, conditions), ({"toolchain-verdict": {"unchanged": False}}, toolchain),
+                            ({"toolchain-verdict": None}, toolchain),
+                            ({"toolchain-after": {"dpkg_history": {"last_entry": "2027-01-02 06:00:00"}}}, toolchain),
+                            ({"toolchain-before": None, "toolchain-after": None}, toolchain),
+                            ({"transfer": {"mac": {"verified": False}}}, copy), ({"transfer": None}, copy)):
+            with self.subTest(files=files):
+                code, record = self.final(self.lab, mac_files=files)
+                self.assertEqual((code, [each["rule"] for each in record["checks"] if not each["met"]]), (0, [rule]))
+                for found in record["answers"].values():
+                    self.assertEqual((found["verdict"], found["text"]), (None, f"no answer; not shown: {rule}"))
+                self.assertEqual(len(record["answers"]["debug"]["values"]), 6, "the values stay")
 
     def test_a_series_that_was_cut_off(self):
         def spoil(series, _):

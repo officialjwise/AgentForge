@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The four builds of the repeated measurement (h0-repeat.py), in the lab, one at a time. Runs on agentforge-lab
 only, as the ordinary user: no sudo, no package, no network use of its own. Python 3 standard library only.
+Nothing is checked out, built or removed while h0-repeat.py has no owner's decision.
 
   h0-repeat-build.py sources --from REPOSITORY
       The two checkouts, ~/src/h0-60fb75a and ~/src/h0-ca951cc: small ones, which borrow their objects from
@@ -13,8 +14,8 @@ only, as the ordinary user: no sudo, no package, no network use of its own. Pyth
       8 December, which are found in DIR by their recorded digests. Exit 1 when it is not.
   h0-repeat-build.py clean --code A|B --build debug|release --copied SHA256
       Removes everything else of that build, after the Mac has copied and checked what is kept: SHA256 is the
-      digest of its copy of digests.sha256. Nothing outside that build directory is touched, no link is
-      followed, and nothing is removed while h0-repeat.py has no owner's decision.
+      digest of its copy of digests.sha256. Nothing outside that build directory is touched, and no link is
+      followed.
 
 Exit status: 0 done; 1 it failed or was refused; 2 usage.
 """
@@ -62,6 +63,11 @@ def run(*command, **options):
         raise Failed("failed: " + " ".join(map(str, command)))
 
 
+def decided():
+    if repeat.OWNER_DECISION is None:
+        raise Failed("the owner has not decided about the removals of this series")
+
+
 def regular(path):
     try:
         return stat.S_ISREG(os.lstat(path).st_mode)
@@ -86,6 +92,7 @@ def is_clean(directory):
 
 
 def sources(arguments):
+    decided()
     origin = pathlib.Path(arguments.origin).expanduser().resolve()
     for commit, name in repeat.CODE.values():
         target = pathlib.Path.home() / name
@@ -102,6 +109,7 @@ def sources(arguments):
 
 
 def make(arguments):
+    decided()
     if (wrong := repeat.wrong_checkout(arguments.code)) is not None:
         raise Failed(wrong)
     for code in repeat.CODE:
@@ -158,8 +166,7 @@ def same_code(arguments):
 
 
 def clean(arguments):
-    if repeat.OWNER_DECISION is None:
-        raise Failed("the owner has not decided about the removals of this series")
+    decided()
     target = repeat.build_dir(arguments.code, arguments.build)
     if not target.is_dir() or target.resolve() != target or os.lstat(target).st_uid != os.getuid():
         raise Failed(f"{target} is not a plain directory of this user")
