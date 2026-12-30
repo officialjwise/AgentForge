@@ -6,6 +6,11 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### A private way to report vulnerabilities
+
+- Vulnerabilities can be reported privately through GitHub's form for this repository. `SECURITY.md`
+  names it and no longer says that the channel is to be confirmed.
+
 ### A person can close a run that nobody can explain (Phase 4B, second slice)
 
 - If the worker of a run has lost its records, or its machine is gone, the outcome stays unknown and the workspace blocked.
