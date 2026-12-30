@@ -41,6 +41,11 @@ func TestSamples(t *testing.T) {
 		Exited{Run: run, Attempt: attempt, Process: process, Exit: NewExit(domain.Exit{Code: -1, Signal: "SIGKILL", Cause: domain.ByKill}), Recovered: true},
 		Artifact{Run: run, Attempt: attempt, Artifact: ref, Kind: "process.stdout"},
 		Cleaned{Cleanup: id(domain.Cleanup), ScopeType: "run", ScopeID: run, Removed: 1},
+		Settled{
+			Run: run, Attempt: attempt, Decision: id(domain.Decision), Principal: id(domain.User), Statement: string(domain.ProcessEnded),
+			Worker: string(domain.OtherRecords),
+		},
+		Contradicted{Run: run, Attempt: attempt, Statement: string(domain.MachineRestarted)},
 		WorkspaceChange{Workspace: id(domain.Workspace), Project: id(domain.Project), Backend: id(domain.Backend), To: "requested"},
 		FileChange{Workspace: id(domain.Workspace), Path: "src/main.go", Operation: "edited", Old: &digest, New: &digest, ChangedBy: id(domain.Service)},
 	}

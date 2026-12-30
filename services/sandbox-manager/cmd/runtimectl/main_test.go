@@ -47,6 +47,7 @@ type stack struct {
 	issuer                  *authtest.Issuer
 	tenant, project, person string
 	log                     *safe
+	leave                   func() // Ends the worker.
 }
 
 type safe struct {
@@ -77,10 +78,10 @@ func put(t *testing.T, path string, v any) {
 	}
 }
 
-func newStack(t *testing.T) *stack { return stackWith(t, 0) }
+func newStack(t *testing.T) *stack { return stackWith(t, func(*broker.Config) {}) }
 
-// stackWith lets a reader of output take only so long for one part.
-func stackWith(t *testing.T, reader time.Duration) *stack {
+// stackWith changes the settings of the broker.
+func stackWith(t *testing.T, change func(*broker.Config)) *stack {
 	t.Helper()
 	db := pgtest.New(t)
 	s := &stack{
@@ -95,7 +96,7 @@ func stackWith(t *testing.T, reader time.Duration) *stack {
 	put(t, directory, map[string]any{
 		"services": []any{
 			service("orchestrator", s.tenant, auth.Read, auth.ReadOutput, auth.Execute, auth.ManageWorkspace, auth.ReadFiles, auth.WriteFiles),
-			service("viewer", s.tenant, auth.Read), service("stranger", domain.NewID(domain.Tenant), auth.Read, auth.Execute),
+			service("settler", s.tenant, auth.Read, auth.Settle), service("viewer", s.tenant, auth.Read), service("stranger", domain.NewID(domain.Tenant), auth.Read, auth.Execute),
 		},
 		"workers": []any{map[string]any{"credential_sha256": hex.EncodeToString(sum[:]), "tenant_id": s.tenant, "backend_name": "one", "backend_kind": "fake"}},
 	})
@@ -107,9 +108,11 @@ func stackWith(t *testing.T, reader time.Duration) *stack {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := broker.Start(t.Context(), broker.Config{
-		Stage: "test", Reader: reader, Store: store.New(db.Runtime, "test"), Policy: decisions, Log: slog.New(slog.NewJSONHandler(s.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
-	})
+	config := broker.Config{
+		Stage: "test", Store: store.New(db.Runtime, "test"), Policy: decisions, Log: slog.New(slog.NewJSONHandler(s.log, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	}
+	change(&config)
+	b, err := broker.Start(t.Context(), config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,19 +144,24 @@ func (s *stack) work() {
 		defer close(ended)
 		workerlink.Serve(ctx, stream, a, 0)
 	}()
-	s.Cleanup(func() {
+	s.leave = sync.OnceFunc(func() {
 		cancel()
 		<-ended
 		a.Close()
 	})
+	s.Cleanup(s.leave)
 }
 
 func (s *stack) decide(a policy.Action, resource, hash string) string {
+	return s.decision(a, resource, hash, "agent", false)
+}
+
+func (s *stack) decision(a policy.Action, resource, hash, mode string, asked bool) string {
 	var d policy.Document
 	d.Decision.ID, d.Decision.Effect, d.Decision.Action = domain.NewID(domain.Decision), "allow", a
 	d.Decision.Resource.ID, d.Decision.Resource.Tenant = resource, s.tenant
-	d.Binding.Hash, d.Binding.Project, d.Binding.Principal, d.Binding.Mode = hash, s.project, s.person, "agent"
-	d.Binding.Grant, d.Binding.Expires = "grant-1", time.Now().Add(time.Hour)
+	d.Binding.Hash, d.Binding.Project, d.Binding.Principal, d.Binding.Mode = hash, s.project, s.person, mode
+	d.Binding.Grant, d.Binding.Expires, d.Binding.AskedByPerson = "grant-1", time.Now().Add(time.Hour), asked
 	put(s.T, filepath.Join(s.decisions, d.Decision.ID+".json"), d)
 	return d.Decision.ID
 }
@@ -312,10 +320,91 @@ func TestEverything(t *testing.T) {
 	}
 }
 
+// A person settles a run whose worker does not come back, with nothing but the tool.
+func TestSettleByHand(t *testing.T) {
+	s := stackWith(t, func(c *broker.Config) { c.Reconcile = 200 * time.Millisecond })
+	_, w := s.begin()
+	run, _ := s.launch(w, domain.Command{Argv: []string{fake.Waits}})
+	shown := func() *runtimev1.Run {
+		t.Helper()
+		r := &runtimev1.Run{}
+		if err := protojson.Unmarshal([]byte(s.must("runs", "get", "-run", run)), r); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	reaches := func(state runtimev1.RunState) *runtimev1.Run {
+		t.Helper()
+		for limit := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			if r := shown(); r.State == state {
+				return r
+			} else if time.Now().After(limit) {
+				t.Fatalf("the run is %s and not %s", r.State, state)
+			}
+		}
+	}
+	reaches(runtimev1.RunState_RUN_STATE_RUNNING)
+	s.leave()
+	if r := reaches(runtimev1.RunState_RUN_STATE_UNKNOWN_OUTCOME); !r.NeedsAttention || r.Settlement != nil {
+		t.Errorf("before: %v", r)
+	}
+
+	const why = "The machine was sold, says the inventory"
+	known := map[string]string{}
+	for line := range strings.Lines(s.must("runs", "settle-hash", "-run", run, "-statement", "machine_gone", "-reason", why)) {
+		name, value, _ := strings.Cut(strings.TrimSpace(line), " ")
+		known[name] = value
+	}
+	settle := func(client, decision string) (string, error) {
+		return s.ctl(client, "runs", "settle", "-run", run, "-attempt", known["attempt"], "-statement", "machine_gone", "-reason", why,
+			"-seen-seq", known["seen-seq"], "-seen-cleanup", known["seen-cleanup"], "-decision", decision)
+	}
+	mine := s.decision(policy.SettleRun, run, known["hash"], "plan", true)
+	for name, c := range map[string]struct {
+		client, decision string
+		want             domain.Code
+	}{
+		"a service without the permission": {"orchestrator", mine, domain.Forbidden},
+		"a decision for an agent":          {"settler", s.decision(policy.SettleRun, run, known["hash"], "agent", false), domain.PolicyDenied},
+		"a decision without the mark":      {"settler", s.decision(policy.SettleRun, run, known["hash"], "plan", false), domain.PolicyDenied},
+	} {
+		if out, err := settle(c.client, c.decision); err == nil || !strings.Contains(err.Error(), string(c.want)) || out != "" {
+			t.Errorf("%s: %q, %v", name, out, err)
+		}
+	}
+	client, token := s.as("settler")
+	marked := &runtimev1.SettleRunRequest{RunId: run, DecisionRef: mine}
+	marked.ProtoReflect().SetUnknown(protowire.AppendVarint(protowire.AppendTag(nil, 99, protowire.VarintType), 1))
+	if _, err := client.SettleRun(t.Context(), with(token, marked)); code(err) != string(domain.Invalid) {
+		t.Errorf("a mark that the service adds: %v", err)
+	}
+
+	for range 2 { // The same request again gets the same answer.
+		if out, err := settle("settler", mine); err != nil || !strings.Contains(out, "RUN_STATE_CLOSED") {
+			t.Fatalf("%q, %v", out, err)
+		}
+	}
+	r := shown()
+	if r.State != runtimev1.RunState_RUN_STATE_CLOSED || r.Result != runtimev1.RunResult_RUN_RESULT_UNSPECIFIED || r.ReasonCode != string(domain.OutcomeUnknown) {
+		t.Errorf("afterwards: %v", r)
+	}
+	if x := r.Settlement; x == nil || x.PrincipalId != s.person || x.DecisionRef != mine || x.Worker != "away" ||
+		x.Statement != runtimev1.SettlementStatement_SETTLEMENT_STATEMENT_MACHINE_GONE || x.ContradictedAt != nil {
+		t.Errorf("the settlement: %v", r.Settlement)
+	}
+	all := s.must("runs", "events", "-run", run)
+	if strings.Count(all, `"settled"`) != 1 || strings.Contains(all, why) || strings.Contains(s.must("runs", "get", "-run", run), why) {
+		t.Errorf("the events: %s", all)
+	}
+	if strings.Contains(s.log.String(), why) {
+		t.Error("the log has the words of the person")
+	}
+}
+
 // Whoever does not read is cut off and can go on from its position. The program does not wait for it.
 func TestSlowReaderOfOutput(t *testing.T) {
 	const parts = 20
-	s := stackWith(t, 300*time.Millisecond)
+	s := stackWith(t, func(c *broker.Config) { c.Reader = 300 * time.Millisecond })
 	_, w := s.begin()
 	run, _ := s.launch(w, domain.Command{Argv: []string{fake.Loud, strconv.Itoa(parts)}})
 	_, token := s.client()
@@ -364,8 +453,10 @@ func TestSlowReaderOfOutput(t *testing.T) {
 	}
 }
 
-func (s *stack) client() (rpc.CallerServiceClient, string) {
-	return rpc.NewCallerServiceClient(workerlink.HTTPClient(), s.address, connect.WithGRPC()), "Bearer " + s.issuer.Token("orchestrator")
+func (s *stack) client() (rpc.CallerServiceClient, string) { return s.as("orchestrator") }
+
+func (s *stack) as(client string) (rpc.CallerServiceClient, string) {
+	return rpc.NewCallerServiceClient(workerlink.HTTPClient(), s.address, connect.WithGRPC()), "Bearer " + s.issuer.Token(client)
 }
 
 func with[T any](token string, m *T) *connect.Request[T] {

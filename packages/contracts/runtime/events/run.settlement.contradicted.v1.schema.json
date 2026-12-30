@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The process of a settled attempt was still there after all. The runtime ends it and holds the workspace.",
+  "type": "object",
+  "required": ["run_id", "attempt_id", "statement"],
+  "additionalProperties": false,
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "pattern": "^run_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "attempt_id": {
+      "type": "string",
+      "pattern": "^att_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "statement": {
+      "enum": ["process_ended", "machine_restarted", "machine_gone"]
+    }
+  }
+}

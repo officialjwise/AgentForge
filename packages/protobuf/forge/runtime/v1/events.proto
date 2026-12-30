@@ -31,6 +31,8 @@ message RunEvent {
     ProcessExited process_exited = 13; // run.process.exited
     ArtifactCreated artifact_created = 14; // run.artifact.created
     CleanupCompleted cleanup_completed = 15; // runtime.cleanup.completed
+    RunSettled settled = 16; // run.settled
+    SettlementContradicted settlement_contradicted = 17; // run.settlement.contradicted
   }
 }
 
@@ -74,6 +76,20 @@ message ProcessExited {
 message ArtifactCreated {
   ArtifactRef artifact = 1;
   string kind = 2;
+}
+
+// A person has closed a run whose outcome nobody could determine.
+message RunSettled {
+  string decision_ref = 1;
+  string principal_id = 2;
+  SettlementStatement statement = 3;
+  string worker = 4; // as in RunSettlement
+}
+
+// The process of a settled attempt was still there after all. The runtime ends it.
+message SettlementContradicted {
+  string attempt_id = 1; // the settled one, which need not be the newest any more
+  SettlementStatement statement = 2;
 }
 
 message CleanupCompleted {

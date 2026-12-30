@@ -204,11 +204,14 @@ func (b *bench) until(what string, done func() bool) {
 
 // decide makes a decision that allows exactly one thing.
 func (b *bench) decide(a policy.Action, resource, hash string) string {
+	return b.grant(a, resource, hash, policy.Grant{Tenant: b.tenant, Project: b.project, Principal: b.person, Mode: "agent", ID: "grant-1"})
+}
+
+func (b *bench) grant(a policy.Action, resource, hash string, g policy.Grant) string {
 	b.desk.mu.Lock()
 	defer b.desk.mu.Unlock()
 	ref := domain.NewID(domain.Decision)
-	b.desk.grants[policy.Request{Ref: ref, Tenant: b.tenant, Action: a, Resource: resource, Hash: hash}] =
-		policy.Grant{Tenant: b.tenant, Project: b.project, Principal: b.person, Mode: "agent", ID: "grant-1"}
+	b.desk.grants[policy.Request{Ref: ref, Tenant: b.tenant, Action: a, Resource: resource, Hash: hash}] = g
 	return ref
 }
 

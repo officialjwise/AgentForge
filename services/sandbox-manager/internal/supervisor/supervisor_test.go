@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	osexec "os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -125,6 +126,16 @@ func helper(args []string) {
 			}
 			target, _ := os.Readlink(fmt.Sprintf("/proc/self/fd/%d", i)) // Only Linux says it.
 			fmt.Fprintf(os.Stderr, "%d:%o %s\n", i, s.Mode&unix.S_IFMT, target)
+		}
+	case "group":
+		heard := make(chan os.Signal, 1)
+		signal.Notify(heard, syscall.SIGUSR1)
+		signalGroup(0, syscall.SIGUSR1)
+		select {
+		case <-heard:
+			fmt.Print("the own group")
+		case <-time.After(time.Second):
+			fmt.Print("nobody")
 		}
 	case "leave":
 		// The program itself goes into the group of its supervisor.
@@ -880,6 +891,8 @@ func TestReadRecord(t *testing.T) {
 		"unknown kind":   {child + `{"protocol":1,"type":"new","run":"run_test","attempt":"att_test"}` + "\n", false, false},
 		"no result":      {child + `{"protocol":1,"type":"result","run":"run_test","attempt":"att_test"}` + "\n", false, false},
 		"nothing at all": {"\n", false, false},
+		"too long":       {child + strings.Repeat("x", maxRecord), false, false},
+		"no such cause":  {child + strings.Replace(result, `"self"`, `"luck"`, 1), false, false},
 	} {
 		dir := t.TempDir()
 		must(t, os.WriteFile(filepath.Join(dir, recordFile), []byte(c.content), 0o600))
@@ -890,6 +903,47 @@ func TestReadRecord(t *testing.T) {
 	}
 	if f, err := ReadRecord(t.TempDir(), testRun, testAttempt); err != nil || f != (Found{}) {
 		t.Errorf("no record: %+v %v", f, err)
+	}
+}
+
+func TestSound(t *testing.T) {
+	for _, c := range []struct {
+		result Result
+		ok     bool
+	}{
+		{Result{Cause: domain.BySelf}, true}, {Result{Cause: domain.ByKill, Code: 255}, true},
+		{Result{Cause: domain.ByTimeout, Code: -1, Signal: "SIGKILL", DurationMS: 1}, true},
+		{Result{}, false}, {Result{Cause: "luck"}, false}, {Result{Cause: domain.BySelf, DurationMS: -1}, false},
+		{Result{Cause: domain.BySelf, Code: 256}, false}, {Result{Cause: domain.BySelf, Code: -1}, false},
+		{Result{Cause: domain.BySelf, Code: 0, Signal: "SIGKILL"}, false},
+		{Result{Cause: domain.BySelf, Code: -1, Signal: "killed: 9"}, false},
+		{Result{Cause: domain.BySelf, Code: -1, Signal: "SIG" + strings.Repeat("X", 17)}, false},
+	} {
+		if c.result.sound() != c.ok {
+			t.Errorf("%+v: not %v", c.result, c.ok)
+		}
+	}
+	// Whatever ends a program has a name that can be stored, also if the system has no word for it.
+	for s := syscall.Signal(1); s <= 64; s++ {
+		if r := (Result{Cause: domain.BySelf, Code: -1, Signal: signalName(s)}); !r.sound() {
+			t.Errorf("signal %d is called %q", s, r.Signal)
+		}
+	}
+}
+
+// Number 0 would be the own group. What 1 would reach is never tried out: it is every process of the user.
+func TestSignalOnlyPrograms(t *testing.T) {
+	for pid, ok := range map[int]bool{-1: false, 0: false, 1: false, 2: true} {
+		if single(pid) != ok {
+			t.Errorf("%d: not %v", pid, ok)
+		}
+	}
+	path, err := os.Executable()
+	must(t, err)
+	command := osexec.Command(path, "helper", "group")
+	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // A group that nobody else is in.
+	if said, err := command.Output(); err != nil || string(said) != "nobody" {
+		t.Errorf("%q %v", said, err)
 	}
 }
 

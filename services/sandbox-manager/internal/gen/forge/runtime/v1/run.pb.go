@@ -337,6 +337,59 @@ func (StopCause) EnumDescriptor() ([]byte, []int) {
 	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{4}
 }
 
+// What a person can state about a run whose outcome nobody can determine.
+type SettlementStatement int32
+
+const (
+	SettlementStatement_SETTLEMENT_STATEMENT_UNSPECIFIED       SettlementStatement = 0
+	SettlementStatement_SETTLEMENT_STATEMENT_PROCESS_ENDED     SettlementStatement = 1 // I checked that the process has ended.
+	SettlementStatement_SETTLEMENT_STATEMENT_MACHINE_RESTARTED SettlementStatement = 2 // The machine was restarted since.
+	SettlementStatement_SETTLEMENT_STATEMENT_MACHINE_GONE      SettlementStatement = 3 // The machine no longer exists.
+)
+
+// Enum value maps for SettlementStatement.
+var (
+	SettlementStatement_name = map[int32]string{
+		0: "SETTLEMENT_STATEMENT_UNSPECIFIED",
+		1: "SETTLEMENT_STATEMENT_PROCESS_ENDED",
+		2: "SETTLEMENT_STATEMENT_MACHINE_RESTARTED",
+		3: "SETTLEMENT_STATEMENT_MACHINE_GONE",
+	}
+	SettlementStatement_value = map[string]int32{
+		"SETTLEMENT_STATEMENT_UNSPECIFIED":       0,
+		"SETTLEMENT_STATEMENT_PROCESS_ENDED":     1,
+		"SETTLEMENT_STATEMENT_MACHINE_RESTARTED": 2,
+		"SETTLEMENT_STATEMENT_MACHINE_GONE":      3,
+	}
+)
+
+func (x SettlementStatement) Enum() *SettlementStatement {
+	p := new(SettlementStatement)
+	*p = x
+	return p
+}
+
+func (x SettlementStatement) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SettlementStatement) Descriptor() protoreflect.EnumDescriptor {
+	return file_forge_runtime_v1_run_proto_enumTypes[5].Descriptor()
+}
+
+func (SettlementStatement) Type() protoreflect.EnumType {
+	return &file_forge_runtime_v1_run_proto_enumTypes[5]
+}
+
+func (x SettlementStatement) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SettlementStatement.Descriptor instead.
+func (SettlementStatement) EnumDescriptor() ([]byte, []int) {
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{5}
+}
+
 // The command of a run. It is started from argv, without a shell.
 type Command struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
@@ -752,9 +805,12 @@ type Run struct {
 	// True in UNKNOWN_OUTCOME: the worker cannot say whether a process of the run still runs. The run is
 	// neither stopped nor finished, and nobody can use its workspace. Somebody has to look at the
 	// machine of the worker. The cleanup report says what is known.
-	NeedsAttention bool `protobuf:"varint,18,opt,name=needs_attention,json=needsAttention,proto3" json:"needs_attention,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	NeedsAttention bool   `protobuf:"varint,18,opt,name=needs_attention,json=needsAttention,proto3" json:"needs_attention,omitempty"`
+	LastSeq        uint64 `protobuf:"varint,19,opt,name=last_seq,json=lastSeq,proto3" json:"last_seq,omitempty"` // of its newest event
+	// Set when a person has settled the newest attempt. The outcome stays unknown.
+	Settlement    *RunSettlement `protobuf:"bytes,20,opt,name=settlement,proto3" json:"settlement,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Run) Reset() {
@@ -913,6 +969,116 @@ func (x *Run) GetNeedsAttention() bool {
 	return false
 }
 
+func (x *Run) GetLastSeq() uint64 {
+	if x != nil {
+		return x.LastSeq
+	}
+	return 0
+}
+
+func (x *Run) GetSettlement() *RunSettlement {
+	if x != nil {
+		return x.Settlement
+	}
+	return nil
+}
+
+// What a person stated. The words of the reason are stored and are not here.
+type RunSettlement struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	AttemptId   string                 `protobuf:"bytes,1,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	DecisionRef string                 `protobuf:"bytes,2,opt,name=decision_ref,json=decisionRef,proto3" json:"decision_ref,omitempty"`
+	PrincipalId string                 `protobuf:"bytes,3,opt,name=principal_id,json=principalId,proto3" json:"principal_id,omitempty"` // the person, from the verified decision
+	Statement   SettlementStatement    `protobuf:"varint,4,opt,name=statement,proto3,enum=forge.runtime.v1.SettlementStatement" json:"statement,omitempty"`
+	SettledAt   *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=settled_at,json=settledAt,proto3" json:"settled_at,omitempty"`
+	// What supported the statement: "away" (no worker was connected), "same_records" (the worker has the
+	// records and could not say what became of the process) or "other_records" (only the statement stands).
+	Worker string `protobuf:"bytes,6,opt,name=worker,proto3" json:"worker,omitempty"`
+	// When a worker found the process alive after all. The workspace is on hold since then.
+	ContradictedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=contradicted_at,json=contradictedAt,proto3" json:"contradicted_at,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *RunSettlement) Reset() {
+	*x = RunSettlement{}
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunSettlement) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunSettlement) ProtoMessage() {}
+
+func (x *RunSettlement) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunSettlement.ProtoReflect.Descriptor instead.
+func (*RunSettlement) Descriptor() ([]byte, []int) {
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *RunSettlement) GetAttemptId() string {
+	if x != nil {
+		return x.AttemptId
+	}
+	return ""
+}
+
+func (x *RunSettlement) GetDecisionRef() string {
+	if x != nil {
+		return x.DecisionRef
+	}
+	return ""
+}
+
+func (x *RunSettlement) GetPrincipalId() string {
+	if x != nil {
+		return x.PrincipalId
+	}
+	return ""
+}
+
+func (x *RunSettlement) GetStatement() SettlementStatement {
+	if x != nil {
+		return x.Statement
+	}
+	return SettlementStatement_SETTLEMENT_STATEMENT_UNSPECIFIED
+}
+
+func (x *RunSettlement) GetSettledAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.SettledAt
+	}
+	return nil
+}
+
+func (x *RunSettlement) GetWorker() string {
+	if x != nil {
+		return x.Worker
+	}
+	return ""
+}
+
+func (x *RunSettlement) GetContradictedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.ContradictedAt
+	}
+	return nil
+}
+
 type ListArtifactsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Artifacts     []*ArtifactRef         `protobuf:"bytes,1,rep,name=artifacts,proto3" json:"artifacts,omitempty"`
@@ -923,7 +1089,7 @@ type ListArtifactsResponse struct {
 
 func (x *ListArtifactsResponse) Reset() {
 	*x = ListArtifactsResponse{}
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[5]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -935,7 +1101,7 @@ func (x *ListArtifactsResponse) String() string {
 func (*ListArtifactsResponse) ProtoMessage() {}
 
 func (x *ListArtifactsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[5]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -948,7 +1114,7 @@ func (x *ListArtifactsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListArtifactsResponse.ProtoReflect.Descriptor instead.
 func (*ListArtifactsResponse) Descriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{5}
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ListArtifactsResponse) GetArtifacts() []*ArtifactRef {
@@ -1009,7 +1175,7 @@ const file_forge_runtime_v1_run_proto_rawDesc = "" +
 	"\x04exit\x18\n" +
 	" \x01(\v2\x1c.forge.runtime.v1.ExitStatusR\x04exit\x12!\n" +
 	"\fdecision_ref\x18\v \x01(\tR\vdecisionRef\x12\x1c\n" +
-	"\trecovered\x18\f \x01(\bR\trecovered\"\xb2\x05\n" +
+	"\trecovered\x18\f \x01(\bR\trecovered\"\x8e\x06\n" +
 	"\x03Run\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1b\n" +
 	"\ttenant_id\x18\x02 \x01(\tR\btenantId\x12\x1d\n" +
@@ -1034,7 +1200,21 @@ const file_forge_runtime_v1_run_proto_rawDesc = "" +
 	"\vreason_code\x18\x10 \x01(\tR\n" +
 	"reasonCode\x12\x12\n" +
 	"\x04mode\x18\x11 \x01(\tR\x04mode\x12'\n" +
-	"\x0fneeds_attention\x18\x12 \x01(\bR\x0eneedsAttention\"|\n" +
+	"\x0fneeds_attention\x18\x12 \x01(\bR\x0eneedsAttention\x12\x19\n" +
+	"\blast_seq\x18\x13 \x01(\x04R\alastSeq\x12?\n" +
+	"\n" +
+	"settlement\x18\x14 \x01(\v2\x1f.forge.runtime.v1.RunSettlementR\n" +
+	"settlement\"\xd1\x02\n" +
+	"\rRunSettlement\x12\x1d\n" +
+	"\n" +
+	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12!\n" +
+	"\fdecision_ref\x18\x02 \x01(\tR\vdecisionRef\x12!\n" +
+	"\fprincipal_id\x18\x03 \x01(\tR\vprincipalId\x12C\n" +
+	"\tstatement\x18\x04 \x01(\x0e2%.forge.runtime.v1.SettlementStatementR\tstatement\x129\n" +
+	"\n" +
+	"settled_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tsettledAt\x12\x16\n" +
+	"\x06worker\x18\x06 \x01(\tR\x06worker\x12C\n" +
+	"\x0fcontradicted_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x0econtradictedAt\"|\n" +
 	"\x15ListArtifactsResponse\x12;\n" +
 	"\tartifacts\x18\x01 \x03(\v2\x1d.forge.runtime.v1.ArtifactRefR\tartifacts\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken*\xc8\x02\n" +
@@ -1080,7 +1260,12 @@ const file_forge_runtime_v1_run_proto_rawDesc = "" +
 	"\x0fSTOP_CAUSE_SELF\x10\x01\x12\x18\n" +
 	"\x14STOP_CAUSE_CANCELLED\x10\x02\x12\x18\n" +
 	"\x14STOP_CAUSE_TIMED_OUT\x10\x03\x12\x15\n" +
-	"\x11STOP_CAUSE_KILLED\x10\x04BfZdgithub.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1;runtimev1b\x06proto3"
+	"\x11STOP_CAUSE_KILLED\x10\x04*\xb6\x01\n" +
+	"\x13SettlementStatement\x12$\n" +
+	" SETTLEMENT_STATEMENT_UNSPECIFIED\x10\x00\x12&\n" +
+	"\"SETTLEMENT_STATEMENT_PROCESS_ENDED\x10\x01\x12*\n" +
+	"&SETTLEMENT_STATEMENT_MACHINE_RESTARTED\x10\x02\x12%\n" +
+	"!SETTLEMENT_STATEMENT_MACHINE_GONE\x10\x03BfZdgithub.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_forge_runtime_v1_run_proto_rawDescOnce sync.Once
@@ -1094,53 +1279,59 @@ func file_forge_runtime_v1_run_proto_rawDescGZIP() []byte {
 	return file_forge_runtime_v1_run_proto_rawDescData
 }
 
-var file_forge_runtime_v1_run_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_forge_runtime_v1_run_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_forge_runtime_v1_run_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
+var file_forge_runtime_v1_run_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_forge_runtime_v1_run_proto_goTypes = []any{
 	(RunState)(0),                 // 0: forge.runtime.v1.RunState
 	(RunResult)(0),                // 1: forge.runtime.v1.RunResult
 	(AttemptState)(0),             // 2: forge.runtime.v1.AttemptState
 	(CancelMode)(0),               // 3: forge.runtime.v1.CancelMode
 	(StopCause)(0),                // 4: forge.runtime.v1.StopCause
-	(*Command)(nil),               // 5: forge.runtime.v1.Command
-	(*RunSpec)(nil),               // 6: forge.runtime.v1.RunSpec
-	(*ExitStatus)(nil),            // 7: forge.runtime.v1.ExitStatus
-	(*Attempt)(nil),               // 8: forge.runtime.v1.Attempt
-	(*Run)(nil),                   // 9: forge.runtime.v1.Run
-	(*ListArtifactsResponse)(nil), // 10: forge.runtime.v1.ListArtifactsResponse
-	nil,                           // 11: forge.runtime.v1.Command.EnvironmentEntry
-	(Trust)(0),                    // 12: forge.runtime.v1.Trust
-	(*ResourceLimits)(nil),        // 13: forge.runtime.v1.ResourceLimits
-	(*ComputeProfileRef)(nil),     // 14: forge.runtime.v1.ComputeProfileRef
-	(IsolationLevel)(0),           // 15: forge.runtime.v1.IsolationLevel
-	(*durationpb.Duration)(nil),   // 16: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil), // 17: google.protobuf.Timestamp
-	(*ArtifactRef)(nil),           // 18: forge.runtime.v1.ArtifactRef
+	(SettlementStatement)(0),      // 5: forge.runtime.v1.SettlementStatement
+	(*Command)(nil),               // 6: forge.runtime.v1.Command
+	(*RunSpec)(nil),               // 7: forge.runtime.v1.RunSpec
+	(*ExitStatus)(nil),            // 8: forge.runtime.v1.ExitStatus
+	(*Attempt)(nil),               // 9: forge.runtime.v1.Attempt
+	(*Run)(nil),                   // 10: forge.runtime.v1.Run
+	(*RunSettlement)(nil),         // 11: forge.runtime.v1.RunSettlement
+	(*ListArtifactsResponse)(nil), // 12: forge.runtime.v1.ListArtifactsResponse
+	nil,                           // 13: forge.runtime.v1.Command.EnvironmentEntry
+	(Trust)(0),                    // 14: forge.runtime.v1.Trust
+	(*ResourceLimits)(nil),        // 15: forge.runtime.v1.ResourceLimits
+	(*ComputeProfileRef)(nil),     // 16: forge.runtime.v1.ComputeProfileRef
+	(IsolationLevel)(0),           // 17: forge.runtime.v1.IsolationLevel
+	(*durationpb.Duration)(nil),   // 18: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
+	(*ArtifactRef)(nil),           // 20: forge.runtime.v1.ArtifactRef
 }
 var file_forge_runtime_v1_run_proto_depIdxs = []int32{
-	11, // 0: forge.runtime.v1.Command.environment:type_name -> forge.runtime.v1.Command.EnvironmentEntry
-	12, // 1: forge.runtime.v1.RunSpec.trust:type_name -> forge.runtime.v1.Trust
-	5,  // 2: forge.runtime.v1.RunSpec.command:type_name -> forge.runtime.v1.Command
-	13, // 3: forge.runtime.v1.RunSpec.limits:type_name -> forge.runtime.v1.ResourceLimits
-	14, // 4: forge.runtime.v1.RunSpec.profile:type_name -> forge.runtime.v1.ComputeProfileRef
-	15, // 5: forge.runtime.v1.RunSpec.required_isolation:type_name -> forge.runtime.v1.IsolationLevel
-	16, // 6: forge.runtime.v1.ExitStatus.duration:type_name -> google.protobuf.Duration
+	13, // 0: forge.runtime.v1.Command.environment:type_name -> forge.runtime.v1.Command.EnvironmentEntry
+	14, // 1: forge.runtime.v1.RunSpec.trust:type_name -> forge.runtime.v1.Trust
+	6,  // 2: forge.runtime.v1.RunSpec.command:type_name -> forge.runtime.v1.Command
+	15, // 3: forge.runtime.v1.RunSpec.limits:type_name -> forge.runtime.v1.ResourceLimits
+	16, // 4: forge.runtime.v1.RunSpec.profile:type_name -> forge.runtime.v1.ComputeProfileRef
+	17, // 5: forge.runtime.v1.RunSpec.required_isolation:type_name -> forge.runtime.v1.IsolationLevel
+	18, // 6: forge.runtime.v1.ExitStatus.duration:type_name -> google.protobuf.Duration
 	4,  // 7: forge.runtime.v1.ExitStatus.cause:type_name -> forge.runtime.v1.StopCause
 	2,  // 8: forge.runtime.v1.Attempt.state:type_name -> forge.runtime.v1.AttemptState
-	17, // 9: forge.runtime.v1.Attempt.started_at:type_name -> google.protobuf.Timestamp
-	17, // 10: forge.runtime.v1.Attempt.ended_at:type_name -> google.protobuf.Timestamp
-	7,  // 11: forge.runtime.v1.Attempt.exit:type_name -> forge.runtime.v1.ExitStatus
+	19, // 9: forge.runtime.v1.Attempt.started_at:type_name -> google.protobuf.Timestamp
+	19, // 10: forge.runtime.v1.Attempt.ended_at:type_name -> google.protobuf.Timestamp
+	8,  // 11: forge.runtime.v1.Attempt.exit:type_name -> forge.runtime.v1.ExitStatus
 	0,  // 12: forge.runtime.v1.Run.state:type_name -> forge.runtime.v1.RunState
 	1,  // 13: forge.runtime.v1.Run.result:type_name -> forge.runtime.v1.RunResult
-	8,  // 14: forge.runtime.v1.Run.attempts:type_name -> forge.runtime.v1.Attempt
-	17, // 15: forge.runtime.v1.Run.created_at:type_name -> google.protobuf.Timestamp
-	17, // 16: forge.runtime.v1.Run.updated_at:type_name -> google.protobuf.Timestamp
-	18, // 17: forge.runtime.v1.ListArtifactsResponse.artifacts:type_name -> forge.runtime.v1.ArtifactRef
-	18, // [18:18] is the sub-list for method output_type
-	18, // [18:18] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	9,  // 14: forge.runtime.v1.Run.attempts:type_name -> forge.runtime.v1.Attempt
+	19, // 15: forge.runtime.v1.Run.created_at:type_name -> google.protobuf.Timestamp
+	19, // 16: forge.runtime.v1.Run.updated_at:type_name -> google.protobuf.Timestamp
+	11, // 17: forge.runtime.v1.Run.settlement:type_name -> forge.runtime.v1.RunSettlement
+	5,  // 18: forge.runtime.v1.RunSettlement.statement:type_name -> forge.runtime.v1.SettlementStatement
+	19, // 19: forge.runtime.v1.RunSettlement.settled_at:type_name -> google.protobuf.Timestamp
+	19, // 20: forge.runtime.v1.RunSettlement.contradicted_at:type_name -> google.protobuf.Timestamp
+	20, // 21: forge.runtime.v1.ListArtifactsResponse.artifacts:type_name -> forge.runtime.v1.ArtifactRef
+	22, // [22:22] is the sub-list for method output_type
+	22, // [22:22] is the sub-list for method input_type
+	22, // [22:22] is the sub-list for extension type_name
+	22, // [22:22] is the sub-list for extension extendee
+	0,  // [0:22] is the sub-list for field type_name
 }
 
 func init() { file_forge_runtime_v1_run_proto_init() }
@@ -1158,8 +1349,8 @@ func file_forge_runtime_v1_run_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_forge_runtime_v1_run_proto_rawDesc), len(file_forge_runtime_v1_run_proto_rawDesc)),
-			NumEnums:      5,
-			NumMessages:   7,
+			NumEnums:      6,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

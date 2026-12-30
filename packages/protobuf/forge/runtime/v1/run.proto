@@ -136,6 +136,31 @@ message Run {
   // neither stopped nor finished, and nobody can use its workspace. Somebody has to look at the
   // machine of the worker. The cleanup report says what is known.
   bool needs_attention = 18;
+  uint64 last_seq = 19; // of its newest event
+  // Set when a person has settled the newest attempt. The outcome stays unknown.
+  RunSettlement settlement = 20;
+}
+
+// What a person can state about a run whose outcome nobody can determine.
+enum SettlementStatement {
+  SETTLEMENT_STATEMENT_UNSPECIFIED = 0;
+  SETTLEMENT_STATEMENT_PROCESS_ENDED = 1; // I checked that the process has ended.
+  SETTLEMENT_STATEMENT_MACHINE_RESTARTED = 2; // The machine was restarted since.
+  SETTLEMENT_STATEMENT_MACHINE_GONE = 3; // The machine no longer exists.
+}
+
+// What a person stated. The words of the reason are stored and are not here.
+message RunSettlement {
+  string attempt_id = 1;
+  string decision_ref = 2;
+  string principal_id = 3; // the person, from the verified decision
+  SettlementStatement statement = 4;
+  google.protobuf.Timestamp settled_at = 5;
+  // What supported the statement: "away" (no worker was connected), "same_records" (the worker has the
+  // records and could not say what became of the process) or "other_records" (only the statement stands).
+  string worker = 6;
+  // When a worker found the process alive after all. The workspace is on hold since then.
+  google.protobuf.Timestamp contradicted_at = 7;
 }
 
 message ListArtifactsResponse {

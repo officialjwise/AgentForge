@@ -36,6 +36,9 @@ service CallerService {
   rpc GetRun(GetRunRequest) returns (Run);
   rpc CancelRun(CancelRunRequest) returns (Run); // 4A-F10; disconnect never cancels
   rpc ResumeRun(ResumeRunRequest) returns (Run); // 4A-F11; only after reconciliation and cleanup
+  // Closes a run whose outcome nobody can determine, on the word of a person. The outcome stays unknown and
+  // never becomes a success, a stop or an end. It needs a decision in which the person asked for this step.
+  rpc SettleRun(SettleRunRequest) returns (Run);
   rpc StreamRunEvents(StreamRunEventsRequest) returns (stream RunEvent); // 4A-F12
   // What the program writes, as it comes, from any position (4B-F09, 4B-F14). A caller that is too slow is
   // cut off and goes on from its position. The program never waits for anybody who reads. The output is not
@@ -124,6 +127,18 @@ message ResumeRunRequest {
   string run_id = 1;
   string previous_attempt_id = 2; // the newest attempt; its run must be closed
   string decision_ref = 3; // a resume is a new consequential action and needs its own
+}
+message SettleRunRequest {
+  string run_id = 1;
+  string attempt_id = 2; // the newest one
+  SettlementStatement statement = 3;
+  string reason = 4; // 1 to 500 characters of plain text, in the words of the person
+  // What the person knew. If more is known by now, a new decision is needed.
+  uint64 seen_seq = 5; // Run.last_seq
+  string seen_cleanup_id = 6; // of the newest cleanup report, or empty if there is none
+  // The decision is bound to all of the fields above. Nothing here can say that a person asked: only the
+  // decision can.
+  string decision_ref = 7;
 }
 message GetCleanupReportRequest {
   string scope_id = 1; // run_ or wsp_

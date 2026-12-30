@@ -3,6 +3,7 @@ package supervisor
 import (
 	"errors"
 	"slices"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -85,8 +86,15 @@ func End(c Child, within time.Duration) bool {
 	}
 }
 
+// single says whether a number can be that of a program. To kill, the negative of the others means the group
+// of the caller, or every process of the user.
+func single(pid int) bool { return pid > 1 }
+
 // signalGroup reaches the group of a program, and the program itself if it has left that group.
 func signalGroup(pid int, s syscall.Signal) {
+	if !single(pid) {
+		return
+	}
 	syscall.Kill(-pid, s)
 	if group, err := syscall.Getpgid(pid); err == nil && group != pid {
 		syscall.Kill(pid, s)
@@ -105,15 +113,8 @@ func reap(pid int) (syscall.WaitStatus, error) {
 }
 
 func signalName(s syscall.Signal) string {
-	names := map[syscall.Signal]string{
-		syscall.SIGHUP: "SIGHUP", syscall.SIGINT: "SIGINT", syscall.SIGQUIT: "SIGQUIT", syscall.SIGILL: "SIGILL",
-		syscall.SIGTRAP: "SIGTRAP", syscall.SIGABRT: "SIGABRT", syscall.SIGBUS: "SIGBUS", syscall.SIGFPE: "SIGFPE",
-		syscall.SIGKILL: "SIGKILL", syscall.SIGSEGV: "SIGSEGV", syscall.SIGPIPE: "SIGPIPE", syscall.SIGALRM: "SIGALRM",
-		syscall.SIGTERM: "SIGTERM", syscall.SIGUSR1: "SIGUSR1", syscall.SIGUSR2: "SIGUSR2",
-		syscall.SIGXCPU: "SIGXCPU", syscall.SIGXFSZ: "SIGXFSZ", syscall.SIGSYS: "SIGSYS",
-	}
-	if name, ok := names[s]; ok {
+	if name := unix.SignalName(s); name != "" {
 		return name
 	}
-	return "SIG" + s.String()
+	return "SIG" + strconv.Itoa(int(s)) // One without a name, such as those for real time.
 }
