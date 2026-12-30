@@ -92,7 +92,13 @@ export async function belongs(tx: PoolClient, q: Question, project: string | nul
     ),
     ...(q.resource.type === "project"
       ? []
-      : [{ id: q.resource.id, project: q.resource.type === "backend" ? null : project, part_of: null }]),
+      : [
+          {
+            id: q.resource.id,
+            project: q.resource.type === "backend" ? null : project,
+            part_of: null,
+          },
+        ]),
   ];
   if (q.resource.type === "project" && internal("prj", q.resource.id) !== project) return false;
   if (!all.length) return true;

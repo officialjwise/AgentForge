@@ -442,7 +442,7 @@ test("that file gives up if somebody uses one of the tables, and can be run agai
     await reader.query("SELECT 1 FROM control.audit_events");
     const cut = assert.rejects(migrate(admin), { code: "57P01" });
     let ended = 0;
-    for (const until = performance.now() + 900; !ended && performance.now() < until; )
+    for (const until = performance.now() + 900; !ended && performance.now() < until;)
       ended = (
         await root.query(
           `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=current_database()

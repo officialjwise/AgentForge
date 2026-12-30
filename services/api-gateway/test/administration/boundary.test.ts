@@ -351,7 +351,9 @@ test("no other process sees what the one for steps has written", async (t) => {
     await hold(app, "policy." + table, all, table === "asked" ? { adds: true } : nothing);
   }
   const { rows } = await app
-    .query("INSERT INTO policy.asked (asked_at,expires_at,taken_by,used_at) VALUES (NULL,NULL,NULL,NULL)")
+    .query(
+      "INSERT INTO policy.asked (asked_at,expires_at,taken_by,used_at) VALUES (NULL,NULL,NULL,NULL)",
+    )
     .catch((e: { code: string }) => ({ rows: [e.code] }));
   assert.deepEqual(rows, ["42501"], "Only the database says when somebody asked");
 });

@@ -12,6 +12,7 @@ import { migrate } from "../../src/db/migrate";
 import { Courier } from "../../src/mail/courier";
 import { Relay } from "../../src/outbox/relay";
 import type { Published } from "../../src/outbox/writer";
+import { activate } from "../../src/policy/owner.main";
 import { administration } from "../administration/drill";
 import { account, issuer } from "../issuer";
 import { Browser } from "./browser";
@@ -153,6 +154,7 @@ async function main() {
     // Somebody else, who signs out once the backup has been made.
     const kofi = new Browser(f, idp);
     await kofi.signIn(account({ name: "Kofi Boateng" }));
+    await activate(f.admin);
     const size = await complete(f, other.tenant);
 
     const saved = backup(),

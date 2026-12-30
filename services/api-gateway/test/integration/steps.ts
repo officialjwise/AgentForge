@@ -3,7 +3,12 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomBytes, type KeyObject } from "node:crypto";
 import table from "@agentforge/contracts/policy/actions.v1.json";
-import type { Answer, EnvironmentClass, Permission, Question } from "@agentforge/contracts/policy/v1";
+import type {
+  Answer,
+  EnvironmentClass,
+  Permission,
+  Question,
+} from "@agentforge/contracts/policy/v1";
 import {
   actions,
   answerIn,
@@ -17,12 +22,13 @@ import {
 import { SignJWT } from "jose";
 import { external, internal, uuid } from "../../src/common/ids";
 import { judging } from "../../src/config/config";
-import { scoped } from "../../src/db/transaction";
+import { pool, scoped } from "../../src/db/transaction";
 import { createPolicy, type Options } from "../../src/policy/app.module";
-import { addProgram } from "../../src/policy/owner.main";
+import { activate, addProgram } from "../../src/policy/owner.main";
 import { audience, digest, kind } from "../../src/policy/programs";
 import { sink } from "../fixtures";
-import { cfg, setup, type Person, type Setup } from "./setup";
+import { uncounted } from "./plans";
+import { cfg, owner as tables, setup, superuser, type Person, type Setup } from "./setup";
 const wide = { depth: 40, bytes: 4 * 1024 * 1024, values: 100_000 };
 export const text = (value: unknown) => canonical(value, wide);
 // The contract does not ask for a version 7 of the runtime's IDs, and these are of that kind all the same.
@@ -45,6 +51,8 @@ export type Scene = Awaited<ReturnType<Steps["scene"]>>;
 export type Change = Partial<Record<keyof Question, unknown>>;
 export async function steps(options: Options = {}) {
   const f: Setup = await setup();
+  await activate(f.admin);
+  const root = uncounted(pool({ db: { ...tables.db, ...superuser } }));
   const lines: string[] = [];
   const app = await createPolicy(
     { ...judging(process.env), rate: 1_000_000 },
@@ -262,6 +270,7 @@ export async function steps(options: Options = {}) {
     );
   return {
     f,
+    root,
     lines,
     url,
     broker,
@@ -273,7 +282,7 @@ export async function steps(options: Options = {}) {
     scene,
     older,
     async close() {
-      await app.close();
+      await Promise.all([app.close(), root.end()]);
       await f.close();
     },
   };

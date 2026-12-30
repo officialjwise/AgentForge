@@ -247,10 +247,7 @@ function common(env: Environment, role: Role) {
   };
 }
 const some = (...values: (string | undefined)[]) => values.filter((v) => v !== undefined);
-export function configuration(
-  env: Environment,
-  role: Exclude<Role, "admin" | "policy"> = "app",
-) {
+export function configuration(env: Environment, role: Exclude<Role, "admin" | "policy"> = "app") {
   const shared = common(env, role);
   const { stage, timeout } = shared;
   const get = reader(env, stage, services[role]);

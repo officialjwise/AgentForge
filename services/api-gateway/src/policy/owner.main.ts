@@ -53,7 +53,8 @@ export async function activate(db: Pool, value: unknown = reviewed) {
  ON CONFLICT (tenant_id) DO UPDATE SET rule_id=excluded.rule_id,activated_at=now()`,
       [bundle_id, version, hash],
     );
-    if (rowCount !== 1) throw new Failed(`Version ${version} is there already, with another content`);
+    if (rowCount !== 1)
+      throw new Failed(`Version ${version} is there already, with another content`);
     return { bundle_id, version, hash, changed: true };
   });
 }
@@ -67,7 +68,8 @@ export async function addProgram(db: Pool, { name, key, actions, forItself = fal
   const known = Object.entries(table.actions).filter(([, a]) => a.runtime !== null);
   if (!actions.length || actions.some((a) => !known.some(([k]) => k === a)))
     throw new Wrong("--actions names some of " + known.map(([k]) => k).join(", "));
-  if (!/^[a-z][a-z0-9-]{1,62}$/.test(name)) throw new Wrong("A name has small letters, digits and -");
+  if (!/^[a-z][a-z0-9-]{1,62}$/.test(name))
+    throw new Wrong("A name has small letters, digits and -");
   try {
     if (!/^[\w-]{43}$/.test(key)) throw Error();
     publicKey(key);

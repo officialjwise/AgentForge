@@ -119,8 +119,12 @@ test("a program signs exactly the text that it sends", async () => {
     "too long": await token(own.key, body, { claims: { more: "a".repeat(2048) } }),
   };
   const same = { code: "auth.unauthenticated" };
-  for (const [why, bearer] of Object.entries(refused)) await assert.rejects(asks(bearer), same, why);
-  await assert.rejects(programs.authenticate(request("Bearer " + (await token(own.key, body)))), same);
+  for (const [why, bearer] of Object.entries(refused))
+    await assert.rejects(asks(bearer), same, why);
+  await assert.rejects(
+    programs.authenticate(request("Bearer " + (await token(own.key, body)))),
+    same,
+  );
   await assert.rejects(programs.authenticate(request("Basic YTpi", body)), same);
   // Who is not in the list, or has ended, gets the same answer.
   const nobody = new Programs(list(), retry, () => at);
@@ -165,7 +169,9 @@ test("a question is taken only in its one spelling", () => {
     assert.throws(() => read(sent), { code: "request.validation_failed" }, sent.slice(0, 80));
   assert.deepEqual(room, { depth: 34, bytes: 512 * 1024, values: 40_000 });
   assert.equal(
-    JSON.stringify(ordered({ outcome: "refused", question_id: "a", code: "not_found", schema_version: "1.0" })),
+    JSON.stringify(
+      ordered({ outcome: "refused", question_id: "a", code: "not_found", schema_version: "1.0" }),
+    ),
     '{"code":"not_found","outcome":"refused","question_id":"a","schema_version":"1.0"}',
   );
 });
@@ -288,10 +294,7 @@ test("only a question to this process is read as it was sent", () => {
 
 test("every step of the runtime has somebody who can ask for it", () => {
   const known = Object.entries(table.actions).filter(([, a]) => a.runtime !== null);
-  assert.deepEqual(
-    Object.keys(askers.actions).sort(),
-    known.map(([name]) => name).sort(),
-  );
+  assert.deepEqual(Object.keys(askers.actions).sort(), known.map(([name]) => name).sort());
 });
 
 test("what a question says never stands in a log line, whatever becomes of it", async (t) => {
@@ -301,7 +304,11 @@ test("what a question says never stands in a log line, whatever becomes of it", 
   const mark = "mark-" + randomBytes(12).toString("hex");
   const own = pair();
   const ask = async (payload: string, headers: Record<string, string> = {}) => {
-    const { statusCode, json, headers: got } = await app.inject({
+    const {
+      statusCode,
+      json,
+      headers: got,
+    } = await app.inject({
       method: "POST",
       url: "/policy/v1/questions",
       headers: { "content-type": "application/json", ...headers },

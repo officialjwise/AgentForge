@@ -118,7 +118,9 @@ function check([flag, path]) {
   if (unknown.length) line("Not a setting", unknown.join(", "));
   if (local) sound = workstation(env, file) && sound;
   if (!sound)
-    throw new Stop("Not ready." + (local ? " What this computer can make itself: pnpm setup:dev" : ""));
+    throw new Stop(
+      "Not ready." + (local ? " What this computer can make itself: pnpm setup:dev" : ""),
+    );
 }
 function workstation(env, file) {
   const open = (statSync(file).mode & 0o077) !== 0;

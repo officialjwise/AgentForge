@@ -33,7 +33,7 @@ test("whether a step may happen", async (t) => {
   t.after(() => s.close());
   const { f } = s;
   const run = async (sql: string, values: unknown[] = []) =>
-    (await f.root.query<Record<string, any>>(sql, values)).rows;
+    (await s.root.query<Record<string, any>>(sql, values)).rows;
   const permissions = async (place: Scene) =>
     (await run("SELECT * FROM policy.permissions WHERE tenant_id=$1", [place.org.tenant])).length;
   const record = async (q: Question) =>
@@ -57,7 +57,9 @@ test("whether a step may happen", async (t) => {
       { org, person } = place;
     // The customer API writes to the same trail before and after.
     const other = () =>
-      scoped(f.db, cfg, { tenant: org.tenant }, (tx) => append(tx, org.tenant, fact("tenant.read")));
+      scoped(f.db, cfg, { tenant: org.tenant }, (tx) =>
+        append(tx, org.tenant, fact("tenant.read")),
+      );
     await other();
     const q = await place.asked(place.question()),
       permission = await s.permitted(q);
@@ -136,7 +138,10 @@ test("whether a step may happen", async (t) => {
       "not_found",
       (_, q) => ({ ...q, tenant_id: external("tnt") }),
     ],
-    "a project that does not exist": ["not_found", (_, q) => ({ ...q, project_id: external("prj") })],
+    "a project that does not exist": [
+      "not_found",
+      (_, q) => ({ ...q, project_id: external("prj") }),
+    ],
     "a project of somebody else": [
       "not_found",
       async (_, q) => ({ ...q, project_id: external("prj", (await elsewhere()).project) }),
@@ -283,7 +288,10 @@ test("whether a step may happen", async (t) => {
     "a content that starts in another way": [
       "content_differs",
       (_, q) => q,
-      { ask: "may_this_be", content: { command: { mode: "shell", shell: "/bin/sh", script: "a", argv: [] } } },
+      {
+        ask: "may_this_be",
+        content: { command: { mode: "shell", shell: "/bin/sh", script: "a", argv: [] } },
+      },
     ],
     "a content that nobody can look through": [
       "content_too_large",
@@ -305,39 +313,43 @@ test("whether a step may happen", async (t) => {
         const kept = await run("SELECT outcome,code FROM policy.questions WHERE id=$1", [
           q.question_id,
         ]);
-        const expected = code === "denied" ? { outcome: "denied", code: null } : { outcome: "refused", code };
+        const expected =
+          code === "denied" ? { outcome: "denied", code: null } : { outcome: "refused", code };
         assert.deepEqual(kept, changed.tenant_id === q.tenant_id ? [expected] : []);
         await f.trail(place.org);
       });
   });
 
-  await t.test("a program asks about what stands in its list, and for itself only if it may", async () => {
-    const place = await s.scene(),
-      one = await s.program(["workspace.create"]);
-    const q = await place.asked(place.question());
-    assert.equal(await s.told(q, { program: one }), "not_found");
-    await s.permitted(await place.asked(place.question({ action: "workspace.create" })), one);
-    const itself = await s.program(["run.create"], true);
-    const { asked_id: _, ...alone } = q;
-    for (const from of [itself, s.broker]) {
-      const mine = { ...alone, question_id: thing("qst"), principal_id: from.id } as Question;
-      const answer = await s.send(mine, { program: from });
-      // The default rules open nothing for a program.
-      assert.equal(answer.outcome, "denied");
-    }
-    const subjects = await run(
-      `SELECT d.decision->'reasons'->0->>'certain' AS certain FROM policy.decisions d
+  await t.test(
+    "a program asks about what stands in its list, and for itself only if it may",
+    async () => {
+      const place = await s.scene(),
+        one = await s.program(["workspace.create"]);
+      const q = await place.asked(place.question());
+      assert.equal(await s.told(q, { program: one }), "not_found");
+      await s.permitted(await place.asked(place.question({ action: "workspace.create" })), one);
+      const itself = await s.program(["run.create"], true);
+      const { asked_id: _, ...alone } = q;
+      for (const from of [itself, s.broker]) {
+        const mine = { ...alone, question_id: thing("qst"), principal_id: from.id } as Question;
+        const answer = await s.send(mine, { program: from });
+        // The default rules open nothing for a program.
+        assert.equal(answer.outcome, "denied");
+      }
+      const subjects = await run(
+        `SELECT d.decision->'reasons'->0->>'certain' AS certain FROM policy.decisions d
  JOIN policy.questions q ON q.id=d.question_id WHERE q.tenant_id=$1 AND q.program_id=ANY($2)
  AND q.outcome='denied' ORDER BY 1`,
-      [place.org.tenant, [itself.id, s.broker.id]],
-    );
-    assert.equal(subjects.length, 2);
-    await endProgram(f.admin, one.id);
-    const { status } = await s.post(text(place.question({ action: "workspace.create" })), {
-      program: one,
-    });
-    assert.equal(status, 401);
-  });
+        [place.org.tenant, [itself.id, s.broker.id]],
+      );
+      assert.equal(subjects.length, 2);
+      await endProgram(f.admin, one.id);
+      const { status } = await s.post(text(place.question({ action: "workspace.create" })), {
+        program: one,
+      });
+      assert.equal(status, 401);
+    },
+  );
 
   await t.test("somebody has to agree, and nobody can be asked yet", async () => {
     const place = await s.scene();
@@ -418,7 +430,11 @@ test("whether a step may happen", async (t) => {
       const ids = [q.run_id, q.attempt_id, q.resource.id].filter(
         (id) => !Object.values(named).some((n) => n === id || Object(n).id === id),
       );
-      assert.deepEqual(await run("SELECT id FROM policy.things WHERE id=ANY($1)", [ids]), [], member);
+      assert.deepEqual(
+        await run("SELECT id FROM policy.things WHERE id=ANY($1)", [ids]),
+        [],
+        member,
+      );
     }
     // An attempt belongs to one run.
     const moved = await one.asked(one.question({ attempt_id: first.attempt_id }));
@@ -434,59 +450,65 @@ test("whether a step may happen", async (t) => {
     await s.permitted(resumed);
   });
 
-  await t.test("the same question gets the same answer for a minute, and any other none", async () => {
-    const place = await s.scene(),
-      other = await s.program();
-    const q = await place.asked(place.question()),
-      first = await s.permitted(q);
-    await delay(1100);
-    const again = await s.permitted(q);
-    assert.deepEqual({ ...again, seconds_left: 0 }, { ...first, seconds_left: 0 });
-    assert.ok(again.seconds_left < first.seconds_left);
-    // The same ID with something else, from somebody else, or in another organization.
-    const far = await s.scene();
-    for (const [what, sent, from] of [
-      ["another run", { ...q, run_id: thing("run") }, s.broker],
-      ["another program", q, other],
-      ["another organization", { ...far.question(), question_id: q.question_id }, s.broker],
-    ] as const)
-      assert.equal(await s.told(sent as Question, { program: from }), "question_reused", what);
-    assert.ok(s.lines.some((line) => line.includes('"event":"policy.question_reused"')));
-    // A permission that is over says so, however often somebody asks.
-    const over = (ms: number) =>
-      f.beyond(
-        `UPDATE policy.questions SET answered_at=answered_at-interval '2 minutes',answer=
+  await t.test(
+    "the same question gets the same answer for a minute, and any other none",
+    async () => {
+      const place = await s.scene(),
+        other = await s.program();
+      const q = await place.asked(place.question()),
+        first = await s.permitted(q);
+      await delay(1100);
+      const again = await s.permitted(q);
+      assert.deepEqual({ ...again, seconds_left: 0 }, { ...first, seconds_left: 0 });
+      assert.ok(again.seconds_left < first.seconds_left);
+      // The same ID with something else, from somebody else, or in another organization.
+      const far = await s.scene();
+      for (const [what, sent, from] of [
+        ["another run", { ...q, run_id: thing("run") }, s.broker],
+        ["another program", q, other],
+        ["another organization", { ...far.question(), question_id: q.question_id }, s.broker],
+      ] as const)
+        assert.equal(await s.told(sent as Question, { program: from }), "question_reused", what);
+      assert.ok(s.lines.some((line) => line.includes('"event":"policy.question_reused"')));
+      // A permission that is over says so, however often somebody asks.
+      const over = (ms: number) =>
+        f.beyond(
+          `UPDATE policy.questions SET answered_at=answered_at-interval '2 minutes',answer=
  jsonb_set(answer,'{permission,expires_at}',to_jsonb($2::text)) WHERE id=$1`,
-        [q.question_id, new Date(Date.now() + ms).toISOString().replace(/\.?0+Z$/, "Z")],
+          [q.question_id, new Date(Date.now() + ms).toISOString().replace(/\.?0+Z$/, "Z")],
+        );
+      for (const ms of [900, -1000]) {
+        await over(ms);
+        assert.equal(await s.told(q), "permission_ended");
+      }
+      // Every other answer is forgotten after a minute.
+      const no = place.question();
+      assert.equal(await s.told(no), "denied");
+      assert.equal(await s.told(no), "denied");
+      await f.beyond(
+        "UPDATE policy.questions SET answered_at=answered_at-interval '61 seconds' WHERE id=$1",
+        [no.question_id],
       );
-    for (const ms of [900, -1000]) {
-      await over(ms);
-      assert.equal(await s.told(q), "permission_ended");
-    }
-    // Every other answer is forgotten after a minute.
-    const no = place.question();
-    assert.equal(await s.told(no), "denied");
-    assert.equal(await s.told(no), "denied");
-    await f.beyond(
-      "UPDATE policy.questions SET answered_at=answered_at-interval '61 seconds' WHERE id=$1",
-      [no.question_id],
-    );
-    assert.equal(await s.told(no), "question_reused");
-    assert.equal(await permissions(place), 1);
-  });
+      assert.equal(await s.told(no), "question_reused");
+      assert.equal(await permissions(place), 1);
+    },
+  );
 
-  await t.test("a permission never lasts longer than the record that the person asked", async () => {
-    const place = await s.scene(),
-      q = await place.asked(place.question());
-    await s.older(q, 280);
-    const { seconds_left, given_at, expires_at } = await s.permitted(q);
-    assert.ok(seconds_left <= 20 && seconds_left > 10, String(seconds_left));
-    const [row] = await run("SELECT expires_at FROM policy.asked WHERE id=$1", [
-      internal("ask", q.asked_id!),
-    ]);
-    assert.ok(Date.parse(expires_at) <= row!.expires_at.getTime());
-    assert.ok(Date.parse(given_at) < Date.parse(expires_at));
-  });
+  await t.test(
+    "a permission never lasts longer than the record that the person asked",
+    async () => {
+      const place = await s.scene(),
+        q = await place.asked(place.question());
+      await s.older(q, 280);
+      const { seconds_left, given_at, expires_at } = await s.permitted(q);
+      assert.ok(seconds_left <= 20 && seconds_left > 10, String(seconds_left));
+      const [row] = await run("SELECT expires_at FROM policy.asked WHERE id=$1", [
+        internal("ask", q.asked_id!),
+      ]);
+      assert.ok(Date.parse(expires_at) <= row!.expires_at.getTime());
+      assert.ok(Date.parse(given_at) < Date.parse(expires_at));
+    },
+  );
 
   await t.test("fifty questions at the same moment give one permission", async () => {
     const place = await s.scene(),
@@ -507,12 +529,15 @@ test("whether a step may happen", async (t) => {
       )),
     ];
     assert.equal(told.filter((a) => a.outcome === "permission").length, 1);
-    for (const a of told) if (a.outcome !== "permission") assert.ok("code" in a && a.code === "asked_used");
+    for (const a of told)
+      if (a.outcome !== "permission") assert.ok("code" in a && a.code === "asked_used");
     assert.equal(await permissions(place), 1);
     // The same question fifty times is one question.
     const next = await place.asked(place.question());
     const same = new Set(
-      (await all(() => next)).map((a) => (a.outcome === "permission" ? a.permission.permission_id : a)),
+      (await all(() => next)).map((a) =>
+        a.outcome === "permission" ? a.permission.permission_id : a,
+      ),
     );
     assert.equal(same.size, 1);
     assert.equal(await permissions(place), 2);
@@ -612,12 +637,13 @@ test("whether a step may happen", async (t) => {
         await place.rules([deny]);
         const q = await place.asked(place.question()),
           [sql, values] = writer(place);
-        const given = what === "using the record elsewhere" ? [internal("ask", q.asked_id!)] : values;
+        const given =
+          what === "using the record elsewhere" ? [internal("ask", q.asked_id!)] : values;
         let open!: () => void;
         records.gate = new Promise((resolve) => (open = resolve));
         const asked = s.told(q);
         const from = performance.now();
-        const changed = await f.root.connect();
+        const changed = await s.root.connect();
         try {
           // The question has its locks once somebody else cannot take them.
           await changed.query("SET lock_timeout='150ms'");
@@ -664,7 +690,7 @@ test("whether a step may happen", async (t) => {
       const place = await s.scene(),
         q = await place.asked(place.question()),
         [sql, values] = writers[what]!(place);
-      const changing = await f.root.connect();
+      const changing = await s.root.connect();
       try {
         await changing.query("BEGIN");
         await changing.query(sql, values);
@@ -687,12 +713,12 @@ test("whether a step may happen", async (t) => {
   await t.test("without a line in the trail there is no permission", async () => {
     const place = await s.scene(),
       q = await place.asked(place.question());
-    await f.root.query("REVOKE INSERT ON control.audit_events FROM af_policy");
+    await s.root.query("REVOKE INSERT ON control.audit_events FROM af_policy");
     try {
       const { status } = await s.post(text(q));
       assert.equal(status, 500);
     } finally {
-      await f.root.query("GRANT INSERT ON control.audit_events TO af_policy");
+      await s.root.query("GRANT INSERT ON control.audit_events TO af_policy");
     }
     assert.deepEqual(await record(q), { taken_by: null, used: false });
     assert.deepEqual(await run("SELECT 1 FROM policy.questions WHERE id=$1", [q.question_id]), []);
@@ -731,7 +757,10 @@ test("whether a step may happen", async (t) => {
     const content = { command: { argv: [mark] } };
     const early = place.question({ ask: "may_this_be", content });
     assert.equal(await s.told(await place.asked(early)), "allowed");
-    assert.equal(await s.told({ ...early, question_id: thing("qst"), content: { a: mark } } as Question), "denied");
+    assert.equal(
+      await s.told({ ...early, question_id: thing("qst"), content: { a: mark } } as Question),
+      "denied",
+    );
     assert.ok(!s.lines.some((line) => line.includes(mark)));
     for (const table of ["questions", "decisions", "asked", "things", "permissions"])
       assert.deepEqual(
@@ -787,7 +816,9 @@ test("one organization's slow rules cost nobody else", async (t) => {
   // A no for that reason is no decision: nothing is written down, and nobody has to agree to anything.
   const q = await slow.asked(slow.question());
   assert.equal(await s.told(q), "too_many_questions");
-  const { rows } = await s.f.root.query("SELECT 1 FROM policy.questions WHERE id=$1", [q.question_id]);
+  const { rows } = await s.root.query("SELECT 1 FROM policy.questions WHERE id=$1", [
+    q.question_id,
+  ]);
   assert.deepEqual(rows, []);
   mine.sort((a, b) => a - b);
   t.diagnostic(
@@ -833,7 +864,11 @@ test("the database refuses what the process must not do", async (t) => {
   const { tenant } = place.org;
   const no = { code: "42501" };
   await t.test("another trail, another actor and another action", async () => {
-    const line = { ...fact("policy.allowed"), actor_type: "service" as const, actor_id: s.broker.id };
+    const line = {
+      ...fact("policy.allowed"),
+      actor_type: "service" as const,
+      actor_id: s.broker.id,
+    };
     const write = (scope: string, to: string, change: Partial<typeof line> | object) =>
       scoped(policy, cfg, { tenant: scope }, (tx) => append(tx, to, { ...line, ...change }));
     await write(tenant, tenant, {});
@@ -880,7 +915,11 @@ test("the database refuses what the process must not do", async (t) => {
     const change = (sql: string) =>
       scoped(policy, cfg, { tenant }, (tx) => tx.query(sql, [internal("ask", q.asked_id!)]));
     for (const set of ["used_at=NULL", "used_at=now()", "taken_by=NULL", "taken_by='x'"])
-      await assert.rejects(change(`UPDATE policy.asked SET ${set} WHERE id=$1`), { code: "AF006" }, set);
+      await assert.rejects(
+        change(`UPDATE policy.asked SET ${set} WHERE id=$1`),
+        { code: "AF006" },
+        set,
+      );
   });
   await t.test("the role that locks rows cannot change one of them", async () => {
     await place.rules([
@@ -996,7 +1035,10 @@ test("the commands for the rules and the programs", async (t) => {
     [reviewed, /nothing goes back/],
     [{ ...later, rules: reviewed.rules.slice(1) }, /with another content/],
     [{ ...later, version: version + 2, bundle_id: "another" }, /nothing goes back/],
-    [{ ...later, version: version + 2, scope: "tenant", tenant_id: external("tnt") }, /no rules of the platform|./],
+    [
+      { ...later, version: version + 2, scope: "tenant", tenant_id: external("tnt") },
+      /no rules of the platform|./,
+    ],
   ] as const)
     await assert.rejects(activate(admin, value), why);
   assert.deepEqual(await active(), [version + 1]);
@@ -1004,11 +1046,11 @@ test("the commands for the rules and the programs", async (t) => {
   const add = { name: "broker", key, actions: ["run.create"] };
   const id = await addProgram(admin, add);
   await assert.rejects(addProgram(admin, { ...add, name: "other" }), /already/);
-  await assert.rejects(addProgram(admin, { ...add, key: randomBytes(32).toString("base64url") }), /already/);
+  await assert.rejects(
+    addProgram(admin, { ...add, key: randomBytes(32).toString("base64url") }),
+    /already/,
+  );
   await endProgram(admin, id);
   await assert.rejects(endProgram(admin, id), /ended already/);
-  assert.equal(
-    contentHash("agentforge/runtime/run-spec/v1", "{}").startsWith("sha256:"),
-    true,
-  );
+  assert.equal(contentHash("agentforge/runtime/run-spec/v1", "{}").startsWith("sha256:"), true);
 });
