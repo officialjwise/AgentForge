@@ -459,8 +459,7 @@ test("that file gives up if somebody uses one of the tables, and can be run agai
     assert.deepEqual(await all(), before, table);
     assert.equal(await current(admin), false);
   }
-  // Once its connection is cut off while it waits. The connection reports that as well as the statement.
-  admin.on("acquire", (client) => void client.on("error", () => {}));
+  // Once its connection is cut off while it waits.
   const reader = await root.connect();
   try {
     await reader.query("BEGIN");
