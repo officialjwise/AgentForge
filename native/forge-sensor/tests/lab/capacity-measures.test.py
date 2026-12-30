@@ -2,7 +2,6 @@
 """Tests of capacity-measures.py on synthetic steps (capacity_step_fixture.py): the values of a good
 step, and one planted fault for every rule. Portable. Run through capacity-measures.test.sh."""
 
-import copy
 import importlib.util
 import json
 import os
@@ -43,6 +42,7 @@ class Step:
 
     def __init__(self, configuration):
         self.configuration = configuration
+        self.compressed = False
         self.documents = {
             "summary.json": fixture.summary(configuration, DRAIN_END),
             "capacity-workload.json": fixture.load_record(LOAD_START, LOAD_END),
@@ -58,6 +58,21 @@ class Step:
             self.lines["latency.ndjson"] = fixture.latency(LOAD_START)
             self.texts["collector-certificate.sha256"] = "ab" * 32 + "  collector.crt\n"
 
+    def compress(self):
+        """What event-file.py leaves instead of a readable events.ndjson."""
+        del self.lines["events.ndjson"]
+        self.compressed = True
+        self.documents["event-file.json"] = {
+            "source": "pack", "complete": True, "fault": None, "elapsed_s": 1.0, "lines": fixture.EVENTS,
+            "bytes": 9000, "sha256": "cd" * 32, "gz_bytes": 90, "gz_sha256": "ef" * 32}
+        self.documents["event-scan.json"] = {
+            "as_recorded": True, "malformed_lines": 0, "lines_without_cgroup": 0, "events_from_control_cgroup": 0,
+            "events_outside_workload_cgroup": 0, "sequence": {"first": 1}}
+        self.lines["space.ndjson"] = [
+            {"monotonic_ns": str(second * SECOND), "free_bytes": 5000 - second, "min_free_bytes": 1000}
+            for second in range(99, 117)]
+        return self
+
     def figures(self):
         with tempfile.TemporaryDirectory() as run_dir:
             os.mkdir(os.path.join(run_dir, "delivery"))
@@ -68,7 +83,8 @@ class Step:
                 with open(os.path.join(run_dir, name), "w", encoding="utf-8") as file:
                     file.write(text)
             done = subprocess.run([sys.executable, "-I", TOOL, "figures", "--run-dir", run_dir,
-                                   "--configuration", self.configuration],
+                                   "--configuration", self.configuration,
+                                   *(["--compressed-events"] if self.compressed else [])],
                                   check=True, capture_output=True, text=True)
             return json.loads(done.stdout)
 
@@ -369,6 +385,69 @@ class LossesAndQueue(unittest.TestCase):
             change(step)
             with self.subTest(start):
                 self.assertTrue([f for f in step.figures()["measure_faults"] if f.startswith(start)])
+
+
+class CompressedEvents(unittest.TestCase):
+    def test_good(self):
+        for configuration in ("I1", "I2"):
+            figures = Step(configuration).compress().figures()
+            self.assertEqual(figures["measure_faults"], [])
+            self.assertEqual((figures["event_file"]["lines"], figures["event_file"]["sequence"]), (100, {"first": 1}))
+            self.assertEqual(figures["space"], {"samples": 18, "largest_gap_s": 1.0, "smallest_free_bytes": 4884,
+                                                "min_free_bytes": 1000})
+            self.assertEqual((figures["control"]["events_from_control_cgroup"],
+                              figures["control"]["events_outside_workload_cgroup"]), (0, 0))
+
+    def test_not_asked_for(self):
+        figures = Step("I1").figures()
+        self.assertFalse({"event_file", "space"} & set(figures))
+
+    def faults(self, change, configuration="I1"):
+        step = Step(configuration).compress()
+        change(step)
+        figures = step.figures()
+        return figures, figures["measure_faults"]
+
+    def test_event_file(self):
+        for document, path, value, text in (
+                ("event-file.json", ("complete",), False, "not complete"),
+                ("event-file.json", ("complete",), DELETE, "not complete"),
+                ("event-file.json", ("lines",), 99, "99 lines, expected 100"),
+                ("event-file.json", ("lines",), DELETE, "None lines"),
+                ("event-scan.json", ("malformed_lines",), 1, "not events"),
+                ("event-scan.json", ("malformed_lines",), DELETE, "not events"),
+                ("event-scan.json", ("lines_without_cgroup",), 1, "not events")):
+            _, faults = self.faults(lambda step, d=document, p=path, v=value: put(step.documents[d], p, v))
+            self.assertTrue(any(fault.startswith("event_file: ") and text in fault for fault in faults), (text, faults))
+        _, faults = self.faults(lambda step: put(step.documents["export-report.json"], ("records", "events"), 101), "I2")
+        self.assertIn("event_file: 100 lines, expected 101", faults)
+
+    def test_scan_counts(self):
+        figures, _ = self.faults(lambda step: put(step.documents["event-scan.json"],
+                                                  ("events_from_control_cgroup",), 3))
+        self.assertEqual(figures["control"]["events_from_control_cgroup"], 3)
+        for value in (False, None, DELETE):
+            figures, faults = self.faults(lambda step, v=value: put(step.documents["event-scan.json"],
+                                                                    ("as_recorded",), v))
+            self.assertIn("event_file: the pass over it did not find what was recorded", faults)
+            self.assertIsNone(figures["control"]["events_outside_workload_cgroup"], "unknown, never 0")
+
+    def test_space(self):
+        def samples(change):
+            def apply(step):
+                step.lines["space.ndjson"] = change(step.lines["space.ndjson"])
+            return self.faults(apply)[1]
+
+        throughout = "space: not watched throughout, or more than 10 s without a reading"
+        self.assertEqual(samples(lambda lines: []), ["space: not watched"])
+        self.assertEqual(samples(lambda lines: lines[2:]), [throughout], "it began after the first CPU reading")
+        self.assertEqual(samples(lambda lines: lines[:-3]), [throughout], "it ended before the drain did")
+        self.assertEqual(samples(lambda lines: lines[:3] + lines[14:]), [throughout], "11 s apart")
+        self.assertEqual(samples(lambda lines: lines[:3] + lines[12:]), [], "10 s apart")
+        self.assertEqual(samples(lambda lines: lines[:5] + [{**lines[5], "free_bytes": 999}] + lines[6:]),
+                         ["space: below the minimum"])
+        self.assertEqual(samples(lambda lines: lines[:5] + [{**lines[5], "free_bytes": None}] + lines[6:]),
+                         ["space: not watched"])
 
 
 class Reading(unittest.TestCase):

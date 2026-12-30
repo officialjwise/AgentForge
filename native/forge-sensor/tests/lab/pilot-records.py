@@ -10,7 +10,9 @@ sections 3 and 6). Reads and writes files only; no privilege; Python 3 standard 
   pilot-records.py manifest --series DIR [--also DIR ...]
       Writes DIR/MANIFEST.sha256 over every file of the series directory, of the run directories its
       step logs name, and of the further directories, with paths relative to DIR's parent. Prints one
-      JSON object: the manifest's own digest, the number of files, their bytes, the directories.
+      JSON object: the manifest's own digest, the number of files, their bytes, the directories. An event
+      file that was removed after its copy was checked (events-removed.json) is listed with the digest
+      the lab recorded; an original beside its compressed copy is not copied, and named in "not_listed".
 
   pilot-records.py check --root DIR --manifest FILE
       Compares the copies below DIR with the manifest: every file is there with its digest, and no
@@ -87,6 +89,29 @@ def files_below(root, directory):
     return found
 
 
+def event_files(root, name):
+    """(lines for removed files, their bytes, paths that stay in the lab) of one directory's event files."""
+    base = os.path.join(root, name)
+
+    def load(file):
+        try:
+            with open(os.path.join(base, file), encoding="utf-8") as source:
+                value = json.load(source)
+        except (OSError, ValueError):
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    def there(file):
+        return os.path.lexists(os.path.join(base, file))
+
+    removed, record = load("events-removed.json"), load("event-file.json")
+    if removed.get("removed") is True and not there("events.ndjson.gz"):
+        return [f"{removed['gz_sha256']}  {name}/events.ndjson.gz\n"], removed["gz_bytes"], []
+    if record.get("complete") is True and there("events.ndjson.gz") and there("events.ndjson"):
+        return [], 0, [f"{name}/events.ndjson"]
+    return [], 0, []
+
+
 def command_manifest(arguments):
     series = os.path.abspath(arguments.series)
     root = os.path.dirname(series)
@@ -104,10 +129,14 @@ def command_manifest(arguments):
             return 2
         if os.path.basename(directory) not in names:
             names.append(os.path.basename(directory))
-    lines, size = [], 0
+    lines, size, not_listed = [], 0, []
     for name in names:
+        gone, gone_bytes, kept = event_files(root, name)
+        lines += gone
+        size += gone_bytes
+        not_listed += kept
         for path in files_below(root, name):
-            if path == os.path.join(names[0], MANIFEST):
+            if path == os.path.join(names[0], MANIFEST) or path in kept:
                 continue
             lines.append(f"{digest(os.path.join(root, path))}  {path}\n")
             size += os.path.getsize(os.path.join(root, path))
@@ -116,7 +145,7 @@ def command_manifest(arguments):
         file.writelines(lines)
     os.replace(target + ".tmp", target)
     json.dump({"manifest_sha256": digest(target), "files": len(lines), "bytes": size,
-               "directories": names}, sys.stdout)
+               "directories": names, "not_listed": not_listed}, sys.stdout)
     print()
     return 0
 

@@ -7,7 +7,7 @@ set -euo pipefail
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/testing/scenario-ledger.sh
 . "$here/../../../../scripts/testing/scenario-ledger.sh"
-scenarios=(GoodStep ControlFaults LatencyFaults CpuAndWindowFaults LossesAndQueue Reading)
+scenarios=(GoodStep ControlFaults LatencyFaults CpuAndWindowFaults LossesAndQueue CompressedEvents Reading)
 ledger_init capacity-measures.test.sh "${scenarios[@]}"
 failed=0
 for scenario in "${scenarios[@]}"; do

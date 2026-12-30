@@ -622,8 +622,9 @@ jobs:
           bash "$ledger" "1 2 3 4 5 6" -- bash native/forge-sensor/tests/lab/capacity-pilot.test.sh
           bash "$ledger" "1 2 3 4 5 6 7" -- bash native/forge-sensor/tests/lab/capacity-driver.test.sh
           bash "$ledger" "1 2 3 4 5 6 7 8 9" -- bash native/forge-sensor/tests/lab/capacity-health.test.sh
-          bash "$ledger" "GoodStep ControlFaults LatencyFaults CpuAndWindowFaults LossesAndQueue Reading" -- bash native/forge-sensor/tests/lab/capacity-measures.test.sh
-          bash "$ledger" "1 2 3 4" -- bash native/forge-sensor/tests/lab/capacity-step.test.sh
+          bash "$ledger" "GoodStep ControlFaults LatencyFaults CpuAndWindowFaults LossesAndQueue CompressedEvents Reading" -- bash native/forge-sensor/tests/lab/capacity-measures.test.sh
+          bash "$ledger" "1 2 3 4 5 6" -- bash native/forge-sensor/tests/lab/capacity-step.test.sh
+          bash "$ledger" "Pack Export Scan Watch Remove Manifest" -- bash native/forge-sensor/tests/lab/event-file.test.sh
           bash "$ledger" "Readings Conditions Quiet Rehearsal AfterFaults Records" -- bash native/forge-sensor/tests/lab/pilot-start.test.sh
           bash "$ledger" "GoodPilot HostLimited Cells Acceptance Interrupted" -- bash native/forge-sensor/tests/lab/pilot-final.test.sh
           bash "$ledger" "A B C D E" -- bash native/forge-sensor/tests/lab/delivery-health.test.sh

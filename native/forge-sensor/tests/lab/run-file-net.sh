@@ -36,7 +36,13 @@
 #                      events in the output fails the run. The step's further measures are in
 #                      capacity-measures.py. Measurement only: it changes no default. The run
 #                      passes when the counters reconcile and everything detaches; loss is a
-#                      result, not a failure
+#                      result, not a failure. With --compress-events (JSON) the events are kept as
+#                      events.ndjson.gz (event-file.py): in I2 the export is compressed while it is
+#                      written, in I1 the file is compressed after the run and stays beside its copy.
+#                      The step then starts only with room for its largest size plus --min-free-bytes
+#                      (2 GiB), reads the free space once a second to its end, and stops when it falls
+#                      below that: exit 3, everything written so far kept. The drain is not cut off:
+#                      it adds at most the collector's 64 MiB spool to the receiver's log
 #
 # No file content, network payload, argument, environment variable or credential is collected:
 # five random markers (argv, environment, file name, file content, TCP payload) are planted by
@@ -49,7 +55,7 @@
 # uploaded anywhere.
 #
 # Exit codes: 0 the run met every check for its mode; 1 a check failed; 2 usage or environment
-# refusal.
+# refusal; 3 stopped for lack of space (--compress-events).
 set -euo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -62,6 +68,7 @@ usage: $0 --confirm-host <hostname>
           [--duration <5..600 seconds>] [--expect <expectations.json>] [--build-dir <dir>]
           capacity mode: (--rate <1..1000000> --seconds <1..60> | --burst-opens <1..100000>)
           [--ring-bytes 262144|1048576|4194304] [--format json|pretty]
+          [--compress-events] [--min-free-bytes <bytes>]
 USAGE
 }
 
@@ -76,10 +83,12 @@ burst_opens=0
 ring_bytes=262144
 format=json
 delivery=0
+compress_events=0
+min_free_bytes=2147483648
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --confirm-host | --mode | --duration | --expect | --build-dir | --rate | --seconds | \
-      --burst-opens | --ring-bytes | --format)
+      --burst-opens | --ring-bytes | --format | --min-free-bytes)
       [[ $# -ge 2 ]] || { usage; exit 2; }
       case "$1" in
         --confirm-host) confirm_host="$2" ;;
@@ -92,10 +101,12 @@ while [[ $# -gt 0 ]]; do
         --burst-opens) burst_opens="$2" ;;
         --ring-bytes) ring_bytes="$2" ;;
         --format) format="$2" ;;
+        --min-free-bytes) min_free_bytes="$2" ;;
       esac
       shift 2
       ;;
     --delivery) delivery=1; shift ;;
+    --compress-events) compress_events=1; shift ;;
     -h | --help) usage; exit 0 ;;
     *) usage; exit 2 ;;
   esac
@@ -144,6 +155,11 @@ elif [[ "$rate" -ne 0 || "$seconds" -ne 0 || "$burst_opens" -ne 0 || "$ring_byte
   "$format" != json ]]; then
   refuse "--rate, --seconds, --burst-opens, --ring-bytes and --format are for file-net-capacity"
 fi
+if [[ "$compress_events" -eq 1 ]]; then
+  [[ "$mode" == file-net-capacity && "$format" == json ]] ||
+    refuse "--compress-events is for file-net-capacity with --format json"
+fi
+[[ "$min_free_bytes" =~ ^[0-9]{1,15}$ ]] || refuse "--min-free-bytes is a number of bytes"
 [[ "$duration" =~ ^[0-9]+$ && "$duration" -ge 5 && "$duration" -le 600 ]] ||
   refuse "--duration must be 5 to 600 seconds"
 [[ -r "$expect" ]] || refuse "expectations file not readable: $expect"
@@ -169,6 +185,18 @@ bpftool_bin="$(command -v bpftool || true)"
 setpriv_bin="$(command -v setpriv)"
 runtime_dir="/run/user/$(id -u)"
 [[ -d "$runtime_dir" && -O "$runtime_dir" ]] || refuse "$runtime_dir is not the caller's runtime directory"
+
+if [[ "$compress_events" -eq 1 ]]; then
+  # An export program left behind by an earlier run would be measured with this one. It is named, not ended.
+  command -v pgrep >/dev/null || refuse "pgrep not found"
+  left_behind="$(pgrep -f -l forge-sensor-receiver-export | tr '\n' ';')" || true
+  [[ -z "$left_behind" ]] || refuse "an export program of an earlier run is still there (process $left_behind)"
+  # Before anything is written: room for the largest size of this run, and the reserve.
+  needed_bytes=$(($(python3 -I "$here/event-file.py" need --opens $((rate * seconds + burst_opens))) + min_free_bytes))
+  free_bytes="$(df -B1 --output=avail -- "$HOME" | tail -n 1 | tr -d ' ')"
+  [[ "$free_bytes" =~ ^[0-9]+$ && "$free_bytes" -ge "$needed_bytes" ]] ||
+    refuse "free space ${free_bytes:-unknown} bytes; this run needs $needed_bytes"
+fi
 
 random_hex() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
 
@@ -207,8 +235,16 @@ log() { printf '[harness] %s\n' "$*"; }
 
 workload_pid=""
 watcher_pid=""
+space_pid=""
+space_low="$run_dir/space.low"
 delivery_dir=""
 control_stop="$run_dir/control.stop"
+stop_space_watch() {
+  [[ -n "$space_pid" ]] || return 0
+  kill -TERM "$space_pid" 2>/dev/null || true
+  wait "$space_pid" 2>/dev/null || true
+  space_pid=""
+}
 cleanup() {
   # Release a workload still waiting at the gate, stop the watcher, remove the FIFO and the
   # synthetic directories. Outputs stay.
@@ -219,6 +255,7 @@ cleanup() {
   if [[ -n "$watcher_pid" ]]; then
     kill "$watcher_pid" 2>/dev/null || true
   fi
+  stop_space_watch
   rm -f -- "$gate"
   # The control of a capacity step ends when this file exists.
   [[ ! -s "$run_dir/control.pre" ]] || touch -- "$control_stop"
@@ -237,6 +274,12 @@ dirty="$(git -C "$repo" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
 log "mode=$mode delivery=$delivery commit=$commit uncommitted_paths=$dirty host=$(hostname) arch=$(uname -m) kernel=$(uname -r)"
 log "run directory: $run_dir"
 log "synthetic root: $root (control: $control_root)"
+
+if [[ "$compress_events" -eq 1 ]]; then
+  python3 -I "$here/event-file.py" watch --run-dir "$run_dir" --min-free "$min_free_bytes" \
+    </dev/null >/dev/null 2>"$run_dir/space.err" &
+  space_pid=$!
+fi
 
 # The lab redaction policy for this root: <root>/secret dropped, <root>/private prefix only, the
 # rest of <root> verbatim, every other path redacted.
@@ -417,6 +460,11 @@ watch_and_drive() {
     [[ "$waited" -lt 1500 ]] || { log "no ready file after 300 s; leaving the loader to its duration limit"; return 0; }
   done
   loader_pid="$(sed -n 's/^pid=//p' "$ready")"
+  if [[ -e "$space_low" ]]; then
+    log "the free space is below $min_free_bytes bytes; stopping before the load"
+    kill -INT "$loader_pid"
+    return 0
+  fi
   log "loader attached (pid $loader_pid); opening the gate"
   if [[ "$mode" == "file-net-capacity" ]]; then
     start_control
@@ -429,6 +477,11 @@ watch_and_drive() {
   [[ "$mode" == "file-net-capacity" ]] && wait_ticks=$(((seconds + 30) * 10))
   for _ in $(seq 1 "$wait_ticks"); do
     [[ -s "$workload_done" ]] && break
+    if [[ -e "$space_low" ]]; then
+      log "the free space fell below $min_free_bytes bytes; stopping the load"
+      systemctl --user kill --signal=TERM "$unit.scope" || log "the load could not be stopped"
+      break
+    fi
     sleep 0.1
   done
   [[ -s "$workload_done" ]] || log "the workload did not finish in time"
@@ -490,11 +543,44 @@ fi
 
 # 5b. Delivery: stop the receiver, export what its log holds, remove the keys and the stores.
 delivery_exit=0
-if [[ $delivery -eq 1 ]]; then
+if [[ $delivery -eq 1 && -e "$space_low" ]]; then
+  # No export without room: what the receiver stored stays in its log.
+  delivery_remove_keys || log "the development PKI could not be removed"
+elif [[ $delivery -eq 1 ]]; then
+  delivery_compress_events=$compress_events
   delivery_finish "$run_dir/events.ndjson" "$run_dir/lifecycle.ndjson"
   [[ -s "$delivery_dir/export-report.json" ]] &&
     cp -- "$delivery_dir/export-report.json" "$run_dir/export-report.json"
   log "delivery: receiver stopped cleanly=$delivery_receiver_clean, exported=$delivery_export_ok, keys removed=$delivery_keys_removed, stores removed=$delivery_stores_removed"
+fi
+
+# 5c. The compressed event file: in I1 packed now, beside the original; one pass over the content; the
+# watch over the free space ends here.
+if [[ "$compress_events" -eq 1 ]]; then
+  if [[ $delivery -eq 0 && ! -e "$space_low" ]]; then
+    python3 -I "$here/event-file.py" pack --run-dir "$run_dir" || log "the event file was not compressed"
+  fi
+  if [[ ! -e "$space_low" ]]; then
+    control_cgroup="$(sed -n 's/^cgroup_id=//p' "$run_dir/control.pre" 2>/dev/null || true)"
+    scan_args=(--run-dir "$run_dir" --workload-cgroup "$cgroup_id" --forbid "$argv_marker" --forbid "$env_marker")
+    [[ -z "$control_cgroup" ]] || scan_args+=(--control-cgroup "$control_cgroup")
+    python3 -I "$here/event-file.py" scan "${scan_args[@]}" || log "the event file could not be read"
+  fi
+  stop_space_watch
+  if [[ -e "$space_low" ]]; then
+    {
+      echo "mode=$mode"
+      echo "delivery=$delivery"
+      echo "result=STOPPED (disk)"
+      echo "commit=$commit"
+      echo "loader_exit=$loader_exit"
+      echo "detach_ok=$detach_ok"
+      echo "space.low: $(cat -- "$space_low")"
+    } | tee "$run_dir/run-summary.txt"
+    echo
+    echo "RESULT: STOPPED for lack of space ($mode$variant). Everything written so far is kept: $run_dir"
+    exit 3
+  fi
 fi
 
 # 6. Verify. The manifests are the workload's own record and are not scanned for markers; every
@@ -509,8 +595,19 @@ if [[ "$mode" == "file-net-capacity" ]]; then
   configuration=I1
   [[ $delivery -eq 1 ]] && configuration=I2
   measures="$run_dir/capacity-measures.json"
-  python3 -I "$here/capacity-measures.py" figures --run-dir "$run_dir" \
-    --configuration "$configuration" >"$measures" || log "the step's measures could not be computed"
+  measure_args=(--run-dir "$run_dir" --configuration "$configuration")
+  # The markers: in the loader's log, and in the event file itself or, compressed, in its one pass.
+  marker_files=("$loader_log")
+  marker_scan=not_used
+  step_version=1.6
+  if [[ "$compress_events" -eq 1 ]]; then
+    measure_args+=(--compressed-events)
+    marker_scan="$(jq -c '.lines_with_forbidden_text' "$run_dir/event-scan.json" 2>/dev/null)" || marker_scan=unknown
+    step_version=1.7
+  else
+    marker_files+=("$events_file")
+  fi
+  python3 -I "$here/capacity-measures.py" figures "${measure_args[@]}" >"$measures" || log "the step's measures could not be computed"
   # A control that never started has no cgroup: then no event outside the workload's is all there is to
   # show, and the record says that the control is incomplete. One in the workload's own cgroup fails.
   isolation='.control | .events_outside_workload_cgroup == 0 and
@@ -521,7 +618,8 @@ if [[ "$mode" == "file-net-capacity" ]]; then
   {
     jq -e '.stop_reason == "SIGINT" and ([.reconciliation[]] | all)' "$run_dir/summary.json" >/dev/null &&
       [[ -s "$workload_done" ]] &&
-      ! grep -qF -e "$argv_marker" -e "$env_marker" "$events_file" "$loader_log" &&
+      ! grep -qF -e "$argv_marker" -e "$env_marker" "${marker_files[@]}" &&
+      [[ "$marker_scan" == not_used || "$marker_scan" == 0 ]] &&
       jq -e "$isolation" "$measures" >/dev/null
   }
   check_exit=$?
@@ -564,7 +662,8 @@ if [[ "$mode" == "file-net-capacity" ]]; then
     --arg detach_ok "$detach_ok" --arg before "$before_progs $before_maps $before_links" \
     --arg after "$after_progs $after_maps $after_links" \
     --arg ring "$ring_bytes" --arg format "$format" --arg rate "$rate" --arg seconds "$seconds" \
-    --arg burst "$burst_opens" --arg ticks "$ticks" --arg commit "$commit" --arg kernel "$(uname -r)" '
+    --arg burst "$burst_opens" --arg ticks "$ticks" --arg commit "$commit" --arg kernel "$(uname -r)" \
+    --arg version "$step_version" '
     def cpu($text): [$text | split("\n")[] | select(length > 0) | split(" ") |
       {tid: .[0], comm: .[1], ticks: ((.[2] | tonumber) + (.[3] | tonumber))}];
     def mem($text): [$text | split("\n")[] | select(length > 0) | split(" ") |
@@ -573,7 +672,7 @@ if [[ "$mode" == "file-net-capacity" ]]; then
       {af_programs: .[0], af_maps: .[1], links_all: .[2]};
     ($summary[0]) as $s | mem($mem_start) as $m0 | mem($mem_end) as $m1 |
     (cpu($cpu_start) | map({(.tid): .ticks}) | add // {}) as $a |
-    {schema: "agentforge.sensor.lab_capacity_step", schema_version: "1.6", commit: $commit,
+    {schema: "agentforge.sensor.lab_capacity_step", schema_version: $version, commit: $commit,
      kernel: $kernel, configuration: $configuration, ring_bytes: ($ring | tonumber), format: $format,
      requested_rate_per_second: ($rate | tonumber), requested_seconds: ($seconds | tonumber),
      burst_opens: ($burst | tonumber),
@@ -605,7 +704,8 @@ if [[ "$mode" == "file-net-capacity" ]]; then
      detach: {ok: ($detach_ok == "1"), before: counts($before), after: counts($after)},
      health_figures: $health_figures}
     # Schema 1.6: window, control, loader_cpu, receiver_cpu, queue_policy, losses, measure_faults and,
-    # inside delivery, latency and the signs of a fresh receiver (capacity-measures.py).
+    # inside delivery, latency and the signs of a fresh receiver (capacity-measures.py). Schema 1.7,
+    # with --compress-events: event_file and space as well.
     + (($measures[0] // {}) | del(.delivery))
     + (if $delivery == null then {} else {delivery: ($delivery + ($measures[0].delivery // {}))} end)
     ' >"$run_dir/capacity-step.json"
@@ -722,7 +822,10 @@ result="PASS"
       [[ -s "$timing" ]] && echo "  $(basename -- "$timing" .json): $(jq -c '{opens, failed, elapsed_ns, ns_per_open_close}' "$timing")"
     done
   fi
-  if [[ -s "$run_dir/events.ndjson" ]]; then
+  if [[ "$compress_events" -eq 1 ]]; then
+    echo "events by contract and operation, from the compressed file:"
+    jq -r '.events_by_kind | to_entries[] | "\(.value) \(.key)"' "$run_dir/event-scan.json" || true
+  elif [[ -s "$run_dir/events.ndjson" ]]; then
     echo "events by contract and operation:"
     jq -r '[.schema, (.event_type // .operation)] | join(" ")' "$run_dir/events.ndjson" | sort | uniq -c
   fi

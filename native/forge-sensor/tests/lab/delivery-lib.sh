@@ -127,11 +127,26 @@ EOF
 
 # delivery_export EVENTS_OUT LIFECYCLE_OUT: exports what the receiver's log holds for the collector
 # (forge-sensor-receiver-export, read-only): data events to EVENTS_OUT, lifecycle records to
-# LIFECYCLE_OUT, the report to DIR/export-report.json. Run it after the receiver stopped.
+# LIFECYCLE_OUT, the report to DIR/export-report.json. Run it after the receiver stopped. With
+# delivery_compress_events=1, EVENTS_OUT is RUN/events.ndjson and only RUN/events.ndjson.gz is written,
+# through a named pipe (event-file.py export); it succeeds when event-file.json says that the file was
+# read back whole, whatever the exit status. A pipe that a killed event-file.py left behind is removed: a
+# later reader would wait at it for ever.
 delivery_export() {
-  "$delivery_export_bin" --state-dir "$delivery_dir/receiver" --collector "$delivery_collector" \
-    --events-out "$1" --lifecycle-out "$2" --report-out "$delivery_dir/export-report.json" \
-    >/dev/null
+  local command=("$delivery_export_bin" --state-dir "$delivery_dir/receiver" --collector "$delivery_collector"
+    --events-out "$1" --lifecycle-out "$2" --report-out "$delivery_dir/export-report.json")
+  if [[ "${delivery_compress_events:-0}" == 1 ]]; then
+    local status=0 place
+    python3 -I "$delivery_lib_dir/event-file.py" export --run-dir "$(dirname -- "$1")" \
+      --report "$delivery_dir/export-report.json" -- "${command[@]}" || status=$?
+    for place in "$1" "$1.tmp"; do
+      [[ ! -p "$place" ]] || rm -f -- "$place"
+    done
+    [[ $status -eq 0 && -s "$1.gz" ]] &&
+      jq -e '.complete == true and .command_exit == 0' "$(dirname -- "$1")/event-file.json" >/dev/null 2>&1
+  else
+    "${command[@]}" >/dev/null
+  fi
 }
 
 # delivery_facts SUMMARY: prints, as one JSON line, what the reconciliation needs from a collector's

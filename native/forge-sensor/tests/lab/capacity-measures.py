@@ -9,10 +9,12 @@ privilege, Python 3 standard library only.
       moment of the reading on both clocks. The run time of a process is the sum over its threads:
       /proc/<pid>/schedstat is the main thread alone.
 
-  capacity-measures.py figures --run-dir DIR --configuration I1|I2
+  capacity-measures.py figures --run-dir DIR --configuration I1|I2 [--compressed-events]
       From the files of one step, one JSON object for its record (step schema 1.6): window, control,
       loader_cpu, receiver_cpu, queue_policy, losses, measure_faults, and for I2 "delivery" with
-      the latencies and what shows that the receiver was fresh. A missing or malformed input never
+      the latencies and what shows that the receiver was fresh. With --compressed-events (step schema
+      1.7) also event_file and space, from the files of event-file.py; the events themselves are then
+      not read again. A missing or malformed input never
       becomes zero: the value is null (a count: "unknown") and measure_faults says what is missing.
       measure_faults does not repeat an incomplete latency or control: those have their own
       "complete" and "incomplete" members.
@@ -35,6 +37,7 @@ ROLES = {"I1": ("main", "producer", "consumer"),
 CPU_AGREEMENT_S = 0.05
 CONTROL_RATE = 10
 CONTROL_MIN_SHARE = 0.95
+SPACE_GAP_S = 10
 LATENCY_SCHEMA = "agentforge.sensor.lab_delivery_latency"
 
 
@@ -203,7 +206,61 @@ def cgroup_counts(path, workload_cgroup, control_cgroup):
     return control, outside
 
 
-def control_figures(run_dir, workload_pre, window, summary):
+def event_file_figures(run_dir, summary, export, configuration, faults):
+    """The compressed event file: complete, read back as recorded, and with every event it should hold."""
+    record = load(os.path.join(run_dir, "event-file.json"))
+    scan = load(os.path.join(run_dir, "event-scan.json"))
+    problems = []
+    if member(record, "complete") is not True:
+        problems.append(f"it is not complete: {member(record, 'fault') or 'no record'}")
+    if member(scan, "as_recorded") is not True:
+        problems.append("the pass over it did not find what was recorded")
+    if member(scan, "malformed_lines") != 0 or member(scan, "lines_without_cgroup") != 0:
+        problems.append("it has lines that are not events")
+    expected = (decimal(member(summary, "pipeline", "sink_accepted")) if configuration == "I1"
+                else count(member(export, "records", "events")))
+    if expected is None or expected != count(member(record, "lines")):
+        problems.append(f"{member(record, 'lines')} lines, expected {'unknown' if expected is None else expected}")
+    faults.extend("event_file: " + problem for problem in problems)
+    return {**{name: member(record, name) for name in
+               ("source", "complete", "command_exit", "elapsed_s", "lines", "bytes", "sha256", "gz_bytes",
+                "gz_sha256")},
+            "sequence": member(scan, "sequence")}
+
+
+def space_figures(run_dir, window, faults):
+    """The free space from the first CPU reading to the end of the drain and beyond, without a long gap."""
+    samples = []
+    try:
+        with open(os.path.join(run_dir, "space.ndjson"), encoding="utf-8") as file:
+            samples = [json.loads(line) for line in file]
+    except (OSError, ValueError):
+        pass
+    times = [at(sample) for sample in samples]
+    free = [count(member(sample, "free_bytes")) for sample in samples]
+    if not samples or None in times or None in free:
+        faults.append("space: not watched")
+        return None
+    gap = max((later - earlier for earlier, later in zip(times, times[1:])), default=0) / 1e9
+    result = {"samples": len(samples), "largest_gap_s": round(gap, 3), "smallest_free_bytes": min(free),
+              "min_free_bytes": count(member(samples[0], "min_free_bytes"))}
+    start, end = at(window["cpu_start"]), at(window["drain_end"])
+    if gap > SPACE_GAP_S or start is None or end is None or not times[0] <= start < end <= times[-1]:
+        faults.append(f"space: not watched throughout, or more than {SPACE_GAP_S} s without a reading")
+    if result["min_free_bytes"] is None or result["smallest_free_bytes"] < result["min_free_bytes"]:
+        faults.append("space: below the minimum")
+    return result
+
+
+def scanned_counts(run_dir):
+    scan = load(os.path.join(run_dir, "event-scan.json"))
+    if member(scan, "as_recorded") is not True:
+        return None, None
+    return (count(member(scan, "events_from_control_cgroup")),
+            count(member(scan, "events_outside_workload_cgroup")))
+
+
+def control_figures(run_dir, workload_pre, window, summary, compressed):
     record = load(os.path.join(run_dir, "control.json"))
     control_cgroup = key_values(os.path.join(run_dir, "control.pre")).get("cgroup_id")
     try:
@@ -211,8 +268,9 @@ def control_figures(run_dir, workload_pre, window, summary):
     except (OSError, ValueError):
         status = None
     known = control_cgroup is not None and control_cgroup != workload_pre.get("cgroup_id")
-    events, outside = cgroup_counts(os.path.join(run_dir, "events.ndjson"),
-                                    workload_pre.get("cgroup_id"), control_cgroup)
+    events, outside = (scanned_counts(run_dir) if compressed else
+                       cgroup_counts(os.path.join(run_dir, "events.ndjson"),
+                                     workload_pre.get("cgroup_id"), control_cgroup))
     planned, operations = count(member(record, "planned")), count(member(record, "operations"))
     start, end = valid_moment(member(record, "start")), valid_moment(member(record, "end"))
     problems = []
@@ -446,7 +504,8 @@ def command_figures(arguments):
     if fault is not None:
         faults.append("loader_cpu: " + fault)
     result = {"window": window,
-              "control": control_figures(run_dir, key_values(path("workload.pre")), window, summary),
+              "control": control_figures(run_dir, key_values(path("workload.pre")), window, summary,
+                                         arguments.compressed_events),
               "loader_cpu": loader, "receiver_cpu": None,
               "queue_policy": queue_figures(summary, health_last, faults),
               "losses": losses(summary, health_last, export, configuration)}
@@ -456,6 +515,9 @@ def command_figures(arguments):
             faults.append("receiver_cpu: " + fault)
         result["delivery"] = {**fresh_receiver(run_dir, export, faults),
                               "latency": latency_figures(run_dir, summary, export, window)}
+    if arguments.compressed_events:
+        result["event_file"] = event_file_figures(run_dir, summary, export, configuration, faults)
+        result["space"] = space_figures(run_dir, window, faults)
     unknown = [entry["stage"] for entry in result["losses"] if entry["count"] == "unknown"]
     if unknown:
         faults.append("losses: unknown " + ", ".join(unknown))
@@ -476,6 +538,7 @@ def main():
     figures = commands.add_parser("figures")
     figures.add_argument("--run-dir", required=True)
     figures.add_argument("--configuration", required=True, choices=sorted(ROLES))
+    figures.add_argument("--compressed-events", action="store_true")
     figures.set_defaults(run=command_figures)
     arguments = parser.parse_args()
     return arguments.run(arguments)
