@@ -33,7 +33,7 @@ Shared cases: [`answers.v1.json`](../fixtures/policy/answers.v1.json), [`approva
 | `refused` | yes | yes | No |
 | `permission` | never | yes | **Yes, this step, once** |
 
-**How a question is sent.** `POST /policy/v1/questions`, on this machine only, with `Content-Type: application/json`. The body is the canonical text of the question (RFC 8785), at most 512 KiB. Another spelling of it is refused, so that two readers never read two questions.
+**How a question is sent.** `POST /policy/v1/questions`, on this machine only, with `Content-Type: application/json`. The body is the canonical text of the question (RFC 8785), at most 512 KiB. A longer body gets `413`, and one with another content type gets `415`. Another spelling of it is refused, so that two readers never read two questions.
 
 The program signs each question with its own key (Ed25519). It sends `Authorization: Bearer` with a JWT that has:
 
