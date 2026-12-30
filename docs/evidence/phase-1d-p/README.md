@@ -60,3 +60,7 @@ What this shows: the generators build and behave on the lab guest without a sens
 ## 4. Capacity pilot: pre-registration, 2026-12-22
 
 [pilot-preregistration.md](pilot-preregistration.md) fixes the pilot's three points (1,000, 2,500 and 6,000 events/s), its design (I1 and I2, 30 interleaved 60 s repetitions on the Release build), its prerequisites, its guarded procedure and how its results set the repetition and escalation rules, before any pilot or main measurement exists (methodology section 7.1). It also separates the 1D-P.0 approvals from the 1D-P.2 engineering. **Not run;** no VM start or privileged execution is authorized (DEC-1D-157 (4)).
+
+## 5. Baseline, part 1: pre-registration, 2026-12-30
+
+[baseline-preregistration.md](baseline-preregistration.md) fixes, before any of its runs, what the baseline on the ARM64 lab guest measures (I1, I1 without an event file and I2 at six rates, a narrowing, five runs at the highest loss-free rate, bursts), when a run counts, what each point may say, and the predictions of the test for the pilot's marked groups. **Not run.**
