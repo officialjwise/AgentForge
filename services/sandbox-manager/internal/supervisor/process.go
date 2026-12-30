@@ -79,8 +79,8 @@ func End(c Child, within time.Duration) bool {
 		if time.Now().After(deadline) {
 			return false
 		}
-		// Between the look and the signal lies a moment in which the group could end and its number be
-		// given out again. Nothing can close it from outside of the parent.
+		// Between the look and the signal lies a moment in which the group or the process could end and its
+		// number be given out again. Nothing can close it from outside of the parent.
 		signalGroup(c.PID, syscall.SIGKILL)
 	}
 }

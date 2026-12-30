@@ -1442,7 +1442,8 @@ func TestReportsReadInPart(t *testing.T) {
 // For as long as a worker does not give its reports, the run stays as it is and nothing is removed. The note
 // about its process does not say any more that it may be there.
 func TestReportsRefused(t *testing.T) {
-	b := newBench(t, nil)
+	var out lines
+	b := newBench(t, func(c *Config) { c.Log = slog.New(slog.NewJSONHandler(&out, nil)) })
 	a := scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone))
 	p := partly{a, &sync.Mutex{}, &[]reading{{reports: 2, open: true}}}
 	id, cable := b.attach("one", p)
@@ -1475,9 +1476,60 @@ func TestReportsRefused(t *testing.T) {
 		t.Errorf("the run is %s", r.State)
 	}
 	b.spaceIs(w, statemachine.WorkspaceInUse)
+	// The log says once why nothing goes on.
+	var warnings []string
+	for _, line := range out.all() {
+		if strings.Contains(line, "does not give all its reports") {
+			warnings = append(warnings, line)
+		}
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], `"run_id":"`+run+`","phase":"finished","stored_reports":2,"reports_of_worker":4`) {
+		t.Errorf("%d warnings: %s", len(warnings), warnings)
+	}
 	p.mu.Lock()
 	*p.plans = nil
 	p.mu.Unlock()
+	b.closes(run, domain.Succeeded)
+	once(t, a)
+}
+
+// newer is a worker that answers with a phase that this broker does not know, until it is told to stop that.
+type newer struct {
+	*fake.Adapter
+	asked *atomic.Int32
+	plain *atomic.Bool
+}
+
+func (n newer) Attempt(ctx context.Context, run, attempt string) (domain.AttemptStatus, error) {
+	s, err := n.Adapter.Attempt(ctx, run, attempt)
+	if !n.plain.Load() {
+		s.Phase = ""
+		n.asked.Add(1)
+	}
+	return s, err
+}
+
+// An answer that nobody understands is no reason to remove anything.
+func TestUnknownPhase(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	run := b.run(w, fake.Waits)
+	last := b.reaches(run, statemachine.RunRunning).Last
+	c.cut()
+	b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+	a.Finish(last.ID)
+	_, c = b.attach("one", scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone)))
+	b.leaves(run, "may_still_run")
+	c.cut()
+	b.until("the other worker is gone", func() bool { return b.b.connected(last.Backend) == nil })
+	n := newer{a, &atomic.Int32{}, &atomic.Bool{}}
+	b.attach("one", n)
+	b.until("it was asked three times", func() bool { return n.asked.Load() >= 3 })
+	if r := b.look(run); r.State != statemachine.RunUnknownOutcome {
+		t.Errorf("the run is %s", r.State)
+	}
+	b.leaves(run, "may_still_run")
+	b.spaceIs(w, statemachine.WorkspaceInUse)
+	n.plain.Store(true)
 	b.closes(run, domain.Succeeded)
 	once(t, a)
 }

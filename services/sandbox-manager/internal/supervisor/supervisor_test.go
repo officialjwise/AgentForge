@@ -101,13 +101,22 @@ func helper(args []string) {
 			}
 		}
 	case "files":
-		// The numbers of all open files that it was given.
-		for i := range 64 {
-			if _, err := unix.FcntlInt(uintptr(i), unix.F_GETFD, 0); err == nil {
-				var s unix.Stat_t
-				unix.Fstat(i, &s)
-				fmt.Printf("%d:%o\n", i, s.Mode&unix.S_IFMT)
+		// The numbers of all open files that it was given. Those that it has opened itself, such as the
+		// queue for its network or the CPU limit of its control group, close when a program starts. One
+		// that was handed on cannot have that mark, or it would not have survived the start of this one.
+		for i := range 1024 {
+			flags, err := unix.FcntlInt(uintptr(i), unix.F_GETFD, 0)
+			if err != nil {
+				continue
 			}
+			var s unix.Stat_t
+			unix.Fstat(i, &s)
+			if flags&unix.FD_CLOEXEC == 0 {
+				fmt.Printf("%d:%o\n", i, s.Mode&unix.S_IFMT)
+				continue
+			}
+			target, _ := os.Readlink(fmt.Sprintf("/proc/self/fd/%d", i)) // Only Linux says it.
+			fmt.Fprintf(os.Stderr, "%d:%o %s\n", i, s.Mode&unix.S_IFMT, target)
 		}
 	case "leave":
 		// The program itself goes into the group of its supervisor.
@@ -297,17 +306,10 @@ func TestProgramGetsNothingElse(t *testing.T) {
 	s = start(t, t.TempDir(), this(t, "files"))
 	s.end()
 	want := fmt.Sprintf("0:%o\n1:%o\n2:%o\n", unix.S_IFCHR, unix.S_IFIFO, unix.S_IFIFO)
-	// The test program itself opens a queue for its network, which has no type or is no file.
-	var got string
-	for line := range strings.Lines(s.output(stdoutFile)) {
-		if n, _, _ := strings.Cut(line, ":"); n == "0" || n == "1" || n == "2" || strings.HasSuffix(line, fmt.Sprintf(":%o\n", unix.S_IFREG)) ||
-			strings.HasSuffix(line, fmt.Sprintf(":%o\n", unix.S_IFSOCK)) || strings.HasSuffix(line, fmt.Sprintf(":%o\n", unix.S_IFIFO)) {
-			got += line
-		}
+	if got := s.output(stdoutFile); got != want {
+		t.Errorf("open files: %q", got)
 	}
-	if got != want {
-		t.Errorf("open files: %q", s.output(stdoutFile))
-	}
+	t.Logf("opened by the test program itself: %q", s.output(stderrFile))
 }
 
 // Neither the program nor what it starts can gain rights through a setuid program. macOS has no such switch.

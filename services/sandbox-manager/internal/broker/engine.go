@@ -51,6 +51,8 @@ type driver struct {
 	// missing is since when an accepted run finds its backend missing. It is not stored: after a restart
 	// of the broker every worker has to come back first, so the time begins anew.
 	missing time.Time
+	// unheard is when the log last said that a worker does not give all its reports.
+	unheard time.Time
 }
 
 func (d *driver) doubt(c *connection) {
@@ -640,7 +642,12 @@ const (
 	heardAlive
 	// heardPart means that the process has ended and that the worker has reports that are not stored yet.
 	heardPart
+	// heardNothing means that the answer makes no sense to this broker, for example because the worker is newer.
+	heardNothing
 )
+
+// unheardEvery is how often the log says that reports are missing. The worker is asked more often.
+const unheardEvery = 10 * time.Minute
 
 // hear asks a worker that is back whether the process of a run with an unknown outcome has ended, and
 // stores what it has to say. Whether that still is the outcome of the run is decided there. Only after
@@ -656,8 +663,11 @@ func (d *driver) hear(conn *connection, r store.Run) (now store.Run, what heard,
 	case domain.PhasePrepared, domain.PhaseRunning:
 		return r, heardAlive, nil
 	case domain.PhaseFinished, domain.PhaseIndeterminate:
+	case domain.PhaseNotStarted, domain.PhaseUnknown:
+		return r, heardAll, nil // No program ran, or these records do not know the attempt.
 	default:
-		return r, heardAll, nil
+		d.warn("a worker gave an answer about a run that the broker does not know", r, status)
+		return r, heardNothing, nil
 	}
 	if status.LastSource <= r.Last.Source {
 		return r, heardAll, nil
@@ -673,9 +683,19 @@ func (d *driver) hear(conn *connection, r store.Run) (now store.Run, what heard,
 		if now.Last.Source > r.Last.Source {
 			d.looks = 0 // It goes on, so the next try comes soon.
 		}
+		d.warn("a worker does not give all its reports about a run, so nothing of it is removed", now, status)
 		return now, heardPart, nil
 	}
 	return now, heardAll, nil
+}
+
+// warn says why a run stays unknown although its worker is there: at once, and then seldom.
+func (d *driver) warn(what string, r store.Run, status domain.AttemptStatus) {
+	if time.Since(d.unheard) < unheardEvery {
+		return
+	}
+	d.unheard = time.Now()
+	d.b.Log.Warn(what, "run_id", d.run, "phase", status.Phase, "stored_reports", r.Last.Source, "reports_of_worker", status.LastSource)
 }
 
 // cleanUp lets the backend remove what the attempts left, and closes the run (R16). A run whose outcome
@@ -708,8 +728,11 @@ func (d *driver) cleanUp(r store.Run) error {
 				// No cleanup now. It would remove what was not read yet. A process that is still there could end
 				// before the cleanup, so that goes for its result as well.
 				report := domain.NewCleanupReport("run", r.ID)
-				if what == heardAlive {
+				switch what {
+				case heardAlive:
 					report = processLeft(r, stillRuns)
+				case heardNothing:
+					report = processLeft(r, mayStillRun)
 				}
 				if err := d.note(report); err != nil {
 					return err
