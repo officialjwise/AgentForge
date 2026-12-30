@@ -68,7 +68,15 @@ test("a server needs its own settings, and says at once which ones are missing",
     ...staff,
     "STAFF_MAIL_SECRET",
   ]);
-  for (const service of ["api", "admin", "relay", "migrate"] as const) verify(live, service);
+  // Only its own password, and nobody else needs to know that one.
+  assert.deepEqual(problems(bare, "policy"), ["PG_POLICY_PASSWORD"]);
+  const { PG_POLICY_PASSWORD: _, ...without } = live;
+  for (const service of ["api", "admin", "relay", "migrate"] as const) {
+    verify(live, service);
+    verify(without, service);
+  }
+  verify(live, "policy");
+  assert.throws(() => verify(without, "policy"), /PG_POLICY_PASSWORD/);
 });
 test("what is wrong is named, whatever it is, and its value never is", () => {
   const wrong: [Name, string, ("api" | "admin" | "relay" | "migrate")?][] = [

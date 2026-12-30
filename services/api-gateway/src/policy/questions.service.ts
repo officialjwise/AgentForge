@@ -51,6 +51,8 @@ interface Decided {
   readonly id: string;
   readonly call: Call;
   readonly decision: Decision;
+  // Whether its records can be written as evidence at this moment.
+  readonly evidence: boolean;
 }
 // Ends the judging, not the transaction: a refusal is written down like every other answer.
 class No extends Error {
@@ -244,8 +246,9 @@ export class Questions {
     await this.rightful(tx, q, project, asked, taker);
     const { platform, tenant: theirs } = await this.rules.active(tx, bill);
     const decision = bill.time(() => evaluate(call, platform, theirs));
-    const decided: Decided = { id: external("pdc"), call, decision },
+    const evidence = await this.evidence.writable(),
       { question_id } = q;
+    const decided: Decided = { id: external("pdc"), call, decision, evidence };
     const said = { schema_version: "1.0", question_id } as const,
       why = { decision_id: decided.id, reasons: decision.reasons };
     if (decision.effect === "deny")
@@ -256,8 +259,7 @@ export class Questions {
       about.person_only ||
       (decision.effect === "allow" && decision.obligations.require_mfa_fresh === true);
     if (wanted && !asked?.mfa_fresh) throw new No("mfa_not_fresh", decided);
-    if (decision.high_risk && !(await this.evidence.writable()))
-      throw new No("evidence_unavailable", decided);
+    if (decision.high_risk && !evidence) throw new No("evidence_unavailable", decided);
     if (decision.effect === "require_approval") {
       // Nobody can be asked to agree yet. That comes with the requests.
       if (q.ask === "now" || q.attempt_id !== undefined || !about.run.endsWith("for_permission"))
@@ -461,6 +463,7 @@ export class Questions {
         question_id: q.question_id,
         ...(asked ? { principal_id: external("usr", asked.user_id) } : {}),
         ...(permission ? { permission_id: permission.id } : {}),
+        ...(decided && !decided.evidence ? { evidence: "unavailable" } : {}),
       },
       correlation_id: ctx.request_id,
     });

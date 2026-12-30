@@ -78,11 +78,34 @@ async function complete(f: Setup, tenant: string) {
  (request_id,tenant_id,case_id,vault_id,result,held_version,held_digest)
  SELECT request_id,tenant_id,case_id,vault_id,'confirmed',revision::text,digest
  FROM control.vault_case_requests WHERE tenant_id=$1 AND vault_id='vault-drill' RETURNING 1`,
+    // A program that asked for one step, with everything that a permission leads back to.
+    `INSERT INTO policy.programs (id,name,public_key,actions)
+ SELECT 'svc_00000000000000000000000000','drill',repeat('a',43),'{run.create}'
+ WHERE $1::uuid IS NOT NULL RETURNING 1`,
+    `INSERT INTO policy.asked
+ (id,tenant_id,user_id,session_id,session_ref,mfa_fresh,asked_hash,taken_by,used_at)
+ SELECT gen_random_uuid(),tenant_id,created_by,gen_random_uuid(),repeat('a',43),true,
+ 'sha256:'||repeat('0',64),'drill',now() FROM control.projects WHERE tenant_id=$1 LIMIT 1 RETURNING 1`,
+    `INSERT INTO policy.things (id,tenant_id,project_id)
+ SELECT 'wsp_00000000000000000000000000',tenant_id,id FROM control.projects
+ WHERE tenant_id=$1 LIMIT 1 RETURNING 1`,
+    `INSERT INTO policy.questions
+ (id,tenant_id,program_id,question_hash,ask,action,outcome,answer,answered_at)
+ VALUES ('qst_00000000000000000000000000',$1,'svc_00000000000000000000000000',
+ 'sha256:'||repeat('0',64),'now','run.create','permission','{}',now()) RETURNING 1`,
+    `INSERT INTO policy.decisions (id,tenant_id,question_id,call_hash,effect,decision,decided_at)
+ VALUES (gen_random_uuid(),$1,'qst_00000000000000000000000000','sha256:'||repeat('0',64),'allow','{}',
+ now()) RETURNING 1`,
+    `INSERT INTO policy.permissions
+ (id,tenant_id,question_id,decision_id,asked_id,call_hash,given_at,expires_at)
+ SELECT gen_random_uuid(),d.tenant_id,d.question_id,d.id,a.id,d.call_hash,now(),
+ now()+interval '60 seconds' FROM policy.decisions d JOIN policy.asked a USING (tenant_id)
+ WHERE d.tenant_id=$1 RETURNING 1`,
   ])
     await f.beyond(statement, [tenant]);
   const tables = await f.beyond(
     `SELECT schemaname||'.'||tablename AS name FROM pg_tables
- WHERE schemaname IN ('control','platform')`,
+ WHERE schemaname IN ('control','platform','policy')`,
   );
   let rows = 0;
   for (const { name } of tables) {

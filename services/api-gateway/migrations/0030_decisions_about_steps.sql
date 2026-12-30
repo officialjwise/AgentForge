@@ -219,9 +219,11 @@ GRANT SELECT (tenant_id,seq,entry_hash),INSERT ON control.audit_events TO af_pol
 
 -- Holds what a permission relies on until the transaction ends, in the order of exchange-v1.md, section 7.
 -- PostgreSQL locks a row only for somebody who can change it, and the role for programs can change none of
--- these. So this function does it and does nothing else. Its owner cannot change them through it either.
+-- these. So this function does it and does nothing else, with the rights of a role of its own: nobody signs in
+-- as that role, it sees only the columns named below and only of one organization and one person, and no change
+-- of it to any row is accepted. The rights of all other roles on these tables stay as they were.
 CREATE FUNCTION policy.hold(project uuid,environment uuid,persons uuid[],session uuid) RETURNS void
- LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  PERFORM 1 FROM control.tenants t WHERE t.id=control.scope() FOR SHARE;
  PERFORM 1 FROM control.organizations o WHERE o.tenant_id=control.scope() ORDER BY o.id FOR SHARE;
@@ -238,22 +240,35 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION policy.hold(uuid,uuid,uuid[],uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION policy.hold(uuid,uuid,uuid[],uuid) TO af_policy;
+GRANT USAGE ON SCHEMA control,policy TO af_policy_hold;
+GRANT EXECUTE ON FUNCTION control.scope(),control.actor() TO af_policy_hold;
+-- The right to change one column is what a lock needs. The policies below refuse the change itself.
+GRANT SELECT (id),UPDATE (id) ON control.tenants,control.users TO af_policy_hold;
+GRANT SELECT (id,user_id),UPDATE (id) ON control.auth_sessions TO af_policy_hold;
+GRANT SELECT (id,tenant_id),UPDATE (id)
+ ON control.organizations,control.projects,control.project_environments TO af_policy_hold;
+GRANT SELECT (id,tenant_id,principal_id,scope_type,scope_id,revoked_at),UPDATE (id)
+ ON control.role_grants TO af_policy_hold;
+GRANT SELECT (tenant_id),UPDATE (tenant_id) ON policy.active_rules TO af_policy_hold;
 DO $$
-DECLARE tbl text;
+DECLARE of_table record;
 BEGIN
- FOREACH tbl IN ARRAY ARRAY['organizations','projects','project_environments','role_grants'] LOOP
-  EXECUTE format('CREATE POLICY held ON control.%I FOR SELECT TO af_owner
-   USING (tenant_id=control.scope())',tbl);
-  EXECUTE format('CREATE POLICY holding ON control.%I FOR UPDATE TO af_owner
-   USING (tenant_id=control.scope()) WITH CHECK (false)',tbl);
+ FOR of_table IN SELECT * FROM (VALUES
+  ('control.tenants','id=control.scope()'),
+  ('control.organizations','tenant_id=control.scope()'),
+  ('control.projects','tenant_id=control.scope()'),
+  ('control.project_environments','tenant_id=control.scope()'),
+  ('control.role_grants','tenant_id=control.scope()'),
+  ('control.users','id=control.actor()'),
+  ('control.auth_sessions','user_id=control.actor()'),
+  ('policy.active_rules','tenant_id IS NULL OR tenant_id=control.scope()')) AS t(name,seen) LOOP
+  EXECUTE format('CREATE POLICY held ON %s FOR SELECT TO af_policy_hold USING (%s)',
+   of_table.name,of_table.seen);
+  EXECUTE format('CREATE POLICY holding ON %s FOR UPDATE TO af_policy_hold USING (%s) WITH CHECK (false)',
+   of_table.name,of_table.seen);
  END LOOP;
 END $$;
-CREATE POLICY held ON control.tenants FOR SELECT TO af_owner USING (id=control.scope());
-CREATE POLICY holding ON control.tenants FOR UPDATE TO af_owner
- USING (id=control.scope()) WITH CHECK (false);
-CREATE POLICY held ON control.users FOR SELECT TO af_owner USING (id=control.actor());
-CREATE POLICY holding ON control.users FOR UPDATE TO af_owner
- USING (id=control.actor()) WITH CHECK (false);
-CREATE POLICY held ON control.auth_sessions FOR SELECT TO af_owner USING (user_id=control.actor());
-CREATE POLICY holding ON control.auth_sessions FOR UPDATE TO af_owner
- USING (user_id=control.actor()) WITH CHECK (false);
+-- A function can be given only to a role that may create one there. It may do so until the next line but one.
+GRANT CREATE ON SCHEMA policy TO af_policy_hold;
+ALTER FUNCTION policy.hold(uuid,uuid,uuid[],uuid) OWNER TO af_policy_hold;
+REVOKE CREATE ON SCHEMA policy FROM af_policy_hold;

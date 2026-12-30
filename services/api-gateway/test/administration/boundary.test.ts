@@ -1,10 +1,11 @@
 // What the administration cannot see and cannot do, whatever its code asks for: the database refuses it.
 // Each table of the customers stands below. A new one fails this test until somebody has decided here
-// what the administration may see of it, and everything that it may not is tried.
+// what the administration may see of it, and everything that it may not is tried. The process that decides
+// about steps is held to a list of its own.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import type { Pool } from "pg";
-import { administration } from "../../src/config/config";
+import { administration, judging } from "../../src/config/config";
 import { pool } from "../../src/db/transaction";
 import { uncounted } from "../integration/plans";
 import { cfg, superuser, worker } from "../integration/setup";
@@ -142,6 +143,62 @@ const relayed: Readonly<Record<string, Rights>> = {
     sees: "tenant_id case_id revision status purpose source_ids ingested_from ingested_until evidence_ranges decision_id policy_version",
   },
 };
+// What the process that decides about steps may see of the older tables: whether somebody and something counts,
+// and which role a person has. No name, no address, no token and no hash of one, and it changes nothing. It
+// adds its decisions to the trail of an organization.
+const judged: Readonly<Record<string, Rights>> = {
+  auth_sessions: { sees: "id user_id auth_time not_before revoked_at" },
+  audit_events: { sees: "tenant_id seq entry_hash", adds: true },
+  migrations: { sees: "name digest applied_at" },
+  organizations: { sees: "id tenant_id status" },
+  personal_workspaces: { sees: "tenant_id ended_at" },
+  project_environments: { sees: "id tenant_id project_id class" },
+  projects: { sees: "id tenant_id status" },
+  role_grants: {
+    sees: "tenant_id principal_id role scope_type scope_id valid_from valid_until revoked_at",
+  },
+  tenants: { sees: "id status" },
+  users: { sees: "id status sessions_from" },
+};
+// Its own tables. What it has written down once stays as it is.
+const deciding: Readonly<Record<string, Rights>> = {
+  active_rules: { sees: "tenant_id rule_id activated_at" },
+  asked: {
+    sees: `id tenant_id user_id environment_id session_id session_ref mfa_fresh asked_hash asked_at expires_at
+ taken_by used_at`,
+    changes: "taken_by used_at",
+  },
+  decisions: {
+    sees: "id tenant_id question_id call_hash effect decision decided_at",
+    adds: true,
+  },
+  permissions: {
+    sees: "id tenant_id question_id decision_id asked_id call_hash effect given_at expires_at",
+    adds: true,
+  },
+  programs: { sees: "id public_key actions for_itself ended_at" },
+  questions: {
+    sees: "id tenant_id program_id question_hash ask action outcome code answer answered_at",
+    adds: true,
+  },
+  rule_versions: { sees: "id tenant_id bundle_id version hash bundle added_at" },
+  things: { sees: "id tenant_id project_id part_of seen_at", adds: true },
+};
+// The role that owns the one function with which it locks rows. PostgreSQL wants the right to change a column
+// for that, and the row policies refuse the change.
+const holding: Readonly<Record<string, Rights>> = {
+  "control.auth_sessions": { sees: "id user_id", changes: "id" },
+  "control.organizations": { sees: "id tenant_id", changes: "id" },
+  "control.project_environments": { sees: "id tenant_id", changes: "id" },
+  "control.projects": { sees: "id tenant_id", changes: "id" },
+  "control.role_grants": {
+    sees: "id tenant_id principal_id scope_type scope_id revoked_at",
+    changes: "id",
+  },
+  "control.tenants": { sees: "id", changes: "id" },
+  "control.users": { sees: "id", changes: "id" },
+  "policy.active_rules": { sees: "tenant_id", changes: "tenant_id" },
+};
 // Tables of the platform to which the administration adds, and in which it never changes anything.
 const final = [
   "audit_anchors",
@@ -172,8 +229,9 @@ interface Column {
 async function open(t: TestContext) {
   const root = uncounted(pool({ db: { ...cfg.db, ...superuser } })),
     admin = uncounted(pool(administration(process.env))),
-    app = uncounted(pool(cfg));
-  t.after(() => Promise.all([root, admin, app].map((p) => p.end())));
+    app = uncounted(pool(cfg)),
+    policy = uncounted(pool(judging(process.env)));
+  t.after(() => Promise.all([root, admin, app, policy].map((p) => p.end())));
   const columns = async (schema: string) => {
     const { rows } = await root.query<Column>(
       `SELECT c.relname AS table,a.attname AS column FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
@@ -185,7 +243,7 @@ async function open(t: TestContext) {
     for (const r of rows) tables.set(r.table, [...(tables.get(r.table) ?? []), r]);
     return tables;
   };
-  return { root, admin, app, columns };
+  return { root, admin, app, policy, columns };
 }
 // Whether the role is refused, and nothing else was wrong with the statement.
 const refused = async (db: Pool, text: string) => {
@@ -212,6 +270,16 @@ async function rightsOf(db: Pool, name: string, columns: readonly Column[]) {
   };
 }
 const none = { sees: [], changes: [], adds: false, deletes: false };
+// Holds a role against its list, column by column.
+async function hold(db: Pool, name: string, columns: readonly Column[], rights: Rights = nothing) {
+  const { sees, changes, adds = false } = rights,
+    found = await rightsOf(db, name, columns);
+  assert.deepEqual(
+    { ...found, sees: found.sees.sort(), changes: found.changes.sort() },
+    { sees: words(sees).sort(), changes: words(changes).sort(), adds, deletes: false },
+    name,
+  );
+}
 test("the administration sees of the customers' tables what stands here, and nothing else", async (t) => {
   const { admin, columns } = await open(t);
   const tables = await columns("control");
@@ -255,10 +323,62 @@ test("the relay process sees of what customers write the scopes of their cases, 
   const { rows } = await root.query<{ found: string }>(
     `SELECT r.rolname||' '||c.relname||' '||p AS found FROM pg_roles r,pg_class c,
   unnest('{TRUNCATE,REFERENCES,TRIGGER}'::text[]) p
- WHERE r.rolname=ANY('{af_app,af_admin,af_relay}') AND c.relkind='r'
-  AND c.relnamespace=ANY('{control,platform}'::regnamespace[]) AND has_table_privilege(r.oid,c.oid,p)`,
+ WHERE r.rolname=ANY('{af_app,af_admin,af_relay,af_policy,af_policy_hold}') AND c.relkind='r'
+  AND c.relnamespace=ANY('{control,platform,policy}'::regnamespace[]) AND has_table_privilege(r.oid,c.oid,p)`,
   );
   assert.deepEqual(rows, []);
+});
+test("the process that decides about steps sees what stands here, and nothing else", async (t) => {
+  const { policy, columns } = await open(t);
+  const [older, platform, own] = [
+    await columns("control"),
+    await columns("platform"),
+    await columns("policy"),
+  ];
+  for (const [table, all] of older) await hold(policy, "control." + table, all, judged[table]);
+  for (const [table, all] of platform) await hold(policy, "platform." + table, all);
+  assert.deepEqual([...own.keys()].sort(), Object.keys(deciding).sort(), "Decide about it here");
+  for (const [table, all] of own) await hold(policy, "policy." + table, all, deciding[table]);
+});
+test("no other process sees what the one for steps has written", async (t) => {
+  const { admin, app, columns } = await open(t);
+  const relay = uncounted(pool(worker));
+  t.after(() => relay.end());
+  for (const [table, all] of await columns("policy")) {
+    await hold(admin, "policy." + table, all);
+    await hold(relay, "policy." + table, all);
+    // The customer API writes down that somebody asked, and cannot even read that again.
+    await hold(app, "policy." + table, all, table === "asked" ? { adds: true } : nothing);
+  }
+  const { rows } = await app
+    .query("INSERT INTO policy.asked (asked_at,expires_at,taken_by,used_at) VALUES (NULL,NULL,NULL,NULL)")
+    .catch((e: { code: string }) => ({ rows: [e.code] }));
+  assert.deepEqual(rows, ["42501"], "Only the database says when somebody asked");
+});
+test("the role that locks rows can do nothing else, and nobody signs in as it", async (t) => {
+  const { root, columns } = await open(t);
+  const own = { ...cfg.db, ...superuser, options: "-c role=af_policy_hold" };
+  const db = uncounted(pool({ db: own }));
+  t.after(() => db.end());
+  assert.deepEqual((await db.query("SELECT current_user AS role")).rows, [
+    { role: "af_policy_hold" },
+  ]);
+  for (const schema of ["control", "platform", "policy"])
+    for (const [table, all] of await columns(schema))
+      await hold(db, schema + "." + table, all, holding[schema + "." + table]);
+  const { rows } = await root.query(
+    `SELECT rolcanlogin,rolinherit,ARRAY(SELECT polrelid::regclass||' '||polname||' '||polcmd||' '||
+  coalesce(pg_get_expr(polwithcheck,polrelid),'-') FROM pg_policy WHERE r.oid=ANY(polroles)
+  AND polcmd<>'r' ORDER BY polrelid::regclass::text COLLATE "C") AS changes FROM pg_roles r
+ WHERE rolname='af_policy_hold'`,
+  );
+  assert.deepEqual(rows, [
+    {
+      rolcanlogin: false,
+      rolinherit: true,
+      changes: Object.keys(holding).map((table) => table + " holding w false"),
+    },
+  ]);
 });
 test("what the administration has written stays as it is", async (t) => {
   const { admin, columns } = await open(t);
@@ -277,18 +397,33 @@ test("what the administration has written stays as it is", async (t) => {
 });
 test("no process can become another one", async (t) => {
   const { root } = await open(t);
-  const processes = { af_app: cfg, af_admin: administration(process.env), af_relay: worker };
+  const processes = {
+    af_app: cfg,
+    af_admin: administration(process.env),
+    af_relay: worker,
+    af_policy: judging(process.env),
+  };
   const { rows } = await root.query(
     `SELECT rolname FROM pg_roles r WHERE rolname LIKE 'af\\_%' AND (rolsuper OR rolbypassrls OR rolcreaterole
-  OR rolcreatedb OR rolreplication OR EXISTS (SELECT 1 FROM pg_auth_members WHERE member=r.oid))`,
+  OR rolcreatedb OR rolreplication)`,
   );
   assert.deepEqual(rows, []);
+  // One role can hand something to another one, which is no process: the migrations give the function that
+  // locks rows to its role. The owner of the tables gets none of the rights of that role.
+  const { rows: members } = await root.query(
+    `SELECT member::regrole::text AS member,roleid::regrole::text AS role,admin_option AS admin,
+ inherit_option AS inherits FROM pg_auth_members
+ WHERE member::regrole::text LIKE 'af\\_%' OR roleid::regrole::text LIKE 'af\\_%'`,
+  );
+  assert.deepEqual(members, [
+    { member: "af_owner", role: "af_policy_hold", admin: false, inherits: false },
+  ]);
   for (const [role, own] of Object.entries(processes)) {
     const db = uncounted(pool(own));
     t.after(() => db.end());
     const { rows } = await db.query<{ role: string }>("SELECT current_user AS role");
     assert.equal(rows[0]!.role, role);
-    for (const other of ["postgres", "af_owner", ...Object.keys(processes)])
+    for (const other of ["postgres", "af_owner", "af_policy_hold", ...Object.keys(processes)])
       if (other !== role) {
         assert.ok(await refused(db, "SET ROLE " + other), `${role} becomes ${other}`);
         // Its password opens nothing but its own role.
@@ -298,15 +433,23 @@ test("no process can become another one", async (t) => {
       }
   }
 });
-test("a function with the rights of the tables' owner answers one question each", async (t) => {
+test("a function with the rights of another role does one thing each", async (t) => {
   const { root } = await open(t);
-  const { rows } = await root.query<{ name: string; roles: string[] }>(
-    `SELECT n.nspname||'.'||p.proname AS name,array(SELECT rolname::text FROM pg_roles r
-  WHERE rolname=ANY('{af_app,af_admin,af_relay}') AND has_function_privilege(r.oid,p.oid,'EXECUTE')
-  ORDER BY 1) AS roles
+  const { rows: all } = await root.query<{ name: string; owner: string; roles: string[] }>(
+    `SELECT n.nspname||'.'||p.proname AS name,p.proowner::regrole::text AS owner,
+ array(SELECT rolname::text FROM pg_roles r
+  WHERE rolname=ANY('{af_app,af_admin,af_relay,af_policy}')
+  AND has_function_privilege(r.oid,p.oid,'EXECUTE') ORDER BY 1) AS roles
  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
- WHERE p.prosecdef AND n.nspname=ANY('{control,platform,public}') ORDER BY 1`,
+ WHERE p.prosecdef AND n.nspname=ANY('{control,platform,policy,public}') ORDER BY 1`,
   );
+  // Holds the rows that a decision about a step relies on, with a role that can do nothing else.
+  assert.deepEqual(
+    all.filter((f) => f.owner !== "af_owner"),
+    [{ name: "policy.hold", owner: "af_policy_hold", roles: ["af_policy"] }],
+  );
+  // The others have the rights of the tables' owner, and answer one question each.
+  const rows = all.flatMap(({ owner, ...f }) => (owner === "af_owner" ? [f] : []));
   assert.deepEqual(rows, [
     // Whether an organization has a project with this ID.
     { name: "control.project_of", roles: ["af_admin"] },

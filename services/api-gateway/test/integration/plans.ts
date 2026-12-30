@@ -28,6 +28,7 @@ const paths: Readonly<Record<string, string>> = {
   af_app: "control",
   af_relay: "control",
   af_admin: "platform",
+  af_policy: "control",
 };
 const seen = new Map<string, Statement>(),
   report = new Set<string>(),
@@ -119,7 +120,7 @@ export async function indexed(administrator: Pool) {
     // other suites read and write goes on.
     const { rows: tables } = await tx.query<{ name: string }>(
       `SELECT oid::regclass::text AS name FROM pg_class
- WHERE relkind='r' AND relnamespace=ANY('{control,platform}'::regnamespace[]) ORDER BY oid`,
+ WHERE relkind='r' AND relnamespace=ANY('{control,platform,policy}'::regnamespace[]) ORDER BY oid`,
     );
     await tx.query(
       `LOCK TABLE ${tables.map((t) => t.name).join(",")} IN SHARE UPDATE EXCLUSIVE MODE`,
@@ -135,16 +136,16 @@ export async function indexed(administrator: Pool) {
       `UPDATE pg_class SET (reltuples,relpages)=
  (SELECT CASE WHEN pages>0 THEN 1e6 ELSE -1 END,pages
   FROM (SELECT pg_relation_size(pg_class.oid)/current_setting('block_size')::int AS pages) s)
- WHERE relkind='r' AND relnamespace=ANY('{control,platform}'::regnamespace[])`,
+ WHERE relkind='r' AND relnamespace=ANY('{control,platform,policy}'::regnamespace[])`,
     );
     await tx.query(
       `DELETE FROM pg_statistic USING pg_class c
- WHERE c.oid=starelid AND c.relnamespace=ANY('{control,platform}'::regnamespace[])`,
+ WHERE c.oid=starelid AND c.relnamespace=ANY('{control,platform,policy}'::regnamespace[])`,
     );
     const { rows } = await tx.query<{ name: string; first: string }>(
       `SELECT c.relnamespace::regnamespace||'.'||c.relname AS name,
  pg_get_indexdef(i.indexrelid,1,true) AS first FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
- WHERE c.relnamespace=ANY('{control,platform}'::regnamespace[])`,
+ WHERE c.relnamespace=ANY('{control,platform,policy}'::regnamespace[])`,
     );
     const first = new Map(rows.map((r) => [r.name, r.first]));
     for (const s of statements) {

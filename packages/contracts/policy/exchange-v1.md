@@ -1,6 +1,6 @@
 # Asking whether a step may happen, version 1
 
-**Status:** draft (Phase 5A.2). Nothing answers these questions yet. The service that does comes with the next parts of Phase 5A.2, and the runtime broker keeps its development decisions until it can ask that service. Why it is built this way: [ADR-0061](../../../docs/adr/ADR-0061-decisions-approvals-and-permissions.md).
+**Status:** draft (Phase 5A.2). A process of the control plane answers these questions ([ADR-0062](../../../docs/adr/ADR-0062-entry-point-for-programs.md)). It opens no request yet, so nothing to which somebody has to agree gets a permission. No program asks it yet either: the runtime broker keeps its development decisions until its own part of Phase 5A.2. Why it is built this way: [ADR-0061](../../../docs/adr/ADR-0061-decisions-approvals-and-permissions.md).
 
 A **program** is a part of AgentForge, for example the runtime broker. A **person** is somebody who signed in. An **agreement** means that a person has said yes to one exact call. A **permission** is what a program needs to act: for one step, once, for 60 seconds at most.
 
@@ -11,6 +11,7 @@ A **program** is a part of AgentForge, for example the runtime broker. A **perso
 | [`answer.v1.schema.json`](answer.v1.schema.json) | What it is told |
 | [`permission.v1.schema.json`](permission.v1.schema.json) | The one answer that lets it act |
 | [`asked.v1.schema.json`](asked.v1.schema.json) | The record that a person asked for a step |
+| [`askers.v1.json`](askers.v1.json) | Which roles let a person ask for a step |
 | [`approval-request.v1.schema.json`](approval-request.v1.schema.json) | What somebody is asked to agree to, and what they are shown |
 | [`ends.v1.json`](ends.v1.json) | How long each of these is good |
 | [`refusals.v1.json`](refusals.v1.json) | Why there is no decision or no permission, and what helps |
@@ -31,6 +32,22 @@ Shared cases: [`answers.v1.json`](../fixtures/policy/answers.v1.json), [`approva
 | `denied` | yes | yes | No |
 | `refused` | yes | yes | No |
 | `permission` | never | yes | **Yes, this step, once** |
+
+**How a question is sent.** `POST /policy/v1/questions`, on this machine only, with `Content-Type: application/json`. The body is the canonical text of the question (RFC 8785), at most 512 KiB. Another spelling of it is refused, so that two readers never read two questions.
+
+The program signs each question with its own key (Ed25519). It sends `Authorization: Bearer` with a JWT that has:
+
+| Part | Value |
+|---|---|
+| `alg`, `typ` | `EdDSA`, `agentforge-program+jwt` |
+| `iss` | The ID of the program (`svc_…`) |
+| `aud` | `forge-policy` |
+| `iat` | Now. After 60 seconds it is too old |
+| `body` | `sha256:` and the hash of the exact bytes of the body, in lowercase hex |
+
+A program that is unknown or has ended, a wrong signature, another audience, an old token and a changed body all get the same `401`. The same signed question can be sent again within its time, because it gets the same answer (section 7).
+
+**Every answer to a question has the status 200, also a no.** Any other status is no answer: the program does not act, and can send the same question again. A text that is no question at all gets `422`, and one that names its `question_id` gets `refused` with `question_invalid`.
 
 "Now" never opens a request. Without an agreement that covers the step, its answer is `refused` with one of the codes that begin with `approval_`.
 
@@ -67,7 +84,9 @@ The record that a person asked holds a fingerprint (`asked_hash`). It covers eve
 
 The record belongs to the first run and attempt that ask with it, and to no second one. "Now" uses it up. It covers the start of a run, and nothing that a tool does inside that run. **It ends with the session in which the person asked**: whoever signs out, or whose session somebody ends, has taken back what they asked for, unless it is used up already. The answer is then `asked_ended`.
 
-Settling a run and opening a folder can be asked for by a person only, in the mode `edit`, with a second factor that was just used. No rule can leave the second factor out.
+Settling a run and opening a folder can be asked for by a person only, in the mode `edit`, with a second factor that was just used. No rule can leave the second factor out. A rule that asks for an agreement cannot move it either: then both whoever asks and whoever agrees need one.
+
+The person needs a role that lets them ask for the step, in the organization or in its project ([`askers.v1.json`](askers.v1.json)). The service looks it up for every question. Without one the answer is `person_not_permitted`. Somebody who does not belong to the organization at all gets `not_found`.
 
 ## 4. Runs
 
@@ -146,7 +165,7 @@ A vote names the fingerprint of the request (`approval-request.v1`). That finger
 
 All but the first two are locked for reading only. Whoever takes a role away through the customer API locks the organization first, so today the fourth lock already makes them wait. The eighth one is there for every other way.
 
-**The role of the database for programs can change none of these rows, except the first two.** PostgreSQL lets nobody lock a row, not even for reading, who cannot change a column of it. So a function with rights of its own takes the locks, and does nothing else.
+**The role of the database for programs can change none of these rows, except the first two.** PostgreSQL lets nobody lock a row, not even for reading, who cannot change a column of it. So a function takes the locks and does nothing else. It has a role of its own, as which nobody can sign in, and that role cannot change a row either.
 
 **The same question again** gets the same answer, except for `seconds_left` (section 5). It gets it only from the same program, for the same organization and with the same content, and only for 60 seconds. The same ID with anything else is refused and logged. If an answer got lost on its way, the program asks again with the same ID and does not act before it has the answer.
 

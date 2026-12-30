@@ -169,7 +169,13 @@ export const templates = () => ({
     ],
     [
       ...secrets(),
-      ...ports({ PG_PORT: 55432, NATS_PORT: 54222, API_PORT: 3001, ADMIN_PORT: 3002, POLICY_PORT: 3003 }),
+      ...ports({
+        PG_PORT: 55432,
+        NATS_PORT: 54222,
+        API_PORT: 3001,
+        ADMIN_PORT: 3002,
+        POLICY_PORT: 3003,
+      }),
       // The synthetic staff have an authenticator app and no passkey.
       ...heading("Staff sign-in"),
       "STAFF_FACTOR=second_factor",

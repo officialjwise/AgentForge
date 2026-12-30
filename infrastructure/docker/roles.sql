@@ -10,6 +10,11 @@ SELECT format('CREATE ROLE %I LOGIN PASSWORD %L',r.name,r.password)
 FROM (VALUES ('af_owner',:'owner_pass'),('af_app',:'app_pass'),('af_relay',:'relay_pass'),
  ('af_admin',:'admin_pass'),('af_policy',:'policy_pass')) AS r(name,password)
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=r.name) \gexec
+-- Nobody signs in as this one. It owns the one function that holds rows while a step is decided (migration
+-- 0030). The migrations may hand that function to it, and get none of its rights by that.
+SELECT 'CREATE ROLE af_policy_hold NOLOGIN'
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='af_policy_hold') \gexec
+GRANT af_policy_hold TO af_owner WITH INHERIT FALSE, SET TRUE;
 REVOKE ALL ON DATABASE agentforge FROM PUBLIC;
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT CONNECT, CREATE ON DATABASE agentforge TO af_owner;
