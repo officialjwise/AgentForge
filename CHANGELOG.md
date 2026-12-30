@@ -6,6 +6,19 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### What a command may see and leave behind (Phase 4B, third slice)
+
+- A run can hand a script to a shell. Its decision needs a mark of its own for that, and a known shell is refused as a plain
+  program, also through a link. A copy of a shell under another name is not recognized.
+- A run can be given up to 1 MiB of input. Script, shell and the hash of the input belong to what is approved. The input is
+  deleted when no attempt can need it any more. It is no place for secrets.
+- Variables that make other programs load or run something are refused, and so are `HOME` and everything that begins with `GIT_`.
+- Registered values, private keys and common formats of keys are replaced by `[redacted]` before output is stored. This does
+  not find every secret, so output is still shown in `dev` and `test` only.
+- The end of a run also has processor time, memory and byte counts. The start names the program and its hash.
+  `run.process.started` is now version 1.1 with the class C3, and `run.process.exited` version 1.2.
+- Database migration `0006_run_inputs.sql`. Decision record: ADR-0060, Proposed.
+
 ### Phase 5A.2, first part: what a program asks, and when it may act
 
 - **Nothing uses this yet.** It is the contract for the parts that follow, and the engine still enforces nothing.
