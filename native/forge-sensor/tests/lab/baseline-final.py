@@ -220,7 +220,7 @@ def cause_test(records):
     together = [value for key in groups if key[2] for value in medians(key, "later_cpu_ns")]
     equal = rules.spread(together)
     (later, later_slower), (first, first_slower) = slower("later_cpu_ns"), slower("first_cpu_ns")
-    means = [statistics.mean(loader(("I1", rate, True))) for rate in (1000, 2500)]
+    plain, means = ([statistics.mean(loader(("I1", rate, loop))) for rate in (1000, 2500)] for loop in (False, True))
     without, with_loop = (rules.cv(loader(("I2", 1000, loop))) for loop in (False, True))
     receiver = [rules.cv([record["figures"]["receiver_cpu"] for record in groups["I2", 1000, loop]])
                 for loop in (False, True)]
@@ -230,12 +230,15 @@ def cause_test(records):
               else "refuted: no slower cores")
     fourth = ("says nothing: below the limit without the loop too" if without < CAUSE_CV
               else "as predicted" if with_loop < CAUSE_CV else "not as predicted")
+    # The programs stand in other groups than in the pilot: its difference must be there without the loop.
+    third = ("says nothing: without the loop the lower rate does not need more" if plain[0] <= plain[1]
+             else "as predicted" if means[0] < means[1] else "refuted: idling is not the cause")
     predictions = [
         {"prediction": 1, "answer": "as predicted" if equal <= CAUSE_EQUAL else "not as predicted",
          "spread_with_the_loop": equal},
         {"prediction": 2, "answer": second, "later_part_ratios": later, "first_part_ratios": first},
-        {"prediction": 3, "answer": "as predicted" if means[0] < means[1] else "refuted: idling is not the cause",
-         "mean_loader_cpu_ns": means},
+        {"prediction": 3, "answer": third, "mean_loader_cpu_ns": means,
+         "mean_loader_cpu_ns_without_the_loop": plain},
         {"prediction": 4, "answer": fourth, "cv_without_and_with_the_loop": [without, with_loop],
          "for_information_receiver_cv": receiver}]
     all_true = all(entry["answer"] == "as predicted" for entry in predictions)

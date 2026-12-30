@@ -100,14 +100,20 @@ Each burst is shown with its real duration. The words are "no loss in 3 of 3 bur
 
 **Runs.** Four points (I1 and I2 at 1,000 and 2,500/s), each 5 times as usual and 5 times with one loop on each guest processor that keeps the machine awake and is meant to run only when nothing else wants the processor (`SCHED_IDLE`). The two kinds alternate: 40 runs. Under the limits of section 3 a run that is not valid is repeated. A test with fewer than 5 valid runs in any of the 8 groups is "incomplete" and not judged.
 
-**The loop must take nothing.** The kernel lets the idle class give way only inside one group of its scheduler; between groups the groups' weights count. So the loop gives its own session the lowest weight, and two things are checked. Both look at the loader and at the load generator: a load that a loop delays comes in bunches, spares the loader wake-ups, and would imitate prediction 3.
+**The place of the programs.** The kernel's scheduler divides the processor between control groups first, and the idle class gives way only inside one of them. In the pilot's place the loader and the load generator are in different branches of the control groups, so no loop could give way to both. Therefore, in all 40 runs, with and without the loop:
 
-1. Once, before the first run (`cause-test.py check`, about 30 s). A stand-in is started at the loader's place and one at the load generator's place, on every processor for 1 s, always busy and waking about 1,000 times a second, three times without the loop and three times with it. The figure is the longest waiting for a processor, as a share of the time.
-   - The machine is quiet: without the loop no figure is above 2 %. Only when this fails is the whole check made a second time, once. Both are kept, and the second one counts.
-   - The loop takes nothing: no figure with the loop is more than 2 percentage points above the largest one without it.
-   - The check can see competition: beside the same loop as an ordinary program, measured once, the always busy stand-in waits at least 10 percentage points more than the largest figure without a loop.
-   - The groups allow it, by the rule in 2.
-2. In every run with the loop, the groups of the loop, the loader, the load generator and the receiver are recorded. The run is valid only if each of the other programs is in the loop's processor group: the nearest control group on its path, itself included, whose parent has the `cpu` controller switched on. Where there is none, the automatic groups must be switched off, or be the same, or the loop's must have the lowest weight (nice 19). Not known counts as not met.
+- The step (loader, receiver, scripts) runs in a scope of the user's service manager, beside the load generator's scope and below the same parent. Both scopes name the usual weight, `CPUWeight=100`: the service manager keeps the `cpu` controller switched on for them only while one of them names a weight.
+- The loop has a third scope beside them with `CPUWeight=idle`.
+- Each run records, as the kernel says it, the control group of each program, the controllers switched on above it, and `cpu.idle` and `cpu.weight` of every group on the way. A run is valid only if the loader, the load generator and the loop each have a group of their own below the same parent, the loop's reads 1 and 0, the others' read 0 and 100, and the receiver is in the loader's group. Not known counts as not met.
+
+This is another place than the pilot's. The 40 runs are compared only with each other. The trials and the baseline keep the pilot's place; each of those series starts only when the `cpu` controller is switched off again for the programs' slice, and records what it read. The loop gives way to its neighbours, not to what is outside the user's service manager: the series' own driver and samplers, system services and kernel threads can wait longer in the runs with the loop.
+
+**The loop must take nothing.** Once, before the first run (`cause-test.py check`, about 30 s, in the same kind of scope). A stand-in is started at the loader's place and one at the load generator's place, on every processor for 1 s, always busy and waking about 1,000 times a second, three times without the loop and three times with it. The figure is the longest waiting for a processor, as a share of the time. The load generator counts as well: a load that a loop delays comes in bunches, spares the loader wake-ups, and would imitate prediction 3.
+
+- The machine is quiet: without the loop no figure is above 2 %. Only when this fails is the whole check made a second time, once. Both are kept, and the second one counts.
+- The loop takes nothing: no figure with the loop is more than 2 percentage points above the largest one without it.
+- The check can see competition: beside the same loop as an ordinary program in a scope of the usual weight, measured once, the always busy stand-in waits at least 10 percentage points more than the largest figure without a loop.
+- The groups are as described above.
 
 If the check fails, no run of the cause test is made. The answer is "not measured", the cause stays unknown, the pilot's two groups keep the mark "high variability", and the baseline may go on. The check is never repeated because the loop did not pass.
 
@@ -122,7 +128,7 @@ If the check fails, no run of the cause test is made. The answer is "not measure
 | --- | --- | --- |
 | 1 | With the loop, the later part takes equal time at all four points: the spread over all 20 values is at most 5 % | not as predicted |
 | 2 | Without the loop, the later part is slower at I1 1,000 than at I1 2,500, and slower than at I1 1,000 with the loop | Neither part slower in either comparison: slower cores are **refuted**, whatever the other predictions show. Only the first part slower, in both comparisons: **not separated**, a slow start of the core and cold caches both fit. Everything else: **not as predicted, not refuted**. All four ratios are shown |
-| 3 | With the loop, I1 1,000 needs less loader processor time than I1 2,500 (means of the 5 runs) | idling as the cause is refuted |
+| 3 | With the loop, I1 1,000 needs less loader processor time than I1 2,500 (means of the 5 runs) | idling as the cause is refuted. When I1 1,000 does not need more than I1 2,500 without the loop either, the pilot's difference is not there in this place and this prediction says nothing |
 | 4 | With the loop, the variation (standard deviation / mean) of the loader's processor time at I2 1,000 is below 5 % | not as predicted. When it is below 5 % without the loop too, this prediction says nothing. The variation of the receiver's processor time stands beside it, for information |
 
 Each is reported alone. All four as predicted: "supported, not proven". Anything else: "cause not known". "Supported, not proven" does not take the mark "high variability" from the pilot's two groups. The 5 % rule of section 4 does not change either way.
@@ -147,3 +153,4 @@ Each is reported alone. All four as predicted: "supported, not proven". Anything
 | 1 | 2026-12-30 | First text |
 | 2 | 2026-12-30, before any run | Section 6: a copy is forced to the Mac's disk before it is checked |
 | 3 | 2026-12-30, before any run | Section 7: the loop must be shown to take nothing from the other programs; if not, the cause test is not made |
+| 4 | 2026-12-30, before any run | Section 7: the programs of the cause test stand side by side in scopes of their own and the loop's scope gives way, because in the pilot's place no loop can; the groups are a condition of every run; prediction 3 says nothing when the pilot's difference is not there without the loop |

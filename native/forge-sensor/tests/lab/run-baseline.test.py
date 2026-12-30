@@ -15,7 +15,10 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
+import types
 import unittest
+from unittest import mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 ASK = re.compile(r"\[baseline-ask\] number=(\d+) phase=(before|after|copy) attempt=(\d) run_dir=(\S+) "
@@ -127,6 +130,12 @@ def setUpModule():
     (LAB / "cause-test.py").write_text(CHECK)
     (WORK / "bin" / "fallocate").write_text('#!/bin/sh\n[ "$1 $2" = "-l 536870912" ] && : >"$3"\n')
     (WORK / "bin" / "fallocate").chmod(0o755)
+    # A scope: its options are kept, and the command after them is run.
+    (WORK / "bin" / "systemd-run").write_text(
+        '#!/bin/sh\nwords=""\nwhile [ "$1" != -- ]; do words="$words $1"; shift; done\nshift\n'
+        'case "$*" in *cause-test.py*) name=check ;; *run-file-net.sh*) name=step ;; esac\n'
+        'echo "$name$words" >>"$SHIM_WORK/scopes"\nexec "$@"\n')
+    (WORK / "bin" / "systemd-run").chmod(0o755)
     (LAB / "run-file-net.sh").write_text('exec python3 -I "$(dirname -- "$0")/step.py" "$@"\n')
 
 
@@ -180,6 +189,8 @@ class Series:
         self.dir = found[0] if found else None
         self.result = json.loads((self.dir / "baseline.json").read_text()) if found else None
         self.rows = self.result["rows"] if found else []
+        scopes = self.work / "scopes"
+        self.scopes = scopes.read_text().splitlines() if scopes.exists() else []
         self.calls = [json.loads(line) for line in (self.work / "calls").read_text().splitlines()]
 
     def drive(self, command, variables, hang_up):
@@ -229,6 +240,16 @@ class Series:
         return sorted(entry.name for entry in run_dir.glob("events*"))
 
 
+SCOPE = "--user --scope --quiet --collect --property=CPUWeight=100"
+
+
+def driver_module():
+    spec = importlib.util.spec_from_file_location("run_baseline", HERE / "run-baseline.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 KEPT = ["events.ndjson", "events.ndjson.gz"]
 REMOVED = ["events-removed.json"]
 
@@ -262,6 +283,8 @@ class Whole(unittest.TestCase):
             common + paced + ["--compress-events"], common + paced + delivery, common + paced + ["--no-event-file"],
             common + burst + ["--compress-events"], common + burst + delivery,
             common + paced + ["--compress-events", "--calculation", "1500", "--idle-loop"]])
+        # Only the run with the calculation leaves the pilot's place.
+        self.assertEqual(series.scopes, [f"step {SCOPE}"])
         # Copied and checked, but only a baseline removes.
         self.assertEqual([asked[0] for asked in series.asked if asked[1] == "copy"], [1, 2, 4, 5, 6])
         self.assertEqual([series.files(number) for number in (1, 2, 4, 5, 6)], [KEPT] * 5)
@@ -283,6 +306,7 @@ class Whole(unittest.TestCase):
         self.assertEqual(series.result["loop_check"], {"takes_nothing": True, "problems": []})
         self.assertEqual([("--calculation" in call, "--idle-loop" in call) for call in series.calls],
                          [(True, False), (True, True), (True, False)])
+        self.assertEqual(series.scopes, [f"check {SCOPE}"] + [f"step {SCOPE}"] * 3)
         # A record without the loop that was asked for is another run.
         self.assertEqual([row["reasons"] for row in series.rows], [[], ["record_mismatch"], []])
         self.assertEqual(series.files(1), KEPT)
@@ -310,6 +334,28 @@ class Whole(unittest.TestCase):
                          [(100000, "I1-null", "miss"), (100000, "I2", "valid"), (100000, "I1", "valid")])
         self.assertEqual((series.result["status"], series.result["changed_files"]), ("incomplete", 1))
         self.assertEqual(series.files(3), KEPT)
+        self.assertEqual((series.scopes, series.result["app_slice_controllers"]), ([], "no slice"))
+
+    def test_the_place_of_the_other_series(self):
+        driver, place = driver_module(), WORK / "subtree_control"
+        self.addCleanup(place.unlink)
+        ended = driver.Driver(types.SimpleNamespace(purpose="trial", build_dir="x"), {}, {}, WORK)
+        with mock.patch.multiple(driver, APP_SLICE=str(place), PLACE_WAIT_S=1.2):
+            place.write_text("cpuset memory pids\n")
+            ended.check_place()
+            self.assertEqual(ended.header["app_slice_controllers"], "cpuset memory pids")
+            place.write_text("cpu memory pids\n")
+            with self.assertRaises(driver.End) as found:
+                ended.run()
+            self.assertEqual((found.exception.status, ended.header["app_slice_controllers"]),
+                             ("stopped_place", "cpu memory pids"))
+            later = threading.Timer(0.3, place.write_text, ["memory pids"])
+            later.start()
+            ended.check_place()
+            later.join()
+            self.assertEqual(ended.header["app_slice_controllers"], "memory pids")
+        with mock.patch.object(driver, "APP_SLICE", str(WORK)), self.assertRaises(driver.End):
+            ended.check_place()  # there, but not readable as a file
 
 
 class Questions(unittest.TestCase):
@@ -432,9 +478,7 @@ class Ends(unittest.TestCase):
         self.assertEqual((series.code, series.result["status"], len(series.calls)), (1, "stopped_disk", 1))
 
     def test_the_room_of_the_whole_plan(self):
-        spec = importlib.util.spec_from_file_location("run_baseline", HERE / "run-baseline.py")
-        driver = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(driver)
+        driver = driver_module()
         largest = 134217728 + 6000000 * 1250 * 21 // 20 + (2 << 30)
         self.assertEqual(driver.plan_room("baseline", driver.SERIES["baseline"]), largest)
         # Nothing is removed in the others: the compressed file of I2 is still there when I1 starts.

@@ -107,11 +107,7 @@ class Loop(Files):
         self.assertEqual(sorted(tuple(os.sched_getaffinity(int(child))) for child in children),
                          [(processor,) for processor in record["processors"]])
         self.assertEqual({os.sched_getscheduler(int(child)) for child in children}, {os.SCHED_IDLE})
-        self.assertEqual({os.getsid(int(child)) for child in children}, {process.pid})
-        self.assertEqual({cause.group_facts(child)["autogroup"] for child in children}, {record["autogroup"]})
         self.assertEqual(record["policy"], "SCHED_IDLE")
-        if record["autogroup"]:  # none without that part of the kernel, "" outside the automatic groups
-            self.assertTrue(record["autogroup"].endswith(" nice 19"), record)
         time.sleep(1)
         process.send_signal(signal.SIGTERM)
         self.assertEqual(process.wait(10), 0)
@@ -140,12 +136,11 @@ class Loop(Files):
         record = cause.load(self.out)
         children = pathlib.Path(f"/proc/{process.pid}/task/{process.pid}/children").read_text().split()
         self.assertEqual({os.sched_getscheduler(int(child)) for child in children}, {os.SCHED_OTHER})
-        self.assertEqual({os.getsid(int(child)) for child in children}, {process.pid})
-        self.assertEqual((record["running"], record["policy"], record["autogroup"]), (True, "SCHED_OTHER", None))
-        self.assertFalse((cause.group_facts(process.pid)["autogroup"] or "").endswith(" nice 19"))
+        self.assertEqual((record["running"], record["policy"]), (True, "SCHED_OTHER"))
 
     def test_a_rival_beside_an_ordinary_loop(self):
-        with mock.patch.object(cause, "PLACES", ("loader",)):
+        # The scopes need a service manager for this user, which not every test machine has.
+        with mock.patch.object(cause, "PLACES", ("loader",)), mock.patch.object(cause, "scope", lambda _: []):
             measured = {"loader": {kind: {way: [] for way in ("with", "without", "ordinary")} for kind in cause.KINDS}}
             programs = {}
             cause.one_round("with", self.out, measured, programs)
@@ -162,68 +157,106 @@ class Loop(Files):
         self.assertNotIn(None, (programs["loop"]["cgroup"], programs["loader"]["cgroup"]))
 
 
-def facts(cgroup="/user.slice/session-4.scope", on=(), autogroup="/autogroup-9 nice 0"):
-    return {"cgroup": cgroup, "cpu_switched_on_in": None if on is None else list(on), "autogroup": autogroup}
+SLICE = "/user.slice/user@1000.service/app.slice"
+NOTHING = {"cgroup": None, "controllers_above": None, "groups": None}
+
+
+def facts(name, idle="0", weight="100", slice_=SLICE):
+    """A program in a scope of its own; what lies above does not decide."""
+    return {"cgroup": f"{slice_}/{name}.scope", "controllers_above": {}, "groups": [
+        {"path": "/user.slice", "idle": "0", "weight": "100"},
+        {"path": f"{slice_}/{name}.scope", "idle": idle, "weight": weight}]}
+
+
+def good():
+    return {"loader": facts("step"), "generator": facts("load"), "loop": facts("loop", "1", "0")}
 
 
 class Groups(Files):
-    LOWEST = "/autogroup-7 nice 19"
-
-    def test_the_processor_group(self):
-        path = "/user.slice/user-1000.slice/session-4.scope"
-        for on, group in (((), ""), (("/",), "/user.slice"), (("/", "/user.slice"), "/user.slice/user-1000.slice"),
-                          (("/", "/user.slice", "/user.slice/user-1000.slice"), path)):
-            with self.subTest(on):
-                self.assertEqual(cause.processor_group(facts(path, on)), group)
-        self.assertEqual(cause.processor_group(facts("/", ())), "")
-
     def test_what_is_read(self):
-        files = {"/proc/5/cgroup": "0::/a/b/c\n", "/proc/5/autogroup": "/autogroup-3 nice 0\n",
-                 "/sys/fs/cgroup/cgroup.subtree_control": "cpuset cpu io\n",
-                 "/sys/fs/cgroup/a/cgroup.subtree_control": "cpu\n",
-                 "/sys/fs/cgroup/a/b/cgroup.subtree_control": "cpuset memory\n"}
+        files = {"/proc/5/cgroup": "0::/a/b/c", "/sys/fs/cgroup/cgroup.subtree_control": "cpuset cpu io",
+                 "/sys/fs/cgroup/a/cgroup.subtree_control": "cpuset memory",
+                 "/sys/fs/cgroup/a/b/cgroup.subtree_control": "memory cpu", "/sys/fs/cgroup/a/cpu.idle": "0",
+                 "/sys/fs/cgroup/a/cpu.weight": "100", "/sys/fs/cgroup/a/b/cpu.idle": "7",
+                 "/sys/fs/cgroup/a/b/c/cpu.idle": "1", "/sys/fs/cgroup/a/b/c/cpu.weight": "0"}
         with mock.patch.object(cause, "read_text", lambda path: files.get(os.path.normpath(path))):
-            self.assertEqual(cause.group_facts(5), {"cgroup": "/a/b/c", "cpu_switched_on_in": ["/", "/a"],
-                                                    "autogroup": "/autogroup-3 nice 0"})
-            self.assertEqual(cause.processor_group(cause.group_facts(5)), "/a/b")
+            self.assertEqual(cause.group_facts(5), {
+                "cgroup": "/a/b/c",
+                "controllers_above": {"/": "cpuset cpu io", "/a": "cpuset memory", "/a/b": "memory cpu"},
+                "groups": [{"path": "/a", "idle": "0", "weight": "100"},
+                           {"path": "/a/b/c", "idle": "1", "weight": "0"}]})
+            del files["/sys/fs/cgroup/a/b/c/cpu.idle"]
+            self.assertEqual(cause.group_facts(5)["groups"][1], {"path": "/a/b/c", "idle": None, "weight": "0"})
             del files["/sys/fs/cgroup/a/cgroup.subtree_control"]
-            self.assertIsNone(cause.group_facts(5)["cpu_switched_on_in"])
-            self.assertEqual(cause.group_facts(6), {"cgroup": None, "cpu_switched_on_in": None, "autogroup": None})
+            self.assertIsNone(cause.group_facts(5)["groups"])
+            files["/proc/5/cgroup"] = "0::/"
+            self.assertEqual(cause.group_facts(5)["groups"], [])
+            self.assertEqual(cause.group_facts(6), NOTHING)
+        with open(self.out, "w", encoding="ascii") as file:
+            file.write("cpu memory\n")
+        self.assertEqual((cause.read_text(self.out), cause.read_text(self.out + ".none")), ("cpu memory", None))
 
-    def test_whether_it_gives_way(self):
-        same, on = "/user.slice/session-4.scope", ("/", "/user.slice")
-        for name, loop, other, enabled, why in (
-                ("the same group", facts(same, on), facts(same, on), None, None),
-                ("two scopes", facts(same, on), facts("/user.slice/x.scope", on), "0", "another processor group"),
-                ("two scopes, one level up", facts(same, ("/",)), facts("/user.slice/x.scope", ("/",)), None, None),
-                ("no controller, lowest weight", facts(autogroup=self.LOWEST), facts("/x"), "1", None),
-                ("no controller, normal weight", facts(autogroup="/autogroup-7 nice 0"), facts(), "1", "the loop's"),
-                ("no controller, the same automatic group", facts(), facts(), "1", None),
-                ("no controller, automatic groups off", facts(), facts("/x", autogroup=None), "0", None),
-                ("whether they are on is not known", facts(autogroup=self.LOWEST), facts(), None, "the automatic"),
-                ("the automatic group is not known", facts(autogroup=self.LOWEST), facts(autogroup=None), "1",
-                 "the automatic"),
-                ("the loop's cgroup is not known", facts(None, None), facts(), "0", "the cgroups"),
-                ("the other's controllers are not known", facts(), facts(on=None), "0", "the cgroups")):
+    def test_where_they_must_stand(self):
+        self.assertEqual(cause.problems(good()), [])
+        self.assertEqual(cause.problems({**good(), "receiver": facts("step")}), [])
+        without = good()
+        del without["loop"]
+        self.assertEqual(cause.problems(without), [])
+        elsewhere, apart = "/user.slice/user-1000.slice", "the groups are not side by side"
+        for name, change, why in (
+                ("the loop is not marked", {"loop": facts("loop")}, "loop: cpu.idle is 0, cpu.weight is 100"),
+                ("the mark is not known", {"loop": facts("loop", None, "0")}, "loop: cpu.idle is None, cpu.weight is 0"),
+                ("the loader is marked", {"loader": facts("step", "1", "0")}, "loader: cpu.idle is 1, cpu.weight is 0"),
+                ("another weight", {"generator": facts("load", "0", "90")},
+                 "generator: cpu.idle is 0, cpu.weight is 90"),
+                ("the pilot's place", {"loader": facts("session-4", slice_=elsewhere)}, apart),
+                ("the generator elsewhere", {"generator": facts("load", slice_=elsewhere)}, apart),
+                ("the loop elsewhere", {"loop": facts("loop", "1", "0", elsewhere)}, apart),
+                ("one inside the other", {"loop": facts("loop", "1", "0", SLICE + "/step.scope")}, apart),
+                ("one group for two", {"generator": facts("step")}, apart),
+                ("the receiver elsewhere", {"receiver": facts("load")}, "receiver: not in the loader's group"),
+                ("not known", {"generator": NOTHING}, "generator: its groups are not known"),
+                ("no controller", {"loader": {**facts("step"), "groups": []}}, "loader: no group of its own"),
+                ("only a level above it", {"loader": {**facts("step"), "groups": facts("step")["groups"][:1]}},
+                 "loader: no group of its own")):
             with self.subTest(name):
-                found = cause.problems({"loop": loop, "loader": other}, enabled)
-                self.assertEqual(list(found), ["loader"] if why else [])
-                self.assertTrue(found.get("loader", "").startswith(why or ""), found)
+                self.assertEqual(cause.problems({**good(), **change}), [why])
 
     def test_the_command(self):
         def groups(*programs):
             return subprocess.run([sys.executable, "-I", TOOL, "groups", "--out", self.out, *programs],
                                   stderr=subprocess.DEVNULL, check=False).returncode
-        for refused in (["loop=1", "loader=1"], ["loop=1", "loader=1", "generator="], ["loader=1", "generator=1"],
-                        ["loop=1", "loader=1", "generator=1", "other=1"]):
+        for refused in (["loop=1", "loader=1"], ["loader=1", "generator="], ["loop=1", "generator=1"],
+                        ["loader=1", "generator=1", "other=1"]):
             self.assertEqual((groups(*refused), os.path.exists(self.out)), (2, False), refused)
         own = str(os.getpid())
-        self.assertEqual(groups(f"loop={own}", f"loader={own}", f"generator={own}", f"receiver={own}"), 0)
-        record = cause.load(self.out)
-        self.assertEqual(set(record["programs"]), {"loop", "loader", "generator", "receiver"})
-        if not os.path.exists("/proc/self/cgroup"):
-            self.assertEqual(record["problems"], [f"{name}: the cgroups are not known"
-                                                  for name in ("loader", "generator", "receiver")])
+        for more in ([], ["loop", "receiver"]):
+            names = ["loader", "generator", *more]
+            self.assertEqual(groups(*(f"{name}={own}" for name in names)), 0)
+            record = cause.load(self.out)
+            self.assertEqual(set(record["programs"]), set(names))
+            self.assertTrue(record["problems"])  # never side by side: it is one program
+            if not os.path.exists("/proc/self/cgroup"):
+                self.assertEqual(record["problems"], [f"{name}: its groups are not known" for name in names])
+
+    def test_the_scopes(self):
+        self.assertEqual(cause.scope("idle"), ["systemd-run", "--user", "--scope", "--quiet", "--collect",
+                                               "--property=CPUWeight=idle", "--"])
+        started = []
+
+        def popen(command, **_):
+            started.append(command)
+            return mock.Mock(pid=1, poll=lambda: 1, communicate=lambda timeout: ("{}", ""))
+        measured = {place: {"busy": {"ordinary": [], "with": []}, "waking": {"with": []}} for place in cause.PLACES}
+        with mock.patch.object(cause.subprocess, "Popen", popen), mock.patch.object(cause, "rivals", lambda *_: {}):
+            cause.one_round("with", self.out, measured, {})
+            cause.one_round("ordinary", self.out, measured, {})
+        with mock.patch.object(cause.subprocess, "Popen", popen):
+            cause.rivals(cause.PLACES, "busy")
+        weights = [[word for word in command if "CPUWeight" in word] for command in started]
+        usual = "--property=CPUWeight=100"
+        self.assertEqual(weights, [["--property=CPUWeight=idle"], [usual], [], [usual]])
+        self.assertEqual(["--ordinary" in command for command in started], [False, True, False, False])
 
 
 class Check(Files):
@@ -238,16 +271,13 @@ class Check(Files):
         def one_round(way, _, measured, programs):
             if way == "without" and not measured["loader"]["busy"]["without"]:
                 made.append(changes[len(made)])
-            programs.update({"loop": facts(autogroup=Groups.LOWEST), "loader": facts(), "generator": facts("/x"),
-                             **(where or {})})
+            programs.update({**good(), **(where or {})})
             for place, kinds in measured.items():
                 for kind, ways in kinds.items():
                     if way in ways:
                         shares = made[-1].get((place, kind, way), [self.GOOD[way]] * 3)
                         ways[way].append(shares[len(ways[way])])
-        read = cause.read_text
-        with mock.patch.object(cause, "one_round", one_round), contextlib.redirect_stderr(io.StringIO()), \
-                mock.patch.object(cause, "read_text", lambda path: "1" if "autogroup_enabled" in path else read(path)):
+        with mock.patch.object(cause, "one_round", one_round), contextlib.redirect_stderr(io.StringIO()):
             code = cause.command_check(mock.Mock(out=self.out))
         self.assertEqual(len(made), len(changes))
         record = cause.load(self.out)
@@ -294,9 +324,8 @@ class Check(Files):
             self.assertEqual(self.check({("loader", "busy", way): [None] * 3}), ["loader, busy: not measured"])
 
     def test_the_groups_count_as_well(self):
-        self.assertEqual(self.check({}, where={"loader": facts("/x", ("/",))}),
-                         ["loader: another processor group than the loop's"])
-        self.assertEqual(self.check({}, where={"generator": None}), ["generator: the cgroups are not known"])
+        self.assertEqual(self.check({}, where={"loop": facts("loop")}), ["loop: cpu.idle is 0, cpu.weight is 100"])
+        self.assertEqual(self.check({}, where={"generator": None}), ["generator: its groups are not known"])
 
     def test_a_program_that_cannot_start(self):
         with mock.patch.object(cause.sys, "executable", os.path.join(self.out, "none")), \
@@ -323,7 +352,7 @@ class Figures(Files):
             for second in range(10, 71)]}
         idle = {"running": True, "policy": "SCHED_IDLE", "processors": [0, 1], "begin_monotonic_ns": str(9 * S),
                 "end_monotonic_ns": str(69 * S), "used_ns": {"0": 30 * S, "1": 45 * S}}
-        where = {"problems": []}
+        where = {"programs": {"loader": 1, "generator": 1, **({"loop": 1} if loop else {})}, "problems": []}
         if change is not None:
             change(calculation, idle, where)
         paths = {}
@@ -344,7 +373,7 @@ class Figures(Files):
         self.assertEqual(found["calculation"], {"first_rounds": 1, "later_rounds": 9, "calculations": 51, "median_ns": {
             "first_cpu_ns": 137, "first_elapsed_ns": 200, "later_cpu_ns": 2037, "later_elapsed_ns": 3000}})
         self.assertEqual(found["loop_figures"]["share_of_processor"], {"0": 0.5, "1": 0.75})
-        self.assertEqual(found["loop_figures"]["groups"], {"problems": []})
+        self.assertEqual(found["groups"]["problems"], [])
         without = self.figures(loop=False)
         self.assertEqual((without["loop"], without["loop_figures"], without["faults"]), (False, None, []))
 
@@ -359,13 +388,18 @@ class Figures(Files):
                 ("loop: it did not run from", lambda _, idle, __: idle.update(begin_monotonic_ns=str(13 * S))),
                 ("loop: it did not run from", lambda _, idle, __: idle.update(end_monotonic_ns=str(61 * S))),
                 ("loop: a processor", lambda _, idle, __: idle["used_ns"].pop("1")),
-                ("loop: whether it gives way", lambda _, __, where: where.clear()),
-                ("loop: whether it gives way", lambda _, __, where: (where.clear(), where.update(programs={}))),
-                ("loop: it may not give way: loader: x", lambda _, __, where: where.update(problems=["loader: x"]))):
+                ("groups: not known", lambda _, __, where: where.clear()),
+                ("groups: not known", lambda _, __, where: where.pop("problems")),
+                ("groups: not known", lambda _, __, where: where["programs"].pop("loop")),
+                ("groups: loader: x", lambda _, __, where: where.update(problems=["loader: x"]))):
             with self.subTest(name):
                 faults = self.figures(change)["faults"]
                 self.assertEqual(len(faults), 1, faults)
                 self.assertTrue(faults[0].startswith(name), faults)
+        # Also without the loop, where a loop beside the programs is not known to be another run's.
+        for change in (lambda _, __, where: where.update(problems=["x"]),
+                       lambda _, __, where: where["programs"].update(loop=1)):
+            self.assertEqual(len(self.figures(change, loop=False)["faults"]), 1)
 
 
 if __name__ == "__main__":

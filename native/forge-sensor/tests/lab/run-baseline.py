@@ -36,7 +36,8 @@ rows.ndjson (one row per run that came to its end, also a failed one) and baseli
 status), which is written however the series ends: complete, incomplete, stopped_failed, stopped_disk,
 stopped_invalid, stopped_time, stopped_mac, stopped_no_answer, stopped_copy, stopped_removal, stopped_loop or
 interrupted. A cause test begins with cause-test.py check (cause-check.json); when the idle loop takes something
-from the other programs, or that is not known, no run is made (stopped_loop).
+from the other programs, or that is not known, no run is made (stopped_loop). Every other series begins only when
+the service manager has the processor controller switched off again for the programs' slice (stopped_place).
 
 Exit status: 0 the series is complete ("space": it stopped for lack of space); 1 it ended otherwise; 2 usage or refusal.
 """
@@ -94,6 +95,11 @@ PROGRAMS = ("linux/forge_sensor_smoke", "linux/af_lab_workload", "forge_sensor_l
             "receiver/forge-sensor-test-receiver", "receiver/forge-sensor-receiver-export", "tls/forge-dev-pki")
 EXPORT_PROGRAM = "forge-sensor-receiver-export"
 RUN_DIR = re.compile(r"\[harness\] run directory: (\S+)")
+# A run with the calculation, and the check before a cause test, get a scope of their own beside the load
+# generator's, so that the idle loop can stand beside both. All other runs stay where the pilot's were.
+SCOPE = ("systemd-run", "--user", "--scope", "--quiet", "--collect", "--property=CPUWeight=100", "--")
+APP_SLICE = "/sys/fs/cgroup/user.slice/user-{0}.slice/user@{0}.service/app.slice/cgroup.subtree_control"
+PLACE_WAIT_S = 30
 GATE = "[harness] the gate is open"
 INPUTS = "reasons-inputs.json"
 
@@ -297,7 +303,8 @@ class Driver:
         """(exit status, run directory) of one step in this terminal, its output also in a log."""
         name = f"step-{number:03d}-{request['rate'] or 'burst'}-{request['configuration']}.log"
         run_dir, pending = None, b""
-        process = subprocess.Popen(["bash", str(HERE / "run-file-net.sh"), *self.step_arguments(request)],
+        process = subprocess.Popen([*(SCOPE if self.calculation(request) else ()), "bash",
+                                    str(HERE / "run-file-net.sh"), *self.step_arguments(request)],
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         with open(self.directory / name, "wb") as log:
             while data := os.read(process.stdout.fileno(), 65536):
@@ -395,11 +402,30 @@ class Driver:
 
     # --- the series -------------------------------------------------------------------------------
 
+    def check_place(self):
+        """Before every other series: the scopes of a cause test are gone. While one is there, the service manager
+        keeps the processor controller switched on, and the programs would stand in other groups than the pilot's."""
+        end = time.monotonic() + PLACE_WAIT_S
+        while True:
+            try:
+                found = pathlib.Path(APP_SLICE.format(os.getuid())).read_text(encoding="utf-8").strip()
+            except FileNotFoundError:
+                found = "no slice"
+            except OSError as error:
+                raise End("stopped_place", f"the controllers of the slice cannot be read: {error}") from error
+            self.header["app_slice_controllers"] = found
+            if "cpu" not in found.split():
+                return
+            if time.monotonic() >= end:
+                raise End("stopped_place", f"the slice of the programs still has these controllers: {found}")
+            self.check_signal()
+            time.sleep(0.5)
+
     def check_loop(self):
         """Before the first run of a cause test: the idle loop takes nothing from the other programs."""
         say("whether the idle loop takes anything from the other programs; about 30 s, twice that when it is repeated")
         path = self.directory / "cause-check.json"
-        done = subprocess.run([sys.executable, "-I", str(HERE / "cause-test.py"), "check", "--out", str(path)],
+        done = subprocess.run([*SCOPE, sys.executable, "-I", str(HERE / "cause-test.py"), "check", "--out", str(path)],
                               stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
         found = self.header["loop_check"] = load(path)
         self.check_signal()
@@ -413,6 +439,8 @@ class Driver:
         """(status, reason)"""
         if self.arguments.purpose == "cause-test":
             self.check_loop()
+        else:
+            self.check_place()
         while True:
             self.check_signal()
             decision = rules.decide(self.series, self.rows, 0)

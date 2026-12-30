@@ -491,6 +491,8 @@ class Predictions(unittest.TestCase):
     def test_one_not_true(self):
         self.expect(1, "not as predicted", {("I2", 2500, True): (0.1, 1.06, 4.0)})
         self.expect(3, "refuted: idling is not the cause", {("I1", 1000, True): (0.1, 1.0, 6.0)})
+        self.expect(3, "says nothing: without the loop the lower rate does not need more",
+                    {("I1", 1000, False): (0.3, 2.0, 7.1)})
         self.expect(4, "not as predicted", None, {("I2", 1000, loop): self.WILD for loop in (False, True)})
         self.expect(4, "says nothing: below the limit without the loop too", None, {("I1", 1000, False): self.CALM})
 

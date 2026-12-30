@@ -65,10 +65,13 @@ done
 stand_in systemd-run <<'STUB'
 #!/usr/bin/env bash
 # A transient scope: a cgroup directory of the unit's name, shown in the made-up /proc/self/cgroup.
+weight=none
 while [[ "$1" != -- ]]; do
-  case "$1" in --unit=*) unit="${1#--unit=}" ;; esac
+  case "$1" in --unit=*) unit="${1#--unit=}" ;; --property=CPUWeight=*) weight="${1##*=}" ;; esac
   shift
 done
+case "$unit" in *-control) scope=control ;; *-loop) scope=loop ;; *) scope=load ;; esac
+echo "$scope $weight" >>"$STEP_WORK/case/scopes"
 shift
 case "$STEP_RULE:$unit" in
   control_refused*:*-control) echo "Failed to start transient scope unit" >&2; exit 1 ;;
@@ -288,6 +291,9 @@ check "I1: a good step" "$good" "$record"
 check "I1: threads of the loader, no receiver, no delivery" \
   '[.step.loader_cpu.threads[].role] == ["main", "producer", "consumer"] and .step.receiver_cpu == null
    and (.step | has("delivery") | not)' "$record"
+scopes() { sort "$work/case/scopes" | tr '\n' ,; }
+check "the scopes of an ordinary step name no weight" \
+  "$([[ "$(scopes)" == "control none,load none," ]] && echo true || echo false)" "$record"
 ledger_end 1
 
 ledger_begin 2
@@ -586,17 +592,21 @@ check "the calculation: a good step with its times, no loop" "${good/1.6/1.7} an
   (.step.cause_test | .loop == false and .faults == [] and .calculation.first_rounds == 1500 and .calculation.calculations >= 1 and
    .calculation.median_ns.later_cpu_ns > .calculation.median_ns.first_cpu_ns)
   and all(.step.loader_cpu.threads[]; .slept == 0)" "$record"
+check "all its scopes name the usual weight" \
+  "$([[ "$(scopes)" == "control 100,load 100," ]] && echo true || echo false)" "$record"
 step I2 long_load --compress-events --calculation 1500 --idle-loop
 check "with the idle loop as well" "${good/1.6/1.7} and .step.cause_test.loop and
   .step.cause_test.loop_figures.processors == [0] and
-  .step.cause_test.loop_figures.groups.programs == [\"generator\", \"loader\", \"loop\", \"receiver\"]" "$record"
+  .step.cause_test.groups.programs == [\"generator\", \"loader\", \"loop\", \"receiver\"]" "$record"
+check "the idle loop has the scope that gives way" \
+  "$([[ "$(scopes)" == "control 100,load 100,loop idle," ]] && echo true || echo false)" "$record"
 check "nothing of the cause test is left" \
   "$([[ -z "$(pgrep -f "$lab/cause-test.py" || true)" ]] && echo true || echo false)" "$record"
 touch "$lab/no-way"
-step I1 long_load --compress-events --calculation 1500 --idle-loop
-check "a loop that may not give way is a fault of the measures" \
-  '.step.measure_faults == ["cause_test: loop: it may not give way: loader: made up"] and
-   .step.cause_test.loop_figures.groups.programs == ["generator", "loader", "loop"]' "$record"
+step I1 long_load --compress-events --calculation 1500
+check "programs in other groups are a fault of the measures, without the loop too" \
+  '.step.measure_faults == ["cause_test: groups: loader: made up"] and
+   .step.cause_test.groups.programs == ["generator", "loader"]' "$record"
 rm -- "$lab/cause-test.py" "$lab/no-way"
 step I1 "" --compress-events --calculation 1500
 check "a calculation that never ran is a fault of the measures" \

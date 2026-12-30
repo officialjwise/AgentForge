@@ -8,25 +8,26 @@ In the lab, without privilege. Python 3 standard library only.
       (SCHED_IDLE): it runs only when nothing else wants the processor. Until SIGTERM or SIGHUP. FILE is written
       once when all of them run ("running": true) and once more at the end, with the processor time of each.
       Both commands also end when the program that started them has ended. The idle class gives way only inside
-      one group of the scheduler. So the loop has a session of its own and gives that session's automatic group
-      the lowest weight (19 in /proc/self/autogroup). With --ordinary the same loop in the normal class and
-      with the normal weight, for the counter-test of check only.
-  cause-test.py groups --out FILE loop=PID loader=PID generator=PID [receiver=PID]
-      In which groups of the scheduler these programs are: cgroup, automatic group, and where on the way to the
-      cgroup the processor controller is switched on. "problems": why the loop may not give way to one of them.
+      one group of the scheduler; that the whole group gives way to its neighbours takes a scope with
+      CPUWeight=idle, which the caller makes. With --ordinary the same loop in the normal class, for the
+      counter-test of check only.
+  cause-test.py groups --out FILE loader=PID generator=PID [receiver=PID] [loop=PID]
+      In which groups of the scheduler these programs are: cgroup, controllers switched on above it, cpu.idle and
+      cpu.weight. "problems" is empty when loader, generator and loop have one each below the same parent, only the
+      loop's is marked idle, and the receiver is in the loader's.
   cause-test.py check --out FILE
-      Before a cause test, about 30 s: whether the loop takes nothing from a program at the loader's place and
-      from one at the load generator's place. The second counts as well: a load that comes in bunches spares the
-      sensor wake-ups. A stand-in is measured alone and always busy; then one at each place at the same time,
+      Before a cause test, about 30 s, started in a scope like the step's: whether the loop takes nothing from a
+      program at the loader's place and from one at the load generator's place. The second counts as well: a load
+      that comes in bunches spares the sensor wake-ups. A stand-in is measured alone and always busy; then one at each place at the same time,
       waking 1,000 times a second. Three times with the loop, three times without. The figure is the time it
-      waits for a processor, as a share of the time.
+      waits for a processor, as a share of the time. The groups must be as for the command groups.
         takes nothing   with the loop at most 0.02 more than the largest value without it, everywhere
         quiet           each value without the loop is at most 0.02; else the machine was disturbed. Only then
                         the whole measurement is made once more; both are kept, and the second one counts
         can see         with an ordinary loop instead the busy stand-in waits at least 0.10 more than the largest
                         value without; else this measurement cannot see competition
       Status 1: one of them does not hold, or something is not known.
-  cause-test.py figures --loop FILE|none [--groups FILE] --calculation FILE --from NS --to NS
+  cause-test.py figures --loop FILE|none --groups FILE --calculation FILE --from NS --to NS
       From both files, for the time between two moments of the monotonic clock, one JSON object: medians and
       number of the calculations, the loop's share of each processor, and "faults", empty when all is there.
 
@@ -54,6 +55,8 @@ ALLOWED, QUIET, SEEN = 0.02, 0.02, 0.10
 REPEATS, RIVAL_S, WAKE_S, WAKE_WORK_S = 3, 1.0, 0.001, 0.00002
 KINDS, PLACES = ("busy", "waking"), ("loader", "generator")
 ROOT = "/sys/fs/cgroup"
+# cpu.idle and cpu.weight of the loop's group and of the others.
+IDLE, USUAL = ("1", "0"), ("0", "100")
 PARTS = ("first_cpu_ns", "first_elapsed_ns", "later_cpu_ns", "later_elapsed_ns")
 
 
@@ -89,72 +92,68 @@ def until_stopped():
 # --- the groups of the scheduler -----------------------------------------------------------------
 
 def read_text(path):
+    """One file of the kernel, without the end of its line."""
     try:
         with open(path, encoding="utf-8") as file:
-            return file.read()
+            return file.read().strip()
     except OSError:
         return None
 
 
 def group_facts(pid):
-    """Where a program stands; what cannot be read is None."""
+    """Where a program stands: its cgroup, the controllers switched on in each level above it, and each level that is
+    therefore a group of the scheduler, with cpu.idle and cpu.weight. All as the kernel says it; None: not readable."""
     cgroup = next((line[3:] for line in (read_text(f"/proc/{pid}/cgroup") or "").splitlines()
                    if line.startswith("0::")), None)
-    switched_on = None
-    if cgroup is not None:
-        parts = [part for part in cgroup.split("/") if part]
-        above = ["/" + "/".join(parts[:number]) for number in range(len(parts))]
-        controls = {path: read_text(f"{ROOT}{path}/cgroup.subtree_control") for path in above}
-        if None not in controls.values():
-            switched_on = [path for path, text in controls.items() if "cpu" in text.split()]
-    autogroup = read_text(f"/proc/{pid}/autogroup")
-    return {"cgroup": cgroup, "cpu_switched_on_in": switched_on,
-            "autogroup": None if autogroup is None else autogroup.strip()}
+    if cgroup is None:
+        return {"cgroup": None, "controllers_above": None, "groups": None}
+    parts = [part for part in cgroup.split("/") if part]
+    levels = ["/" + "/".join(parts[:number]) for number in range(len(parts) + 1)]
+    above = {path: read_text(f"{ROOT}{path}/cgroup.subtree_control") for path in levels[:-1]}
+    groups = None
+    if None not in above.values():
+        groups = [{"path": path, "idle": read_text(f"{ROOT}{path}/cpu.idle"),
+                   "weight": read_text(f"{ROOT}{path}/cpu.weight")}
+                  for parent, path in zip(levels, levels[1:]) if "cpu" in above[parent].split()]
+    return {"cgroup": cgroup, "controllers_above": above, "groups": groups}
 
 
-def processor_group(facts):
-    """The nearest cgroup on the path, itself included, whose parent has the controller switched on. "" when there
-    is none: only then the automatic groups count."""
-    if not facts["cpu_switched_on_in"]:
-        return ""
-    last = facts["cpu_switched_on_in"][-1].strip("/")
-    parts = [part for part in facts["cgroup"].split("/") if part]
-    return "/" + "/".join(parts[:len(last.split("/")) + 1 if last else 1])
-
-
-def problems(programs, enabled):
-    """{program: why the loop may not give way to it}; empty: it gives way to all of them."""
-    found, loop = {}, programs["loop"]
-    for name, other in programs.items():
-        if name == "loop":
-            continue
-        if None in (loop["cgroup"], loop["cpu_switched_on_in"], other["cgroup"], other["cpu_switched_on_in"]):
-            found[name] = "the cgroups are not known"
-        elif processor_group(loop) != processor_group(other):
-            found[name] = "another processor group than the loop's"
-        elif processor_group(loop) != "" or enabled == "0":
-            continue
-        elif enabled != "1" or None in (loop["autogroup"], other["autogroup"]):
-            found[name] = "the automatic groups are not known"
-        elif not loop["autogroup"].endswith(" nice 19") and loop["autogroup"] != other["autogroup"]:
-            found[name] = "the loop's automatic group has not the lowest weight"
+def problems(programs):
+    """Why these programs do not stand as they must; empty: loader, generator and loop each have a group of their own
+    below the same parent, only the loop's is marked idle, and the receiver is in the loader's."""
+    found, places = [], {}
+    for name, facts in programs.items():
+        own = facts["groups"][-1] if facts["groups"] else {"path": None}
+        if facts["groups"] is None:
+            found.append(f"{name}: its groups are not known")
+        elif own["path"] != facts["cgroup"]:
+            found.append(f"{name}: no group of its own")
+        else:
+            places[name] = own["path"]
+            if (own["idle"], own["weight"]) != (IDLE if name == "loop" else USUAL):
+                found.append(f"{name}: cpu.idle is {own['idle']}, cpu.weight is {own['weight']}")
+    if len(places) < len(programs):
+        return found
+    if places.pop("receiver", places["loader"]) != places["loader"]:
+        found.append("receiver: not in the loader's group")
+    if len(set(places.values())) < len(places) or len({os.path.dirname(path) for path in places.values()}) > 1:
+        found.append("the groups are not side by side")
     return found
 
 
-def stands(programs):
-    text = read_text("/proc/sys/kernel/sched_autogroup_enabled")
-    enabled = None if text is None else text.strip()
-    return {"programs": programs, "sched_autogroup_enabled": enabled,
-            "problems": [f"{name}: {why}" for name, why in problems(programs, enabled).items()]}
+def scope(weight):
+    """The words before a command that give it a scope of its own beside the others."""
+    return ["systemd-run", "--user", "--scope", "--quiet", "--collect", f"--property=CPUWeight={weight}", "--"]
 
 
 def command_groups(arguments):
     pids = dict(entry.partition("=")[::2] for entry in arguments.programs)
-    if set(pids) - {"receiver"} != {"loop", *PLACES} or not all(pid.isdigit() for pid in pids.values()):
-        print("cause-test: groups needs loop=PID loader=PID generator=PID", file=sys.stderr)
+    if set(pids) - {"loop", "receiver"} != set(PLACES) or not all(pid.isdigit() for pid in pids.values()):
+        print("cause-test: groups needs loader=PID generator=PID", file=sys.stderr)
         return 2
+    programs = {name: group_facts(pid) for name, pid in pids.items()}
     write_json(arguments.out, {"schema": "agentforge.lab.cause_groups", "schema_version": "1.0",
-                               **stands({name: group_facts(pid) for name, pid in pids.items()})})
+                               "programs": programs, "problems": problems(programs)})
     return 0
 
 
@@ -198,16 +197,16 @@ def command_rival(arguments):
 
 
 def rivals(places, kind):
-    """{place: answer}, all at the same time. Each is started as run-file-net.sh starts the program it stands
-    for: the loader comes through sudo in a session of its own, the load generator in a scope of its own."""
+    """{place: answer}, all at the same time. As in a step, the loader's place is the scope this program was
+    started in, and the load generator has one of its own."""
     started = {}
     for place in places:
         command = [sys.executable, "-I", os.path.abspath(__file__), "rival", "--kind", kind]
         if place == "generator":
-            command = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--", *command]
+            command = [*scope(100), *command]
         try:
             started[place] = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                              stderr=subprocess.PIPE, text=True, start_new_session=True)
+                                              stderr=subprocess.PIPE, text=True)
         except OSError:
             started[place] = None
     found = {}
@@ -242,8 +241,9 @@ def one_round(way, out, measured, programs):
     """One way at every place. The ordinary loop is for the busy kind only."""
     loop = None
     if way != "without":
-        loop = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "loop", "--out", out,
-                                 *(["--ordinary"] if way == "ordinary" else [])], stdin=subprocess.DEVNULL)
+        command = [sys.executable, "-I", os.path.abspath(__file__), "loop", "--out", out]
+        loop = subprocess.Popen([*scope(100), *command, "--ordinary"] if way == "ordinary" else
+                                [*scope("idle"), *command], stdin=subprocess.DEVNULL)
         give_up = time.monotonic() + 5
         while not os.path.exists(out) and loop.poll() is None and time.monotonic() < give_up:
             time.sleep(0.05)
@@ -270,15 +270,16 @@ def measurement():
     with tempfile.TemporaryDirectory(prefix="cause-check.") as directory:
         for number, way in enumerate(("without", "with") * REPEATS + ("ordinary",)):
             one_round(way, os.path.join(directory, f"loop-{number}.json"), measured, programs)
-    nothing = {"cgroup": None, "cpu_switched_on_in": None, "autogroup": None}
-    where = stands({name: programs.get(name) or nothing for name in ("loop", *PLACES)})
+    nothing = {"cgroup": None, "controllers_above": None, "groups": None}
+    programs = {name: programs.get(name) or nothing for name in ("loop", *PLACES)}
+    against = problems(programs)
     quiet, found = True, []
     for place, kinds in measured.items():
         for kind, shares in kinds.items():
-            own, against = judge(shares)
+            own, reasons = judge(shares)
             quiet = quiet and own
-            found += [f"{place}, {kind}: {why}" for why in against]
-    return quiet, {"waited_share": measured, "groups": where, "problems": found + where["problems"]}
+            found += [f"{place}, {kind}: {why}" for why in reasons]
+    return quiet, {"waited_share": measured, "groups": programs, "problems": found + against}
 
 
 def command_check(arguments):
@@ -294,24 +295,6 @@ def command_check(arguments):
 
 
 # --- the loop ------------------------------------------------------------------------------------
-
-def lowest_group():
-    """A session of its own, whose automatic group has the lowest weight; what the kernel then says of it."""
-    if os.getsid(0) != os.getpid():
-        os.setsid()
-    text = None
-    for _ in range(2):  # the kernel limits how often this may be written; what was read back counts
-        try:
-            with open("/proc/self/autogroup", "w", encoding="ascii") as file:
-                file.write("19")
-        except OSError:
-            pass
-        text = read_text("/proc/self/autogroup")
-        if text is None or text.strip().endswith(" nice 19"):
-            break
-        time.sleep(0.2)
-    return None if text is None else text.strip()
-
 
 def spin(processor, parent, report, policy):
     """One processor's loop. It ends with its parent, however that ends."""
@@ -329,12 +312,6 @@ def spin(processor, parent, report, policy):
 def command_loop(arguments):
     stopped, starter = until_stopped(), os.getppid()
     policy = os.SCHED_OTHER if arguments.ordinary else os.SCHED_IDLE
-    if arguments.ordinary:
-        if os.getsid(0) != os.getpid():
-            os.setsid()
-        autogroup = None
-    else:
-        autogroup = lowest_group()
     parent, processors, children = os.getpid(), sorted(os.sched_getaffinity(0)), []
     begin = moment_ns()
     for processor in processors:
@@ -352,7 +329,7 @@ def command_loop(arguments):
         children.append((child, source))
     running = all(os.read(source, 1) == b"1" for _, source in children)
     record = {"schema": "agentforge.lab.cause_loop", "schema_version": "1.0", "running": running,
-              "policy": "SCHED_OTHER" if arguments.ordinary else "SCHED_IDLE", "autogroup": autogroup,
+              "policy": "SCHED_OTHER" if arguments.ordinary else "SCHED_IDLE",
               "processors": processors, "begin_monotonic_ns": str(begin), "end_monotonic_ns": None, "used_ns": None}
     write_json(arguments.out, record)
     while running and not stopped and os.getppid() == starter:
@@ -425,11 +402,7 @@ def calculation_figures(record, start, end, faults):
     return result
 
 
-def loop_figures(record, where, start, end, faults):
-    if where is None or "problems" not in where:
-        faults.append("loop: whether it gives way is not known")
-    else:
-        faults += [f"loop: it may not give way: {problem}" for problem in where["problems"]]
+def loop_figures(record, start, end, faults):
     if record is None or record.get("running") is not True or record.get("used_ns") is None:
         faults.append("loop: it did not run as asked for")
         return None
@@ -438,7 +411,7 @@ def loop_figures(record, where, start, end, faults):
         faults.append("loop: it did not run from before the load until after it")
     if sorted(map(int, record["used_ns"])) != record["processors"]:
         faults.append("loop: a processor's loop did not report")
-    return {"processors": record["processors"], "policy": record["policy"], "groups": where,
+    return {"processors": record["processors"], "policy": record["policy"],
             "share_of_processor": {name: used / (finish - begin) for name, used in record["used_ns"].items()}}
 
 
@@ -449,8 +422,14 @@ def command_figures(arguments):
         print("cause-test: --from is not before --to", file=sys.stderr)
         return 2
     asked = arguments.loop != "none"
-    loop = loop_figures(load(arguments.loop), load(arguments.groups or ""), start, end, faults) if asked else None
-    result = {"loop": asked, "loop_figures": loop, "calculation": calculation_figures(load(arguments.calculation), start, end, faults), "faults": faults}
+    groups = load(arguments.groups)
+    if groups is None or "problems" not in groups or ("loop" in groups.get("programs", ())) != asked:
+        faults.append("groups: not known")
+    else:
+        faults += [f"groups: {problem}" for problem in groups["problems"]]
+    loop = loop_figures(load(arguments.loop), start, end, faults) if asked else None
+    result = {"loop": asked, "loop_figures": loop, "groups": groups, "faults": faults,
+              "calculation": calculation_figures(load(arguments.calculation), start, end, faults)}
     json.dump(result, sys.stdout)
     print()
     return 0
@@ -479,7 +458,7 @@ def main():
     other.set_defaults(run=command_rival)
     figures = commands.add_parser("figures")
     figures.add_argument("--loop", required=True)
-    figures.add_argument("--groups")
+    figures.add_argument("--groups", required=True)
     figures.add_argument("--calculation", required=True)
     figures.add_argument("--from", dest="start", type=int, required=True)
     figures.add_argument("--to", dest="end", type=int, required=True)

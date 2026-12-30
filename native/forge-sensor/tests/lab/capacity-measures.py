@@ -241,8 +241,8 @@ def receiver_limit_figures(run_dir, limit, start, faults):
 
 
 def cause_test_figures(run_dir, window, idle_loop, faults):
-    """The calculations during the load, whether the idle loop ran all that time, and whether it gives way
-    (cause-test.py)."""
+    """The calculations during the load, whether the idle loop ran all that time, and whether the programs stood in
+    the expected groups of the scheduler (cause-test.py)."""
     begin, end = at(window["load_start"]), at(window["load_end"])
     if begin is None or end is None or not begin < end:
         faults.append("cause_test: the time of the load is unknown")
@@ -250,7 +250,7 @@ def cause_test_figures(run_dir, window, idle_loop, faults):
     program = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cause-test.py")
     done = subprocess.run([sys.executable, "-I", program, "figures", "--loop",
                            os.path.join(run_dir, "idle-loop.json") if idle_loop else "none", "--groups",
-                           os.path.join(run_dir, "idle-loop-groups.json"), "--calculation",
+                           os.path.join(run_dir, "cause-groups.json"), "--calculation",
                            os.path.join(run_dir, "calculation.json"), "--from", str(begin), "--to", str(end)],
                           capture_output=True, text=True, check=False)
     if done.returncode != 0:

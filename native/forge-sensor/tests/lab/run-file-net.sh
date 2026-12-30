@@ -50,7 +50,9 @@
 #                      it and what the receiver refused at it are in the step record. The cause test
 #                      (cause-test.py): --calculation times the same small calculation once a second during
 #                      the load; --idle-loop also keeps every processor awake with a loop that runs only
-#                      when nothing else wants it. Both run outside the workload's cgroup
+#                      when its neighbours want nothing. Both run outside the workload's cgroup. For
+#                      either, start this script in a scope: systemd-run --user --scope -p CPUWeight=100
+#                      (run-baseline.py does); elsewhere the step's record is not valid
 #
 # No file content, network payload, argument, environment variable or credential is collected:
 # five random markers (argv, environment, file name, file content, TCP payload) are planted by
@@ -347,7 +349,11 @@ if [[ "$mode" == "file-net-timing" ]]; then
 fi
 
 # 1. Synthetic workload in its own transient cgroup; it blocks at the gate.
-systemd-run --user --scope --quiet --collect --unit="$unit" -- \
+# In the cause test it and its neighbours name their weight (the usual one): only then does the service manager
+# switch the processor controller on for them, and it must be on in the runs without the idle loop too.
+scope=(systemd-run --user --scope --quiet --collect)
+[[ "$calculation" -eq 0 ]] || scope+=(--property=CPUWeight=100)
+"${scope[@]}" --unit="$unit" -- \
   bash "$here/workload-file-net.sh" --gate "$gate" --pre "$pre" --helper "$workload_bin" \
   --root "$root" --manifest "$manifest" --burst "$burst" \
   --time-opens "$time_opens" --timing-out "$([[ "$mode" == file-net-capacity ]] && echo "$workload_done" || echo "$timing_in_scope")" \
@@ -474,7 +480,7 @@ control_pid=""
 start_control() {
   (
     status=0
-    systemd-run --user --scope --quiet --collect --unit="$unit-control" -- \
+    "${scope[@]}" --unit="$unit-control" -- \
       bash "$here/control-file-net.sh" "$run_dir/control.pre" "$run_dir/control.json" \
       "$workload_bin" --root "$control_root" --control-opens 10 \
       --started-file "$run_dir/control.started" --stop-file "$control_stop" \
@@ -496,20 +502,22 @@ calculation_pid=""
 idle_loop_pid=""
 start_cause_test() { # start_cause_test <loader pid>
   [[ "$calculation" -gt 0 ]] || return 0
+  local programs=("loader=$1" "generator=$workload_pid")
+  [[ $delivery -eq 0 ]] || programs+=("receiver=$delivery_receiver_pid")
   if [[ "$idle_loop" -eq 1 ]]; then
-    python3 -I "$here/cause-test.py" loop --out "$run_dir/idle-loop.json" </dev/null &
+    systemd-run --user --scope --quiet --collect --unit="$unit-loop" --property=CPUWeight=idle -- \
+      python3 -I "$here/cause-test.py" loop --out "$run_dir/idle-loop.json" </dev/null &
     idle_loop_pid=$!
     local _
     for _ in $(seq 1 50); do
       [[ -s "$run_dir/idle-loop.json" ]] && break
       sleep 0.1
     done
-    # Whether the scheduler lets the loop give way to these programs; the record of the step keeps it.
-    local programs=("loop=$idle_loop_pid" "loader=$1" "generator=$workload_pid")
-    [[ $delivery -eq 0 ]] || programs+=("receiver=$delivery_receiver_pid")
-    python3 -I "$here/cause-test.py" groups --out "$run_dir/idle-loop-groups.json" "${programs[@]}" ||
-      log "the groups of the scheduler are not known; the step's record will say so"
+    programs+=("loop=$idle_loop_pid")
   fi
+  # In which groups of the scheduler these programs are; the record of the step keeps it.
+  python3 -I "$here/cause-test.py" groups --out "$run_dir/cause-groups.json" "${programs[@]}" ||
+    log "the groups of the scheduler are not known; the step's record will say so"
   python3 -I "$here/cause-test.py" calculation --rounds "$calculation" --out "$run_dir/calculation.json" </dev/null &
   calculation_pid=$!
 }
