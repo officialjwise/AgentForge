@@ -186,10 +186,11 @@ describe("one person", () => {
     expect(sent).toEqual([]);
   });
 
-  it("says the same for somebody who does not exist and somebody who is hidden", async () => {
+  it("says the same for somebody who does not exist", async () => {
     serve(() => problem(404, "resource.not_found"));
     await open(`/staff/${ONE.id}`);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Nobody to show");
+    expect(main().textContent).toContain("This page address belongs to no member of staff.");
   });
 });
 

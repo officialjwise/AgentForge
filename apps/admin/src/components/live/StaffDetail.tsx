@@ -29,7 +29,7 @@ function Nobody() {
         </Link>
       }
     >
-      There is no member of staff with this address, or your roles do not let you see them.
+      This page address belongs to no member of staff.
     </EmptyState>
   );
 }
