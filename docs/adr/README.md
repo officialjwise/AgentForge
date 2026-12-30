@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Status | Living index. Update it in the same pull request that adds an ADR or changes an ADR's status. |
-| Last updated | 2026-12-29 (the owner accepted ADR-0018, ADR-0035, ADR-0042 to ADR-0048, ADR-0052 and ADR-0057 for development only). Earlier, 2026-12-23 (Phase 1E-2: ADR-0031 and ADR-0032 added, Accepted within the architectural and privacy design scope, and no longer listed as reserved; earlier the same day, Phase 3C: ADR-0047, Proposed, added; ADR-0016 to ADR-0018 say what is built; earlier the same day, Phase 3B: ADR-0034, Accepted for local development, ADR-0035, ADR-0042 to ADR-0046 and ADR-0048, all Proposed, added; the next free number corrected; earlier the same day, index rows for ADR-0024 to ADR-0026, from Phase 2A, and ADR-0030 and ADR-0039, from Phase 3D, added, all Proposed, beside ADR-0036 from Phase 3E (PR #26); the next free number corrected; earlier the same day, ADR-0027 to ADR-0029 added, Accepted by the owner; earlier, 2026-12-08: ADR-0023 proposed in Phase 1D; earlier: ADR-0016 to ADR-0022 added for platform administration and managed execution, DEC-PAM-01 to DEC-PAM-36; ADR-0016, ADR-0017 and ADR-0019 Accepted by the owner, DEC-PAM-38; ADR-0018, ADR-0020, ADR-0021 and ADR-0022 Proposed) |
+| Last updated | 2026-12-29 (Phase 4B: ADR-0054, Proposed, added and no longer listed as reserved; earlier the same day, the owner accepted ADR-0018, ADR-0035, ADR-0042 to ADR-0048, ADR-0052 and ADR-0057 for development only). Earlier, 2026-12-23 (Phase 1E-2: ADR-0031 and ADR-0032 added, Accepted within the architectural and privacy design scope, and no longer listed as reserved; earlier the same day, Phase 3C: ADR-0047, Proposed, added; ADR-0016 to ADR-0018 say what is built; earlier the same day, Phase 3B: ADR-0034, Accepted for local development, ADR-0035, ADR-0042 to ADR-0046 and ADR-0048, all Proposed, added; the next free number corrected; earlier the same day, index rows for ADR-0024 to ADR-0026, from Phase 2A, and ADR-0030 and ADR-0039, from Phase 3D, added, all Proposed, beside ADR-0036 from Phase 3E (PR #26); the next free number corrected; earlier the same day, ADR-0027 to ADR-0029 added, Accepted by the owner; earlier, 2026-12-08: ADR-0023 proposed in Phase 1D; earlier: ADR-0016 to ADR-0022 added for platform administration and managed execution, DEC-PAM-01 to DEC-PAM-36; ADR-0016, ADR-0017 and ADR-0019 Accepted by the owner, DEC-PAM-38; ADR-0018, ADR-0020, ADR-0021 and ADR-0022 Proposed) |
 | Owner | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions) |
 | Process | [ADR-0001](ADR-0001-record-architecture-decisions.md) |
 
@@ -11,7 +11,7 @@ This folder holds AgentForge's architecture decision records (ADRs): short, numb
 
 ## Next free number
 
-**ADR-0058** onward. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0037, ADR-0038, ADR-0054 and ADR-0056 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
+**ADR-0058** onward. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0037, ADR-0038 and ADR-0056 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
 
 Prompts tell future sessions to take the next free number from this line (for example [prompt 03a](../../prompts/03a-api-foundation-persistence.md), [prompt 07a](../../prompts/07a-forgeartifacts.md), [prompt 10a](../../prompts/10a-observability.md) and [prompt 11a](../../prompts/11a-design-system-forge-web.md)). Keep it accurate:
 
@@ -76,6 +76,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0051](ADR-0051-runtime-rpc-and-module-layout.md) | Runtime RPC, module layout, run-spec hashing and local backend guarantees | Proposed (Phase 4A) | 2026-12-24 | The review of the Phase 4A pull request |
 | [ADR-0052](ADR-0052-reading-evidence-through-the-vault.md) | Reading evidence through the vault | Accepted (2026-12-29) for development only; comes back before a vault runs elsewhere | 2026-12-25 | Before any vault runs outside a developer's computer |
 | [ADR-0053](ADR-0053-offline-verifier-and-trust-file.md) | The offline verifier, the trust file and what a verdict means | Proposed (Phase 2C) | 2026-12-25 | Phase 2 gate review |
+| [ADR-0054](ADR-0054-supervised-execution.md) | Supervised execution of commands: gate, time limit, output and results after a crash | Proposed (Phase 4B) | 2026-12-29 | Review of the first slice of Phase 4B |
 | [ADR-0055](ADR-0055-provenance-graph-and-timeline.md) | The provenance graph and the timeline | Proposed (Phase 2C) | 2026-12-26 | Phase 2 gate review |
 | [ADR-0057](ADR-0057-confirming-the-sources-of-a-case.md) | The vault confirms the sources of a case | Accepted (2026-12-29) for development only | 2026-12-28 | Before any use beyond development |
 

@@ -27,7 +27,14 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/policy"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/statemachine"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/store"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/supervisor"
 )
+
+// This test program is also the supervisor of what it starts.
+func TestMain(m *testing.M) {
+	supervisor.Handle()
+	os.Exit(m.Run())
+}
 
 // simple is a bench with one fake backend and one workspace.
 func simple(t *testing.T, change func(*Config)) (b *bench, a *fake.Adapter, c *cable, workspace string) {
@@ -43,7 +50,7 @@ func TestRunToTheEnd(t *testing.T) {
 	run := b.run(w, "echo", "hello")
 	r := b.closes(run, domain.Succeeded)
 	same(t, "states", b.states(run), "accepted provisioning ready running exited cleaning_up closed")
-	if r.Project != b.project || r.Principal != b.person || r.Mode != "agent" || r.Last.Exit == nil || r.Last.Started == nil {
+	if r.Project != b.project || r.Principal != b.person || r.Mode != "agent" || r.Last.Exit == nil || r.Last.Started == nil || r.Last.Boot != "fake" {
 		t.Errorf("%+v", r)
 	}
 	var kinds []string
@@ -921,6 +928,7 @@ func TestStopAfterUnknownOutcome(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				b.longAgo()
 				return b.look(run).State == statemachine.RunUnknownOutcome
 			})
 			if c.away != "" {
@@ -1065,8 +1073,9 @@ func TestProcessOutOfReach(t *testing.T) {
 	b.leaves(run, "still_runs")
 	b.blocked(w, run)
 	b.cancel(run, domain.Terminate)
-	if r := b.closes(run, ""); r.Reason != domain.OutcomeUnknown {
-		t.Errorf("%s", r.Reason)
+	// It is back in time, so what it says about the end is the outcome.
+	if r := b.closes(run, domain.Killed); r.Reason != "" || !r.Last.Recovered {
+		t.Errorf("%s, %+v", r.Reason, r.Last)
 	}
 	b.spaceIs(w, statemachine.WorkspaceIdle)
 	b.closes(b.run(w, "true"), domain.Succeeded)
@@ -1153,6 +1162,458 @@ func TestLostRunKeepsItsPlace(t *testing.T) {
 	b.closes(waiting, domain.Succeeded)
 }
 
+// longAgo makes every loss an hour old, so that whoever comes back is too late.
+func (b *bench) longAgo() {
+	b.Helper()
+	if _, err := b.db.Owner.Exec(b.Context(), "UPDATE runtime.run_attempts SET lost_at=now()-interval '1 hour' WHERE lost_at IS NOT NULL"); err != nil {
+		b.Fatal(err)
+	}
+}
+
+// restarted is a worker that has everything from the time before its restart.
+type restarted struct{ backend.Adapter }
+
+func (r restarted) Events(ctx context.Context, run, attempt string, from uint64) (<-chan domain.AttemptEvent, error) {
+	in, err := r.Adapter.Events(ctx, run, attempt, from)
+	if err != nil {
+		return nil, err
+	}
+	out := make(chan domain.AttemptEvent)
+	go func() {
+		defer close(out)
+		for e := range in {
+			e.Recovered = true
+			select {
+			case out <- e:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return out, nil
+}
+
+// boaster has a journal of its own and says what another worker knows.
+type boaster struct {
+	backend.Adapter
+	knows backend.Adapter
+}
+
+func (s boaster) Attempt(ctx context.Context, run, attempt string) (domain.AttemptStatus, error) {
+	return s.knows.Attempt(ctx, run, attempt)
+}
+
+func (s boaster) Events(ctx context.Context, run, attempt string, from uint64) (<-chan domain.AttemptEvent, error) {
+	return s.knows.Events(ctx, run, attempt, from)
+}
+
+// exits lists what the history of a run says about ends of its process: the state in which the run was
+// when each was noted, and whether it is marked as recovered.
+func (b *bench) exits(run string) (out []string) {
+	b.Helper()
+	state := ""
+	err := b.b.Events(b.Context(), b.tenant, run, 0, false, func(_ store.Run, some []store.Event) error {
+		for _, e := range some {
+			switch e.Type {
+			case events.RunStateChanged:
+				var c events.StateChange
+				if err := json.Unmarshal(e.Payload, &c); err != nil {
+					return err
+				}
+				state = c.To
+			case events.ProcessExited:
+				var x events.Exited
+				if err := json.Unmarshal(e.Payload, &x); err != nil {
+					return err
+				}
+				out = append(out, state+"/"+strconv.FormatBool(x.Recovered))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		b.Fatal(err)
+	}
+	return out
+}
+
+// The true result of a run whose worker was away. It is shown if that worker comes back in time, and the
+// history keeps that the outcome was unknown before. Otherwise the result is a note, and nothing else.
+func TestResultAfterLoss(t *testing.T) {
+	const start = "accepted provisioning ready running lost reconciling "
+	for name, c := range map[string]struct {
+		// other is there before the worker of the run, with another journal.
+		other, boasts, late, hold bool
+		states, exits             string
+		result                    domain.Result
+	}{
+		"in time": {states: start + "unknown_outcome exited cleaning_up closed", exits: "unknown_outcome/true", result: domain.Succeeded},
+		"in time, after another worker": {
+			other: true, states: start + "unknown_outcome exited cleaning_up closed", exits: "unknown_outcome/true", result: domain.Succeeded,
+		},
+		"in time, after one that claims to know": {
+			other: true, boasts: true, states: start + "unknown_outcome exited cleaning_up closed", exits: "unknown_outcome/true", result: domain.Succeeded,
+		},
+		"in time, in a held workspace": {
+			hold: true, states: start + "unknown_outcome exited cleaning_up closed", exits: "unknown_outcome/true", result: domain.Succeeded,
+		},
+		"too late": {late: true, states: start + "unknown_outcome cleaning_up closed", exits: "unknown_outcome/true"},
+		"too late, after another worker": {
+			other: true, late: true, states: start + "unknown_outcome cleaning_up closed", exits: "unknown_outcome/true",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, a, cable, w := simple(t, nil)
+			run := b.run(w, fake.Waits)
+			last := b.reaches(run, statemachine.RunRunning).Last
+			cable.cut()
+			b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+			a.Finish(last.ID)
+			if c.other {
+				var other backend.Adapter = scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone))
+				if c.boasts {
+					other = boaster{other, a}
+				}
+				_, cable = b.attach("one", other)
+				b.leaves(run, "may_still_run")
+				if have := b.exits(run); len(have) != 0 {
+					t.Errorf("the other worker was believed: %v", have)
+				}
+				b.blocked(w, run)
+				cable.cut()
+				b.until("the other worker is gone", func() bool { return b.b.connected(last.Backend) == nil })
+			}
+			if c.late {
+				b.longAgo()
+			}
+			if c.hold {
+				if err := b.hold(w, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			b.attach("one", restarted{a})
+			if c.hold {
+				if r := b.reaches(run, statemachine.RunCleaningUp); r.Result != c.result {
+					t.Errorf("on hold the result is %q", r.Result)
+				}
+				if err := b.hold(w, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := b.closes(run, c.result)
+			same(t, "states", b.states(run), c.states)
+			same(t, "ends", b.exits(run), c.exits)
+			if shown := c.result != ""; r.Last.Recovered != shown || (r.Last.Exit != nil) != shown || (r.Reason == domain.OutcomeUnknown) == shown ||
+				(r.Last.State == statemachine.AttemptFinished) != shown {
+				t.Errorf("%q, %+v", r.Reason, r.Last)
+			}
+			b.spaceIs(w, statemachine.WorkspaceIdle)
+			once(t, a)
+		})
+	}
+}
+
+// reading is one subscription to the reports of an attempt that does not give all of them.
+type reading struct {
+	refused bool
+	reports int  // So many come.
+	open    bool // Then nothing more comes, instead of the end of the channel.
+	gap     bool // The first one is missing.
+}
+
+// partly is a worker whose reports are read as planned, one subscription after the other, and whole after that.
+type partly struct {
+	*fake.Adapter
+	mu    *sync.Mutex
+	plans *[]reading
+}
+
+func (p partly) Events(ctx context.Context, run, attempt string, from uint64) (<-chan domain.AttemptEvent, error) {
+	p.mu.Lock()
+	var plan *reading
+	if len(*p.plans) > 0 {
+		plan, *p.plans = &(*p.plans)[0], (*p.plans)[1:]
+	}
+	p.mu.Unlock()
+	if plan == nil {
+		return p.Adapter.Events(ctx, run, attempt, from)
+	}
+	if plan.refused {
+		return nil, domain.Errorf(domain.BackendUnavailable, "not now")
+	}
+	if plan.gap {
+		return p.Adapter.Events(ctx, run, attempt, from+1)
+	}
+	all, err := p.Adapter.Events(ctx, run, attempt, from)
+	if err != nil {
+		return nil, err
+	}
+	out := make(chan domain.AttemptEvent)
+	go func() {
+		defer close(out)
+		for range plan.reports {
+			select {
+			case e := <-all:
+				select {
+				case out <- e:
+				case <-ctx.Done():
+					return
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+		if plan.open {
+			<-ctx.Done()
+		}
+	}()
+	return out, nil
+}
+
+// The reports of a worker that is back are read to their end before it removes anything, however often the
+// reading breaks off. Only a worker that reports something impossible is not asked again.
+func TestReportsReadInPart(t *testing.T) {
+	const lines = 12 // After two reports, and the end comes after them.
+	for name, c := range map[string]struct {
+		plans  []reading
+		output int
+		ends   string
+		result domain.Result
+	}{
+		"the first try is refused":      {[]reading{{refused: true}}, lines, "unknown_outcome/true", domain.Succeeded},
+		"it breaks off half way":        {[]reading{{reports: 3}}, lines, "unknown_outcome/true", domain.Succeeded},
+		"it breaks off before the end":  {[]reading{{reports: lines}}, lines, "unknown_outcome/true", domain.Succeeded},
+		"it breaks off again and again": {[]reading{{reports: 1}, {refused: true}, {}, {reports: 2}, {}}, lines, "unknown_outcome/true", domain.Succeeded},
+		// With growing pauses between them, so many tries would take minutes.
+		"each try brings one report":   {slices.Repeat([]reading{{reports: 1}}, lines), lines, "unknown_outcome/true", domain.Succeeded},
+		"something impossible is told": {[]reading{{gap: true}, {gap: true}, {gap: true}}, 0, "", ""},
+		"impossible after half of it":  {[]reading{{reports: 3}, {gap: true}, {gap: true}, {gap: true}}, 3, "", ""},
+	} {
+		for _, late := range []bool{false, true} {
+			t.Run(name+", too late "+strconv.FormatBool(late), func(t *testing.T) {
+				b := newBench(t, nil)
+				a := scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone))
+				// At first the broker hears of the start and of nothing after it.
+				p := partly{a, &sync.Mutex{}, &[]reading{{reports: 2, open: true}}}
+				id, cable := b.attach("one", p)
+				w := b.workspace(id)
+				run := b.run(w, fake.Chatty, strconv.Itoa(lines))
+				last := b.reaches(run, statemachine.RunRunning).Last
+				b.until("the program has ended", func() bool {
+					s, _ := a.Attempt(t.Context(), run, last.ID)
+					return s.Phase == domain.PhaseFinished
+				})
+				cable.cut()
+				b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+				_, cable = b.attach("one", scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone)))
+				b.leaves(run, "may_still_run")
+				cable.cut()
+				b.until("the other worker is gone", func() bool { return b.b.connected(last.Backend) == nil })
+				if late {
+					b.longAgo()
+				}
+				p.mu.Lock()
+				*p.plans = slices.Clone(c.plans)
+				p.mu.Unlock()
+				b.attach("one", p)
+				want := c.result
+				if late {
+					want = "" // It is a note then.
+				}
+				r := b.closes(run, want)
+				if shown := want != ""; r.Last.Recovered != shown || (r.Last.Exit != nil) != shown || (r.Reason == domain.OutcomeUnknown) == shown {
+					t.Errorf("%q, %+v", r.Reason, r.Last)
+				}
+				same(t, "ends", b.exits(run), c.ends)
+				var n int
+				if err := b.db.Owner.QueryRow(t.Context(), "SELECT count(*) FROM runtime.run_events WHERE type='run.output.recorded'").Scan(&n); err != nil {
+					t.Fatal(err)
+				}
+				if n != c.output {
+					t.Errorf("%d parts of the output are noted instead of %d", n, c.output)
+				}
+				b.spaceIs(w, statemachine.WorkspaceIdle)
+				once(t, a)
+			})
+		}
+	}
+}
+
+// For as long as a worker does not give its reports, the run stays as it is and nothing is removed. The note
+// about its process does not say any more that it may be there.
+func TestReportsRefused(t *testing.T) {
+	var out lines
+	b := newBench(t, func(c *Config) { c.Log = slog.New(slog.NewJSONHandler(&out, nil)) })
+	a := scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone))
+	p := partly{a, &sync.Mutex{}, &[]reading{{reports: 2, open: true}}}
+	id, cable := b.attach("one", p)
+	w := b.workspace(id)
+	run := b.run(w, fake.Chatty, "1")
+	last := b.reaches(run, statemachine.RunRunning).Last
+	cable.cut()
+	_, cable = b.attach("one", scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone)))
+	b.leaves(run, "may_still_run")
+	cable.cut()
+	b.until("the other worker is gone", func() bool { return b.b.connected(last.Backend) == nil })
+	p.mu.Lock()
+	*p.plans = slices.Repeat([]reading{{refused: true}}, 1000)
+	p.mu.Unlock()
+	b.attach("one", p)
+	b.until("it was asked three times", func() bool {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return len(*p.plans) <= 997
+	})
+	var report domain.CleanupReport
+	err := b.b.Store.In(t.Context(), b.tenant, func(tx *store.Tx) (err error) {
+		report, err = tx.LastCleanup(t.Context(), domain.Run, run)
+		return err
+	})
+	if err != nil || len(report.Retained)+len(report.Removed) != 0 {
+		t.Errorf("%v, %+v", err, report)
+	}
+	if r := b.look(run); r.State != statemachine.RunUnknownOutcome {
+		t.Errorf("the run is %s", r.State)
+	}
+	b.spaceIs(w, statemachine.WorkspaceInUse)
+	// The log says once why nothing goes on.
+	var warnings []string
+	for _, line := range out.all() {
+		if strings.Contains(line, "does not give all its reports") {
+			warnings = append(warnings, line)
+		}
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], `"run_id":"`+run+`","phase":"finished","stored_reports":2,"reports_of_worker":4`) {
+		t.Errorf("%d warnings: %s", len(warnings), warnings)
+	}
+	p.mu.Lock()
+	*p.plans = nil
+	p.mu.Unlock()
+	b.closes(run, domain.Succeeded)
+	once(t, a)
+}
+
+// newer is a worker that answers with a phase that this broker does not know, until it is told to stop that.
+type newer struct {
+	*fake.Adapter
+	asked *atomic.Int32
+	plain *atomic.Bool
+}
+
+func (n newer) Attempt(ctx context.Context, run, attempt string) (domain.AttemptStatus, error) {
+	s, err := n.Adapter.Attempt(ctx, run, attempt)
+	if !n.plain.Load() {
+		s.Phase = ""
+		n.asked.Add(1)
+	}
+	return s, err
+}
+
+// An answer that nobody understands is no reason to remove anything.
+func TestUnknownPhase(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	run := b.run(w, fake.Waits)
+	last := b.reaches(run, statemachine.RunRunning).Last
+	c.cut()
+	b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+	a.Finish(last.ID)
+	_, c = b.attach("one", scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone)))
+	b.leaves(run, "may_still_run")
+	c.cut()
+	b.until("the other worker is gone", func() bool { return b.b.connected(last.Backend) == nil })
+	n := newer{a, &atomic.Int32{}, &atomic.Bool{}}
+	b.attach("one", n)
+	b.until("it was asked three times", func() bool { return n.asked.Load() >= 3 })
+	if r := b.look(run); r.State != statemachine.RunUnknownOutcome {
+		t.Errorf("the run is %s", r.State)
+	}
+	b.leaves(run, "may_still_run")
+	b.spaceIs(w, statemachine.WorkspaceInUse)
+	n.plain.Store(true)
+	b.closes(run, domain.Succeeded)
+	once(t, a)
+}
+
+// endsAfterAnswer is a worker whose program ends right after it has said that the program still runs.
+type endsAfterAnswer struct {
+	*fake.Adapter
+	once *sync.Once
+}
+
+func (e endsAfterAnswer) Attempt(ctx context.Context, run, attempt string) (domain.AttemptStatus, error) {
+	s, err := e.Adapter.Attempt(ctx, run, attempt)
+	if s.Phase == domain.PhaseRunning {
+		e.once.Do(func() { e.Finish(attempt) })
+	}
+	return s, err
+}
+
+// Between the answer of the worker and the cleanup, the program can end. Its result is heard before anything
+// is removed.
+func TestEndsBeforeCleanup(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	run := b.run(w, fake.Waits)
+	last := b.reaches(run, statemachine.RunRunning).Last
+	c.cut()
+	b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+	_, c = b.attach("one", scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone)))
+	b.leaves(run, "may_still_run")
+	c.cut()
+	b.until("the other worker is gone", func() bool { return b.b.connected(last.Backend) == nil })
+	b.attach("one", endsAfterAnswer{a, &sync.Once{}})
+	if r := b.closes(run, domain.Succeeded); r.Reason != "" || !r.Last.Recovered {
+		t.Errorf("%s, %+v", r.Reason, r.Last)
+	}
+	same(t, "ends", b.exits(run), "unknown_outcome/true")
+	once(t, a)
+}
+
+// A program that still runs when its worker is back goes on, and its outcome never was unknown. What the
+// worker learns from its supervisor is marked all the same.
+func TestGoesOnAfterRestart(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	run := b.run(w, fake.Waits)
+	last := b.reaches(run, statemachine.RunRunning).Last
+	c.cut()
+	b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+	b.attach("one", restarted{a})
+	b.reaches(run, statemachine.RunRunning)
+	a.Finish(last.ID)
+	if r := b.closes(run, domain.Succeeded); !r.Last.Recovered || r.Reason != "" {
+		t.Errorf("%+v", r)
+	}
+	same(t, "states", b.states(run), "accepted provisioning ready running lost reconciling running exited cleaning_up closed")
+	same(t, "ends", b.exits(run), "running/true")
+	once(t, a)
+}
+
+func TestInTime(t *testing.T) {
+	const bound = 15 * time.Minute
+	now := time.Now()
+	at := func(d time.Duration) *time.Time { u := now.Add(d); return &u }
+	d := &driver{b: &Broker{Config: Config{Reconcile: bound}}}
+	for name, c := range map[string]struct {
+		journal, backend string
+		lost             *time.Time
+		since            time.Duration
+		want             bool
+	}{
+		"back in time":                       {"j", "b", at(-20 * time.Minute), -6 * time.Minute, true},
+		"back too late":                      {"j", "b", at(-20 * time.Minute), -4 * time.Minute, false},
+		"back in time and silent too long":   {"j", "b", at(-29 * time.Minute), -16 * time.Minute, false},
+		"never away":                         {"j", "b", at(-14 * time.Minute), -time.Hour, true},
+		"never away and silent too long":     {"j", "b", at(-16 * time.Minute), -time.Hour, false},
+		"another journal":                    {"k", "b", at(-time.Minute), 0, false},
+		"another backend":                    {"j", "c", at(-time.Minute), 0, false},
+		"nobody knows when the run was lost": {"j", "b", nil, 0, false},
+	} {
+		r := store.Run{Backend: "b", Last: store.Attempt{Journal: "j", Lost: c.lost}}
+		if got := d.inTime(&connection{backend: c.backend, journal: c.journal, since: now.Add(c.since)}, &r); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
 // realBackend is a bench with a local backend that starts real processes, and one workspace on it.
 // Connect connects a worker as this backend once nobody else is connected as it.
 func realBackend(t *testing.T, change func(*Config)) (b *bench, a *local.Adapter, config local.Config, connect func(backend.Adapter) *cable, workspace string) {
@@ -1162,7 +1623,7 @@ func realBackend(t *testing.T, change func(*Config)) (b *bench, a *local.Adapter
 	if err != nil {
 		t.Fatal(err)
 	}
-	config = local.Config{State: t.TempDir(), Roots: []string{root}, Path: []string{"/bin", "/usr/bin"}, Build: "test"}
+	config = local.Config{Stage: "test", State: t.TempDir(), Roots: []string{root}, Path: []string{"/bin", "/usr/bin"}, Build: "test"}
 	if a, err = local.New(config); err != nil {
 		t.Fatal(err)
 	}
@@ -1234,7 +1695,11 @@ func TestProcessOfCrashedWorker(t *testing.T) {
 	first := b.reaches(run, statemachine.RunRunning).Last
 	// The state folder as a crash leaves it: it has the start of the process, and nobody waits for the end.
 	state := t.TempDir()
-	if err := os.CopyFS(state, os.DirFS(config.State)); err != nil {
+	journal, err := os.ReadFile(filepath.Join(config.State, "journal.jsonl"))
+	if err == nil {
+		err = os.WriteFile(filepath.Join(state, "journal.jsonl"), journal, 0o600)
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
 	c.cut()
@@ -1714,11 +2179,11 @@ func TestReports(t *testing.T) {
 		}
 		before := r
 		again := domain.AttemptEvent{Kind: domain.ProcessExited, Source: r.Last.Source, OccurredAt: time.Now(), Exit: &domain.Exit{}}
-		if err := apply(ctx, tx, &r, again); err != nil || r.LastSeq != before.LastSeq || r.State != before.State {
+		if err := apply(ctx, tx, &r, again, true); err != nil || r.LastSeq != before.LastSeq || r.State != before.State {
 			t.Errorf("a repeated report changed the run to %s, %d: %v", r.State, r.LastSeq, err)
 		}
 		again.Source += 2
-		refuses(t, "a report after a gap", apply(ctx, tx, &r, again), domain.Conflict)
+		refuses(t, "a report after a gap", apply(ctx, tx, &r, again, true), domain.Conflict)
 		if err := tx.Save(ctx, &r); err != nil {
 			return err
 		}
@@ -1742,6 +2207,7 @@ func TestPermissionOfEachCall(t *testing.T) {
 		auth.Hold:            {"QuarantineWorkspace", "ReleaseWorkspace"},
 		auth.Execute:         {"CreateRun", "CancelRun", "ResumeRun"},
 		auth.ReadFiles:       {"ReadFile", "ListFiles", "StatFile"},
+		auth.ReadOutput:      {"StreamRunOutput"},
 		auth.WriteFiles:      {"CreateFile", "EditFile", "DeleteFile"},
 	} {
 		calls += len(names)
@@ -1771,6 +2237,8 @@ func TestOtherTenant(t *testing.T) {
 	refuses(t, "a resume", err, domain.NotFound)
 	err = b.b.Events(ctx, stranger, run, 0, true, func(store.Run, []store.Event) error { t.Error("events"); return nil })
 	refuses(t, "the events", err, domain.NotFound)
+	err = b.b.Output(ctx, stranger, OutputRequest{Run: run, Stream: "stdout", Follow: true}, func(Piece) error { t.Error("output"); return nil })
+	refuses(t, "the output", err, domain.NotFound)
 	_, _, err = b.b.Workspace(ctx, stranger, w)
 	refuses(t, "the workspace", err, domain.NotFound)
 	_, err = b.b.DestroyWorkspace(ctx, stranger, w, 0)
@@ -1841,7 +2309,7 @@ func TestLocalRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := local.New(local.Config{State: t.TempDir(), Roots: []string{root}, Path: []string{"/bin", "/usr/bin"}, Build: "test"})
+	a, err := local.New(local.Config{Stage: "test", State: t.TempDir(), Roots: []string{root}, Path: []string{"/bin", "/usr/bin"}, Build: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}

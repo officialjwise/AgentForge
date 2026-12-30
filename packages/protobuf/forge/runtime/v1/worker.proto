@@ -39,6 +39,9 @@ message Hello {
   // journal does not know was never started only if the journal is still the same one.
   string journal_id = 2;
   CapabilityReport capabilities = 3;
+  // Identity of the present start of the machine. Nothing that ran under another one still runs. Empty
+  // if the system does not say.
+  string boot_id = 4;
 }
 
 // Every 10 seconds; 30 seconds without one makes the backend unavailable (4A-F03).
@@ -47,7 +50,7 @@ message Heartbeat {
   HealthReport health = 2;
 }
 
-// Reply to one BrokerCommand. Exactly one reply per command.
+// Reply to one BrokerCommand. Exactly one reply per command, except for ConfirmEvents, which has none.
 message CommandResult {
   string command_id = 1;
   RuntimeErrorDetail error = 2; // set when the command failed
@@ -61,6 +64,7 @@ message CommandResult {
     CreateFileResponse create_file = 16;
     EditFileResponse edit_file = 17;
     DeleteFileResponse delete_file = 18;
+    ReadArtifactResponse read_artifact = 19;
   }
 }
 
@@ -95,6 +99,9 @@ message AttemptEvents {
 message AttemptEvent {
   uint64 source_seq = 1; // from 1, without gaps
   google.protobuf.Timestamp occurred_at = 2;
+  // The worker did not follow this itself: it has it from the supervisor or the record of a program
+  // that an earlier life of the worker started.
+  bool recovered = 3;
   oneof payload {
     AttemptPrepared prepared = 10;
     ProcessStarted process_started = 11;
@@ -126,6 +133,8 @@ message BrokerCommand {
     SubscribeAttempt subscribe_attempt = 15;
     CleanupAttempts cleanup_attempts = 16;
     ListAttemptArtifacts list_artifacts = 17;
+    ConfirmEvents confirm_events = 18;
+    ReadArtifact read_artifact = 19;
     ReadFileRequest read_file = 20;
     ListFilesRequest list_files = 21;
     StatFileRequest stat_file = 22;
@@ -173,12 +182,30 @@ message QueryAttempt {
   string attempt_id = 2;
 }
 
-// Sends the events from from_source_seq on, and then new ones as they happen.
+// Sends the events from from_source_seq on, and then new ones as they happen. The worker is never more
+// than 128 events ahead of what the broker has confirmed; at the start that is from_source_seq - 1. A
+// broker that is slow with one attempt therefore holds up that one only, and nothing has to be sent twice.
 message SubscribeAttempt {
   string run_id = 1;
   string attempt_id = 2;
   uint64 from_source_seq = 3;
   string subscription_id = 4;
+}
+
+// The broker has dealt with every event of a subscription up to source_seq. It has no reply.
+message ConfirmEvents {
+  string subscription_id = 1;
+  uint64 source_seq = 2;
+  bool stop = 3; // the broker wants no more events of this subscription
+}
+
+// Asks for a part of an output by its digest. Anything larger than 64 KiB is refused.
+message ReadArtifact {
+  string tenant_id = 1;
+  string sha256 = 2;
+}
+message ReadArtifactResponse {
+  bytes content = 1;
 }
 
 message CleanupAttempts {

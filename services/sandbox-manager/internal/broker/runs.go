@@ -2,7 +2,6 @@ package broker
 
 import (
 	"context"
-	"time"
 
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/policy"
@@ -266,18 +265,7 @@ func (b *Broker) Events(ctx context.Context, tenant, id string, from uint64, fol
 		if !follow || r.State == statemachine.RunClosed && next > r.LastSeq {
 			return nil
 		}
-		// The time is for changes that this process did not make.
-		timer := time.NewTimer(time.Second)
-		select {
-		case <-news:
-		case <-timer.C:
-		case <-ctx.Done():
-			err = ctx.Err()
-		case <-b.ctx.Done():
-			err = domain.Errorf(domain.DependencyUnavailable, "the broker is stopping")
-		}
-		timer.Stop()
-		if err != nil {
+		if err := b.pause(ctx, news); err != nil {
 			return err
 		}
 	}

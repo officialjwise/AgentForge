@@ -396,7 +396,7 @@ func Output(e domain.AttemptEvent) *runtimev1.OutputRecorded {
 
 // Event converts an event of an adapter for the worker stream.
 func Event(e domain.AttemptEvent) *runtimev1.AttemptEvent {
-	out := &runtimev1.AttemptEvent{SourceSeq: e.Source, OccurredAt: Time(e.OccurredAt)}
+	out := &runtimev1.AttemptEvent{SourceSeq: e.Source, OccurredAt: Time(e.OccurredAt), Recovered: e.Recovered}
 	switch e.Kind {
 	case domain.Prepared:
 		out.Payload = &runtimev1.AttemptEvent_Prepared{Prepared: &runtimev1.AttemptPrepared{}}
@@ -425,7 +425,7 @@ func Event(e domain.AttemptEvent) *runtimev1.AttemptEvent {
 // FromEvent reads an event. One without a payload that this build knows is an error: it might have
 // been the end of the process.
 func FromEvent(p *runtimev1.AttemptEvent) (domain.AttemptEvent, error) {
-	e := domain.AttemptEvent{Source: p.GetSourceSeq(), OccurredAt: FromTime(p.GetOccurredAt())}
+	e := domain.AttemptEvent{Source: p.GetSourceSeq(), OccurredAt: FromTime(p.GetOccurredAt()), Recovered: p.GetRecovered()}
 	bad := func(what string) (domain.AttemptEvent, error) {
 		return e, domain.Errorf(domain.Invalid, "an event of an attempt has no valid %s", what)
 	}

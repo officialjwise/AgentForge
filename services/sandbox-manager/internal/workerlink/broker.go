@@ -20,8 +20,8 @@ const (
 	Silence        = 30 * time.Second
 	// MaxMessage leaves room for a file of 8 MiB.
 	MaxMessage = 16 << 20
-	// Events that wait for the broker, per attempt. If there are more, the link asks again later.
-	queue = 256
+	// Window is how many events of a subscription a worker may be ahead of what the broker has confirmed.
+	Window = 128
 )
 
 // BrokerStream is the broker's end of the stream.
@@ -48,8 +48,8 @@ type Link struct {
 
 type subscription struct {
 	events chan domain.AttemptEvent
-	// lost is set when the queue was full. The rest is asked for again.
-	lost bool
+	// confirmed is the last event that the worker was told about.
+	confirmed uint64
 }
 
 var _ backend.Adapter = (*Link)(nil)
@@ -64,7 +64,7 @@ func Accept(stream BrokerStream, silence time.Duration) (*Link, error) {
 		return nil, err
 	}
 	hello := first.GetHello()
-	if first.StreamSeq != 1 || hello == nil || hello.JournalId == "" {
+	if first.StreamSeq != 1 || hello == nil || hello.JournalId == "" || len(hello.BootId) > 64 {
 		return nil, domain.Errorf(domain.Invalid, "the first message of a worker says who it is")
 	}
 	report := wire.FromReport(hello.Capabilities)
@@ -73,7 +73,7 @@ func Accept(stream BrokerStream, silence time.Duration) (*Link, error) {
 	}
 	return &Link{
 		stream: stream, silence: silence, done: make(chan struct{}), places: make(chan struct{}, parallel),
-		registration: domain.Registration{Build: hello.WorkerBuild, JournalID: hello.JournalId, Capabilities: report},
+		registration: domain.Registration{Build: hello.WorkerBuild, JournalID: hello.JournalId, Capabilities: report, BootID: hello.BootId},
 		health:       domain.Health{State: domain.Healthy, ReasonCodes: []string{}, LastHeartbeat: time.Now().UTC()},
 		pending:      map[string]chan *runtimev1.CommandResult{}, subs: map[string]*subscription{},
 	}, nil
@@ -113,10 +113,22 @@ func (l *Link) Serve(ctx context.Context) error {
 		}
 	}
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	l.err = err
 	l.health.State, l.health.ReasonCodes = domain.Unavailable, []string{"worker.disconnected"}
 	close(l.done)
+	l.mu.Unlock()
+	// Nothing may be sent any more once the caller has given the stream back. What is on its way now ends
+	// soon, unless the worker does not read. Then it ends with the stream.
+	quiet := make(chan struct{})
+	go func() {
+		l.sending.Lock()
+		defer l.sending.Unlock()
+		close(quiet)
+	}()
+	select {
+	case <-quiet:
+	case <-time.After(time.Second):
+	}
 	return err
 }
 
@@ -149,12 +161,10 @@ func (l *Link) take(m *runtimev1.WorkerMessage, beat chan<- struct{}) error {
 			if err != nil {
 				return err
 			}
-			if len(s.events) == cap(s.events) {
-				s.lost = true
+			if e.Source > s.confirmed && e.Source-s.confirmed > Window || len(s.events) == cap(s.events) {
+				return domain.Errorf(domain.Invalid, "a worker sent more events than it may")
 			}
-			if !s.lost {
-				s.events <- e
-			}
+			s.events <- e
 		}
 		if body.AttemptEvents.End {
 			l.drop(body.AttemptEvents.SubscriptionId)
@@ -176,6 +186,29 @@ func gone() error {
 	return domain.Errorf(domain.BackendUnavailable, "the worker of this backend is not connected")
 }
 
+// send passes a command on, unless the stream has ended.
+func (l *Link) send(command *runtimev1.BrokerCommand) (err error) {
+	l.sending.Lock()
+	defer l.sending.Unlock()
+	l.mu.Lock()
+	ended := l.err != nil
+	l.mu.Unlock()
+	if ended {
+		return gone()
+	}
+	// The HTTP server panics if the handler of the stream has returned meanwhile. That can happen only if
+	// the worker did not read for so long that Serve no longer waited for this.
+	defer func() {
+		if recover() != nil {
+			err = gone()
+		}
+	}()
+	if l.stream.Send(command) != nil {
+		return gone()
+	}
+	return nil
+}
+
 // call sends a command and waits for its result.
 func (l *Link) call(ctx context.Context, command *runtimev1.BrokerCommand) (*runtimev1.CommandResult, error) {
 	command.CommandId = domain.FormatID("cmd", domain.NewUUID())
@@ -192,11 +225,8 @@ func (l *Link) call(ctx context.Context, command *runtimev1.BrokerCommand) (*run
 		delete(l.pending, command.CommandId)
 		l.mu.Unlock()
 	}()
-	l.sending.Lock()
-	err := l.stream.Send(command)
-	l.sending.Unlock()
-	if err != nil {
-		return nil, gone()
+	if err := l.send(command); err != nil {
+		return nil, err
 	}
 	select {
 	case r := <-answer:
@@ -275,7 +305,7 @@ func (l *Link) Attempt(ctx context.Context, run, attempt string) (domain.Attempt
 // subscribe asks for the events of an attempt from a number on.
 func (l *Link) subscribe(ctx context.Context, run, attempt string, from uint64) (string, *subscription, error) {
 	id := domain.FormatID("sub", domain.NewUUID())
-	s := &subscription{events: make(chan domain.AttemptEvent, queue)}
+	s := &subscription{events: make(chan domain.AttemptEvent, Window), confirmed: from - 1}
 	l.mu.Lock()
 	l.subs[id] = s
 	l.mu.Unlock()
@@ -288,61 +318,61 @@ func (l *Link) subscribe(ctx context.Context, run, attempt string, from uint64) 
 	return id, s, err
 }
 
+// unsubscribe tells the worker as well, unless it has sent the last event already.
 func (l *Link) unsubscribe(id string) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
+	open := l.subs[id] != nil
 	l.drop(id)
+	l.mu.Unlock()
+	if open {
+		l.confirm(&runtimev1.ConfirmEvents{SubscriptionId: id, Stop: true})
+	}
+}
+
+// confirm needs no answer. If it does not arrive, the connection is lost.
+func (l *Link) confirm(c *runtimev1.ConfirmEvents) {
+	l.send(&runtimev1.BrokerCommand{
+		CommandId: domain.FormatID("cmd", domain.NewUUID()), Body: &runtimev1.BrokerCommand_ConfirmEvents{ConfirmEvents: c},
+	})
 }
 
 // Events also closes its channel when the worker is gone. Attempt then fails, which tells the two
-// apart.
+// apart. Whoever takes an event has dealt with all earlier ones, so those are confirmed to the worker.
 func (l *Link) Events(ctx context.Context, run, attempt string, from uint64) (<-chan domain.AttemptEvent, error) {
-	next := max(from, 1)
-	id, s, err := l.subscribe(ctx, run, attempt, next)
+	id, s, err := l.subscribe(ctx, run, attempt, max(from, 1))
 	if err != nil {
 		return nil, err
 	}
 	out := make(chan domain.AttemptEvent)
 	go func() {
 		defer close(out)
-		defer func() { l.unsubscribe(id) }()
+		defer l.unsubscribe(id)
 		for {
 			var e domain.AttemptEvent
 			more := false
-			l.mu.Lock()
-			lost := s.lost && len(s.events) == 0
-			l.mu.Unlock()
-			if !lost {
-				select {
-				case e, more = <-s.events:
-				case <-l.done:
-					return
-				case <-ctx.Done():
-					return
-				}
-				if !more {
-					l.mu.Lock()
-					lost = s.lost
-					l.mu.Unlock()
-					if !lost {
-						return
-					}
-				}
+			select {
+			case e, more = <-s.events:
+			case <-l.done:
+			case <-ctx.Done():
 			}
-			if lost {
-				l.unsubscribe(id)
-				if id, s, err = l.subscribe(ctx, run, attempt, next); err != nil {
-					return
-				}
-				continue
+			if !more {
+				return
 			}
 			select {
 			case out <- e:
-				next = e.Source + 1
 			case <-l.done:
 				return
 			case <-ctx.Done():
 				return
+			}
+			l.mu.Lock()
+			due := e.Source > s.confirmed && e.Source-s.confirmed > Window/2
+			if due {
+				s.confirmed = e.Source - 1 // Before the worker hears of it, since it goes on at once.
+			}
+			l.mu.Unlock()
+			if due {
+				l.confirm(&runtimev1.ConfirmEvents{SubscriptionId: id, SourceSeq: e.Source - 1})
 			}
 		}
 	}()
@@ -358,6 +388,14 @@ func (l *Link) Artifacts(ctx context.Context, run string) ([]domain.ArtifactRef,
 		refs = append(refs, *wire.FromArtifact(a))
 	}
 	return refs, err
+}
+
+// Artifact takes one of the places for files, since it reads from the disk of the worker as they do.
+func (l *Link) Artifact(ctx context.Context, tenant, sha256 string) ([]byte, error) {
+	r, err := files{link: l}.call(ctx, &runtimev1.BrokerCommand{Body: &runtimev1.BrokerCommand_ReadArtifact{
+		ReadArtifact: &runtimev1.ReadArtifact{TenantId: tenant, Sha256: sha256},
+	}})
+	return r.GetReadArtifact().GetContent(), err
 }
 
 func (l *Link) Cleanup(ctx context.Context, run string) (domain.CleanupReport, error) {

@@ -9,6 +9,9 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/workspacefs"
 )
 
+// MaxPart is the size of the largest part of an output (4B-F09).
+const MaxPart = 64 << 10
+
 // Adapter is an execution backend. Errors are *domain.Error where the caller can act on them.
 type Adapter interface {
 	// Register says what this backend is. Repeating it changes nothing.
@@ -33,6 +36,8 @@ type Adapter interface {
 	// closes when nothing can follow or ctx ends. Leaving it never stops the attempt.
 	Events(ctx context.Context, run, attempt string, from uint64) (<-chan domain.AttemptEvent, error)
 	Artifacts(ctx context.Context, run string) ([]domain.ArtifactRef, error)
+	// Artifact gives the content that has a digest, if the tenant has it and it is not larger than MaxPart.
+	Artifact(ctx context.Context, tenant, sha256 string) ([]byte, error)
 	Files(workspace string) (Files, error)
 
 	// Cleanup removes what the attempts of a run left behind, except artifacts. It is idempotent. While

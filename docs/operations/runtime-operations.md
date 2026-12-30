@@ -1,8 +1,8 @@
 # Runtime operations
 
-For whoever runs the broker of ForgeRuntime (Phase 4A, [ADR-0051](../adr/ADR-0051-runtime-rpc-and-module-layout.md)). It runs in development and tests only: it refuses every `AGENTFORGE_ENV` but `dev` and `test`, and listens on loopback. The shared development database and NATS have no users for it yet. With `test` the broker may choose a fake backend by itself; with `dev` somebody has to name it.
+For whoever runs the broker and the workers of ForgeRuntime (Phase 4A, [ADR-0051](../adr/ADR-0051-runtime-rpc-and-module-layout.md); commands since 4B, [ADR-0054](../adr/ADR-0054-supervised-execution.md)). It runs in development and tests only: it refuses every `AGENTFORGE_ENV` but `dev` and `test`, and listens on loopback. The shared development database and NATS have no users for it yet. With `test` the broker may choose a fake backend by itself; with `dev` somebody has to name it.
 
-**The local backend has no isolation.** Its processes have every right of the user that runs the worker.
+**The local backend has no isolation, and nothing has before Phase 4C.** Its processes have every right of the user that runs the worker. Run made-up test work only.
 
 ## Settings of `runtime-broker`
 
@@ -17,6 +17,19 @@ For whoever runs the broker of ForgeRuntime (Phase 4A, [ADR-0051](../adr/ADR-005
 | `RUNTIME_LISTEN` | serving | A loopback address, `127.0.0.1:7410` unless set |
 | `RUNTIME_ISSUER`, `RUNTIME_JWKS_URL` | serving | The identity provider and its keys |
 | `RUNTIME_DIRECTORY`, `RUNTIME_DECISIONS` | serving | The development files for services and workers, and for policy decisions. Whoever can write them controls the broker |
+
+## Settings of `forge-worker`
+
+| Setting | Meaning |
+|---|---|
+| `AGENTFORGE_ENV` | `dev` or `test`. The local backend does not start with anything else, since output is not redacted yet |
+| `FORGE_WORKER_CREDENTIAL` | The credential of the worker, at least 32 characters |
+| `-backend`, `-broker`, `-state` | `local` or `fake`; the broker on this machine; a folder for the journal, the output and the homes of runs |
+| `-root`, `-path` | Directories for workspaces (no default) and for programs. Both may be repeated |
+
+While a run lasts, `ps` shows two processes of the worker's own binary for it: a supervisor (`supervise`) and, for a moment, a gate (`gate`), which becomes the program. **Do not kill a supervisor.** It keeps the time limit, the output and the result of its run. If a worker is stopped in the normal way, it ends its runs first. If it crashes, they go on under their supervisors until the worker is back or their time is over.
+
+Before the binary of the worker is replaced, stop the worker in the normal way. A new version may not understand the supervisors of the old one, and their runs then end as unknown.
 
 ## Order of a start
 
@@ -51,7 +64,7 @@ Only what was committed counts. A termination after a graceful stop is one cance
 
 ## A run that needs attention
 
-`runtimectl runs get -run <ID>` shows it as `RUN_STATE_UNKNOWN_OUTCOME` with `needs_attention` and the reason `run.outcome_unknown`, and the broker logs a warning. The broker lost its worker for longer than 15 minutes, or the worker cannot say what became of the process. **The process may still run.** The run is not stopped and not finished. Until it is known that nothing is left, nobody can start a run in its workspace, use its files or destroy it.
+`runtimectl runs get -run <ID>` shows it as `RUN_STATE_UNKNOWN_OUTCOME` with `needs_attention` and the reason `run.outcome_unknown`, and the broker logs a warning. The broker lost its worker for longer than 15 minutes, or the worker cannot say what became of the process. **The process may still run.** If its supervisor lives, it runs no longer than its time limit allows. The run is not stopped and not finished. Until it is known that nothing is left, nobody can start a run in its workspace, use its files or destroy it.
 
 `runtimectl runs cleanup -run <ID>` shows what is known:
 
@@ -59,13 +72,14 @@ Only what was committed counts. A termination after a graceful stop is one cance
 |---|---|---|
 | No report yet | The worker has not been back | Start the worker with the same state folder |
 | `still_runs` | The worker is back and holds the process | Let it end, or stop it: `runtimectl runs cancel -run <ID>` |
-| `may_still_run` | Nobody can stop the process any more, and `runs cancel` fails with `run.outcome_unknown`. Its time limit does not hold any more | Look for it on the machine of the worker and end it by hand. The event `run.process.started` has its process ID. Another process may have that ID by now: compare the start time and the command first |
+| Nothing is kept, and the run is still unknown | The process has ended, and the worker has not given all its reports yet | Wait: the broker asks again, at least about once a minute. Its log has a warning with `run_id`, `stored_reports` and `reports_of_worker`, at once and then every 10 minutes. If the first number does not grow, restart the worker with the same state folder |
+| `may_still_run` | Nobody can stop the process any more, and `runs cancel` fails with `run.outcome_unknown`. If its supervisor is gone, or a worker of 4A started it, no time limit holds any more | Look for it on the machine of the worker and end it by hand. The event `run.process.started` has its process ID. Another process may have that ID by now: compare the start time and the command first |
 
-Once the process has ended, the worker finds that out by itself, at the latest after about half a minute, and the run closes. Its reason stays `run.outcome_unknown`. In a held workspace nobody looks before the release.
+Once the process has ended, the worker finds that out by itself, at the latest after about half a minute, and the run closes. Its reason stays `run.outcome_unknown`, unless the worker was back in time with the true result. Then the run has that result, and the events show that it was unknown first. In a held workspace nobody looks before the release.
 
-**Some of these runs never close in 4A.** If the state folder of the worker is lost, or if the worker crashed in the moment in which it started the process, nobody can say that nothing is left. The run and its workspace stay blocked, and there is no command to settle it yet (required for 4B). Use a new workspace. **Do not repair such a run in the database by hand:** its state, its events and its workspace belong together, and a workspace that is made usable again may still have a process in it.
+**Some of these runs never close.** If the state folder of the worker is lost, nobody can say that nothing is left. The same is true for a run of a 4A worker that crashed in the moment in which it started the process. The run and its workspace stay blocked, and there is no command to settle it yet (the next slice of 4B). Use a new workspace. **Do not repair such a run in the database by hand:** its state, its events and its workspace belong together, and a workspace that is made usable again may still have a process in it.
 
-"Nothing is left" means the process group. A child that has left the group is seen by nobody; the report then has `process_outside_group` with `cannot_be_seen`.
+"Nothing is left" means the process group. On macOS a child that has left the group is seen by nobody, so the report of every run has `process_outside_group` with `cannot_be_seen`, also after a normal end. On Linux the supervisor finds such a child as long as it lives itself.
 
 Such a run holds no place in the limits, so its process can run beside others, in other workspaces.
 
@@ -78,13 +92,24 @@ Such a run holds no place in the limits, so its process can run beside others, i
 | `retention` | An artifact, kept on purpose |
 | `quarantined` | The workspace is on hold |
 | `may_still_run`, `still_runs` | A process, see above |
-| `cannot_be_seen` | Children that have left the process group, if there are any |
+| `cannot_be_seen` | Children that have left the process group, if there are any. On macOS after every run |
 | `may_still_exist` | The files of a workspace that another worker made, or this one before it lost its state folder. Remove the folder with the ID of the workspace by hand |
 | `root_not_authorized` | The files of a workspace in a directory that the worker was started without. It does not touch them. Start it with that root to have them removed, or remove the folder by hand |
 
 `failed` lists what could not be removed.
 
 A workspace whose files may still be there is `failed` and not `terminated`. Once the cause is gone, `runtimectl workspaces destroy` tries again. After files were removed by hand, a workspace of a lost worker stays `failed`, since nobody can confirm it.
+
+## The output of a run
+
+`runtimectl runs output -run <ID>` writes what the program wrote to its standard output, byte for byte. `-stream stderr` gives the other output, `-from <BYTE>` begins at a position, and `-follow` goes on until the program has ended. The caller needs the permission `runtime.output.read`.
+
+**The output is not redacted.** It may hold whatever the program printed. So the broker shows it in `dev` and `test` only.
+
+- Kept are at most 16 MiB of each output and 32 MiB of both together, or less if the run asks for less. A quarter of the sum is reserved for each output. What exceeds a limit is dropped. The command then says at which byte, and fails after it has written the rest.
+- Missing bytes are named in the same way. They are missing if the worker could not store them, or if its state folder has lost them.
+- The content is on the machine of the worker. While that worker is away, the command fails with `backend.unavailable`. Try again later with `-from` and the position that was reached.
+- A reader that takes longer than 30 seconds for one part is cut off. The program does not wait for it.
 
 ## Work with files
 

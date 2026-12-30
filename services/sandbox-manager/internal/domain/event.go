@@ -85,6 +85,9 @@ type AttemptEvent struct {
 	Source     uint64    `json:"source_seq"`
 	OccurredAt time.Time `json:"occurred_at"`
 	Kind       EventKind `json:"kind"`
+	// Recovered means that the worker has this from the supervisor or the record of a program that an
+	// earlier life of the worker started.
+	Recovered bool `json:"recovered,omitempty"`
 
 	Process    string       `json:"process_id,omitempty"`
 	PID        int64        `json:"os_pid,omitempty"`

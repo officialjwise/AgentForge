@@ -45,7 +45,7 @@ message ProcessStarted {
   string process_id = 1; // prc_; runtime-assigned, never the OS PID
   // Observed attributes, never identity keys alone (PID reuse, prompt 04 section 8).
   int64 os_pid = 2;
-  string boot_id = 3; // empty when not observable (macOS)
+  string boot_id = 3; // empty when not observable
 }
 
 // A bounded chunk of output, referenced, never unbounded inline text (4A-F12).
@@ -66,6 +66,9 @@ message OutputRecorded {
 message ProcessExited {
   string process_id = 1;
   ExitStatus exit = 2;
+  // True when this became known only after the worker had lost the process, or after the outcome of the
+  // run was called unknown.
+  bool recovered = 3;
 }
 
 message ArtifactCreated {

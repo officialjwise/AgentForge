@@ -73,6 +73,9 @@ type Exited struct {
 	Attempt string   `json:"attempt_id"`
 	Process string   `json:"process_id"`
 	Exit    ExitData `json:"exit"`
+	// Recovered means that this became known only after the worker had lost the process, or after the
+	// outcome of the run was called unknown. New in version 1.1.
+	Recovered bool `json:"recovered"`
 }
 
 type Artifact struct {
@@ -199,8 +202,12 @@ func Seal(p Producer, o Origin, s Subject, id string, seq int64, at time.Time, t
 	if t == WorkspaceFileChanged {
 		class = "c3"
 	}
+	version := "1.0"
+	if t == ProcessExited {
+		version = "1.1"
+	}
 	return Envelope{
-		Version: "2.0", ID: id, Type: t, SchemaVersion: "1.0", Tenant: o.Tenant, OccurredAt: Stamp(at), Producer: p,
+		Version: "2.0", ID: id, Type: t, SchemaVersion: version, Tenant: o.Tenant, OccurredAt: Stamp(at), Producer: p,
 		Subject: s, Sequence: strconv.FormatInt(seq, 10), Correlation: o.Correlation, Causation: o.Correlation,
 		Trace: Trace{Parent: o.Traceparent}, Class: class, Data: data,
 	}

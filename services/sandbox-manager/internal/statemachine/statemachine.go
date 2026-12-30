@@ -47,7 +47,8 @@ const (
 	AttemptNotStarted     AttemptState = "not_started"
 )
 
-// Terminal says whether the attempt never changes again.
+// Terminal says whether the attempt has come to an end, so that the run can have another one. After an
+// unknown outcome the true end can still become known (A11).
 func (s AttemptState) Terminal() bool {
 	return s == AttemptFinished || s == AttemptUnknownOutcome || s == AttemptNotStarted
 }
@@ -127,6 +128,7 @@ var Run = Table[RunState]{"run", []Rule[RunState]{
 	{"R19", []RunState{RunReconciling}, RunFailed},
 	{"R20", []RunState{RunReconciling}, RunStopping},
 	{"R21", []RunState{RunReconciling}, RunReady},
+	{"R22", []RunState{RunUnknownOutcome}, RunExited},
 }}
 
 // Attempt is section 2.
@@ -141,6 +143,7 @@ var Attempt = Table[AttemptState]{"attempt", []Rule[AttemptState]{
 	{"A8", []AttemptState{AttemptLost}, AttemptFinished},
 	{"A9", []AttemptState{AttemptLost}, AttemptUnknownOutcome},
 	{"A10", []AttemptState{AttemptLost}, AttemptDispatched},
+	{"A11", []AttemptState{AttemptUnknownOutcome}, AttemptFinished},
 }}
 
 // Workspace is section 3.
@@ -169,7 +172,7 @@ var Workspace = Table[WorkspaceState]{"workspace", []Rule[WorkspaceState]{
 var attemptRules = map[string][]string{
 	"R1": {"A1"}, "R2": {"A2"}, "R3": {"A4"}, "R5": {"A4"}, "R6": {"A3"}, "R8": {"A5"},
 	"R9": {"A5", "A4"}, "R10": {"A6"}, "R12": {"A8"}, "R13": {"A7"}, "R14": {"A9"},
-	"R17": {"A1"}, "R18": {"A4"}, "R19": {"A4"}, "R20": {"A7"}, "R21": {"A10"},
+	"R17": {"A1"}, "R18": {"A4"}, "R19": {"A4"}, "R20": {"A7"}, "R21": {"A10"}, "R22": {"A11"},
 }
 
 // AttemptFor applies to the attempt what a rule of the run means for it.
