@@ -352,7 +352,8 @@ class Remove(Case):
         self.assertIn(text, done.stderr)
         self.assertEqual(self.tree(), self.before, "nothing was removed or changed")
 
-    def test_good(self):
+    def good(self, purpose):
+        self.header(purpose)
         done = self.remove(self.answer())
         self.assertEqual(done.returncode, 0, done.stderr)
         after = self.tree()
@@ -364,6 +365,15 @@ class Remove(Case):
         self.assertEqual(note["gz_sha256"], self.read("event-file.json")["gz_sha256"])
         self.assertEqual(note["files"]["events.ndjson"], len(content()))
         self.assertEqual(self.remove(self.answer()).returncode, 1, "a second time there is nothing to remove")
+
+    def test_good(self):
+        self.good("baseline")
+
+    def test_good_in_the_trials(self):
+        self.good("trial")
+
+    def test_good_in_the_cause_test(self):
+        self.good("cause-test")
 
     def test_export_has_no_original(self):
         record = self.read("event-file.json")
@@ -414,12 +424,12 @@ class Remove(Case):
         self.refused(self.call("remove", "--series", self.series, "--number", 7), "no readable answer")
 
     def test_other_series(self):
-        """Only a finished run of a baseline."""
-        for purpose in ("pilot", "rehearsal", "trial", "cause-test", None, ["baseline"], ""):
+        """Only a finished run of a baseline, of the trials or of the cause test."""
+        for purpose in ("pilot", "rehearsal", "space", "short", None, ["baseline"], ""):
             self.header(purpose)
-            self.refused(self.remove(self.answer()), "the series is not a baseline")
+            self.refused(self.remove(self.answer()), "nothing is removed for a series of this purpose")
         (self.series / "series.json").unlink()
-        self.refused(self.remove(self.answer()), "the series is not a baseline")
+        self.refused(self.remove(self.answer()), "nothing is removed for a series of this purpose")
         self.header("baseline")
         self.rows({"number": 6, "run_dir": str(self.run_dir)})
         self.refused(self.remove(self.answer()), "0 finished rows")

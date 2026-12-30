@@ -181,13 +181,13 @@ class Whole(Bench):
 
 
 class Trials(Bench):
-    def test_nothing_is_removed(self):
+    def test_the_event_files_leave_the_lab(self):
         self.assertEqual(self.go("trial"), 0)
         rows = self.rows()
         self.assertEqual([row["configuration"] for row in rows], ["I1-null", "I2", "I1"])
-        self.assertEqual([self.event_files(row) for row in rows], [[], driver.KEPT, driver.KEPT])
+        self.assertEqual([self.event_files(row) for row in rows], [[], driver.REMOVED, driver.REMOVED])
         self.assertEqual([self.event_files(row, "mac") for row in rows],
-                         [[], ["events.ndjson.gz"], ["events.ndjson.gz"]])
+                         [[], *[["events-removed.json", "events.ndjson.gz"]] * 2])
         record = self.read("baseline-final.json")
         self.assertEqual((record["usable"], record["status"]), (False, "complete"))
         self.assertEqual([check["rule"] for check in record["checks"] if not check["met"]], [])

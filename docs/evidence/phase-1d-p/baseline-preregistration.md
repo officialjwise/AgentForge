@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | **Written 30 December 2026, before any run of the baseline, of its trials or of the cause test. Not run.** The rules below are fixed from the commit the baseline runs at. A change after a run of the baseline has been seen is a new pre-registration with its reason, never an edit of this one. The first evening (section 8) may still change this text, before the baseline and with its reason in the revision history |
 | Basis | [Phase 1D-P plan](../../planning/phase-1d-p-plan.md), slice 1D-P.3; methodology revision 2, sections 2, 7 and 7.1; the pilot of 30 December 2026 at `b1c7958b` (30 of 30 repetitions valid), whose own [pre-registration](pilot-preregistration.md) stays unchanged |
-| Decisions | DEC-1D-310 (pilot accepted; the limits of section 4; baseline part 1 approved with conditions), DEC-1D-311 (an event file may be removed from the lab after a checked copy) |
+| Decisions | DEC-1D-310 (pilot accepted; the limits of section 4; baseline part 1 approved with conditions), DEC-1D-311 (an event file may be removed from the lab after a checked copy), DEC-1D-312 (the same for the trials and the cause test) |
 | Programs | The Release build measured by the pilot. It is not built again; the digests of its six programs are a start condition and are compared once more at the end |
 
 ## 1. What is measured
@@ -89,10 +89,10 @@ Each burst is shown with its real duration. The words are "no loss in 3 of 3 bur
 
 ## 6. Space
 
-- A series starts only if the lab has the room its first block needs, with every event file that stays there. Only the baseline itself removes event files.
+- A series starts only if the lab has the room its first block needs, with every event file that stays there. The baseline, the trials and the cause test remove theirs run by run; the space test and the short pass keep theirs.
 - A run starts only with room for its largest size (1,250 bytes for each event, its compressed copy, and 128 MiB for the collector's spool and the small files) plus 2 GiB. The free space is read once a second through load, drain, export and compression.
 - Events are kept compressed. In I2 the export is compressed while it is written; in I1 the file is compressed after the run. Lines, bytes and SHA-256 of the content and of the compressed file are recorded in the lab.
-- After its row is written, a finished run is copied to the Mac, which must keep 10 GiB free. The Mac forces the copied files and their directories to its disk, past the disk's own memory, because after the removal it holds the only copy. Then it checks the compressed file and the content unpacked from it against the lab's record. Only then is that run's event file removed from the lab, and nothing else (DEC-1D-311). When a copy fails or differs, nothing is deleted and the series ends.
+- After its row is written, a finished run is copied to the Mac, which must keep 10 GiB free. The Mac forces the copied files and their directories to its disk, past the disk's own memory, because after the removal it holds the only copy. Then it checks the compressed file and the content unpacked from it against the lab's record. Only then is that run's event file removed from the lab, and nothing else (DEC-1D-311, DEC-1D-312). When a copy fails or differs, nothing is deleted and the series ends.
 
 ## 7. Cause test
 
@@ -156,3 +156,4 @@ Each is reported alone. All four as predicted: "supported, not proven". Anything
 | 4 | 2026-12-30, before any run | Section 7: the programs of the cause test stand side by side in scopes of their own and the loop's scope gives way, because in the pilot's place no loop can; the groups are a condition of every run; prediction 3 says nothing when the pilot's difference is not there without the loop |
 | 5 | 2026-12-30, before any run | Section 3: what a lost connection means for the run, said in words. The rule itself is not new |
 | 6 | 2026-12-30, before any run | Section 7: prediction 2 refutes nothing when the pilot's difference is not there without the loop; when the check of the loop may be started again |
+| 7 | 2026-12-30, before any run | Section 6: the event files of the trials and of the cause test leave the lab too, under the same rules as in the baseline (DEC-1D-312) |

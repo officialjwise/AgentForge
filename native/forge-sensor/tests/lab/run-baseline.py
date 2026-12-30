@@ -27,9 +27,9 @@ repeated once, then the series ends (stopped_no_answer):
       Is the copy of the event file complete and as recorded in the lab? Asked after the row is written; the
       Mac copies only then, and the next run starts after its answer.
 
-After a copy that was checked, a baseline removes the event file of that run from the lab (event-file.py
-remove, DEC-1D-311). A copy that failed or differs, or a removal that was refused, ends the series; nothing is
-deleted then.
+After a copy that was checked, a baseline, a trial and a cause test remove the event file of that run from the
+lab (event-file.py remove, DEC-1D-311, DEC-1D-312); the space test and the short pass keep theirs. A copy that
+failed or differs, or a removal that was refused, ends the series; nothing is deleted then.
 
 Output: ~/agentforge-lab-runs/<utc>-baseline-series/ with series.json (before the first run), starts.ndjson,
 rows.ndjson (one row per run that came to its end, also a failed one) and baseline.json (header, rows, table,
@@ -66,7 +66,8 @@ PACING_TOLERANCE_PPM = 1000
 MIN_FREE_BYTES = 2 << 30
 RECEIVER_LIMIT_BYTES = 8 << 30
 SPACE_MARGIN_BYTES, FILLER_BYTES = 64 << 20, 512 << 20
-REMOVING = ("baseline",)  # the purposes whose event files leave the lab; event-file.py refuses every other one itself
+# The purposes whose event files leave the lab; event-file.py refuses every other one itself.
+REMOVING = ("baseline", "trial", "cause-test")
 ROUNDS = 1500  # of the calculation's first part, unless --rounds says otherwise; the second part has 9 times as many
 CAUSE_POINTS = (("I1", 1000), ("I1", 2500), ("I2", 1000), ("I2", 2500))
 
@@ -200,8 +201,8 @@ def event_room(opens):
 
 
 def plan_room(purpose, series):
-    """The free space the first block needs with all that stays of it. Only a baseline removes event files; in the
-    other series each one stays, compressed (a twentieth of its size) and in I1 also as it was written."""
+    """The free space the first block needs with all that stays of it. In a series that removes no event files
+    (REMOVING) each one stays, compressed (a twentieth of its size) and in I1 also as it was written."""
     empty, most, kept = event_room(0), 0, 0
     for run in rules.plan(series)["first_block"]:
         opens = 0 if run["configuration"] == "I1-null" else run.get("opens") or run["rate"] * series["seconds"]

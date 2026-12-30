@@ -311,7 +311,7 @@ class Whole(unittest.TestCase):
         self.assertEqual(series.scopes, [f"check {SCOPE}"] + [f"step {SCOPE}"] * 3)
         # A record without the loop that was asked for is another run.
         self.assertEqual([row["reasons"] for row in series.rows], [[], ["record_mismatch"], []])
-        self.assertEqual(series.files(1), KEPT)
+        self.assertEqual(series.files(1), REMOVED)
 
     def test_a_loop_that_takes_something(self):
         for answer, check, why in (
@@ -335,7 +335,7 @@ class Whole(unittest.TestCase):
         self.assertEqual([(row["rate"], row["configuration"], row["result"]) for row in series.rows],
                          [(100000, "I1-null", "miss"), (100000, "I2", "valid"), (100000, "I1", "valid")])
         self.assertEqual((series.result["status"], series.result["changed_files"]), ("incomplete", 1))
-        self.assertEqual(series.files(3), KEPT)
+        self.assertEqual(series.files(3), REMOVED)
         self.assertEqual((series.scopes, series.result["app_slice_controllers"]), ([], "no slice"))
 
     def test_the_place_of_the_other_series(self):
@@ -493,12 +493,12 @@ class Ends(unittest.TestCase):
         driver = driver_module()
         largest = 134217728 + 6000000 * 1250 * 21 // 20 + (2 << 30)
         self.assertEqual(driver.plan_room("baseline", driver.SERIES["baseline"]), largest)
-        # Nothing is removed in the others: the compressed file of I2 is still there when I1 starts.
-        self.assertEqual(driver.plan_room("trial", driver.SERIES["trial"]), largest + 6000000 * 1250 // 20)
+        self.assertEqual(driver.plan_room("trial", driver.SERIES["trial"]), largest)
+        # Nothing is removed in the short pass: what the earlier runs wrote is still there when the last one starts.
         runs = [("I1", 60000), ("I2", 60000), ("I1", 150000)]
         series = {"runs": [{"rate": opens // 60, "opens": None, "configuration": form} for form, opens in runs],
                   "repeat": False, "seconds": 60}
-        self.assertEqual(driver.plan_room("cause-test", series),
+        self.assertEqual(driver.plan_room("short", series),
                          60000 * 1250 * 21 // 20 + 60000 * 1250 // 20 + 134217728 + 150000 * 1250 * 21 // 20 + (2 << 30))
 
     def test_the_trial_of_little_space(self):

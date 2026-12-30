@@ -23,10 +23,10 @@ privilege; Python 3 standard library only. The names in a run directory are fixe
   event-file.py verify --run-dir DIR
       On a copy: the compressed file and its content against event-file.json. Prints one JSON object.
   event-file.py remove --series DIR --number N
-      Removes events.ndjson and events.ndjson.gz, and nothing else, of run N of a baseline series: the run
-      directory is the one in the series' own finished row N, and the Mac's answer
-      SERIES/copy/N.json shows a complete copy with the digests this program recorded in the lab, and at
-      least 10 GiB free on the Mac. A series with any other purpose is refused.
+      Removes events.ndjson and events.ndjson.gz, and nothing else, of run N of a series: the run directory
+      is the one in the series' own finished row N, and the Mac's answer SERIES/copy/N.json shows a complete
+      copy with the digests this program recorded in the lab, and at least 10 GiB free on the Mac. Refused
+      unless the series is a baseline, a trial or a cause test.
 
 export ends its program when its time is over, when space.low appears and on SIGTERM or SIGHUP. Limit: when
 event-file.py itself is killed, the program ends at its next write into the pipe; one that hangs without
@@ -65,8 +65,8 @@ MAC_MIN_FREE = 10 * GIB
 BYTES_PER_EVENT, COMPRESSION = 1250, 20
 # The collector's spool (64 MiB) and the small files of a run.
 OTHER_BYTES = 128 << 20
-# DEC-1D-311 allows the removal during the baseline.
-REMOVAL_PURPOSE = "baseline"
+# DEC-1D-311: the baseline. DEC-1D-312: also the trials and the cause test, under the same rules.
+REMOVAL_PURPOSES = ("baseline", "trial", "cause-test")
 RUN_NAME = re.compile(r"[0-9]{8}T[0-9]{6}Z-file-net-capacity(-delivery)?\Z")
 
 
@@ -470,8 +470,8 @@ def finished_run(series, number):
     """The run directory of the series' row N. The row is written after the last reader of the event file."""
     if not os.path.isabs(series) or os.path.realpath(series) != series or not os.path.isdir(series):
         raise Failed("the series directory is not a plain absolute path")
-    if (load(os.path.join(series, "series.json")) or {}).get("purpose") != REMOVAL_PURPOSE:
-        raise Failed("the series is not a baseline")
+    if (load(os.path.join(series, "series.json")) or {}).get("purpose") not in REMOVAL_PURPOSES:
+        raise Failed("nothing is removed for a series of this purpose")
     with open(os.path.join(series, "rows.ndjson"), encoding="utf-8") as file:
         rows = [json.loads(line) for line in file]
     found = [row.get("run_dir") for row in rows if count(row.get("number")) == number]
