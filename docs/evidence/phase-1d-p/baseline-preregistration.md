@@ -115,7 +115,7 @@ This is another place than the pilot's. The 40 runs are compared only with each 
 - The check can see competition: beside the same loop as an ordinary program in a scope of the usual weight, measured once, the always busy stand-in waits at least 10 percentage points more than the largest figure without a loop.
 - The groups are as described above.
 
-If the check fails, no run of the cause test is made. The answer is "not measured", the cause stays unknown, the pilot's two groups keep the mark "high variability", and the baseline may go on. The check is never repeated because the loop did not pass. It may be started again only when a program of it failed and there is no figure with the loop; what failed is repaired in a new, reviewed commit, and every attempt is kept and shown. Never because of a figure or of the groups.
+If the check fails, no run of the cause test is made. The answer is "not measured", the cause stays unknown, the pilot's two groups keep the mark "high variability", and the baseline may go on. The check is never repeated because the loop did not pass. It may be started again only when a program of it failed and there is no figure with the loop; never because of a figure or of the groups. What failed is repaired in a new, reviewed commit. Every attempt, a failed one too, keeps its files and is named in the result with its reason.
 
 **In all 40 runs:**
 
