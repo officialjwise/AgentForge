@@ -117,7 +117,7 @@ States: `requested`, `provisioning`, `ready`, `in_use`, `idle`, `terminating`, `
 
 Illegal workspace transitions fail with `run.invalid_state_transition` as well (one code for all three machines, so the registry stays small; the message says which machine). Contents of a `quarantined` workspace are preserved; `DestroyWorkspace` removes nothing and returns a report that lists the workspace as retained with the reason `quarantined`. Runs that ended in it wait in `cleaning_up` until the release, so their files are kept too, and one in `unknown_outcome` stays there.
 
-A workspace stays `terminating`, and `DestroyWorkspace` fails with `workspace.not_ready`, until its worker was asked about the settled runs in it (R23). The removal is then done by itself.
+A workspace stays `terminating`, and `DestroyWorkspace` fails with `workspace.not_ready`, until its worker was asked about the settled runs in it (R23). The removal is then done by itself. If the worker still has a process, the workspace goes on hold instead (W10). After the release it is `idle` (W11), so the removal has to be asked for again or waits for the idle time.
 
 `terminated` says that the files are gone, so W14 applies whenever that is not known: the files could not be removed (`internal.error`), the worker was started without the root that they are in (`workspace.local_root_not_authorized`), or it is not the worker that made them (`backend.unavailable`). `DestroyWorkspace` can be repeated from `failed` (W12). A hold does not make such a workspace usable: W15 brings it back to `failed`, and one that was held before it was made as well.
 

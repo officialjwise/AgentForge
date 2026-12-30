@@ -101,7 +101,7 @@ If the worker of the run comes back with its records and still has the process, 
 
 **This does not find every process.** One that the worker cannot follow any more is neither reported nor ended. If the worker can still recognize it, it refuses each new run in that workspace with `workspace.not_ready`: end the process by hand then. If the worker has lost its records or cannot recognize the process, nothing keeps a new run out. So step 1 counts.
 
-Right after a worker has connected, a run may have to wait until the worker was asked about the settled runs of the workspace. A use of the files and a removal fail with `workspace.not_ready` until then. A removal that was asked for is tried again by itself.
+Right after a worker has connected, a run may have to wait until the worker was asked about the settled runs of the workspace. A use of the files and a removal fail with `workspace.not_ready` until then. The removal is then done by itself, unless the worker still has a process: the workspace goes on hold, and after the release the removal has to be asked for again or waits for the idle time.
 
 "Nothing is left" means the process group. On macOS a child that has left the group is seen by nobody, so the report of every run has `process_outside_group` with `cannot_be_seen`, also after a normal end. On Linux the supervisor finds such a child as long as it lives itself.
 
