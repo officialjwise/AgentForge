@@ -20,6 +20,11 @@ releasable artifacts exist; until then entries are grouped by phase.
   before and after characters are folded.
 - The default rules are version 2, the evaluator is version 2. Decision record: ADR-0061, Proposed.
 
+### A private way to report vulnerabilities
+
+- Vulnerabilities can be reported privately through GitHub's form for this repository. `SECURITY.md`
+  names it and no longer says that the channel is to be confirmed.
+
 ### A person can close a run that nobody can explain (Phase 4B, second slice)
 
 - If the worker of a run has lost its records, or its machine is gone, the outcome stays unknown and the workspace blocked.
@@ -31,6 +36,15 @@ releasable artifacts exist; until then entries are grouped by phase.
   goes on hold. Nothing new starts in the workspace before this worker was asked.
 - If the worker has lost its records or cannot recognize the process, only the statement of the person counts.
 - Database migration `0005_run_settlements.sql`. Decision record: ADR-0059, Proposed.
+
+### minimatch 11.0.25 for the lint tools
+
+- `minimatch` 11.0.10 becomes 11.0.25, the first version that fixes GHSA-p9q2-3w37-w9wr (slow
+  compiling of a pattern). Only ESLint and its Next.js configuration use it, as development tools of
+  the web apps. No running service or web page contains it.
+- Only `pnpm-lock.yaml` changes, with the two packages that this version needs: `brace-expansion`
+  5.1.6 and `@isaacs/nonrecursive-glob-match` 1.1.13. The versions 3.1.5 and 5.1.9 of `minimatch`,
+  which other tools use, are not affected and stay as they are.
 
 ### Commands that survive a crash of their worker (Phase 4B, first slice)
 
