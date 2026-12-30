@@ -12,7 +12,8 @@
 # missing time file and a missing reading leave an incomplete record; 5 with --compress-events both
 # forms leave a checked compressed file and the same figures, and a fault of it is seen; 6 a lack of
 # space before the run, before the load, in the load and in the export stops the step, which keeps
-# what was written.
+# what was written; 7 the receiver's limit and the form without an event file are in the record; 8 why a
+# try of a baseline is not valid (baseline-reasons.jq), on those records with one planted change each.
 set -euo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,7 +23,7 @@ work="$(cd -- "$work" && pwd -P)"
 . "$here/../../../../scripts/testing/scenario-ledger.sh"
 # shellcheck disable=SC2016 # expanded at exit, when the ledger runs it
 ledger_on_exit 'rm -rf -- "$work"'
-ledger_init capacity-step.test.sh 1 2 3 4 5 6
+ledger_init capacity-step.test.sh 1 2 3 4 5 6 7 8
 passed=0
 failed=0
 check() { # check <name> <jq condition> <file>
@@ -190,6 +191,8 @@ elif program == "forge_sensor_smoke":
         events[7]["cgroup_id"] = "1"
     if rule == "marker":
         events[7]["path"] = (work / "case/argv-marker").read_text().strip()
+    if rule == "loader_marker":
+        print((work / "case/argv-marker").read_text().strip(), file=sys.stderr)
     if configuration == "I1":
         if rule == "event_missing":
             events.pop()
@@ -200,7 +203,10 @@ elif program == "forge_sensor_smoke":
         if rule != "no_times":
             pathlib.Path(option("--latency-out")).write_text(fixture.json_lines(fixture.latency(load_start)))
     pathlib.Path(option("--health-out")).write_text(fixture.json_lines(fixture.health(configuration)))
-    pathlib.Path(option("--summary-out")).write_text(json.dumps(fixture.summary(configuration, clock())))
+    summary = fixture.summary(configuration, clock())
+    if rule == "control_captured":
+        summary["kernel_groups"]["file"]["stored"] = summary["kernel_groups"]["file"]["emitted"] = "130"
+    pathlib.Path(option("--summary-out")).write_text(json.dumps(summary))
 elif program == "forge-dev-pki":
     pki = pathlib.Path(option("--out"))
     pki.mkdir()
@@ -208,9 +214,13 @@ elif program == "forge-dev-pki":
 elif program == "forge-sensor-test-receiver":
     process(["forge-sensor-te"])
     stopped = wait_for(signal.SIGTERM)
+    (work / "case/receiver-limit").write_text(option("--max-collector-bytes") or "none")
     pathlib.Path(option("--port-file")).write_text("40000\n")
     stopped()
-    pathlib.Path(option("--summary")).write_text(json.dumps(fixture.receiver_summary()))
+    summary = fixture.receiver_summary()
+    if rule == "receiver_full":
+        summary["store"]["run"]["capacity_rejections"] = 3
+    pathlib.Path(option("--summary")).write_text(json.dumps(summary))
 elif program == "forge-sensor-receiver-export":
     # As the real program: X.tmp, opened for writing, then renamed to X.
     stored = (pathlib.Path(option("--state-dir")).parent / "stored.ndjson").read_bytes()
@@ -243,7 +253,7 @@ step() {
   shift 2
   local arguments=(--confirm-host "$(hostname)" --mode file-net-capacity --rate 100 --seconds 1
     --ring-bytes 4194304 --build-dir "$work/build" "$@")
-  [[ "$configuration" == I1 ]] || arguments+=(--delivery)
+  [[ "$configuration" != I2 ]] || arguments+=(--delivery)
   rm -rf -- "$work/case"
   mkdir -p "$work/case"
   HOME="$work/case" STEP_WORK="$work" STEP_RULE="$rule" PATH="$work/bin:$PATH" \
@@ -430,6 +440,111 @@ check "low in the load: the load itself was stopped" \
 step I2 low_in_export --compress-events
 stopped "low in the export: stopped, the receiver's log is kept" delivery/receiver events.ndjson.gz
 ledger_end 6
+
+ledger_begin 7
+limit=8589934592
+step I2 "" --compress-events --max-collector-bytes "$limit"
+check "I2 with the receiver's limit: a good step" "${good/1.6/1.7}" "$record"
+check "the limit reached the receiver and is in the record, with its threads until the end of the load" \
+  "$([[ "$(cat "$work/case/receiver-limit")" == "$limit" ]] && echo true || echo false) and
+   (.step.receiver_limit | .max_collector_bytes == $limit and .capacity_rejections == 0 and
+    (.threads | length) == 1 and .limited_by_receiver == false)" "$record"
+cp -- "$record" "$work/i2.json"
+cp -- "$step_dir/step-checks.json" "$work/i2-checks.json"
+check "a good step: what the harness checked" \
+  '. == {"loader_exit": 0, "detach_ok": true, "check_exit": 0, "delivery_exit": 0, "exported": true, "failing_lines": []}' \
+  "$work/i2-checks.json"
+step I2 receiver_full --compress-events --max-collector-bytes "$limit"
+check "a receiver at its limit: the step fails, and the record says why" \
+  '.exit == 1 and .step.receiver_limit.capacity_rejections == 3' "$record"
+cp -- "$record" "$work/full.json"
+cp -- "$step_dir/step-checks.json" "$work/full-checks.json"
+check "a receiver at its limit: only its delivery check failed, and the line is kept" \
+  '.loader_exit == 0 and .detach_ok and .check_exit == 0 and .delivery_exit == 1 and .exported and
+   (.failing_lines | length == 1 and (.[0] | test("capacity rejection")))' "$work/full-checks.json"
+step I1-null "" --no-event-file
+check "without an event file: a good step by the counters" \
+  '.exit == 0 and .step.schema_version == "1.7" and .step.configuration == "I1-null" and .class == "loss_free"
+   and .step.measure_faults == [] and .step.control.complete and .step.control.events_from_control_cgroup == null
+   and .step.event_file == null and .step.counter_check.control_apart and .step.space.samples >= 2
+   and (.step | has("delivery") | not)' "$record"
+check "without an event file: there is none, and the summary says so" \
+  "$([[ -z "$(find "$step_dir" -name 'events.*')" ]] && grep -q 'no event file was written' "$step_dir/run-summary.txt" &&
+    echo true || echo false)" "$record"
+cp -- "$record" "$work/null.json"
+step I1-null loader_marker --no-event-file
+check "without an event file: a marker in the loader's log fails the step" '.exit == 1' "$record"
+step I1-null control_captured --no-event-file
+check "without an event file: a control that was captured as well fails the step" \
+  '.exit == 1 and .step.counter_check.control_apart == false' "$record"
+for refused in "I2 --no-event-file" "I1 --no-event-file --compress-events" \
+  "I1 --compress-events --max-collector-bytes $limit" "I2 --max-collector-bytes $limit" \
+  "I2 --compress-events --max-collector-bytes 5"; do
+  # shellcheck disable=SC2086 # the words are the arguments
+  set -- $refused
+  form="$1"
+  shift
+  step "$form" "" "$@"
+  check "refused: $refused" "$([[ "$step_status" -eq 2 && -z "$step_dir" ]] && echo true || echo false)" "$record"
+done
+ledger_end 7
+
+ledger_begin 8
+# reasons <name> <expected> <record> <change of the inputs>: i2 and null are good records, full a receiver at
+# its limit. The change is a jq filter over {step, classification, pacing, checks, exit, asked}.
+reasons() {
+  local base="$3" checks="$work/i2-checks.json" configuration=I2 status=0
+  [[ "$base" != full ]] || { checks="$work/full-checks.json"; status=1; }
+  [[ "$base" != null ]] || configuration=I1-null
+  jq -n --slurpfile record "$work/$base.json" --slurpfile checks "$checks" --arg configuration "$configuration" \
+    --argjson limit "$limit" --argjson status "$status" '
+    {step: $record[0].step, classification: {class: $record[0].class}, pacing: {met: true}, checks: $checks[0],
+     exit: $status, asked: {rate: 100, opens: 0, configuration: $configuration, seconds: 1, ring_bytes: 4194304,
+                            max_collector_bytes: $limit}}' | jq "$4" >"$work/inputs.json"
+  jq -n --slurpfile i "$work/inputs.json" "\$i[0] as \$i | \$i.step as \$step | \$i.classification as \$classification |
+    \$i.pacing as \$pacing | \$i.checks as \$checks | \$i.exit as \$exit | \$i.asked as \$asked |
+    $(cat "$here/baseline-reasons.jq")" >"$work/reasons.json" || echo '"no result"' >"$work/reasons.json"
+  check "reasons: $1: $(cat "$work/reasons.json")" ". == $2" "$work/reasons.json"
+}
+reasons "a good I2 run" '[]' i2 .
+reasons "a good run without an event file" '[]' null .
+reasons "loss is no reason" '[]' i2 '.classification.class = "lossy"'
+reasons "no space" '["disk"]' i2 '.exit = 3 | .step = {}'
+reasons "a failed step" '["step_failed"]' i2 '.exit = 1'
+reasons "a refused step" '["step_failed"]' i2 '.exit = 2'
+reasons "a receiver at its limit" '["receiver_limit"]' full .
+reasons "refusals of a step that passed" '["receiver_limit"]' i2 '.step.receiver_limit.capacity_rejections = 1'
+for change in '.checks.loader_exit = 1' '.checks.detach_ok = false' '.checks.check_exit = 1' '.checks.exported = false' \
+  '.checks.delivery_exit = 0' '.checks = null' '.exit = 2'; do
+  reasons "at its limit and another fault ($change)" '["step_failed", "receiver_limit"]' full "$change"
+done
+reasons "a failed step without refusals" '["step_failed"]' full '.step.receiver_limit.capacity_rejections = 0'
+reasons "unknown refusals do not excuse a failed step" '["step_failed"]' full \
+  '.step.receiver_limit.capacity_rejections = null'
+reasons "another limit" '["receiver_setting"]' i2 '.step.receiver_limit.max_collector_bytes = 1073741824'
+reasons "no limit in the record" '["receiver_setting"]' i2 'del(.step.receiver_limit)'
+for change in '.asked.rate = 101' '.asked.seconds = 2' '.asked.ring_bytes = 262144' '.step.schema_version = "1.6"' \
+  '.step.configuration = "I1"' '.step.burst_opens = 5' 'del(.step.requested_rate_per_second)'; do
+  reasons "another run ($change)" '["record_mismatch"]' i2 "$change"
+done
+reasons "I1 is not I1 without a file" '["record_mismatch"]' null '.step.configuration = "I1"'
+reasons "no class" '["class_invalid"]' i2 '.classification.class = "invalid"'
+reasons "pacing" '["pacing"]' i2 '.pacing.met = false'
+reasons "pacing unknown" '["pacing_unknown"]' i2 '.pacing = null'
+reasons "latency" '["latency_incomplete"]' i2 '.step.delivery.latency.complete = false'
+reasons "control" '["control_incomplete"]' i2 '.step.control.complete = false'
+reasons "measures" '["measures_incomplete"]' null '.step.measure_faults = ["x"]'
+reasons "measures missing" '["measures_incomplete"]' null 'del(.step.measure_faults)'
+burst='.asked += {rate: 0, seconds: 0, opens: 20000} | .step += {requested_rate_per_second: 0, requested_seconds: 0,
+  burst_opens: 20000}'
+few='fewer than 95 % of the planned operations'
+reasons "a burst: neither latency nor the control's number decides" '[]' i2 \
+  "$burst | .step.delivery.latency.complete = false | .step.control += {complete: false, incomplete: [\"$few\"]}"
+reasons "a burst: the control must span it" '["control_incomplete"]' i2 \
+  "$burst | .step.control += {complete: false, incomplete: [\"$few\", \"it did not run from before the load to after it\"]}"
+reasons "a paced run: the control's number decides" '["control_incomplete"]' i2 \
+  ".step.control += {complete: false, incomplete: [\"$few\"]}"
+ledger_end 8
 
 printf 'capacity-step tests: %d passed, %d failed\n' "$passed" "$failed"
 [[ $failed -eq 0 ]]

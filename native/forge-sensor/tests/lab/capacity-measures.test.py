@@ -21,13 +21,15 @@ SECOND = 1000 * MS
 CPU_START, CONTROL_START, LOAD_START = 100 * SECOND, 99 * SECOND, 101 * SECOND
 LOAD_END, CONTROL_END, CPU_END, DRAIN_END = 111 * SECOND, 112 * SECOND, 113 * SECOND, 114 * SECOND
 ROLES = {"I1": ("forge_sensor_sm", "producer", "consumer"),
+         "I1-null": ("forge_sensor_sm", "producer", "consumer"),
          "I2": ("forge_sensor_sm", "producer", "consumer", "sender", "bridge")}
+LIMIT = 8589934592
 
 
 def reading(taken, configuration, factor):
     """Thread i has used factor * (i + 1) * 100 ms; the receiver's two threads the same."""
     def process(pid, names):
-        threads = [{"tid": pid + i, "name": name, "ns": factor * (i + 1) * 100 * MS,
+        threads = [{"tid": pid + i, "name": name, "ns": factor * (i + 1) * 100 * MS, "wait_ns": factor * MS,
                     "ticks": factor * (i + 1) * 10} for i, name in enumerate(names)]
         return {"pid": pid, "start_time": 5000 + pid, "ticks": sum(t["ticks"] for t in threads),
                 "threads": threads}
@@ -42,7 +44,7 @@ class Step:
 
     def __init__(self, configuration):
         self.configuration = configuration
-        self.compressed = False
+        self.arguments = []
         self.documents = {
             "summary.json": fixture.summary(configuration, DRAIN_END),
             "capacity-workload.json": fixture.load_record(LOAD_START, LOAD_END),
@@ -61,7 +63,8 @@ class Step:
     def compress(self):
         """What event-file.py leaves instead of a readable events.ndjson."""
         del self.lines["events.ndjson"]
-        self.compressed = True
+        self.arguments = ["--compressed-events", "--max-collector-bytes", str(LIMIT)]
+        self.documents["cpu-load-end.json"] = reading(LOAD_END + SECOND // 10, self.configuration, 2)
         self.documents["event-file.json"] = {
             "source": "pack", "complete": True, "fault": None, "elapsed_s": 1.0, "lines": fixture.EVENTS,
             "bytes": 9000, "sha256": "cd" * 32, "gz_bytes": 90, "gz_sha256": "ef" * 32}
@@ -71,6 +74,14 @@ class Step:
         self.lines["space.ndjson"] = [
             {"monotonic_ns": str(second * SECOND), "free_bytes": 5000 - second, "min_free_bytes": 1000}
             for second in range(99, 117)]
+        return self
+
+    def without_file(self):
+        """I1-null: the loader wrote to /dev/null; the space was watched all the same."""
+        self.compress()
+        self.arguments = []
+        for name in ("event-file.json", "event-scan.json"):
+            del self.documents[name]
         return self
 
     def figures(self):
@@ -84,7 +95,7 @@ class Step:
                     file.write(text)
             done = subprocess.run([sys.executable, "-I", TOOL, "figures", "--run-dir", run_dir,
                                    "--configuration", self.configuration,
-                                   *(["--compressed-events"] if self.compressed else [])],
+                                   *self.arguments],
                                   check=True, capture_output=True, text=True)
             return json.loads(done.stdout)
 
@@ -450,6 +461,91 @@ class CompressedEvents(unittest.TestCase):
                          ["space: not watched"])
 
 
+class ReceiverLimit(unittest.TestCase):
+    def limit(self, change=lambda step: None):
+        step = Step("I2").compress()
+        change(step)
+        figures = step.figures()
+        return figures["receiver_limit"], figures["measure_faults"]
+
+    def test_good(self):
+        """Two threads: 100 and 200 ms in the 11.1 s from the first reading to the one after the load."""
+        limit, faults = self.limit()
+        self.assertEqual(faults, [])
+        self.assertEqual((limit["max_collector_bytes"], limit["capacity_rejections"], limit["limited_by_receiver"]),
+                         (LIMIT, 0, False))
+        self.assertEqual([(thread["role"], thread["ns"], thread["wait_ns"]) for thread in limit["threads"]],
+                         [("main", 100 * MS, MS), ("forge-sensor-te", 200 * MS, MS)])
+        self.assertAlmostEqual(limit["busiest_share"], 0.2 / 11.1)
+
+    def test_only_for_i2_and_when_asked_for(self):
+        self.assertNotIn("receiver_limit", Step("I2").figures())
+        self.assertNotIn("receiver_limit", Step("I1").compress().figures())
+
+    def test_from_90_percent_on(self):
+        for used, limited in ((9989, False), (9990, True)):  # of 11,100 ms
+            limit, _ = self.limit(lambda step, n=used: put(
+                step.documents["cpu-load-end.json"], ("processes", "receiver", "threads", 1, "ns"), (200 + n) * MS))
+            self.assertIs(limit["limited_by_receiver"], limited)
+
+    def test_refusals(self):
+        path = ("store", "run", "capacity_rejections")
+        limit, faults = self.limit(lambda step: put(step.documents["delivery/r1-summary.json"], path, 3))
+        self.assertEqual((limit["capacity_rejections"], faults), (3, []))
+        for value in (DELETE, None, -1, "0"):
+            limit, faults = self.limit(lambda step, v=value: put(step.documents["delivery/r1-summary.json"], path, v))
+            self.assertEqual((limit["capacity_rejections"], faults),
+                             (None, ["receiver_limit: the refusals at the limit are unknown"]))
+
+    def test_an_unknown_share_is_not_small(self):
+        receiver = ("processes", "receiver")
+        for change in (lambda step: step.documents.pop("cpu-load-end.json"),
+                       lambda step: put(step.documents["cpu-load-end.json"], receiver, DELETE),
+                       lambda step: put(step.documents["cpu-load-end.json"], (*receiver, "start_time"), 1),
+                       lambda step: put(step.documents["cpu-load-end.json"], (*receiver, "threads", 1), DELETE),
+                       lambda step: put(step.documents["cpu-load-end.json"], (*receiver, "threads", 1, "ns"), 0),
+                       lambda step: put(step.documents["cpu-load-end.json"], ("taken",), fixture.moment(CPU_START))):
+            limit, _ = self.limit(change)
+            self.assertEqual((limit["busiest_share"], limit["limited_by_receiver"], limit["max_collector_bytes"]),
+                             (None, None, LIMIT))
+
+
+class WithoutEventFile(unittest.TestCase):
+    def step(self, change=lambda step: None):
+        step = Step("I1-null").without_file()
+        change(step)
+        return step.figures()
+
+    def test_good(self):
+        figures = self.step()
+        self.assertEqual(figures["measure_faults"], [])
+        self.assertEqual((figures["event_file"], figures["space"]["samples"]), (None, 18))
+        self.assertEqual(figures["counter_check"], {"basis": "counters", "offered_opens": 100,
+                                                    "records_beyond_offered": 0, "control_apart": True})
+        self.assertEqual((figures["control"]["complete"], figures["control"]["events_from_control_cgroup"],
+                          figures["control"]["events_outside_workload_cgroup"]), (True, None, None))
+
+    def test_the_control_apart(self):
+        def beyond(stored, failed="0", operations=30):
+            def change(step):
+                step.documents["summary.json"]["kernel_groups"]["file"].update(stored=stored, store_failed=failed)
+                step.documents["control.json"]["operations"] = operations
+            return self.step(change)["counter_check"]["control_apart"]
+        for stored, failed, operations, apart in (
+                ("118", "0", 30, True), ("129", "0", 30, True), ("130", "0", 30, False), ("99", "0", 30, False),
+                ("99", "1", 30, True), ("120", "10", 30, False), ("109", "0", None, True), ("110", "0", None, False)):
+            with self.subTest(stored=stored, failed=failed, operations=operations):
+                self.assertIs(beyond(stored, failed, operations), apart)
+
+    def test_a_missing_counter(self):
+        for document, path in (("summary.json", ("kernel_groups", "file", "stored")),
+                               ("summary.json", ("kernel_groups", "file", "store_failed")),
+                               ("capacity-workload.json", ("opens",))):
+            figures = self.step(lambda step, d=document, p=path: put(step.documents[d], p, DELETE))
+            self.assertIn("counter_check: a counter is missing", figures["measure_faults"])
+            self.assertIsNone(figures["counter_check"]["control_apart"])
+
+
 class Reading(unittest.TestCase):
     """The reader of /proc, on a made-up /proc and, on Linux, on this process."""
 
@@ -482,8 +578,8 @@ class Reading(unittest.TestCase):
             self.assertEqual(status, 0)
             self.assertEqual(value["processes"]["loader"],
                              {"pid": 50, "start_time": 987654, "ticks": 42, "threads": [
-                                 {"tid": 50, "name": "odd) name (x", "ticks": 12, "ns": 123456789},
-                                 {"tid": 51, "name": "producer", "ticks": 30, "ns": 300000000}]})
+                                 {"tid": 50, "name": "odd) name (x", "ticks": 12, "ns": 123456789, "wait_ns": 5},
+                                 {"tid": 51, "name": "producer", "ticks": 30, "ns": 300000000, "wait_ns": 5}]})
             self.assertRegex(value["taken"]["utc"], r"^20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{9}Z$")
             self.assertEqual(self.read("--proc", proc, "loader=51"), (2, None))
             self.assertEqual(self.read("--proc", proc, "50"), (2, None))

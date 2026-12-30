@@ -9,12 +9,15 @@ privilege, Python 3 standard library only.
       moment of the reading on both clocks. The run time of a process is the sum over its threads:
       /proc/<pid>/schedstat is the main thread alone.
 
-  capacity-measures.py figures --run-dir DIR --configuration I1|I2 [--compressed-events]
+  capacity-measures.py figures --run-dir DIR --configuration I1|I2|I1-null [--compressed-events]
+                               [--max-collector-bytes N]
       From the files of one step, one JSON object for its record (step schema 1.6): window, control,
       loader_cpu, receiver_cpu, queue_policy, losses, measure_faults, and for I2 "delivery" with
       the latencies and what shows that the receiver was fresh. With --compressed-events (step schema
       1.7) also event_file and space, from the files of event-file.py; the events themselves are then
-      not read again. A missing or malformed input never
+      not read again, and in I2 receiver_limit: the limit the receiver was given, what it refused at it,
+      and how busy its busiest thread was until the end of the load. I1-null (step schema 1.7 as well) is
+      I1 without an event file: event_file is null and counter_check says what the counters show. A missing or malformed input never
       becomes zero: the value is null (a count: "unknown") and measure_faults says what is missing.
       measure_faults does not repeat an incomplete latency or control: those have their own
       "complete" and "incomplete" members.
@@ -33,7 +36,10 @@ import time
 DECIMAL = re.compile(r"(0|[1-9][0-9]{0,19})\Z")
 UTC = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{9}Z\Z")
 ROLES = {"I1": ("main", "producer", "consumer"),
+         "I1-null": ("main", "producer", "consumer"),
          "I2": ("main", "producer", "consumer", "sender", "bridge")}
+# From this share of one core on, the text names the test receiver as the limit.
+BUSY_SHARE = 0.9
 CPU_AGREEMENT_S = 0.05
 CONTROL_RATE = 10
 CONTROL_MIN_SHARE = 0.95
@@ -68,8 +74,9 @@ def read_process(proc, pid):
     for tid in sorted(os.listdir(os.path.join(base, "task")), key=int):
         task = os.path.join(base, "task", tid)
         name, thread = stat_fields(os.path.join(task, "stat"))
+        run_time = read_text(os.path.join(task, "schedstat")).split()
         threads.append({"tid": int(tid), "name": name, "ticks": int(thread[11]) + int(thread[12]),
-                        "ns": int(read_text(os.path.join(task, "schedstat")).split()[0])})
+                        "ns": int(run_time[0]), "wait_ns": int(run_time[1])})
     return {"pid": pid, "start_time": int(fields[19]),
             "ticks": int(fields[11]) + int(fields[12]), "threads": threads}
 
@@ -191,6 +198,57 @@ def cpu_figures(name, start, end, roles):
     return figures, None
 
 
+def receiver_limit_figures(run_dir, limit, start, faults):
+    """The limit of the test receiver's log, what it refused at it, and how much of one core each of its
+    threads used from the first reading to the one right after the load. Unknown stays unknown."""
+    end = load(os.path.join(run_dir, "cpu-load-end.json"))
+    refused = count(member(load(os.path.join(run_dir, "delivery", "r1-summary.json")),
+                           "store", "run", "capacity_rejections"))
+    result = {"max_collector_bytes": limit, "capacity_rejections": refused, "threads": None, "busiest_share": None,
+              "limited_by_receiver": None, "busy_from": BUSY_SHARE}
+    if refused is None:
+        faults.append("receiver_limit: the refusals at the limit are unknown")
+    first, last = member(start, "processes", "receiver"), member(end, "processes", "receiver")
+    begin, stop = at(member(start, "taken")), at(member(end, "taken"))
+    if first is None or last is None or begin is None or stop is None or not begin < stop:
+        return result
+    before = {thread["tid"]: thread for thread in first["threads"]}
+    if (first["pid"], first["start_time"]) != (last["pid"], last["start_time"]) or \
+            set(before) != {thread["tid"] for thread in last["threads"]}:
+        return result
+    threads = []
+    for thread in last["threads"]:
+        used = {name: thread[name] - before[thread["tid"]][name] for name in ("ns", "wait_ns")}
+        if min(used.values()) < 0:
+            return result
+        threads.append({"tid": thread["tid"], "role": "main" if thread["tid"] == last["pid"] else thread["name"],
+                        **used, "share": used["ns"] / (stop - begin)})
+    share = max(thread["share"] for thread in threads)
+    result.update(threads=threads, busiest_share=share, limited_by_receiver=share >= BUSY_SHARE)
+    return result
+
+
+def counter_check(workload, control, summary, faults):
+    """I1 without an event file. Each record of the workload's cgroup is one of the offered opens or one of its
+    few own ones (18 in every run of the pilot); had the control been captured as well, there would be at least
+    its number of operations more. Counted before the ring, so that loss does not change it."""
+    stored = decimal(member(summary, "kernel_groups", "file", "stored"))
+    failed = decimal(member(summary, "kernel_groups", "file", "store_failed"))
+    offered, operations = count(member(workload, "opens")), control["operations"]
+    result = {"basis": "counters", "offered_opens": offered, "records_beyond_offered": None, "control_apart": None}
+    if None in (stored, failed, offered):
+        faults.append("counter_check: a counter is missing")
+        return result
+    beyond = result["records_beyond_offered"] = stored + failed - offered
+    if beyond < 0:
+        result["control_apart"] = False
+    elif operations:
+        result["control_apart"] = beyond < operations
+    else:  # it never ran, and the record says that it is incomplete
+        result["control_apart"] = beyond < CONTROL_RATE
+    return result
+
+
 def cgroup_counts(path, workload_cgroup, control_cgroup):
     """Data events of the control's cgroup, and of any cgroup but the workload's (the control's
     included); None when the file cannot be read or a line has no cgroup ID."""
@@ -260,7 +318,8 @@ def scanned_counts(run_dir):
             count(member(scan, "events_outside_workload_cgroup")))
 
 
-def control_figures(run_dir, workload_pre, window, summary, compressed):
+def control_figures(run_dir, workload_pre, window, summary, source):
+    """source of the events: "file", "scan" (of the compressed file) or None (there is no event file)."""
     record = load(os.path.join(run_dir, "control.json"))
     control_cgroup = key_values(os.path.join(run_dir, "control.pre")).get("cgroup_id")
     try:
@@ -268,9 +327,12 @@ def control_figures(run_dir, workload_pre, window, summary, compressed):
     except (OSError, ValueError):
         status = None
     known = control_cgroup is not None and control_cgroup != workload_pre.get("cgroup_id")
-    events, outside = (scanned_counts(run_dir) if compressed else
-                       cgroup_counts(os.path.join(run_dir, "events.ndjson"),
-                                     workload_pre.get("cgroup_id"), control_cgroup))
+    events = outside = None
+    if source == "scan":
+        events, outside = scanned_counts(run_dir)
+    elif source == "file":
+        events, outside = cgroup_counts(os.path.join(run_dir, "events.ndjson"),
+                                        workload_pre.get("cgroup_id"), control_cgroup)
     planned, operations = count(member(record, "planned")), count(member(record, "operations"))
     start, end = valid_moment(member(record, "start")), valid_moment(member(record, "end"))
     problems = []
@@ -497,15 +559,16 @@ def command_figures(arguments):
     summary, export = load(path("summary.json")), load(path("export-report.json"))
     start, end = load(path("cpu-start.json")), load(path("cpu-end.json"))
     health_last = last_line(path("health.ndjson"))
-    window = window_figures(load(path("capacity-workload.json")), summary, start, end, faults)
+    workload, without_file = load(path("capacity-workload.json")), configuration == "I1-null"
+    source = None if without_file else "scan" if arguments.compressed_events else "file"
+    window = window_figures(workload, summary, start, end, faults)
     loader, fault = cpu_figures("loader", start, end, ROLES[configuration])
     if loader is not None and "ns" in loader:
         loader["process_ns"] = loader.pop("ns")
     if fault is not None:
         faults.append("loader_cpu: " + fault)
     result = {"window": window,
-              "control": control_figures(run_dir, key_values(path("workload.pre")), window, summary,
-                                         arguments.compressed_events),
+              "control": control_figures(run_dir, key_values(path("workload.pre")), window, summary, source),
               "loader_cpu": loader, "receiver_cpu": None,
               "queue_policy": queue_figures(summary, health_last, faults),
               "losses": losses(summary, health_last, export, configuration)}
@@ -517,6 +580,12 @@ def command_figures(arguments):
                               "latency": latency_figures(run_dir, summary, export, window)}
     if arguments.compressed_events:
         result["event_file"] = event_file_figures(run_dir, summary, export, configuration, faults)
+        if configuration == "I2":
+            result["receiver_limit"] = receiver_limit_figures(run_dir, arguments.max_collector_bytes, start, faults)
+    if without_file:
+        result["event_file"] = None
+        result["counter_check"] = counter_check(workload, result["control"], summary, faults)
+    if source != "file":
         result["space"] = space_figures(run_dir, window, faults)
     unknown = [entry["stage"] for entry in result["losses"] if entry["count"] == "unknown"]
     if unknown:
@@ -539,6 +608,7 @@ def main():
     figures.add_argument("--run-dir", required=True)
     figures.add_argument("--configuration", required=True, choices=sorted(ROLES))
     figures.add_argument("--compressed-events", action="store_true")
+    figures.add_argument("--max-collector-bytes", type=int)
     figures.set_defaults(run=command_figures)
     arguments = parser.parse_args()
     return arguments.run(arguments)

@@ -42,7 +42,12 @@
 #                      The step then starts only with room for its largest size plus --min-free-bytes
 #                      (2 GiB), reads the free space once a second to its end, and stops when it falls
 #                      below that: exit 3, everything written so far kept. The drain is not cut off:
-#                      it adds at most the collector's 64 MiB spool to the receiver's log
+#                      it adds at most the collector's 64 MiB spool to the receiver's log.
+#                      With --no-event-file (JSON, no delivery, no burst; configuration "I1-null") the
+#                      loader writes its events to /dev/null: what was captured is known by the counters
+#                      alone, never pooled with I1. That the control stayed apart is then shown by the
+#                      kernel's counters. --max-collector-bytes is the test receiver's limit for its log;
+#                      it and what the receiver refused at it are in the step record
 #
 # No file content, network payload, argument, environment variable or credential is collected:
 # five random markers (argv, environment, file name, file content, TCP payload) are planted by
@@ -68,7 +73,8 @@ usage: $0 --confirm-host <hostname>
           [--duration <5..600 seconds>] [--expect <expectations.json>] [--build-dir <dir>]
           capacity mode: (--rate <1..1000000> --seconds <1..60> | --burst-opens <1..100000>)
           [--ring-bytes 262144|1048576|4194304] [--format json|pretty]
-          [--compress-events] [--min-free-bytes <bytes>]
+          [--compress-events | --no-event-file] [--min-free-bytes <bytes>]
+          [--max-collector-bytes <bytes>, with --delivery]
 USAGE
 }
 
@@ -84,11 +90,13 @@ ring_bytes=262144
 format=json
 delivery=0
 compress_events=0
+no_event_file=0
+max_collector_bytes=""
 min_free_bytes=2147483648
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --confirm-host | --mode | --duration | --expect | --build-dir | --rate | --seconds | \
-      --burst-opens | --ring-bytes | --format | --min-free-bytes)
+      --burst-opens | --ring-bytes | --format | --min-free-bytes | --max-collector-bytes)
       [[ $# -ge 2 ]] || { usage; exit 2; }
       case "$1" in
         --confirm-host) confirm_host="$2" ;;
@@ -102,11 +110,13 @@ while [[ $# -gt 0 ]]; do
         --ring-bytes) ring_bytes="$2" ;;
         --format) format="$2" ;;
         --min-free-bytes) min_free_bytes="$2" ;;
+        --max-collector-bytes) max_collector_bytes="$2" ;;
       esac
       shift 2
       ;;
     --delivery) delivery=1; shift ;;
     --compress-events) compress_events=1; shift ;;
+    --no-event-file) no_event_file=1; shift ;;
     -h | --help) usage; exit 0 ;;
     *) usage; exit 2 ;;
   esac
@@ -155,9 +165,19 @@ elif [[ "$rate" -ne 0 || "$seconds" -ne 0 || "$burst_opens" -ne 0 || "$ring_byte
   "$format" != json ]]; then
   refuse "--rate, --seconds, --burst-opens, --ring-bytes and --format are for file-net-capacity"
 fi
-if [[ "$compress_events" -eq 1 ]]; then
+if [[ "$compress_events" -eq 1 || "$no_event_file" -eq 1 ]]; then
   [[ "$mode" == file-net-capacity && "$format" == json ]] ||
-    refuse "--compress-events is for file-net-capacity with --format json"
+    refuse "--compress-events and --no-event-file are for file-net-capacity with --format json"
+fi
+if [[ "$no_event_file" -eq 1 ]]; then
+  [[ $delivery -eq 0 && "$compress_events" -eq 0 && "$burst_opens" -eq 0 ]] ||
+    refuse "--no-event-file excludes --delivery, --compress-events and --burst-opens"
+fi
+# Both forms of the baseline: the space is watched and the step record has schema 1.7.
+guard_space=$((compress_events + no_event_file))
+if [[ -n "$max_collector_bytes" ]]; then
+  [[ $delivery -eq 1 && "$guard_space" -eq 1 && "$max_collector_bytes" =~ ^[1-9][0-9]{6,15}$ ]] ||
+    refuse "--max-collector-bytes is a number of bytes, for --delivery with --compress-events"
 fi
 [[ "$min_free_bytes" =~ ^[0-9]{1,15}$ ]] || refuse "--min-free-bytes is a number of bytes"
 [[ "$duration" =~ ^[0-9]+$ && "$duration" -ge 5 && "$duration" -le 600 ]] ||
@@ -186,13 +206,15 @@ setpriv_bin="$(command -v setpriv)"
 runtime_dir="/run/user/$(id -u)"
 [[ -d "$runtime_dir" && -O "$runtime_dir" ]] || refuse "$runtime_dir is not the caller's runtime directory"
 
-if [[ "$compress_events" -eq 1 ]]; then
+if [[ "$guard_space" -eq 1 ]]; then
   # An export program left behind by an earlier run would be measured with this one. It is named, not ended.
   command -v pgrep >/dev/null || refuse "pgrep not found"
   left_behind="$(pgrep -f -l forge-sensor-receiver-export | tr '\n' ';')" || true
   [[ -z "$left_behind" ]] || refuse "an export program of an earlier run is still there (process $left_behind)"
   # Before anything is written: room for the largest size of this run, and the reserve.
-  needed_bytes=$(($(python3 -I "$here/event-file.py" need --opens $((rate * seconds + burst_opens))) + min_free_bytes))
+  stored_opens=$((rate * seconds + burst_opens))
+  [[ "$no_event_file" -eq 0 ]] || stored_opens=0
+  needed_bytes=$(($(python3 -I "$here/event-file.py" need --opens "$stored_opens") + min_free_bytes))
   free_bytes="$(df -B1 --output=avail -- "$HOME" | tail -n 1 | tr -d ' ')"
   [[ "$free_bytes" =~ ^[0-9]+$ && "$free_bytes" -ge "$needed_bytes" ]] ||
     refuse "free space ${free_bytes:-unknown} bytes; this run needs $needed_bytes"
@@ -275,7 +297,7 @@ log "mode=$mode delivery=$delivery commit=$commit uncommitted_paths=$dirty host=
 log "run directory: $run_dir"
 log "synthetic root: $root (control: $control_root)"
 
-if [[ "$compress_events" -eq 1 ]]; then
+if [[ "$guard_space" -eq 1 ]]; then
   python3 -I "$here/event-file.py" watch --run-dir "$run_dir" --min-free "$min_free_bytes" \
     </dev/null >/dev/null 2>"$run_dir/space.err" &
   space_pid=$!
@@ -352,7 +374,9 @@ if [[ $delivery -eq 1 ]]; then
   . "$here/delivery-lib.sh"
   delivery_init "$run_dir/delivery" "$collector_id" "$pki_bin" "$receiver_bin" "$export_bin" ||
     { echo "run-file-net: the delivery setup failed" >&2; exit 1; }
-  delivery_start_receiver r1 127.0.0.1:0 ||
+  receiver_args=()
+  [[ -z "$max_collector_bytes" ]] || receiver_args=(--max-collector-bytes "$max_collector_bytes")
+  delivery_start_receiver r1 127.0.0.1:0 ${receiver_args[@]+"${receiver_args[@]}"} ||
     { echo "run-file-net: the test receiver did not start" >&2; exit 1; }
   delivery_write_config linux_ebpf "$delivery_receiver_port" "lab-delivery-$mode"
   # Shows in the record that every step has its own PKI; the certificate itself is removed.
@@ -386,6 +410,9 @@ if [[ $delivery -eq 1 ]]; then
   fi
   loader_args+=(--collector-id "$collector_id" --delivery-config "$delivery_dir/collector.json"
     --drain-timeout-s "$drain_timeout_s")
+elif [[ "$no_event_file" -eq 1 ]]; then
+  # The loader formats and writes every event as in I1; only the disk is left out.
+  loader_args+=(--events-out /dev/null)
 elif [[ "$format" == json ]]; then
   loader_args+=(--events-out "$run_dir/events.ndjson")
 fi
@@ -473,6 +500,8 @@ watch_and_drive() {
     memory_sample "$loader_pid" >"$run_dir/loader-mem-start.txt"
   fi
   printf 'go\n' >"$gate"
+  # The driver of a baseline and the Mac take a host sample at this line, inside the window of a burst.
+  [[ "$guard_space" -eq 0 ]] || log "the gate is open"
   local wait_ticks=300
   [[ "$mode" == "file-net-capacity" ]] && wait_ticks=$(((seconds + 30) * 10))
   for _ in $(seq 1 "$wait_ticks"); do
@@ -486,6 +515,8 @@ watch_and_drive() {
   done
   [[ -s "$workload_done" ]] || log "the workload did not finish in time"
   if [[ "$mode" == "file-net-capacity" ]]; then
+    # The threads at the end of the load, for the receiver's busiest one; the reading two seconds later stays.
+    [[ "$guard_space" -eq 0 ]] || cpu_reading "$loader_pid" "$run_dir/cpu-load-end.json"
     touch -- "$control_stop"
     wait "$control_pid" || true # its status is in control.exit
     sleep 2                     # let the consumer drain what the ring kept
@@ -556,11 +587,11 @@ fi
 
 # 5c. The compressed event file: in I1 packed now, beside the original; one pass over the content; the
 # watch over the free space ends here.
-if [[ "$compress_events" -eq 1 ]]; then
-  if [[ $delivery -eq 0 && ! -e "$space_low" ]]; then
+if [[ "$guard_space" -eq 1 ]]; then
+  if [[ $delivery -eq 0 && "$no_event_file" -eq 0 && ! -e "$space_low" ]]; then
     python3 -I "$here/event-file.py" pack --run-dir "$run_dir" || log "the event file was not compressed"
   fi
-  if [[ ! -e "$space_low" ]]; then
+  if [[ "$no_event_file" -eq 0 && ! -e "$space_low" ]]; then
     control_cgroup="$(sed -n 's/^cgroup_id=//p' "$run_dir/control.pre" 2>/dev/null || true)"
     scan_args=(--run-dir "$run_dir" --workload-cgroup "$cgroup_id" --forbid "$argv_marker" --forbid "$env_marker")
     [[ -z "$control_cgroup" ]] || scan_args+=(--control-cgroup "$control_cgroup")
@@ -594,6 +625,7 @@ if [[ "$mode" == "file-net-capacity" ]]; then
   [[ "$format" == pretty ]] && events_file="$run_dir/events.pretty.txt"
   configuration=I1
   [[ $delivery -eq 1 ]] && configuration=I2
+  [[ "$no_event_file" -eq 1 ]] && configuration=I1-null
   measures="$run_dir/capacity-measures.json"
   measure_args=(--run-dir "$run_dir" --configuration "$configuration")
   # The markers: in the loader's log, and in the event file itself or, compressed, in its one pass.
@@ -603,6 +635,9 @@ if [[ "$mode" == "file-net-capacity" ]]; then
   if [[ "$compress_events" -eq 1 ]]; then
     measure_args+=(--compressed-events)
     marker_scan="$(jq -c '.lines_with_forbidden_text' "$run_dir/event-scan.json" 2>/dev/null)" || marker_scan=unknown
+    step_version=1.7
+    [[ -z "$max_collector_bytes" ]] || measure_args+=(--max-collector-bytes "$max_collector_bytes")
+  elif [[ "$no_event_file" -eq 1 ]]; then
     step_version=1.7
   else
     marker_files+=("$events_file")
@@ -614,6 +649,9 @@ if [[ "$mode" == "file-net-capacity" ]]; then
     (.events_from_control_cgroup == 0 or (.cgroup_id == null and .exit != null and .exit != 0))'
   # The pretty stream has no cgroup IDs to check.
   [[ "$format" == pretty ]] && isolation=true
+  # Without an event file the kernel's counters show it: the records of the workload's cgroup exceed the
+  # offered opens by its few own ones, not by the number of the control's operations.
+  [[ "$no_event_file" -eq 0 ]] || isolation='.counter_check.control_apart == true'
   set +e
   {
     jq -e '.stop_reason == "SIGINT" and ([.reconciliation[]] | all)' "$run_dir/summary.json" >/dev/null &&
@@ -709,8 +747,10 @@ if [[ "$mode" == "file-net-capacity" ]]; then
     + (($measures[0] // {}) | del(.delivery))
     + (if $delivery == null then {} else {delivery: ($delivery + ($measures[0].delivery // {}))} end)
     ' >"$run_dir/capacity-step.json"
-  echo "capacity checks exit $check_exit (clean stop, reconciliation, workload count, no marker, only the workload's cgroup)" |
-    tee "$run_dir/check.txt"
+  checked="clean stop, reconciliation, workload count, no marker, only the workload's cgroup"
+  [[ "$no_event_file" -eq 0 ]] ||
+    checked="clean stop, reconciliation, workload count, no marker in the log, the control apart by the counters; no event file"
+  echo "capacity checks exit $check_exit ($checked)" | tee "$run_dir/check.txt"
   jq -c '{ring_bytes, format, requested_rate_per_second, burst_opens, offered_opens,
           achieved_rate_per_second, records_numbered_by_kernel, file_records_emitted_by_kernel,
           file_records_lost_in_kernel, queue_dropped, records_accepted_by_sink}' \
@@ -785,6 +825,17 @@ if [[ $delivery -eq 1 ]]; then
   cat -- "$delivery_report"
 fi
 
+# What failed, for a driver that must tell a receiver at its limit from a fault of the harness.
+if [[ "$guard_space" -eq 1 ]]; then
+  failing=""
+  [[ $delivery -eq 0 ]] || failing="$(grep '^FAIL' "$run_dir/delivery-check.txt" || true)"
+  jq -n --arg loader "$loader_exit" --arg detach "$detach_ok" --arg check "$check_exit" \
+    --arg delivery "$delivery_exit" --arg exported "${delivery_export_ok:-1}" --arg failing "$failing" '
+    {loader_exit: ($loader | tonumber), detach_ok: ($detach == "1"), check_exit: ($check | tonumber),
+     delivery_exit: ($delivery | tonumber), exported: ($exported == "1"),
+     failing_lines: [$failing | split("\n")[] | select(length > 0)]}' >"$run_dir/step-checks.json"
+fi
+
 result="PASS"
 [[ "$loader_exit" -eq 0 && "$detach_ok" -eq 1 && "$check_exit" -eq 0 && "$marker_planted" -eq 1 &&
   "$delivery_exit" -eq 0 ]] || result="FAIL"
@@ -825,6 +876,8 @@ result="PASS"
   if [[ "$compress_events" -eq 1 ]]; then
     echo "events by contract and operation, from the compressed file:"
     jq -r '.events_by_kind | to_entries[] | "\(.value) \(.key)"' "$run_dir/event-scan.json" || true
+  elif [[ "$no_event_file" -eq 1 ]]; then
+    echo "no event file was written; what was captured is known by the counters alone"
   elif [[ -s "$run_dir/events.ndjson" ]]; then
     echo "events by contract and operation:"
     jq -r '[.schema, (.event_type // .operation)] | join(" ")' "$run_dir/events.ndjson" | sort | uniq -c
