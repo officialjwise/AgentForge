@@ -6,6 +6,11 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### A private way to report vulnerabilities
+
+- Vulnerabilities can be reported privately through GitHub's form for this repository. `SECURITY.md`
+  names it and no longer says that the channel is to be confirmed.
+
 ### Commands that survive a crash of their worker (Phase 4B, first slice)
 
 - Each run of the local backend now has a small supervisor process. It keeps the time limit, the output and the result, also
