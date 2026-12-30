@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { watchPage } from "./helpers";
+import { scriptsRun, watchPage } from "./helpers";
 
 test("skip link moves focus to main content", async ({ page }) => {
   await page.goto("/");
@@ -40,6 +40,7 @@ test("theme choice persists across reloads", async ({ page }) => {
 
 test("navigation menus open, close and navigate", async ({ page, isMobile, viewport }) => {
   await page.goto("/");
+  await scriptsRun(page);
   if ((viewport?.width ?? 1440) < 1024 || isMobile) {
     const toggle = page.getByRole("button", { name: "Open menu" });
     await toggle.click();
@@ -74,6 +75,54 @@ test("navigation menus open, close and navigate", async ({ page, isMobile, viewp
   }
   await expect(page).toHaveURL(/\/pricing$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Plans");
+});
+
+test("a click on a menu that pointing has opened keeps it open", async ({
+  page,
+  isMobile,
+  viewport,
+}) => {
+  test.skip((viewport?.width ?? 1440) < 1024 || isMobile, "The narrow layout has no such menu.");
+  await page.goto("/");
+  await scriptsRun(page);
+  const product = page.getByRole("button", { name: "Product", exact: true });
+  // By its place, not its name alone: the footer has a link of the same name.
+  const overview = page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("link", { name: /^Platform overview/ });
+  await product.hover();
+  await expect(product).toHaveAttribute("aria-expanded", "true");
+  await product.click();
+  await expect(product).toHaveAttribute("aria-expanded", "true");
+  await expect(overview).toBeVisible();
+  // The next click closes it, and so does a key press on a menu that pointing has opened.
+  await product.click();
+  await expect(product).toHaveAttribute("aria-expanded", "false");
+  await page.mouse.move(700, 600);
+  await product.hover();
+  await expect(product).toHaveAttribute("aria-expanded", "true");
+  await product.press("Enter");
+  await expect(product).toHaveAttribute("aria-expanded", "false");
+});
+
+test("moving quickly to the next menu leaves that one open", async ({
+  page,
+  isMobile,
+  viewport,
+}) => {
+  test.skip((viewport?.width ?? 1440) < 1024 || isMobile, "The narrow layout has no such menu.");
+  await page.goto("/");
+  await scriptsRun(page);
+  const product = page.getByRole("button", { name: "Product", exact: true });
+  const developers = page.getByRole("button", { name: "Developers", exact: true });
+  await product.hover();
+  await expect(product).toHaveAttribute("aria-expanded", "true");
+  await developers.hover();
+  await expect(developers).toHaveAttribute("aria-expanded", "true");
+  await expect(product).toHaveAttribute("aria-expanded", "false");
+  // Longer than the 140 ms after which the first menu closes.
+  await page.waitForTimeout(400);
+  await expect(developers).toHaveAttribute("aria-expanded", "true");
 });
 
 test("lifecycle demo is keyboard operable", async ({ page }) => {

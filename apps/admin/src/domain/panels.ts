@@ -26,10 +26,11 @@ export type PanelId =
   | "walkthroughs";
 
 /**
+ * - `connected`: the integrated console reads and changes the service's data;
  * - `not_connected`: the service is built, and this console does not read it yet;
  * - `not_built`: the service belongs to a later phase.
  */
-export type ServiceState = "not_connected" | "not_built";
+export type ServiceState = "connected" | "not_connected" | "not_built";
 
 export interface Panel {
   id: PanelId;
@@ -65,7 +66,7 @@ export const PANELS: readonly Panel[] = [
     rows: [4, 6, 7, 8, 10, 11, 13, 15, 16, 20, 23, 26, 28, 31, 32, 33, 36, 37, 40, 44, 48, 50],
     service: "Approval engine and approvals inbox",
     owningPhase: "3C",
-    serviceState: "not_connected",
+    serviceState: "connected",
     test: "e2e/journeys.spec.ts",
   },
   {

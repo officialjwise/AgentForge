@@ -6,9 +6,11 @@ import { useEffect } from "react";
 import { Button } from "@agentforge/ui/react";
 import type { Problem } from "@/api/problem";
 import { heldRoles } from "@/api/roles";
-import { loadSession, reloadSession, useSession } from "@/api/session";
-import { panelForPath, panelVisible } from "@/domain/panels";
+import { loadSession, reloadSession, useSession, type StaffSession } from "@/api/session";
+import { panelForPath, panelVisible, type Panel } from "@/domain/panels";
 import NotFound from "@/app/not-found";
+import { ApprovalDetail } from "./ApprovalDetail";
+import { Approvals } from "./Approvals";
 import { AuthMessage, SignIn, SignInLink } from "./LiveAuth";
 import { HIDDEN_PANELS, LiveShell } from "./LiveShell";
 import { NotConnected, NotInYourRoles } from "./NotConnected";
@@ -68,9 +70,28 @@ function Unavailable({ problem, pathname }: { problem: Problem; pathname: string
   );
 }
 
+/** The page of a panel. One whose service the console does not read yet says so. */
+function PanelPage({
+  panel,
+  pathname,
+  session,
+}: {
+  panel: Panel;
+  pathname: string;
+  session: StaffSession;
+}) {
+  if (panel.id === "approvals")
+    return pathname === panel.href ? (
+      <Approvals />
+    ) : (
+      <ApprovalDetail id={pathname.slice(panel.href.length + 1)} session={session} />
+    );
+  return <NotConnected panel={panel} />;
+}
+
 /**
  * The integrated build's console. It asks the administration API who is signed in, and draws a page
- * only for a session the API confirmed. No page reads its own data yet: each says so.
+ * only for a session the API confirmed.
  */
 export function LiveConsole() {
   const state = useSession();
@@ -102,7 +123,7 @@ export function LiveConsole() {
   return (
     <LiveShell me={state.me}>
       {panelVisible(roles, panel.id) ? (
-        <NotConnected panel={panel} />
+        <PanelPage panel={panel} pathname={pathname} session={state.session} />
       ) : (
         <NotInYourRoles panel={panel} none={roles.length === 0} />
       )}

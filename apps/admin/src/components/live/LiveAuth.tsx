@@ -97,7 +97,7 @@ export function SignIn({
       title={ended ? "Your session has ended" : "Sign in to the staff console"}
       lede={
         ended
-          ? "Sign in again to go on where you were. Nothing was sent after the session ended."
+          ? "Sign in again to go on where you were. Nothing was changed after the session ended."
           : "Staff accounts only. Customer accounts do not work here."
       }
     >
