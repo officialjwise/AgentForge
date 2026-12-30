@@ -571,7 +571,7 @@ func (a *Adapter) takeUp(at attemptlog.Attempt) {
 		a: a, at: &attempt{}, attempt: at.ID, add: add, tenant: at.Tenant, process: ran(at), stored: map[string]bool{},
 		ready: make(chan struct{}),
 	}
-	running, living, err := supervisor.Attach(exec.Spec{Run: at.Run, Attempt: at.ID, Folder: folder}, *at.Child, o.past(at.Events), o)
+	running, living, err := supervisor.Attach(exec.Spec{Run: at.Run, Attempt: at.ID, Folder: folder, StreamLimit: streamOutput}, *at.Child, o.past(at.Events), o)
 	if errors.Is(err, exec.ErrUnknown) {
 		return
 	}

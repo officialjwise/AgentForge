@@ -73,10 +73,7 @@ func (Executor) Start(spec exec.Spec, observer exec.Observer) (exec.Process, err
 	// From here on the program may run. An error of the connection says nothing about it any more.
 	err = l.send(request{Go: true})
 	if err == nil {
-		state, err = l.next(answerWithin)
-		for err == nil && state.Phase == Placed {
-			state, err = l.next(answerWithin)
-		}
+		state, err = l.decided()
 	}
 	if err == nil && state.Phase == NotStarted {
 		p.closeTails()
@@ -155,13 +152,8 @@ func (p *process) connect() (state State, err error) {
 	if p.link, err = dial(p.spec.Folder); err != nil {
 		return state, err
 	}
-	for state.Phase == "" || state.Phase == Placed {
-		if state, err = p.link.next(answerWithin); err != nil {
-			return State{}, err
-		}
-		if state.Protocol != protocol {
-			return State{}, errOther
-		}
+	if state, err = p.link.decided(); err != nil {
+		return State{}, err
 	}
 	if state.Run != p.spec.Run || state.Attempt != p.spec.Attempt || !state.Child.Same(p.child) {
 		return State{}, errOther
@@ -305,6 +297,10 @@ func (p *process) closeTails() {
 // show passes on what is there: whole parts, or everything.
 func (p *process) show(stdout, stderr Stream, all bool) {
 	for i, known := range []Stream{stdout, stderr} {
+		// A supervisor never keeps more than this. What says so is not from it, or was changed.
+		if known.Kept > p.spec.StreamLimit {
+			known.Kept, known.Cut = p.spec.StreamLimit, CutByStream
+		}
 		p.tails[i].pass(p.observer, known, all)
 	}
 }

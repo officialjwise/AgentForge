@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
@@ -19,7 +20,7 @@ import (
 // attached takes a program up again, as a worker does after its restart.
 func attached(t *testing.T, s *started, past Past, o exec.Observer) (exec.Process, bool, error) {
 	t.Helper()
-	p, living, err := Attach(exec.Spec{Run: testRun, Attempt: testAttempt, Folder: s.dir}, s.child, past, o)
+	p, living, err := Attach(exec.Spec{Run: testRun, Attempt: testAttempt, Folder: s.dir, StreamLimit: 16 << 20}, s.child, past, o)
 	if err == nil {
 		t.Cleanup(func() { p.Stop(domain.Terminate); p.Wait() })
 	}
@@ -164,7 +165,8 @@ func TestAttachToAnotherVersion(t *testing.T) {
 				return
 			}
 			json.NewEncoder(c).Encode(State{
-				Protocol: protocol + 1, Run: testRun, Attempt: testAttempt, Phase: Ended, Child: s.child, Result: &Result{},
+				Protocol: protocol + 1, Run: testRun, Attempt: testAttempt, Phase: Ended, Child: s.child,
+				Result: &Result{Cause: domain.BySelf},
 			})
 			c.Close()
 		}
@@ -222,7 +224,7 @@ func TestResultOfAnotherProcess(t *testing.T) {
 	other.Start += "1"
 	j, _, err := openJournal(dir, testRun, testAttempt)
 	must(t, err)
-	must(t, errors.Join(j.write(record{Type: recordResult, Child: &other, Result: &Result{}}, false), j.file.Close()))
+	must(t, errors.Join(j.write(record{Type: recordResult, Child: &other, Result: &Result{Cause: domain.BySelf}}, false), j.file.Close()))
 	if _, _, err := attached(t, s, Past{}, observer()); !errors.Is(err, exec.ErrUnknown) {
 		t.Errorf("the result of another process was believed: %v", err)
 	}
@@ -247,5 +249,89 @@ func TestAttachDuringTheGrace(t *testing.T) {
 		if err != nil || e.Cause != domain.ByTimeout || len(o.stopping) == 0 != said {
 			t.Errorf("said before: %v, now: %v, %+v %v", said, o.stopping, e, err)
 		}
+	}
+}
+
+// Something in the place of the supervisor can say for ever that the start is not decided. The worker looks at
+// all its attempts before it does anything else, so each has to come to an end.
+func TestNeverDecided(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		mine, theirs := net.Pipe()
+		defer mine.Close()
+		go func() {
+			defer theirs.Close()
+			for json.NewEncoder(theirs).Encode(State{Protocol: protocol, Phase: Placed}) == nil {
+				time.Sleep(time.Second)
+			}
+		}()
+		began := time.Now()
+		_, err := (&link{conn: mine, from: reading(mine)}).decided()
+		if took := time.Since(began); err == nil || took > 2*answerWithin {
+			t.Errorf("after %v: %v", took, err)
+		}
+	})
+}
+
+// A state that is too long, or that no program can end in, is as good as none.
+func TestStateThatCannotBe(t *testing.T) {
+	good := State{Protocol: protocol, Phase: Ended, Result: &Result{Cause: domain.BySelf}}
+	long, odd := good, good
+	long.Reason = strings.Repeat("x", maxMessage)
+	odd.Result = &Result{Cause: "luck"}
+	for name, c := range map[string]struct {
+		state State
+		ok    bool
+	}{"good": {good, true}, "too long": {long, false}, "no such cause": {odd, false}} {
+		mine, theirs := net.Pipe()
+		go func() {
+			json.NewEncoder(theirs).Encode(c.state)
+			theirs.Close()
+		}()
+		_, err := (&link{conn: mine, from: reading(mine)}).next(answerWithin)
+		mine.Close()
+		if (err == nil) != c.ok || name == "too long" && !errors.Is(err, errTooLong) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// The limit counts for each message, and not for all of them together.
+func TestManyMessages(t *testing.T) {
+	const one = `{"stop":"graceful"}` + "\n"
+	from := reading(strings.NewReader(strings.Repeat(one, 1000)))
+	for i := range 1000 {
+		var r request
+		if err := from.next(&r, 2*int64(len(one))); err != nil || r.Stop != domain.Graceful {
+			t.Fatalf("message %d: %+v %v", i, r, err)
+		}
+	}
+}
+
+// The record says how much of the output is kept, and the program can write there. The worker never passes on
+// more than a supervisor keeps, however large the file is.
+func TestMoreThanIsEverKept(t *testing.T) {
+	const limit, claimed = 100_000, 1 << 20
+	dir := t.TempDir()
+	child := Child{PID: 7, Start: "1", Session: 6, Boot: "b"}
+	j, _, err := openJournal(dir, testRun, testAttempt)
+	must(t, err)
+	must(t, errors.Join(
+		j.write(record{Type: recordChild, Child: &child}, false),
+		j.write(record{Type: recordResult, Child: &child, Result: &Result{
+			Cause: domain.BySelf, Stdout: Stream{Produced: claimed, Kept: claimed},
+		}}, false),
+		j.file.Close(),
+		os.WriteFile(filepath.Join(dir, stdoutFile), nil, 0o600),
+		os.Truncate(filepath.Join(dir, stdoutFile), claimed),
+		os.WriteFile(filepath.Join(dir, stderrFile), nil, 0o600),
+	))
+	o := observer()
+	p, living, err := Attach(exec.Spec{Run: testRun, Attempt: testAttempt, Folder: dir, StreamLimit: limit}, child, Past{}, o)
+	if err != nil || living {
+		t.Fatal(living, err)
+	}
+	e, err := p.Wait()
+	if got := len(o.get(stdoutFile)); err != nil || got != limit || o.truncated[stdoutFile] != 1 || o.broken || !e.OutputTruncated {
+		t.Errorf("%d bytes, cut %d times, broken %v, %+v %v", got, o.truncated[stdoutFile], o.broken, e, err)
 	}
 }
