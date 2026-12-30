@@ -226,6 +226,7 @@ func (p *process) tell(cause domain.StopCause) {
 
 // finish passes the rest of the output on and says how the program ended.
 func (p *process) finish(r Result) {
+	r.Stdout, r.Stderr = p.bounded(r.Stdout), p.bounded(r.Stderr)
 	p.tell(r.Cause)
 	p.show(r.Stdout, r.Stderr, true)
 	p.exit = domain.Exit{
@@ -297,12 +298,17 @@ func (p *process) closeTails() {
 // show passes on what is there: whole parts, or everything.
 func (p *process) show(stdout, stderr Stream, all bool) {
 	for i, known := range []Stream{stdout, stderr} {
-		// A supervisor never keeps more than this. What says so is not from it, or was changed.
-		if known.Kept > p.spec.StreamLimit {
-			known.Kept, known.Cut = p.spec.StreamLimit, CutByStream
-		}
-		p.tails[i].pass(p.observer, known, all)
+		p.tails[i].pass(p.observer, p.bounded(known), all)
 	}
+}
+
+// bounded cuts what was said about an output. A supervisor never keeps more than the limit. What says so is
+// not from it, or was changed.
+func (p *process) bounded(s Stream) Stream {
+	if s.Kept > p.spec.StreamLimit {
+		s.Kept, s.Cut = p.spec.StreamLimit, CutByStream
+	}
+	return s
 }
 
 func (t *tail) pass(observer exec.Observer, known Stream, all bool) {

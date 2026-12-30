@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -255,21 +256,27 @@ func TestAttachDuringTheGrace(t *testing.T) {
 // Something in the place of the supervisor can say for ever that the start is not decided. The worker looks at
 // all its attempts before it does anything else, so each has to come to an end.
 func TestNeverDecided(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		mine, theirs := net.Pipe()
-		defer mine.Close()
-		go func() {
-			defer theirs.Close()
-			for json.NewEncoder(theirs).Encode(State{Protocol: protocol, Phase: Placed}) == nil {
-				time.Sleep(time.Second)
-			}
-		}()
-		began := time.Now()
-		_, err := (&link{conn: mine, from: reading(mine)}).decided()
-		if took := time.Since(began); err == nil || took > 2*answerWithin {
-			t.Errorf("after %v: %v", took, err)
-		}
-	})
+	for name, talks := range map[string]time.Duration{"it goes on": time.Hour, "it falls silent": answerWithin + 5*time.Second} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				mine, theirs := net.Pipe()
+				var saying sync.WaitGroup
+				defer saying.Wait() // The time of this test stands still when it returns.
+				defer mine.Close()
+				began := time.Now()
+				saying.Go(func() {
+					for time.Since(began) < talks && json.NewEncoder(theirs).Encode(State{Protocol: protocol, Phase: Placed}) == nil {
+						time.Sleep(time.Second)
+					}
+				})
+				defer theirs.Close()
+				_, err := (&link{conn: mine, from: reading(mine)}).decided()
+				if took := time.Since(began); err == nil || took > 2*answerWithin {
+					t.Errorf("after %v: %v", took, err)
+				}
+			})
+		})
+	}
 }
 
 // A state that is too long, or that no program can end in, is as good as none.
