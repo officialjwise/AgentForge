@@ -97,6 +97,18 @@ func TestInputAndShellAreRefused(t *testing.T) {
 		change(&q.Spec.Command)
 		refused("another command than the approved one", q, domain.DecisionRequired)
 	}
+	// An installation is a command like any other: it needs a decision about exactly this one (FR-TRM-004).
+	install := []string{"npm", "install", "made-up-package"}
+	q = b.request(command(w, "npm", "test"))
+	q.Spec.Command.Argv = install
+	refused("an installation with the decision about another command", q, domain.DecisionRequired)
+	q = b.request(command(w, install...))
+	q.Decision = ""
+	refused("an installation without a decision", q, domain.DecisionRequired)
+	q = b.request(inShell(w, "npm test"))
+	b.allowShell(q.Decision)
+	q.Spec.Command.Script += " && npm install made-up-package"
+	refused("a script that installs something since", q, domain.DecisionRequired)
 	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL", "LD_PRELOAD", "lower"} {
 		s := command(w, "env")
 		s.Command.Environment = map[string]string{name: "x"}
