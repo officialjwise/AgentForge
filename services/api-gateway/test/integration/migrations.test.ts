@@ -1,7 +1,7 @@
 // A database that already holds data moves to the newest version and keeps everything, and a
 // migration that fails leaves it as it was. Each test has a database of its own on the same server.
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import test, { type TestContext } from "node:test";
 import type { Pool } from "pg";
@@ -410,6 +410,31 @@ test("the process that decides about steps changes nobody else's rights", async 
   const added = after.filter((r) => !old.has(r.role + ": " + r.line));
   assert.deepEqual([...new Set(added.map((r) => r.role))].sort(), ["af_policy", "af_policy_hold"]);
   assert.deepEqual(await shown(admin, tenant, person), owner);
+});
+test("the header of that file names every older table on which somebody waits", async (t) => {
+  const { admin, root } = await scratch(t);
+  await migrate(admin, deciding);
+  const sql = readFileSync("migrations/" + files[deciding], "utf8");
+  const tx = await admin.connect();
+  try {
+    await tx.query("BEGIN");
+    await tx.query(sql);
+    const { rows } = await root.query<{ name: string; mode: string }>(
+      `SELECT DISTINCT c.relname AS name,mode FROM pg_locks l JOIN pg_class c ON c.oid=l.relation
+ WHERE l.database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND c.relkind='r'
+  AND c.relnamespace=ANY('{control,platform}'::regnamespace[])
+  AND mode=ANY('{ShareLock,ShareRowExclusiveLock,ExclusiveLock,AccessExclusiveLock}') ORDER BY 1`,
+    );
+    const everybody = rows.filter((r) => r.mode === "AccessExclusiveLock").map((r) => r.name),
+      others = rows.map((r) => r.name).filter((name) => !everybody.includes(name));
+    const header = sql.slice(0, sql.indexOf("SET LOCAL"));
+    const [, named = ""] = /everybody waits for them meanwhile: ([\s\S]+?)\./.exec(header) ?? [];
+    assert.deepEqual(named.match(/[a-z_]{4,}/g)?.sort(), everybody.sort());
+    assert.deepEqual(others, []);
+  } finally {
+    await tx.query("ROLLBACK");
+    tx.release();
+  }
 });
 test("that file gives up if somebody uses one of the tables, and can be run again", async (t) => {
   const { admin, root } = await scratch(t);
