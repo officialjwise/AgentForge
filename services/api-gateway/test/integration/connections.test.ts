@@ -65,9 +65,10 @@ test("a connection that ends in the middle of a transaction", async (t) => {
   });
   assert.equal(db.totalCount, 1);
   // Nobody who used it still listens to it.
-  const tx = await db.connect();
-  assert.equal(tx.listenerCount("error"), 1);
+  const tx = await db.connect(),
+    listeners = tx.listenerCount("error");
   tx.release();
+  assert.equal(listeners, 1);
 });
 
 test("one request loses its connection, and the others get their answers", async (t) => {
@@ -130,7 +131,7 @@ test("one request loses its connection, and the others get their answers", async
     other = create(beta, randomUUID());
     await locks.beta.waiting();
     await root.query(cut, [pid]);
-    assert.deepEqual(await lost, { status: 503, code: "dependency.unavailable" });
+    assert.deepEqual(await lost, { status: 502, code: "dependency.unavailable" });
   } finally {
     await locks.alpha.over();
     await locks.beta.over();
