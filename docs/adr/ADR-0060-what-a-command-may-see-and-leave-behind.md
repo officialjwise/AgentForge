@@ -38,6 +38,8 @@ A run can be given up to 1 MiB for its standard input. The broker keeps the byte
 
 The supervisor replaces registered values, private keys and the common formats of cloud and service keys by `[redacted]`. This happens before the first byte is written, so neither the disk nor a reader ever has them. It does not depend on how the output was cut into parts. A run cannot switch it off. The number of replacements is recorded for each output.
 
+The digest of an output is shown only to those who may read the output. A part can be a few bytes long, and whoever knows its digest and its length can find its content by trying. Everybody else who may see the run sees that there is output, and how much. The published events keep the digest, since evidence is compared with it later. They are C3 for that reason.
+
 **No redaction finds every secret.** One that is encoded, broken up or of an unknown format stays. So the output is still shown in `dev` and `test` only, and it needs a permission of its own.
 
 ### 6. What is recorded about the end and the start

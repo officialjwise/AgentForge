@@ -228,6 +228,8 @@ func Seal(p Producer, o Origin, s Subject, id string, seq int64, at time.Time, t
 	switch t {
 	case WorkspaceFileChanged:
 		class = "c3"
+	case OutputRecorded, ArtifactCreated:
+		class = "c3" // The digest of a short output says what the output was to anybody who tries.
 	case ProcessStarted:
 		class, version = "c3", "1.1"
 	case ProcessExited:
