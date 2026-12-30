@@ -198,11 +198,16 @@ describe("who may read it", () => {
     ...staffMe("security_administrator"),
     abilities: [{ action: "staff.read", class: "read", can }],
   });
+  const menu = () =>
+    within(screen.getByRole("navigation", { name: "Console" })).queryByRole("link", {
+      name: "Staff and roles",
+    });
 
   it("opens the page for a Security Administrator when the API lists it", async () => {
     serve(() => page([ONE]), security(["read"]));
     await open();
     expect(screen.getByRole("link", { name: /Second Person/ })).toBeTruthy();
+    expect(menu()).not.toBeNull();
   });
 
   it("does not open it otherwise, and asks nothing", async () => {
@@ -211,6 +216,7 @@ describe("who may read it", () => {
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
       "Your roles do not include this page",
     );
+    expect(menu()).toBeNull();
     expect(sent).toEqual([]);
   });
 });
