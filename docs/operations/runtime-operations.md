@@ -120,6 +120,10 @@ Such a run holds no place in the limits, so its process can run beside others, i
 
 A workspace whose files may still be there is `failed` and not `terminated`. Once the cause is gone, `runtimectl workspaces destroy` tries again. After files were removed by hand, a workspace of a lost worker stays `failed`, since nobody can confirm it.
 
+## A program that did not start
+
+A run that ends with `internal.error` before its program has started shows no reason. The log of the worker has it, in a warning `a program did not start` with the ID of the run and of the attempt. With `"unknown":true` the program may have run all the same, and the run stays unknown.
+
 ## The output of a run
 
 `runtimectl runs output -run <ID>` writes what the program wrote to its standard output, byte for byte. `-stream stderr` gives the other output, `-from <BYTE>` begins at a position, and `-follow` goes on until the program has ended. The caller needs the permission `runtime.output.read`.

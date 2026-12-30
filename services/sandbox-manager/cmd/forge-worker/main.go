@@ -70,7 +70,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 	var err error
 	switch domain.Kind(*kind) {
 	case domain.Local:
-		adapter, err = local.New(local.Config{Stage: devfile.Stage(os.Getenv("AGENTFORGE_ENV")), State: *state, Roots: roots, Path: path, Build: version})
+		adapter, err = local.New(local.Config{Stage: devfile.Stage(os.Getenv("AGENTFORGE_ENV")), State: *state, Roots: roots, Path: path, Build: version, Log: log})
 	case domain.Fake:
 		adapter, err = fake.New(*state, fake.Report(domain.TrustedLocalNone))
 	default:

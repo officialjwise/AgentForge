@@ -1,7 +1,9 @@
 package local
 
 import (
+	"bytes"
 	"errors"
+	"log/slog"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
@@ -373,14 +375,33 @@ func TestCancelJustAfterStart(t *testing.T) {
 	}
 }
 
-// broken is an executor that loses its program.
-type broken struct{}
+// broken is an executor that fails, or loses its program if it is ErrUnknown.
+type broken struct{ err error }
 
-func (broken) Start(exec.Spec, exec.Observer) (exec.Process, error) { return nil, exec.ErrUnknown }
+func (b broken) Start(exec.Spec, exec.Observer) (exec.Process, error) { return nil, b.err }
+
+// The event of a start that failed has a code only. The log of the worker says which run it was, and why.
+func TestReasonIsInTheLog(t *testing.T) {
+	for _, reason := range []error{errors.New("the disk is made of cheese"), exec.ErrUnknown} {
+		var log bytes.Buffer
+		a := adapter(t, Config{
+			Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}, Executor: broken{reason}, Log: slog.New(slog.NewJSONHandler(&log, nil)),
+		})
+		req := start(t, a, workspace(t, a), nil, "echo", "text-that-belongs-in-no-log")
+		events(t, a, req) // Until the last one, so nothing is written to the log any more.
+		text := log.String()
+		if strings.Count(text, "\n") != 1 || !strings.Contains(text, req.Run) || !strings.Contains(text, req.Attempt) || !strings.Contains(text, reason.Error()) {
+			t.Errorf("%v: %q", reason, text)
+		}
+		if strings.Contains(text, "belongs-in-no-log") {
+			t.Errorf("the log has the command: %q", text)
+		}
+	}
+}
 
 // When nobody can say what became of a program, the events end without a result and nothing invents one.
 func TestLostProgram(t *testing.T) {
-	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}, Executor: broken{}})
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}, Executor: broken{exec.ErrUnknown}})
 	req := start(t, a, workspace(t, a), nil, "true")
 	all, _ := events(t, a, req)
 	if len(all) != 1 || all[0].Kind != domain.Prepared {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
@@ -52,6 +53,8 @@ type Config struct {
 	Build    string
 	Grace    time.Duration
 	Executor exec.Executor
+	// Log gets the reasons that no event has. Without it they are lost.
+	Log *slog.Logger
 }
 
 // Adapter is the local backend.
@@ -126,6 +129,9 @@ func New(config Config) (*Adapter, error) {
 	}
 	if config.MaxRuns <= 0 {
 		config.MaxRuns = 4
+	}
+	if config.Log == nil {
+		config.Log = slog.New(slog.DiscardHandler)
 	}
 	if config.Grace <= 0 {
 		config.Grace = exec.DefaultGrace
@@ -496,6 +502,10 @@ func (a *Adapter) run(at *attempt, req domain.StartRequest, spec domain.RunSpec,
 		return // The journal failed. The worker reports itself as unavailable.
 	}
 	running, err := a.config.Executor.Start(process, o)
+	if err != nil {
+		// An event has only a code, and what the supervisor wrote goes with the cleanup.
+		a.config.Log.Warn("a program did not start", "run_id", req.Run, "attempt_id", id, "unknown", errors.Is(err, exec.ErrUnknown), "error", err)
+	}
 	if errors.Is(err, exec.ErrUnknown) {
 		a.log.Lose(id)
 		return
