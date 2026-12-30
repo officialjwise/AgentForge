@@ -212,6 +212,22 @@ func TestAttachWithoutSupervisor(t *testing.T) {
 	}
 }
 
+// A result counts only if it speaks of this very process, even in the record of this attempt.
+func TestResultOfAnotherProcess(t *testing.T) {
+	dir := t.TempDir()
+	s := start(t, dir, shell("exec sleep 600"))
+	must(t, syscall.Kill(s.link.pid, syscall.SIGKILL))
+	<-s.exited
+	other := s.child
+	other.Start += "1"
+	j, _, err := openJournal(dir, testRun, testAttempt)
+	must(t, err)
+	must(t, errors.Join(j.write(record{Type: recordResult, Child: &other, Result: &Result{}}, false), j.file.Close()))
+	if _, _, err := attached(t, s, Past{}, observer()); !errors.Is(err, exec.ErrUnknown) {
+		t.Errorf("the result of another process was believed: %v", err)
+	}
+}
+
 // Whatever a worker heard before its restart about the time limit is not said again.
 func TestAttachDuringTheGrace(t *testing.T) {
 	order := shell("trap '' TERM; echo ready; while :; do sleep 0.02; done")

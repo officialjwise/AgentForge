@@ -372,6 +372,24 @@ func TestGateStaysClosed(t *testing.T) {
 			}
 		}
 	})
+	t.Run("another worker says go", func(t *testing.T) {
+		dir := t.TempDir()
+		s := launched(t, dir, shell("touch "+ran))
+		s.reach(Placed)
+		other, err := dial(dir)
+		must(t, err)
+		defer other.conn.Close()
+		// Far more than the system holds for a socket. When all of it is sent, the supervisor has read the
+		// first ones for certain.
+		other.conn.SetWriteDeadline(time.Now().Add(20 * time.Second))
+		_, err = other.conn.Write([]byte(strings.Repeat("{\"go\":true}\n", 100_000)))
+		must(t, err)
+		if f, err := ReadRecord(dir, testRun, testAttempt); err != nil || f.Opened {
+			t.Errorf("only the worker that wrote the child down may open the gate: %+v %v", f, err)
+		}
+		s.link.conn.Close()
+		<-s.exited
+	})
 	if exists(ran) {
 		t.Error("the program ran")
 	}
@@ -529,6 +547,12 @@ func TestSupervisorKilledAtEachPoint(t *testing.T) {
 			reached(t, dir, c.point)
 			must(t, syscall.Kill(s.link.pid, syscall.SIGKILL))
 			<-s.exited
+			// Until the record has the result, nobody may have heard of it.
+			for st, err := s.link.next(answerWithin); err == nil; st, err = s.link.next(answerWithin) {
+				if st.Result != nil {
+					t.Error("the worker heard of a result before it was certain to stay")
+				}
+			}
 			f, err := ReadRecord(dir, testRun, testAttempt)
 			if err != nil || f.NotStarted || f.Opened != c.opened || (f.Result != nil) != c.result || !f.Child.Same(s.child) {
 				t.Errorf("%+v %v", f, err)
