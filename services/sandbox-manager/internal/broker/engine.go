@@ -372,6 +372,9 @@ func (d *driver) pass(r store.Run) error {
 // and one with a gap before it is refused. InTime says whether a result can still replace an unknown
 // outcome.
 func apply(ctx context.Context, tx *store.Tx, r *store.Run, e domain.AttemptEvent, inTime bool) error {
+	if r.State == statemachine.RunClosed {
+		return nil // Settled while the worker was being asked. Nothing changes that any more.
+	}
 	if e.Source <= r.Last.Source {
 		return nil
 	}
@@ -810,6 +813,9 @@ func (d *driver) remove(conn *connection, r store.Run) (closed bool, err error) 
 		report = &done
 	}
 	_, err = d.change(func(ctx context.Context, tx *store.Tx, r *store.Run) error {
+		if r.State == statemachine.RunClosed {
+			return nil // Settled while the worker was cleaning up.
+		}
 		if r.State == statemachine.RunUnknownOutcome {
 			if err := tx.Move(ctx, r, "R15", store.Outcome{}); err != nil {
 				return err

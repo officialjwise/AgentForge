@@ -42,9 +42,10 @@ const (
 	WriteFiles      Permission = "runtime.file.write"
 	AuthorizeRoot   Permission = "runtime.root.authorize"
 	Hold            Permission = "runtime.workspace.hold"
+	Settle          Permission = "runtime.run.settle"
 )
 
-var permissions = []Permission{Read, ReadOutput, Execute, ManageWorkspace, ReadFiles, WriteFiles, AuthorizeRoot, Hold}
+var permissions = []Permission{Read, ReadOutput, Execute, ManageWorkspace, ReadFiles, WriteFiles, AuthorizeRoot, Hold, Settle}
 
 // Caller is an authenticated service.
 type Caller struct {

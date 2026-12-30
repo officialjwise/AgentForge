@@ -41,7 +41,9 @@
         "run.output.recorded",
         "run.process.exited",
         "run.artifact.created",
-        "runtime.cleanup.completed"
+        "runtime.cleanup.completed",
+        "run.settled",
+        "run.settlement.contradicted"
       ]
     },
     "occurred_at": {
@@ -146,6 +148,38 @@
         "properties": {
           "payload": {
             "$ref": "events/runtime.cleanup.completed.v1.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "run.settled"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "events/run.settled.v1.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "run.settlement.contradicted"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "$ref": "events/run.settlement.contradicted.v1.schema.json"
           }
         }
       }

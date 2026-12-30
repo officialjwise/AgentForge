@@ -70,6 +70,8 @@ type Broker struct {
 	changed chan struct{}
 	// news is closed when a run has a new event. It exists while somebody waits.
 	news map[string]chan struct{}
+	// reviews has the connections that are being asked about settled runs.
+	reviews map[*connection]bool
 	// gates are shared by workspaces whose IDs have the same hash, so that their number is bounded.
 	gates [1024]sync.RWMutex
 }
@@ -114,7 +116,7 @@ func Start(ctx context.Context, c Config) (*Broker, error) {
 	}
 	b := &Broker{
 		Config: c, live: map[string]*connection{}, drivers: map[string]chan struct{}{}, changed: make(chan struct{}),
-		news: map[string]chan struct{}{},
+		news: map[string]chan struct{}{}, reviews: map[*connection]bool{},
 	}
 	b.ctx, b.stop = context.WithCancel(context.WithoutCancel(ctx))
 	tenants, err := c.Store.Tenants(ctx)
@@ -217,6 +219,7 @@ func (b *Broker) Attach(ctx context.Context, w auth.Worker, adapter backend.Adap
 	b.work.Go(func() { b.watch(c) })
 	b.mu.Unlock()
 	b.Log.Info("backend connected", "backend_id", stored.ID, "tenant_id", w.Tenant, "kind", w.Kind)
+	b.review(c)
 	b.wakeAll()
 	return stored.ID, nil
 }

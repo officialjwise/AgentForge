@@ -1,0 +1,321 @@
+package broker
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/policy"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/statemachine"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/store"
+)
+
+// SettleRequest is what a person states about an attempt whose outcome is unknown. SeenSeq and SeenReport
+// are what the person knew: the last event of the run and the last report about its process, which is empty
+// if there is none.
+type SettleRequest struct {
+	Run, Attempt, Decision string
+	Statement              domain.Statement
+	Reason                 string
+	SeenSeq                uint64
+	SeenReport             string
+	// Service passes the statement on. It is not the person.
+	Service string
+}
+
+// Hash is what a decision about this request is bound to. The words of the reason belong to it, since they
+// are kept as the words of the person.
+func (q SettleRequest) Hash() (string, error) {
+	return policy.SettlementHash(q.Run, q.Attempt, q.Statement, q.Reason, q.SeenSeq, q.SeenReport)
+}
+
+// repeats says whether this request made the settlement.
+func (q SettleRequest) repeats(s store.Settlement) bool {
+	return s.Decision == q.Decision && s.Statement == q.Statement && s.Reason == q.Reason && s.SeenSeq == q.SeenSeq && s.SeenReport == q.SeenReport
+}
+
+// SettleRun closes a run whose outcome nobody can determine, on the word of a person (R23). The outcome
+// stays unknown for good: the run is never shown as successful, stopped or finished. Its workspace can be
+// used again after that, unless it is on hold.
+//
+// It needs a decision for exactly this statement, in which a person asked for this step. While a worker is
+// connected it is asked first: if it still has the process, or knows how it ended, nothing is settled.
+func (b *Broker) SettleRun(ctx context.Context, tenant string, q SettleRequest) (r store.Run, err error) {
+	if err := checkReason(q.Reason); err != nil {
+		return r, err
+	}
+	if r, _, err = b.Run(ctx, tenant, q.Run); err != nil {
+		return r, err
+	}
+	again, err := b.settledBy(ctx, tenant, q)
+	if err != nil || again {
+		return r, err
+	}
+	hash, err := q.Hash()
+	if err != nil {
+		return store.Run{}, err
+	}
+	grant, err := b.Policy.Verify(ctx, policy.Request{Ref: q.Decision, Tenant: tenant, Action: policy.SettleRun, Resource: q.Run, Hash: hash})
+	if err != nil {
+		return store.Run{}, err
+	}
+	if err := grant.OfPerson(); err != nil {
+		return store.Run{}, err
+	}
+	if grant.Project != r.Project {
+		return store.Run{}, domain.Errorf(domain.DecisionRequired, "the decision is about another project")
+	}
+	if err := settleable(r, q); err != nil {
+		return store.Run{}, err
+	}
+	// A worker that comes or goes between the question and the closing is asked again.
+	for moved := true; moved; {
+		conn := b.connected(r.Backend)
+		then, boot, err := b.ask(ctx, conn, r, q.Statement)
+		if err != nil {
+			return store.Run{}, err
+		}
+		moved = false
+		err = b.Store.In(ctx, tenant, func(tx *store.Tx) error {
+			if r, err = tx.Run(ctx, q.Run, true); err != nil {
+				return err
+			}
+			// Somebody else may have settled it meanwhile, or the true result has come. Both lock this row.
+			if s, err := tx.Settlement(ctx, q.Attempt); err == nil && q.repeats(s) {
+				return nil
+			} else if err != nil && !domain.Is(err, domain.NotFound) {
+				return err
+			}
+			if err := settleable(r, q); err != nil {
+				return err
+			}
+			if err := unchanged(ctx, tx, r, q); err != nil {
+				return err
+			}
+			if b.connected(r.Backend) != conn {
+				moved = true
+				return nil
+			}
+			if err := tx.Settle(ctx, &r, store.Settlement{
+				Decision: q.Decision, Principal: grant.Principal, Mode: grant.Mode, Service: q.Service, Statement: q.Statement, Reason: q.Reason,
+				SeenSeq: q.SeenSeq, SeenReport: q.SeenReport, Worker: then, WorkerBoot: boot,
+			}); err != nil {
+				return err
+			}
+			w, err := tx.Workspace(ctx, r.Workspace)
+			if err != nil || w.State != statemachine.WorkspaceInUse {
+				return err // On hold: that is for whoever holds it.
+			}
+			others, err := tx.OtherRuns(ctx, w.ID, r.ID)
+			if err != nil || others > 0 {
+				return err
+			}
+			return tx.MoveWorkspace(ctx, &w, "W6", "")
+		})
+		if err != nil {
+			return store.Run{}, err
+		}
+	}
+	b.tell(q.Run)
+	b.drive(tenant, q.Run) // Whoever still waits for its worker finds that it is closed.
+	b.wakeAll()
+	// A worker may have come while this was being stored, too late to be asked and too early to find it.
+	b.review(b.connected(r.Backend))
+	return r, nil
+}
+
+func (b *Broker) settledBy(ctx context.Context, tenant string, q SettleRequest) (again bool, err error) {
+	err = b.Store.In(ctx, tenant, func(tx *store.Tx) error {
+		s, err := tx.Settlement(ctx, q.Attempt)
+		if err == nil {
+			again = q.repeats(s)
+		}
+		return err
+	})
+	if domain.Is(err, domain.NotFound) || domain.Is(err, domain.Invalid) {
+		return false, nil
+	}
+	return again, err
+}
+
+// settleable says whether the state of a run leaves something to settle.
+func settleable(r store.Run, q SettleRequest) error {
+	if r.Last.ID != q.Attempt {
+		return domain.Errorf(domain.PreconditionFailed, "this is not the newest attempt of the run")
+	}
+	if r.State != statemachine.RunUnknownOutcome {
+		return domain.Errorf(domain.InvalidTransition, "only a run whose outcome is unknown can be settled")
+	}
+	return nil
+}
+
+// unchanged refuses if more is known now than when the person decided.
+func unchanged(ctx context.Context, tx *store.Tx, r store.Run, q SettleRequest) error {
+	report, err := tx.LastCleanup(ctx, domain.Run, r.ID)
+	if err != nil && !domain.Is(err, domain.NotFound) {
+		return err
+	}
+	if uint64(r.LastSeq) != q.SeenSeq || report.ID != q.SeenReport {
+		return domain.Errorf(domain.PreconditionFailed, "more is known about the run since then, so a new decision is needed")
+	}
+	return nil
+}
+
+// ask finds out what a connected worker says about the attempt, and whether the statement fits that. Boot is
+// the start of the machine that the worker reports.
+func (b *Broker) ask(ctx context.Context, conn *connection, r store.Run, s domain.Statement) (then domain.WorkerThen, boot string, err error) {
+	if conn == nil {
+		return domain.WorkerAway, "", s.Valid()
+	}
+	if err := s.Fits(r.Last.Boot, conn.boot); err != nil {
+		return "", "", err
+	}
+	if conn.journal != r.Last.Journal {
+		return domain.OtherRecords, conn.boot, nil // It knows nothing about the past, whatever it says.
+	}
+	ctx, cancel := context.WithTimeout(ctx, callTime)
+	defer cancel()
+	status, err := conn.adapter.Attempt(ctx, r.ID, r.Last.ID)
+	if err != nil {
+		return "", "", domain.Errorf(domain.BackendUnavailable, "the worker is connected and gives no answer about this run. It can be settled when it answers or is gone").Because(err)
+	}
+	switch status.Phase {
+	case domain.PhaseUnknown, domain.PhaseIndeterminate:
+		return domain.SameRecords, conn.boot, nil
+	case domain.PhasePrepared, domain.PhaseRunning:
+		return "", "", domain.Errorf(domain.OutcomeUnknown, "the worker still has the process of this run, so the run can be stopped instead")
+	}
+	b.drive(r.Tenant, r.ID)
+	return "", "", domain.Errorf(domain.InvalidTransition, "the worker knows how this run ended, so it closes by itself")
+}
+
+// review asks a worker about the runs that were settled without it. If a process is still there, the person
+// was wrong: the workspace is put on hold, an event says so, and the process is ended.
+func (b *Broker) review(conn *connection) {
+	if conn == nil {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed || b.reviews[conn] {
+		return
+	}
+	b.reviews[conn] = true
+	b.work.Go(func() {
+		defer func() {
+			b.mu.Lock()
+			delete(b.reviews, conn)
+			b.mu.Unlock()
+		}()
+		for failures := 0; !conn.ended(); {
+			left, err := b.reviewOnce(conn)
+			if err != nil {
+				failures++
+				b.Log.Warn("a review of settled runs failed and is tried again", "backend_id", conn.backend, "code", domain.CodeOf(err))
+			} else if left == 0 {
+				return
+			}
+			if !b.wait(max(time.Second, backoff(failures)), conn.gone) {
+				return
+			}
+		}
+	})
+}
+
+// reviewOnce returns how many processes are still there that nobody should have.
+func (b *Broker) reviewOnce(conn *connection) (left int, err error) {
+	ctx, cancel := context.WithTimeout(b.ctx, workspaceTime)
+	defer cancel()
+	var todo []store.Settlement
+	if err := b.Store.In(ctx, conn.tenant, func(tx *store.Tx) (err error) {
+		todo, err = tx.ToReview(ctx, conn.backend, conn.journal)
+		return err
+	}); err != nil {
+		return 0, err
+	}
+	for _, s := range todo {
+		status, err := conn.adapter.Attempt(ctx, s.Run, s.Attempt)
+		if err != nil {
+			return left, err
+		}
+		switch status.Phase {
+		case domain.PhasePrepared, domain.PhaseRunning:
+			left++
+			if err := b.contradict(ctx, conn, s); err != nil {
+				return left, err
+			}
+		case domain.PhaseFinished, domain.PhaseNotStarted:
+			if err := b.cleanSettled(ctx, conn, s); err != nil {
+				return left, err
+			}
+		}
+	}
+	return left, nil
+}
+
+// contradict stores that a process was still there before it ends the process, so that nobody misses it.
+func (b *Broker) contradict(ctx context.Context, conn *connection, s store.Settlement) error {
+	var r store.Run
+	token := uint64(0)
+	if s.Contradicted == nil {
+		b.Log.Warn("a process is still there although its run was settled", "run_id", s.Run, "attempt_id", s.Attempt)
+	}
+	err := b.Store.In(ctx, conn.tenant, func(tx *store.Tx) (err error) {
+		if r, err = tx.Run(ctx, s.Run, true); err != nil {
+			return err
+		}
+		attempts, err := tx.Attempts(ctx, s.Run)
+		if err != nil {
+			return err
+		}
+		if i := slices.IndexFunc(attempts, func(a store.Attempt) bool { return a.ID == s.Attempt }); i >= 0 {
+			token = attempts[i].Token
+		}
+		return tx.Contradict(ctx, &r, s, "runtime")
+	})
+	if err != nil {
+		return err
+	}
+	b.tell(s.Run)
+	return conn.adapter.CancelRun(ctx, domain.CancelRequest{Run: s.Run, Attempt: s.Attempt, Token: token, Mode: domain.Terminate})
+}
+
+// cleanSettled stores that the process has ended, and lets the worker remove what the attempt left. What it
+// says about the end changes nothing any more. A held workspace keeps everything until its release.
+func (b *Broker) cleanSettled(ctx context.Context, conn *connection, s store.Settlement) error {
+	var r store.Run
+	held := false
+	look := func(tx *store.Tx) (err error) {
+		if r, err = tx.Run(ctx, s.Run, false); err != nil {
+			return err
+		}
+		w, err := tx.Workspace(ctx, r.Workspace)
+		held = w.State == statemachine.WorkspaceQuarantined
+		return err
+	}
+	if err := b.Store.In(ctx, conn.tenant, look); err != nil {
+		return err
+	}
+	gate := b.gate(r.Workspace)
+	gate.RLock()
+	defer gate.RUnlock()
+	// Again behind the gate, where no hold can begin.
+	if err := b.Store.In(ctx, conn.tenant, look); err != nil || held {
+		return err
+	}
+	var report *domain.CleanupReport
+	if r.State == statemachine.RunClosed && r.Last.ID == s.Attempt {
+		done, err := conn.adapter.Cleanup(ctx, s.Run)
+		if err != nil {
+			return err
+		}
+		report = &done
+	}
+	return b.Store.In(ctx, conn.tenant, func(tx *store.Tx) error {
+		if _, err := tx.Found(ctx, s.Attempt, "ended"); err != nil || report == nil {
+			return err
+		}
+		return tx.AddCleanup(ctx, *report)
+	})
+}

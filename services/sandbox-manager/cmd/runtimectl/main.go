@@ -23,6 +23,7 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	runtimev1 "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1"
 	rpc "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1/runtimev1connect"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/policy"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/supervisor"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/wire"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/workerlink"
@@ -39,6 +40,8 @@ const usage = `usage: runtimectl COMMAND [flags]
   runs create       -spec FILE -decision ID -key KEY
   runs get          -run ID
   runs cancel       -run ID [-mode graceful|terminate]
+  runs settle-hash  -run ID -statement process_ended|machine_restarted|machine_gone -reason TEXT
+  runs settle       -run ID -attempt ID -statement ... -reason TEXT -seen-seq N [-seen-cleanup ID] -decision ID
   runs cleanup      -run ID
   runs events       -run ID [-from N] [-follow]
   runs output       -run ID [-stream stdout|stderr] [-from BYTE] [-follow]
@@ -129,6 +132,11 @@ func run(ctx context.Context, args []string, env func(string) string, out io.Wri
 	which := f.String("stream", "stdout", "")
 	first := f.Uint64("from", 0, "")
 	follow := f.Bool("follow", false, "")
+	attempt := f.String("attempt", "", "")
+	stated := f.String("statement", "", "")
+	why := f.String("reason", "", "")
+	seen := f.Uint64("seen-seq", 0, "")
+	report := f.String("seen-cleanup", "", "")
 	if err := f.Parse(rest); err != nil || f.NArg() > 0 {
 		return errors.New(usage)
 	}
@@ -187,6 +195,14 @@ func run(ctx context.Context, args []string, env func(string) string, out io.Wri
 			RunId: *id, Mode: wire.Enum[runtimev1.CancelMode](runtimev1.CancelMode_value, "CANCEL_MODE", *mode),
 		}))
 		return done(c, r, err)
+	case "runs settle-hash":
+		return settlement(ctx, c, *id, domain.Statement(*stated), *why)
+	case "runs settle":
+		r, err := c.client.SettleRun(ctx, request(c, &runtimev1.SettleRunRequest{
+			RunId: *id, AttemptId: *attempt, Reason: *why, SeenSeq: *seen, SeenCleanupId: *report, DecisionRef: *decision,
+			Statement: wire.Enum[runtimev1.SettlementStatement](runtimev1.SettlementStatement_value, "SETTLEMENT_STATEMENT", *stated),
+		}))
+		return done(c, r, err)
 	case "runs cleanup", "workspaces cleanup":
 		scope := *id
 		if name == "workspaces cleanup" {
@@ -216,6 +232,35 @@ func run(ctx context.Context, args []string, env func(string) string, out io.Wri
 		return nil
 	}
 	return errors.New(usage)
+}
+
+// settlement prints what a decision to settle a run has to be bound to, by what is known now.
+func settlement(ctx context.Context, c command, run string, s domain.Statement, reason string) error {
+	if err := s.Valid(); err != nil {
+		return err
+	}
+	r, err := c.client.GetRun(ctx, request(c, &runtimev1.GetRunRequest{RunId: run}))
+	if err != nil {
+		return said(err)
+	}
+	attempts := r.Msg.Attempts
+	if len(attempts) == 0 {
+		return errors.New("the run has no attempt")
+	}
+	report := ""
+	last, err := c.client.GetCleanupReport(ctx, request(c, &runtimev1.GetCleanupReportRequest{ScopeId: run}))
+	switch {
+	case err == nil:
+		report = last.Msg.CleanupId
+	case connect.CodeOf(err) != connect.CodeNotFound:
+		return said(err)
+	}
+	attempt := attempts[len(attempts)-1].AttemptId
+	hash, err := policy.SettlementHash(run, attempt, s, reason, r.Msg.LastSeq, report)
+	if err == nil {
+		_, err = fmt.Fprintf(c.out, "attempt %s\nseen-seq %d\nseen-cleanup %s\nhash %s\n", attempt, r.Msg.LastSeq, report, hash)
+	}
+	return err
 }
 
 // output writes what a program wrote, byte for byte. If some of it is missing, the command fails after

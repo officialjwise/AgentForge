@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A person closed a run whose outcome nobody could determine. The outcome stays unknown. The words of the person are not here. worker says what supported the statement.",
+  "type": "object",
+  "required": ["run_id", "attempt_id", "decision_id", "principal_id", "statement", "worker"],
+  "additionalProperties": false,
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "pattern": "^run_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "attempt_id": {
+      "type": "string",
+      "pattern": "^att_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "decision_id": {
+      "type": "string",
+      "pattern": "^pdc_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "principal_id": {
+      "type": "string",
+      "pattern": "^usr_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "statement": {
+      "enum": ["process_ended", "machine_restarted", "machine_gone"]
+    },
+    "worker": {
+      "enum": [
+        "away",
+        "same_records",
+        "other_records"
+      ]
+    }
+  }
+}
