@@ -296,6 +296,13 @@ class Highest(unittest.TestCase):
         _, _, table = play(special({(10000, "I1"): ["miss:lossy", "miss", "miss"]}, limit=17000))
         self.assertEqual(at(table, 10000, "I1")["state"], "not measured")
         self.assertEqual(table["forms"]["I1"]["highest_loss_free_rate"], 5000)
+        # The same with loss-free rates above it: passing over it would name one of them.
+        for rate, highest in ((10000, 5000), (1000, None)):
+            _, _, table = play(special({(rate, "I1"): ["miss:lossy", "miss", "miss"]}, limit=60000))
+            self.assertEqual((at(table, rate, "I1")["state"], at(table, 20000, "I1")["class"]),
+                             ("not measured", "loss_free"))
+            self.assertEqual((table["forms"]["I1"]["highest_loss_free_rate"], table["forms"]["I1"]["narrowing_ended"]),
+                             (highest, f"{rate}/s has an unexplained loss"))
         _, _, table = play(special({(1000, "I1"): ["class_invalid:lossy"]}, limit=17000))
         self.assertEqual((table["forms"]["I1"]["text"], table["forms"]["I1"]["narrowing_ended"]),
                          ("no loss-free rate established", "1000/s has an unexplained loss"))
@@ -478,6 +485,7 @@ class Figures(unittest.TestCase):
         for form in ("I1", "I1-null"):
             self.assertEqual(rules.figures({**step, "configuration": form})["throughput"], 65.0)
         self.assertEqual(set(rules.figures({"configuration": "I2", "delivery": None}).values()), {None})
+        self.assertIsNone(rules.figures({**step, "workload_elapsed_ns": 0})["throughput"])
 
 
 class Call(unittest.TestCase):

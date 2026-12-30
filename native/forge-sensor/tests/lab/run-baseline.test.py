@@ -110,6 +110,8 @@ elif rule == "limit":
     checks["failing_lines"] = ["capacity"]
 elif rule == "noloop":
     step["cause_test"]["loop"] = False
+elif rule == "rounds":
+    step["cause_test"]["calculation"]["first_rounds"] += 1
 elif rule == "setting":
     step["receiver_limit"]["max_collector_bytes"] = 1048624
 elif rule == "replace":
@@ -440,6 +442,10 @@ class Judgement(unittest.TestCase):
                                  (1, status, 2, 2))
                 self.assertIn(reason, series.rows[1]["reasons"])
                 self.assertNotIn((2, "copy"), [asked[:2] for asked in series.asked])
+
+    def test_other_rounds_than_asked_for(self):
+        series = Series("cause-test", rules={"1": "rounds"}, answers={(3, "before"): None})
+        self.assertEqual([row["reasons"] for row in series.rows], [["record_mismatch"], []])
 
     def test_a_changed_program(self):
         series = Series(rules={"2": "replace"})
