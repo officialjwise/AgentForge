@@ -306,7 +306,8 @@ describe("reviewing", () => {
       await act(async () => answer(problem(502, "dependency.unavailable")));
       expect(within(dialog()).getByText("No confirmation arrived")).toBeTruthy();
       expect(within(dialog()).queryByText(EFFECT)).toBeNull();
-      expect(dialog().textContent).not.toMatch(/\b(is|are|was|were|been) recorded\b|\bIt stays\b/);
+      // No word boundary before "It": the hint follows its label without a space.
+      expect(dialog().textContent).not.toMatch(/\b(is|are|was|were|been) recorded\b|It stays/);
       expect(dialog().textContent).toContain(ONE.target.id);
       // The second attempt is on its way, and nobody knows about the first.
       await press("Send it again", dialog());
