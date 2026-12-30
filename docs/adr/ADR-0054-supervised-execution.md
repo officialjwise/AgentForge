@@ -72,7 +72,7 @@ A run that is lost for longer than 15 minutes, or whose worker cannot answer, go
 
 - it comes from the same backend and the same journal. The backend follows from the name in the credential of the worker, so a renewed credential with this name counts as the same;
 - the worker was back within 15 minutes after the run was last lost, and no more than 15 minutes have passed since it came back;
-- nobody has settled the run meanwhile. The way for a person to settle a run comes with the next slice.
+- nobody has settled the run meanwhile. [ADR-0059](ADR-0059-settling-a-run-with-an-unknown-outcome.md) describes how a person settles a run.
 
 A result that is too late is added as a note and changes no outcome. If the worker says only now that the program was never started, the run closes with an unknown outcome and without a note.
 
@@ -150,7 +150,7 @@ A worker sends event `n` of an attempt only if `n` is at most 128 above the last
 
 ## Follow-ups
 
-Later slices of 4B: on macOS, a search in the whole session for processes that only changed their group; a way for an authorized person to settle a run that nobody can determine; redaction; hashes of the files that a command changed; terminals; containment by cgroup on Linux. Phase 4C: isolation, a separate user and a closed network.
+Later slices of 4B: on macOS, a search in the whole session for processes that only changed their group; redaction; hashes of the files that a command changed; terminals; containment by cgroup on Linux. Phase 4C: isolation, a separate user and a closed network.
 
 A change of the time of day and a sleep of a real machine are not tested. Tests move the clock of the supervisor instead. A real test needs an administrator, and so the lab.
 

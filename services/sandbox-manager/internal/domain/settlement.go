@@ -1,6 +1,6 @@
 package domain
 
-// Statement is what a person says about a run whose outcome nobody can determine (4B, ADR-0058).
+// Statement is what a person says about a run whose outcome nobody can determine (4B, ADR-0059).
 type Statement string
 
 const (
