@@ -109,6 +109,9 @@ test("a program signs exactly the text that it sends", async () => {
     "a list instead of a text": await token(own.key, body, { claims: { body: [digest(body)] } }),
     "for somebody else": await token(own.key, body, { claims: { aud: "forge-api" } }),
     "for nobody": await token(own.key, body, { claims: { aud: undefined } }),
+    "another name for the way of signing": await token(own.key, body, {
+      header: { alg: "Ed25519" },
+    }),
     "another kind of token": await token(own.key, body, { header: { typ: "JWT" } }),
     "too old": await token(own.key, body, { claims: { iat: at / 1000 - 67 } }),
     "from the future": await token(own.key, body, { claims: { iat: at / 1000 + 7 } }),
@@ -232,7 +235,9 @@ test("a line has an end, and so has the patience of whoever stands in it", async
   const { all } = turns({ places: 1, waiting: 2, patience: 30 });
   const first = await all.take("a");
   const waiting = [all.take("a"), all.take("a")].map((p) => p.then(String, (e: unknown) => e));
-  await assert.rejects(all.take("a"), Full);
+  // Whoever finds the line full does not stand in it first.
+  const full = all.take("a").then(String, (e: unknown) => e);
+  assert.ok((await Promise.race([full, delay(10)])) instanceof Full);
   // Another organization has a line of its own.
   const other = all.take("b").then(
     (done) => done,

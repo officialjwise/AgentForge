@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Permission, Question } from "@agentforge/contracts/policy/v1";
 import reviewed from "@agentforge/contracts/policy/bundles/platform-default.v1.json";
+import { actions, binding, prepare } from "@agentforge/policy-engine";
 import { external, internal, uuid } from "../../src/common/ids";
 import { judging } from "../../src/config/config";
 import { append, verify } from "../../src/db/audit";
@@ -144,6 +145,10 @@ test("whether a step may happen", async (t) => {
     "a project of somebody else": [
       "not_found",
       async (_, q) => ({ ...q, project_id: external("prj", (await elsewhere()).project) }),
+    ],
+    "a project that does not exist, and no environment": [
+      "not_found",
+      (p, q) => p.asked({ ...q, project_id: external("prj") }, { environment: null }),
     ],
     "a record that does not exist": ["not_found", (_, q) => ({ ...q, asked_id: external("ask") })],
     "a record of another organization": [
@@ -350,13 +355,32 @@ test("whether a step may happen", async (t) => {
         // The default rules open nothing for a program.
         assert.equal(answer.outcome, "denied");
       }
-      const subjects = await run(
-        `SELECT d.decision->'reasons'->0->>'certain' AS certain FROM policy.decisions d
- JOIN policy.questions q ON q.id=d.question_id WHERE q.tenant_id=$1 AND q.program_id=ANY($2)
- AND q.outcome='denied' ORDER BY 1`,
-        [place.org.tenant, [itself.id, s.broker.id]],
-      );
-      assert.equal(subjects.length, 2);
+      // One acts for itself. Of the other one nobody knows for whom it acts.
+      for (const [from, type] of [
+        [itself, "service"],
+        [s.broker, "unknown"],
+      ] as const) {
+        const call = prepare({
+          action: q.action,
+          request_hash: q.request_hash,
+          starts: q.starts!,
+          tenant: { id: q.tenant_id, state: "active", kind: "managed" },
+          project_id: q.project_id,
+          subject: { type, principal_id: from.id },
+          mode: actions[q.action].mode!,
+          resources: [{ ...q.resource, tenant_id: q.tenant_id }],
+          environment: "unknown",
+          run: { run_id: q.run_id!, attempt_id: q.attempt_id! },
+          budget: "not_tracked",
+        });
+        assert.ok(!("refused" in call));
+        const judged = await run(
+          `SELECT d.call_hash FROM policy.decisions d JOIN policy.questions q ON q.id=d.question_id
+ WHERE q.tenant_id=$1 AND q.program_id=$2 AND q.outcome='denied'`,
+          [place.org.tenant, from.id],
+        );
+        assert.deepEqual(judged, [{ call_hash: binding(call).hash }], type);
+      }
       await endProgram(f.admin, one.id);
       const { status } = await s.post(text(place.question({ action: "workspace.create" })), {
         program: one,
@@ -1147,6 +1171,16 @@ test("the commands for the rules and the programs", async (t) => {
     ],
   ] as const)
     await assert.rejects(activate(admin, value), why);
+  // A version that is there already with another content, and does not count yet.
+  await root.query(
+    `INSERT INTO policy.rule_versions (id,bundle_id,version,hash,bundle)
+ VALUES ($1,$2,$3,'sha256:'||encode(sha256('{}'),'hex'),'{}')`,
+    [uuid(), reviewed.bundle_id, version + 2],
+  );
+  await assert.rejects(
+    activate(admin, { ...later, version: version + 2 }),
+    /is there already, with another content/,
+  );
   assert.deepEqual(await active(), [version + 1]);
   const key = randomBytes(32).toString("base64url");
   const add = { name: "broker", key, actions: ["run.create"] };
