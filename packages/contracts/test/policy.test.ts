@@ -15,6 +15,7 @@ import type {
   ResourceType,
   Risk,
   Subject,
+  Way,
   When,
 } from "../policy/v1";
 import { canonicalJson, type Json } from "./support/schema-compat";
@@ -55,7 +56,14 @@ describe("bundle.v1", () => {
 const values = <T extends string>(all: Readonly<Record<T, true>>) => Object.keys(all).sort();
 const environments = { development: true, test: true, staging: true, production: true } as const;
 const lists = {
-  actions: values<Action>({ "tool.invoke": true, "run.create": true }),
+  actions: values<Action>({
+    "tool.invoke": true,
+    "run.create": true,
+    "run.resume": true,
+    "run.settle": true,
+    "workspace.create": true,
+    "folder.open": true,
+  }),
   subjects: values<Subject>({ user: true, agent: true, service: true }),
   modes: values<Mode>({
     ask: true,
@@ -81,7 +89,10 @@ const lists = {
     database: true,
     case: true,
     external: true,
+    project: true,
+    backend: true,
   }),
+  starts: values<Way>({ program: true, shell: true, terminal: true }),
   environments: values<EnvironmentClass | "none">({ none: true, ...environments }),
 };
 const approvers = values<ApproverRole>({
@@ -111,6 +122,7 @@ describe("the types and the schema say the same", () => {
         subjects: true,
         modes: true,
         risks: true,
+        starts: true,
         resources: true,
         resource_ids: true,
         environments: true,
@@ -136,6 +148,49 @@ describe("the types and the schema say the same", () => {
     );
   });
 });
+describe("actions.v1", () => {
+  interface About {
+    readonly runtime: string | null;
+    readonly resource: ResourceType | null;
+    readonly risk: Risk | null;
+    readonly person_only: boolean;
+    readonly starts: boolean | null;
+    readonly run: string;
+    readonly previous_attempt: boolean;
+  }
+  const { actions }: { readonly actions: Readonly<Record<Action, About>> } =
+    read("policy/actions.v1.json");
+  it("has every action", () => {
+    expect(Object.keys(actions).sort()).toEqual(lists.actions);
+  });
+  it("names what the runtime broker really asks about", () => {
+    // The broker's own words, out of its source. It may know fewer of them than this table.
+    const source = readFileSync(
+      fileURLToPath(
+        new URL("../../../services/sandbox-manager/internal/policy/policy.go", import.meta.url),
+      ),
+      "utf8",
+    );
+    const asked = [...source.matchAll(/ Action = "(runtime\.[a-z]+\.[a-z]+)"/g)].map((m) => m[1]);
+    expect(asked.length).toBeGreaterThanOrEqual(4);
+    expect(Object.values(actions).flatMap((a) => a.runtime ?? [])).toEqual(
+      expect.arrayContaining(asked),
+    );
+  });
+  it.each(Object.entries(actions))("%s fits together", (name, about) => {
+    // Only a tool says these itself.
+    const open = [about.runtime, about.resource, about.risk, about.starts].map((x) => x === null);
+    expect(new Set(open).size).toBe(1);
+    expect(open[0]).toBe(name === "tool.invoke");
+    // Whoever starts a program can touch every file of the workspace.
+    if (about.starts) expect(about.risk).toBe("process_exec");
+    if (about.risk) expect(lists.risks).toContain(about.risk);
+    if (about.resource) expect(lists.resources).toContain(about.resource);
+    // There is no attempt before the first one.
+    if (about.previous_attempt) expect(about.run).toBe("always");
+    expect(["always", "for_permission", "never", "optional"]).toContain(about.run);
+  });
+});
 it("whoever can agree has a role that people really have", () => {
   const { roles }: { roles: Readonly<Record<string, string[]>> } = read(
     "authz/permission-matrix.v1.json",
@@ -146,10 +201,11 @@ it("whoever can agree has a role that people really have", () => {
 
 const allowed: Decision = {
   schema_version: "1.0",
-  evaluator: "1",
+  evaluator: "2",
   effect: "allow",
   reasons: [{ source: "platform", code: "read_workspace", certain: true }],
   obligations: { max_output_bytes: 1048576, egress_policy: "none" },
+  high_risk: false,
   bundles: [
     {
       bundle_id: "platform-default",
@@ -194,6 +250,11 @@ describe("decision.v1", () => {
     ["a reason that is a sentence", { reasons: [{ ...allowed.reasons[0], code: "It is fine." }] }],
     ["a reason without its certainty", { reasons: [{ source: "platform", code: "a" }] }],
     ["an obligation that nobody knows", { obligations: { notify: "owner" } }],
+    [
+      "somebody who agrees to what they asked for themselves",
+      { obligations: { separation_of_duties: false } },
+    ],
+    ["silence about how much is at stake", { high_risk: undefined }],
     ["no bundle", { bundles: [] }],
     ["a bundle without its hash", { bundles: [{ ...allowed.bundles[0], hash: "" }] }],
     ["a member that nobody knows", { ttl: 60 }],
@@ -224,8 +285,10 @@ describe("the fingerprint of a call", () => {
       "domain",
       "environment",
       "principal_id",
+      "principal_type",
       "resources",
       "run_id",
+      "starts",
       "tenant_id",
       "tool",
     ]);

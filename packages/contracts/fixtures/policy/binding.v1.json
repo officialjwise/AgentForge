@@ -10,6 +10,7 @@
         "tool_name": "fs.read",
         "risk": "read_only",
         "paths": "named",
+        "starts": "none",
         "input_schema": {
           "type": "object",
           "properties": {
@@ -23,9 +24,7 @@
               "default": 1000
             }
           },
-          "required": [
-            "path"
-          ]
+          "required": ["path"]
         }
       },
       "facts": {
@@ -57,8 +56,8 @@
         },
         "budget": "within"
       },
-      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"limit\":1000,\"path\":\"src/a.ts\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:af4f86a745374c9048663e7bc94a603a28b191bc158751b5ae48a8d2a92b213e\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"1.0.0\",\"tool_name\":\"fs.read\"}}",
-      "hash": "sha256:e7b92249aa88e8cbf234661f054e24988ba10b94983b5069b3e7da1bedf6238a"
+      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"limit\":1000,\"path\":\"src/a.ts\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:af4f86a745374c9048663e7bc94a603a28b191bc158751b5ae48a8d2a92b213e\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"1.0.0\",\"tool_name\":\"fs.read\"}}",
+      "hash": "sha256:9909bd11dc82b2b1afebafcda2c93285322b4f1b5ca4626b74048f79e78089bd"
     },
     {
       "name": "the same with every member written down, in another order",
@@ -68,6 +67,7 @@
         "tool_name": "fs.read",
         "risk": "read_only",
         "paths": "named",
+        "starts": "none",
         "input_schema": {
           "type": "object",
           "properties": {
@@ -81,9 +81,7 @@
               "default": 1000
             }
           },
-          "required": [
-            "path"
-          ]
+          "required": ["path"]
         }
       },
       "facts": {
@@ -116,8 +114,8 @@
         },
         "budget": "within"
       },
-      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"limit\":1000,\"path\":\"src/a.ts\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:af4f86a745374c9048663e7bc94a603a28b191bc158751b5ae48a8d2a92b213e\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"1.0.0\",\"tool_name\":\"fs.read\"}}",
-      "hash": "sha256:e7b92249aa88e8cbf234661f054e24988ba10b94983b5069b3e7da1bedf6238a"
+      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"limit\":1000,\"path\":\"src/a.ts\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:af4f86a745374c9048663e7bc94a603a28b191bc158751b5ae48a8d2a92b213e\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"1.0.0\",\"tool_name\":\"fs.read\"}}",
+      "hash": "sha256:9909bd11dc82b2b1afebafcda2c93285322b4f1b5ca4626b74048f79e78089bd"
     },
     {
       "name": "a person writes a file, and one member is null",
@@ -127,6 +125,7 @@
         "tool_name": "fs.write",
         "risk": "workspace_write",
         "paths": "named",
+        "starts": "none",
         "input_schema": {
           "type": "object",
           "properties": {
@@ -138,16 +137,10 @@
               "type": "string"
             },
             "expected_sha256": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": ["string", "null"]
             }
           },
-          "required": [
-            "path",
-            "content"
-          ]
+          "required": ["path", "content"]
         }
       },
       "facts": {
@@ -181,8 +174,8 @@
         },
         "budget": "within"
       },
-      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"content\":\"line 1\\nline \\\"2\\\"\\\\\\t\\u0007\\n\",\"expected_sha256\":null,\"path\":\"docs/über uns.md\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000002\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:e73db9206d5a87c2c8cc1d8a76d06cf1a0c17d6a93d2589f3639ebc436624464\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"1.0.0\",\"tool_name\":\"fs.write\"}}",
-      "hash": "sha256:72cda4af27496133072db4b07697fa68465522d0259218c69f24df443e6e40cb"
+      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"content\":\"line 1\\nline \\\"2\\\"\\\\\\t\\u0007\\n\",\"expected_sha256\":null,\"path\":\"docs/über uns.md\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000002\",\"principal_type\":\"user\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:e73db9206d5a87c2c8cc1d8a76d06cf1a0c17d6a93d2589f3639ebc436624464\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"1.0.0\",\"tool_name\":\"fs.write\"}}",
+      "hash": "sha256:14c9f1eae7d70fd8d8cd0d61c481cca0df209858f35f2023892aa50d193e81a5"
     },
     {
       "name": "resources in another order",
@@ -192,6 +185,7 @@
         "tool_name": "git.push",
         "risk": "external_side_effect",
         "paths": "none",
+        "starts": "none",
         "input_schema": {
           "type": "object",
           "properties": {
@@ -202,10 +196,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "branch",
-            "commit"
-          ]
+          "required": ["branch", "commit"]
         }
       },
       "facts": {
@@ -252,8 +243,8 @@
         },
         "budget": "within"
       },
-      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"branch\":\"agentforge/run-1/fix\",\"commit\":\"0000000000000000000000000000000000000000\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"resources\":[{\"branch\":{\"name\":\"agentforge/run-1/fix\",\"protected\":false},\"id\":\"rep_00000000000000000000000002\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"repository\"},{\"id\":\"ext_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"external\"},{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:5574effadb0e5785f52fd664e2487b58c654ba2b3fc752fb42ff62dd38351d27\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"2.3.1\",\"tool_name\":\"git.push\"}}",
-      "hash": "sha256:3a083267ae063aab42eb191194bad10c69fa5c97099fb573c41a22c92afaea51"
+      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"branch\":\"agentforge/run-1/fix\",\"commit\":\"0000000000000000000000000000000000000000\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"resources\":[{\"branch\":{\"name\":\"agentforge/run-1/fix\",\"protected\":false},\"id\":\"rep_00000000000000000000000002\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"repository\"},{\"id\":\"ext_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"external\"},{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:5574effadb0e5785f52fd664e2487b58c654ba2b3fc752fb42ff62dd38351d27\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"2.3.1\",\"tool_name\":\"git.push\"}}",
+      "hash": "sha256:b268de46026067363fd7d0a5f1155a0efe9080d462ab86d1afc4171c77fc7fc3"
     },
     {
       "name": "a protected branch",
@@ -263,6 +254,7 @@
         "tool_name": "git.push",
         "risk": "external_side_effect",
         "paths": "none",
+        "starts": "none",
         "input_schema": {
           "type": "object",
           "properties": {
@@ -273,10 +265,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "branch",
-            "commit"
-          ]
+          "required": ["branch", "commit"]
         }
       },
       "facts": {
@@ -313,8 +302,8 @@
         },
         "budget": "within"
       },
-      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"branch\":\"main\",\"commit\":\"0000000000000000000000000000000000000000\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"resources\":[{\"branch\":{\"name\":\"main\",\"protected\":true},\"id\":\"rep_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"repository\"}],\"run_id\":\"run_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:5574effadb0e5785f52fd664e2487b58c654ba2b3fc752fb42ff62dd38351d27\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"2.3.1\",\"tool_name\":\"git.push\"}}",
-      "hash": "sha256:01a638e454c5b3ca3a30e49cd5bddbe380d823b8b9b2576c699b05c6db9a1f3b"
+      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"branch\":\"main\",\"commit\":\"0000000000000000000000000000000000000000\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"resources\":[{\"branch\":{\"name\":\"main\",\"protected\":true},\"id\":\"rep_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"repository\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:5574effadb0e5785f52fd664e2487b58c654ba2b3fc752fb42ff62dd38351d27\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"2.3.1\",\"tool_name\":\"git.push\"}}",
+      "hash": "sha256:53f48230a52234dd2324ba8433742edee4ace40a80b2abe3e8cb9a939cab2749"
     },
     {
       "name": "in production",
@@ -324,6 +313,7 @@
         "tool_name": "git.push",
         "risk": "external_side_effect",
         "paths": "none",
+        "starts": "none",
         "input_schema": {
           "type": "object",
           "properties": {
@@ -334,10 +324,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "branch",
-            "commit"
-          ]
+          "required": ["branch", "commit"]
         }
       },
       "facts": {
@@ -374,8 +361,8 @@
         },
         "budget": "within"
       },
-      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"branch\":\"release\",\"commit\":\"0000000000000000000000000000000000000000\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":{\"class\":\"production\",\"id\":\"env_00000000000000000000000003\"},\"principal_id\":\"usr_00000000000000000000000001\",\"resources\":[{\"branch\":\"none\",\"id\":\"rep_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"repository\"}],\"run_id\":\"run_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:5574effadb0e5785f52fd664e2487b58c654ba2b3fc752fb42ff62dd38351d27\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"2.3.1\",\"tool_name\":\"git.push\"}}",
-      "hash": "sha256:e700c25ec08e823aac1fed9d52c7efeb2c242c16fdb15e91ac4b58b4d7fbdd9c"
+      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"branch\":\"release\",\"commit\":\"0000000000000000000000000000000000000000\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":{\"class\":\"production\",\"id\":\"env_00000000000000000000000003\"},\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"resources\":[{\"branch\":\"none\",\"id\":\"rep_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"repository\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:5574effadb0e5785f52fd664e2487b58c654ba2b3fc752fb42ff62dd38351d27\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"2.3.1\",\"tool_name\":\"git.push\"}}",
+      "hash": "sha256:b4ffd17d82bb704b905c4b1bac79fb8c352bafc75c7a8a2c3f66c48d01101c04"
     },
     {
       "name": "neither the environment nor the branch is known",
@@ -385,6 +372,7 @@
         "tool_name": "git.push",
         "risk": "external_side_effect",
         "paths": "none",
+        "starts": "none",
         "input_schema": {
           "type": "object",
           "properties": {
@@ -395,10 +383,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "branch",
-            "commit"
-          ]
+          "required": ["branch", "commit"]
         }
       },
       "facts": {
@@ -432,8 +417,8 @@
         },
         "budget": "within"
       },
-      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"branch\":\"x\",\"commit\":\"0000000000000000000000000000000000000000\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"unknown\",\"principal_id\":\"usr_00000000000000000000000001\",\"resources\":[{\"branch\":\"unknown\",\"id\":\"rep_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"repository\"}],\"run_id\":\"run_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:5574effadb0e5785f52fd664e2487b58c654ba2b3fc752fb42ff62dd38351d27\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"2.3.1\",\"tool_name\":\"git.push\"}}",
-      "hash": "sha256:e7a3d4ef0eb4c938da2cc5a18d7d376fc5872b9ef06768f55fa84da27546aff0"
+      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"branch\":\"x\",\"commit\":\"0000000000000000000000000000000000000000\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"unknown\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"resources\":[{\"branch\":\"unknown\",\"id\":\"rep_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"repository\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:5574effadb0e5785f52fd664e2487b58c654ba2b3fc752fb42ff62dd38351d27\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"2.3.1\",\"tool_name\":\"git.push\"}}",
+      "hash": "sha256:174c5c610d56fe0a00d1b4f5d851cc0f21717bdf3f1165556d9cb58970f2587d"
     },
     {
       "name": "text of every kind, and members in the order of UTF-16",
@@ -443,6 +428,7 @@
         "tool_name": "note.add",
         "risk": "external_side_effect",
         "paths": "none",
+        "starts": "none",
         "input_schema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -498,8 +484,8 @@
         },
         "budget": "within"
       },
-      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"labels\":{\"\":\"empty\",\"\\r\":\"return\",\"1\":\"one\",\"__proto__\":\"a name like others\",\"ö\":\"o\",\"€\":\"Euro\",\"😀\":\"smile\",\"דּ\":\"Hebrew\"},\"text\":\"€ 😀   é é </script> \"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:c7c8440d83d7459c50b91c10f9ceb9ca0b89c81d80b0a66c8c91926953f09497\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"1.0.0\",\"tool_name\":\"note.add\"}}",
-      "hash": "sha256:438d11de81c8591939ef360655879b142e71f274fac27f75900b0dd4b655c73a"
+      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"labels\":{\"\":\"empty\",\"\\r\":\"return\",\"1\":\"one\",\"__proto__\":\"a name like others\",\"ö\":\"o\",\"€\":\"Euro\",\"😀\":\"smile\",\"דּ\":\"Hebrew\"},\"text\":\"€ 😀   é é </script> \"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:c7c8440d83d7459c50b91c10f9ceb9ca0b89c81d80b0a66c8c91926953f09497\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"1.0.0\",\"tool_name\":\"note.add\"}}",
+      "hash": "sha256:6a0a013409bfe1a8633704e6c7b5133ba5d754aa3d1a84fc17053eb68f192760"
     },
     {
       "name": "numbers and nested values",
@@ -509,6 +495,7 @@
         "tool_name": "plot.draw",
         "risk": "workspace_write",
         "paths": "none",
+        "starts": "none",
         "input_schema": {
           "type": "object",
           "properties": {
@@ -545,33 +532,13 @@
         "action": "tool.invoke",
         "arguments": {
           "points": [
-            0,
-            -0.0,
-            1,
-            1.0,
-            1.5,
-            1e+21,
-            1e-07,
-            1e-06,
-            333333333.3333333,
-            5e-324,
-            1.7976931348623157e+308,
-            9007199254740991,
-            123456789012345680000
+            0, -0.0, 1, 1.0, 1.5, 1e21, 1e-7, 1e-6, 333333333.3333333, 5e-324,
+            1.7976931348623157e308, 9007199254740991, 123456789012345680000
           ],
           "nested": {
             "on": true,
             "none": null,
-            "list": [
-              [],
-              [
-                1,
-                2
-              ],
-              [
-                3
-              ]
-            ]
+            "list": [[], [1, 2], [3]]
           }
         },
         "tenant": {
@@ -598,8 +565,8 @@
         },
         "budget": "within"
       },
-      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"nested\":{\"list\":[[],[1,2],[3]],\"none\":null,\"on\":true},\"points\":[0,0,1,1,1.5,1e+21,1e-7,0.000001,333333333.3333333,5e-324,1.7976931348623157e+308,9007199254740991,123456789012345680000]},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:deb07dec3e56894e0cf1a87a60b9e4cc28679eac50f30aa2bab12ad8cb57bc5f\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"1.0.0\",\"tool_name\":\"plot.draw\"}}",
-      "hash": "sha256:d3b1e2ccf7a8a0b0a9e8b58aeb691139bcce712183427136b0a120d5c3d4d24f"
+      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"nested\":{\"list\":[[],[1,2],[3]],\"none\":null,\"on\":true},\"points\":[0,0,1,1,1.5,1e+21,1e-7,0.000001,333333333.3333333,5e-324,1.7976931348623157e+308,9007199254740991,123456789012345680000]},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:deb07dec3e56894e0cf1a87a60b9e4cc28679eac50f30aa2bab12ad8cb57bc5f\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"1.0.0\",\"tool_name\":\"plot.draw\"}}",
+      "hash": "sha256:0f9318a50547115ef0cf1d20ee35a0bf34cb64fe5aea4d6356887158b6e32d86"
     },
     {
       "name": "no run belongs to it",
@@ -609,6 +576,7 @@
         "tool_name": "fs.read",
         "risk": "read_only",
         "paths": "named",
+        "starts": "none",
         "input_schema": {
           "type": "object",
           "properties": {
@@ -622,9 +590,7 @@
               "default": 1000
             }
           },
-          "required": [
-            "path"
-          ]
+          "required": ["path"]
         }
       },
       "facts": {
@@ -654,8 +620,8 @@
         "run": null,
         "budget": "within"
       },
-      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"limit\":1,\"path\":\"README.md\"},\"attempt_id\":null,\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":null,\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:af4f86a745374c9048663e7bc94a603a28b191bc158751b5ae48a8d2a92b213e\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"1.0.0\",\"tool_name\":\"fs.read\"}}",
-      "hash": "sha256:f23b2ab9d69a8a3bfeae265527081cbf979a19ea647be527ef38f5524636ba0d"
+      "text": "{\"action\":\"tool.invoke\",\"arguments\":{\"limit\":1,\"path\":\"README.md\"},\"attempt_id\":null,\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":null,\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":{\"schema_sha256\":\"sha256:af4f86a745374c9048663e7bc94a603a28b191bc158751b5ae48a8d2a92b213e\",\"server_id\":\"mcp_00000000000000000000000001\",\"server_version\":\"1.0.0\",\"tool_name\":\"fs.read\"}}",
+      "hash": "sha256:c1577a19876f3ffdd3ceb64aef83f9b9023d92c2eff47fb207a4a1eb31f53f42"
     },
     {
       "name": "a run is started",
@@ -685,10 +651,11 @@
           "attempt_id": "att_00000000000000000000000001"
         },
         "budget": "within",
-        "spec_hash": "sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa"
+        "request_hash": "sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa",
+        "starts": "program"
       },
-      "text": "{\"action\":\"run.create\",\"arguments\":{\"spec_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
-      "hash": "sha256:2e29075c8d7a01074400b36c3c692e269a853e7a724760efa66659a423f88a33"
+      "text": "{\"action\":\"run.create\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:0c2fbe18109bcb3df2e8ace66d51fb4c2312bb6ae40d964fbbf1b7f00af5a927"
     },
     {
       "name": "a run is started in staging",
@@ -730,10 +697,272 @@
           "attempt_id": "att_00000000000000000000000001"
         },
         "budget": "within",
-        "spec_hash": "sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa"
+        "request_hash": "sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa",
+        "starts": "program"
       },
-      "text": "{\"action\":\"run.create\",\"arguments\":{\"spec_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":{\"class\":\"staging\",\"id\":\"env_00000000000000000000000002\"},\"principal_id\":\"usr_00000000000000000000000001\",\"resources\":[{\"branch\":{\"name\":\"main\",\"protected\":true},\"id\":\"rep_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"repository\"},{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
-      "hash": "sha256:350c6924392fb018d83fb68cb5ebc8df0db2fa3617f6ab5d78c10188b3ac8717"
+      "text": "{\"action\":\"run.create\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":{\"class\":\"staging\",\"id\":\"env_00000000000000000000000002\"},\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"resources\":[{\"branch\":{\"name\":\"main\",\"protected\":true},\"id\":\"rep_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"repository\"},{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:3aaf48650aa3d7fb36c238a2f0a3d4803f6e97b7e6ac5ef3e138ccd34d242db5"
+    },
+    {
+      "name": "the same run, asked for by the person and not by the agent",
+      "tool": null,
+      "facts": {
+        "action": "run.create",
+        "tenant": {
+          "id": "tnt_00000000000000000000000001",
+          "state": "active",
+          "kind": "managed"
+        },
+        "subject": {
+          "type": "user",
+          "principal_id": "usr_00000000000000000000000001"
+        },
+        "mode": "agent",
+        "resources": [
+          {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001",
+            "tenant_id": "tnt_00000000000000000000000001"
+          }
+        ],
+        "environment": "none",
+        "run": {
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001"
+        },
+        "budget": "within",
+        "request_hash": "sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa",
+        "starts": "program"
+      },
+      "text": "{\"action\":\"run.create\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"user\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:c6e81cfafe941c7b61ab5190ee457f23edf931dd71d367266270a573b7c60d7b"
+    },
+    {
+      "name": "the same run, and nobody has a record of who asked",
+      "tool": null,
+      "facts": {
+        "action": "run.create",
+        "tenant": {
+          "id": "tnt_00000000000000000000000001",
+          "state": "active",
+          "kind": "managed"
+        },
+        "subject": {
+          "type": "unknown",
+          "principal_id": "usr_00000000000000000000000001"
+        },
+        "mode": "agent",
+        "resources": [
+          {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001",
+            "tenant_id": "tnt_00000000000000000000000001"
+          }
+        ],
+        "environment": "none",
+        "run": {
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001"
+        },
+        "budget": "within",
+        "request_hash": "sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa",
+        "starts": "program"
+      },
+      "text": "{\"action\":\"run.create\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"unknown\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:9c37308a1d92ed07f332da353e11e24fb77dfa6ca22f0a3a4fb5fadcba3c7ea6"
+    },
+    {
+      "name": "the same run, started with a shell",
+      "tool": null,
+      "facts": {
+        "action": "run.create",
+        "tenant": {
+          "id": "tnt_00000000000000000000000001",
+          "state": "active",
+          "kind": "managed"
+        },
+        "subject": {
+          "type": "agent",
+          "principal_id": "usr_00000000000000000000000001"
+        },
+        "mode": "agent",
+        "resources": [
+          {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001",
+            "tenant_id": "tnt_00000000000000000000000001"
+          }
+        ],
+        "environment": "none",
+        "run": {
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001"
+        },
+        "budget": "within",
+        "request_hash": "sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa",
+        "starts": "shell"
+      },
+      "text": "{\"action\":\"run.create\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"shell\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:d3f7f990201f1d5e7d59fd0a425b90f19a36c9ecbcbbb57b7aa41470d8aeb3c8"
+    },
+    {
+      "name": "a run that does not exist yet",
+      "tool": null,
+      "facts": {
+        "action": "run.create",
+        "tenant": {
+          "id": "tnt_00000000000000000000000001",
+          "state": "active",
+          "kind": "managed"
+        },
+        "subject": {
+          "type": "agent",
+          "principal_id": "usr_00000000000000000000000001"
+        },
+        "mode": "agent",
+        "resources": [
+          {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001",
+            "tenant_id": "tnt_00000000000000000000000001"
+          }
+        ],
+        "environment": "none",
+        "run": null,
+        "budget": "within",
+        "request_hash": "sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa",
+        "starts": "program"
+      },
+      "text": "{\"action\":\"run.create\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"attempt_id\":null,\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":null,\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:7f57af0b6f72cf47ff3158ca68ad19b9d810b6a847153a0b393fabcbb1e677cc"
+    },
+    {
+      "name": "a run is resumed",
+      "tool": null,
+      "facts": {
+        "action": "run.resume",
+        "tenant": {
+          "id": "tnt_00000000000000000000000001",
+          "state": "active",
+          "kind": "managed"
+        },
+        "subject": {
+          "type": "agent",
+          "principal_id": "usr_00000000000000000000000001"
+        },
+        "mode": "agent",
+        "resources": [
+          {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001",
+            "tenant_id": "tnt_00000000000000000000000001"
+          }
+        ],
+        "environment": "none",
+        "run": {
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000002"
+        },
+        "budget": "within",
+        "request_hash": "sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa",
+        "starts": "program",
+        "previous_attempt_id": "att_00000000000000000000000001"
+      },
+      "text": "{\"action\":\"run.resume\",\"arguments\":{\"previous_attempt_id\":\"att_00000000000000000000000001\",\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"attempt_id\":\"att_00000000000000000000000002\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:3bb3baa6e6948a79de6f5a279bc00d76722d12e1d53ec9d73da8d166dc6b5554"
+    },
+    {
+      "name": "a person settles a run",
+      "tool": null,
+      "facts": {
+        "action": "run.settle",
+        "tenant": {
+          "id": "tnt_00000000000000000000000001",
+          "state": "active",
+          "kind": "managed"
+        },
+        "subject": {
+          "type": "user",
+          "principal_id": "usr_00000000000000000000000001"
+        },
+        "mode": "edit",
+        "resources": [
+          {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001",
+            "tenant_id": "tnt_00000000000000000000000001"
+          }
+        ],
+        "environment": "none",
+        "run": {
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001"
+        },
+        "budget": "within",
+        "request_hash": "sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa"
+      },
+      "text": "{\"action\":\"run.settle\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"attempt_id\":\"att_00000000000000000000000001\",\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"user\",\"resources\":[{\"id\":\"wsp_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"workspace\"}],\"run_id\":\"run_00000000000000000000000001\",\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:a99f941c57f6748390832ba987cb4943de5bcf46e038e58e93788f7124de9416"
+    },
+    {
+      "name": "a workspace is created",
+      "tool": null,
+      "facts": {
+        "action": "workspace.create",
+        "tenant": {
+          "id": "tnt_00000000000000000000000001",
+          "state": "active",
+          "kind": "managed"
+        },
+        "subject": {
+          "type": "agent",
+          "principal_id": "usr_00000000000000000000000001"
+        },
+        "mode": "agent",
+        "resources": [
+          {
+            "type": "project",
+            "id": "prj_00000000000000000000000001",
+            "tenant_id": "tnt_00000000000000000000000001"
+          }
+        ],
+        "environment": "none",
+        "run": null,
+        "budget": "within",
+        "request_hash": "sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa"
+      },
+      "text": "{\"action\":\"workspace.create\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"attempt_id\":null,\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"agent\",\"resources\":[{\"id\":\"prj_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"project\"}],\"run_id\":null,\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:7ca0a9d5917ac42b16a68ca8a2612dfe9100b3d47894925d52acca7c77bd3a75"
+    },
+    {
+      "name": "a person opens a folder",
+      "tool": null,
+      "facts": {
+        "action": "folder.open",
+        "tenant": {
+          "id": "tnt_00000000000000000000000001",
+          "state": "active",
+          "kind": "managed"
+        },
+        "subject": {
+          "type": "user",
+          "principal_id": "usr_00000000000000000000000001"
+        },
+        "mode": "edit",
+        "resources": [
+          {
+            "type": "backend",
+            "id": "bke_00000000000000000000000001",
+            "tenant_id": "tnt_00000000000000000000000001"
+          }
+        ],
+        "environment": "none",
+        "run": null,
+        "budget": "within",
+        "request_hash": "sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa"
+      },
+      "text": "{\"action\":\"folder.open\",\"arguments\":{\"request_hash\":\"sha256:04487500cf6e5edc5f86c9b498bb5d7fc53ae682d82eac7859c1bc91b1dd68aa\"},\"attempt_id\":null,\"domain\":\"agentforge/approval-binding/v1\",\"environment\":\"none\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"user\",\"resources\":[{\"id\":\"bke_00000000000000000000000001\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"type\":\"backend\"}],\"run_id\":null,\"starts\":\"none\",\"tenant_id\":\"tnt_00000000000000000000000001\",\"tool\":null}",
+      "hash": "sha256:972a84f17472fb5cc55d841a304cedee20519724227c4f85e97771c8423fd63b"
     }
   ]
 }

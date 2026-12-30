@@ -1,5 +1,6 @@
 // Which files a call names, and which of them a rule means. Only the names count here. That a name leads
 // to the file one thinks of, and not through a link to another one, is up to the workspace.
+import { endless, type Work } from "./work.ts";
 
 // Nobody sees these, or a file system leaves them out when it compares names.
 const hidden = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}]/u;
@@ -80,7 +81,9 @@ export const name = (path: string): Name =>
   both(path, (text) => ({ text, names: text.split("/") }));
 
 // The shortest fit of each piece leaves the most room for the next one, so nothing is tried twice.
-function fits(pieces: readonly string[], text: string) {
+function fits(pieces: readonly string[], text: string, work: Work) {
+  // At most every character of the text once for the search, and a little for each piece.
+  work.spend(pieces.length === 1 ? 5 : pieces.length * 30 + text.length * 2);
   const first = pieces[0]!,
     last = pieces[pieces.length - 1]!;
   if (pieces.length === 1) return text === first;
@@ -96,34 +99,40 @@ function fits(pieces: readonly string[], text: string) {
   return true;
 }
 // How far into the glob one can be after these names, in every possible way at once: a bit for each place.
-function reach({ parts, stars }: Pattern, { names }: Path) {
+function reach({ parts, stars }: Pattern, { names }: Path, work: Work) {
   // "**" can also stand for no folder at all, so the place after it is reached with it.
   const further = (places: number) => places | ((places & stars) << 1);
   let places = further(1);
   for (const text of names) {
+    work.spend(10);
     let next = places & stars;
     for (let rest = places & ~stars; rest; rest &= rest - 1) {
       const i = 31 - Math.clz32(rest & -rest),
         part = parts[i];
-      if (part && fits(part, text)) next |= 2 << i;
+      if (part && fits(part, text, work)) next |= 2 << i;
     }
     if (!next) return 0;
     places = further(next);
   }
   return places;
 }
-const has = ({ pieces }: Pattern, text: string) => pieces.every((piece) => text.includes(piece));
-const whole = (g: Pattern, p: Path) =>
-  has(g, p.text) && (reach(g, p) & (1 << g.parts.length)) !== 0;
-const below = (g: Pattern, p: Path) => (reach(g, p) & ((1 << g.parts.length) - 1)) !== 0;
+const has = ({ pieces }: Pattern, text: string, work: Work) =>
+  pieces.every((piece) => {
+    work.spend(20 + text.length);
+    return text.includes(piece);
+  });
+const whole = (g: Pattern, p: Path, work: Work) =>
+  has(g, p.text, work) && (reach(g, p, work) & (1 << g.parts.length)) !== 0;
+const below = (g: Pattern, p: Path, work: Work) =>
+  (reach(g, p, work) & ((1 << g.parts.length) - 1)) !== 0;
 const folded = (g: Glob, n: Name) => g.folded !== g.exact || n.folded !== n.exact;
 // A rule that holds back catches more than it says. What it leaves out has to be spelled exactly.
-export const meansExactly = (g: Glob, n: Name) => whole(g.exact, n.exact);
-export const means = (g: Glob, n: Name) =>
-  meansExactly(g, n) || (folded(g, n) && whole(g.folded, n.folded));
+export const meansExactly = (g: Glob, n: Name, work = endless()) => whole(g.exact, n.exact, work);
+export const means = (g: Glob, n: Name, work = endless()) =>
+  meansExactly(g, n, work) || (folded(g, n) && whole(g.folded, n.folded, work));
 // Whether it can mean something below this folder.
-export const meansBelow = (g: Glob, n: Name) =>
-  below(g.exact, n.exact) || (folded(g, n) && below(g.folded, n.folded));
+export const meansBelow = (g: Glob, n: Name, work = endless()) =>
+  below(g.exact, n.exact, work) || (folded(g, n) && below(g.folded, n.folded, work));
 // Leaves out the globs that cannot mean any of these files. It looks at every different name once and at all
 // of them together, which is much faster than path after path. For most globs the answer ends here.
 export function nearTo(files: readonly Name[]) {
@@ -132,8 +141,10 @@ export function nearTo(files: readonly Name[]) {
   const exact = together("exact"),
     other = together("folded"),
     same = exact === other;
-  return (globs: readonly Glob[]) =>
+  return (globs: readonly Glob[], work = endless()) =>
     globs.filter(
-      (g) => has(g.exact, exact) || (!(same && g.folded === g.exact) && has(g.folded, other)),
+      (g) =>
+        has(g.exact, exact, work) ||
+        (!(same && g.folded === g.exact) && has(g.folded, other, work)),
     );
 }

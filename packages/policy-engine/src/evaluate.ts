@@ -12,11 +12,13 @@ import type {
   Risk,
   Rule,
 } from "@agentforge/contracts/policy/v1";
+import { actions } from "./actions.ts";
 import { rulesOf, type EngineCode, type LoadedBundle, type ReadRule } from "./bundle.ts";
 import { isCall, isRefusal, type Call, type Refusal, type Resource } from "./call.ts";
 import { means, meansBelow, meansExactly, name, nearTo } from "./paths.ts";
+import { most, TooMuch, Work } from "./work.ts";
 // Changes whenever the same call and the same rules could be judged differently.
-export const evaluator = "1";
+export const evaluator = "2";
 // The most that a mode ever permits. No bundle goes beyond it.
 const reads = ["read_only"] as const;
 export const modes: Readonly<Record<Mode, readonly Risk[]>> = {
@@ -56,31 +58,45 @@ function files(call: Call) {
   if (typeof paths === "string") return (): Fit => (paths === "none" ? 0 : 1);
   const names = paths.list.map(name),
     near = nearTo(names);
-  return ({ paths: globs = [], except }: ReadRule): Fit => {
-    const some = near(globs);
+  return ({ paths: globs = [], except }: ReadRule, work: Work): Fit => {
+    const some = near(globs, work);
     let fit: Fit = 0;
     for (const n of names) {
-      if (some.some((g) => means(g, n)) && !except.some((g) => meansExactly(g, n))) return 2;
-      if (!fit && paths.use === "below" && globs.some((g) => meansBelow(g, n))) fit = 1;
+      work.spend(20);
+      if (some.some((g) => means(g, n, work)) && !except.some((g) => meansExactly(g, n, work)))
+        return 2;
+      if (!fit && paths.use === "below" && globs.some((g) => meansBelow(g, n, work))) fit = 1;
     }
     return fit;
   };
 }
-function branch({ rule: { when }, branches }: ReadRule, r: Resource): Fit {
+function branch({ rule: { when }, branches }: ReadRule, r: Resource, work: Work): Fit {
   if (!when.branches && !branches) return 2;
   if (r.type !== "repository" || r.branch === "none") return 0;
   if (r.branch === "unknown") return 1;
   const { name: text, protected: guarded } = r.branch;
   if (!one(when.branches, guarded ? "protected" : "unprotected")) return 0;
-  return !branches || branches.some((g) => means(g, name(text))) ? 2 : 0;
+  if (!branches) return 2;
+  work.spend(text.length * 10);
+  const n = name(text);
+  return branches.some((g) => means(g, n, work)) ? 2 : 0;
+}
+// How the call starts its program. A rule that says nothing about it was written with a program in mind. So
+// it opens nothing else, and it holds back every way.
+function started({ starts }: Rule["when"], way: Call["starts"]): readonly [holds: Fit, opens: Fit] {
+  if (way === "none") return starts ? [0, 0] : [2, 2];
+  if (way === "unknown") return [starts ? 1 : 2, 1];
+  return [one(starts, way), one(starts ?? ["program"], way)];
 }
 interface Found {
   readonly rule: Rule;
   readonly source: "platform" | "tenant";
+  // Whether the rule applies, and whether what it opens is open. It never opens where it does not apply.
   readonly fit: Fit;
+  readonly opens: Fit;
 }
 type Judge = (r: Resource) => readonly Found[];
-function judge(call: Call, all: readonly (ReadRule & Pick<Found, "source">)[]): Judge {
+function judge(call: Call, all: readonly ReadRule[], source: Found["source"], work: Work): Judge {
   const { action, subject, mode, risk, environment, budget } = call;
   const about = files(call);
   const where =
@@ -88,9 +104,13 @@ function judge(call: Call, all: readonly (ReadRule & Pick<Found, "source">)[]): 
   // What is the same for every resource. Most rules end here.
   const left = all.flatMap((read) => {
     const w = read.rule.when;
+    work.spend(150);
+    const [holds, starts] = started(w, call.starts);
     const fit = Math.min(
+      holds,
       one(w.actions, action),
-      one(w.subjects, subject.type),
+      // Nobody knows who asked, so it can be any of them.
+      subject.type === "unknown" ? (w.subjects ? 1 : 2) : one(w.subjects, subject.type),
       one(w.modes, mode),
       one(w.risks, risk),
       w.environments && !where ? 1 : where ? one(w.environments, where) : 2,
@@ -98,19 +118,22 @@ function judge(call: Call, all: readonly (ReadRule & Pick<Found, "source">)[]): 
     ) as Fit;
     if (!fit || (w.resources && !call.resources.some((r) => w.resources!.includes(r.type))))
       return [];
-    const touches = read.paths ? about(read) : 2;
-    return touches ? [{ read, fit: Math.min(fit, touches) as Fit }] : [];
+    const touches = read.paths ? about(read, work) : 2;
+    return touches ? [{ read, fit: Math.min(fit, touches) as Fit, starts }] : [];
   });
   return (r) =>
-    left.flatMap(({ read, fit }) => {
+    left.flatMap(({ read, fit, starts }) => {
       const { resources, resource_ids } = read.rule.when;
+      work.spend(150 + (resource_ids?.length ?? 0) * 10);
       const here = Math.min(
         fit,
         one(resources, r.type),
         one(resource_ids, r.id),
-        branch(read, r),
+        branch(read, r, work),
       ) as Fit;
-      return here ? [{ rule: read.rule, source: read.source, fit: here }] : [];
+      return here
+        ? [{ rule: read.rule, source, fit: here, opens: Math.min(here, starts) as Fit }]
+        : [];
     });
 }
 
@@ -131,7 +154,7 @@ function strictest(resources: readonly (readonly Found[])[]): Obligations {
     f.rule.obligations?.egress_policy === policy;
   const open = resources.every(
     (found) =>
-      found.some((f) => f.source === "platform" && f.fit === 2 && says(f, "declared")) &&
+      found.some((f) => f.source === "platform" && f.opens === 2 && says(f, "declared")) &&
       !found.some((f) => says(f, "none")),
   );
   return {
@@ -144,12 +167,25 @@ function strictest(resources: readonly (readonly Found[])[]): Obligations {
       ? {
           approver_role: roles.filter((r) => lists.every((l) => l.includes(r))),
           approver_count: Math.max(...counts),
-          separation_of_duties: said.some((o) => o.separation_of_duties),
+          // Nobody agrees to what they asked for themselves, whatever a rule says.
+          separation_of_duties: true,
           approval_valid_seconds: Math.min(...seconds),
         }
       : {}),
   };
 }
+// What is only done if its records can be written as evidence. So is everything to which somebody has to
+// agree, which the decision itself says.
+const grave: readonly Risk[] = [
+  "external_side_effect",
+  "destructive",
+  "credential_use",
+  "evidence_read",
+];
+const atStake = ({ risk, environment: e }: Call) =>
+  grave.includes(risk) ||
+  e === "unknown" ||
+  (e !== "none" && (e.class === "staging" || e.class === "production"));
 const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 function reasons(found: readonly Found[]): Reason[] {
   const all = new Map<string, Reason>();
@@ -179,6 +215,7 @@ export function evaluate(
     effect: Decision["effect"],
     why: readonly Reason[],
     obligations: Obligations = {},
+    high_risk = true,
   ) =>
     Object.freeze({
       schema_version: "1.0",
@@ -190,6 +227,7 @@ export function evaluate(
           .map((r) => Object.freeze(r)),
       ),
       obligations: Object.freeze(obligations),
+      high_risk,
       bundles: Object.freeze([platform, ...(tenant && theirs ? [tenant] : [])].map(named)),
     } as const);
   const own = (code: EngineCode, certain = true): Reason => ({ source: "engine", code, certain });
@@ -203,17 +241,30 @@ export function evaluate(
     ...(call.tenant.state === "active" ? [] : [own("tenant_suspended")]),
     ...(strangers ? [own("tenant_mismatch")] : []),
     ...(modes[call.mode].includes(call.risk) ? [] : [own("mode_does_not_permit")]),
+    // An agent has the same principal as its person. Here it takes the person.
+    ...(actions[call.action].person_only && (call.subject.type !== "user" || call.mode !== "edit")
+      ? [own("person_needed")]
+      : []),
   ];
   if (wrong.length) return decide("deny", wrong);
 
-  const at = judge(call, [
-    ...rules.map((r) => ({ ...r, source: "platform" as const })),
-    ...(more ?? []).map((r) => ({ ...r, source: "tenant" as const })),
-  ]);
-  const found = call.resources.map(at);
-  const opens = (f: Found) => f.source === "platform" && f.rule.effect !== "deny";
+  // Each has a count of its own, and the platform's rules are always looked at first and to the end.
+  const look = (all: readonly ReadRule[], source: Found["source"]) => {
+    const at = judge(call, all, source, new Work(most[source]));
+    return call.resources.map(at);
+  };
+  let found: readonly (readonly Found[])[];
+  try {
+    const platforms = look(rules, "platform"),
+      theirs = more && look(more, "tenant");
+    found = platforms.map((f, i) => [...f, ...(theirs?.[i] ?? [])]);
+  } catch (e) {
+    if (e instanceof TooMuch) return decide("deny", [own("too_much_work")]);
+    throw e;
+  }
+  const opens = (f: Found) => f.source === "platform" && f.rule.effect !== "deny" && f.opens > 0;
   const denied = found.flat().filter((f) => f.rule.effect === "deny");
-  const closed = found.filter((all) => !all.some((f) => opens(f) && f.fit === 2));
+  const closed = found.filter((all) => !all.some((f) => opens(f) && f.opens === 2));
   if (denied.length || closed.length)
     return decide("deny", [
       ...reasons(denied),
@@ -230,11 +281,11 @@ export function evaluate(
   const flat = found.flat(),
     obligations = strictest(found);
   const asking = flat.filter((f) => f.rule.effect === "require_approval");
-  if (!asking.length) return decide("allow", reasons(flat), obligations);
+  if (!asking.length) return decide("allow", reasons(flat), obligations, atStake(call));
   if (!obligations.approver_role?.length)
     return decide("deny", [own("no_possible_approver"), ...reasons(asking)]);
   // Nobody else is there who could agree.
-  if (call.tenant.kind === "personal" && obligations.separation_of_duties)
+  if (call.tenant.kind === "personal")
     return decide("deny", [own("personal_workspace"), ...reasons(asking)]);
   return decide("require_approval", reasons(flat), {
     ...obligations,

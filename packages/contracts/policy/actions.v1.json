@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0",
+  "description": "Draft. What the policy engine can judge. runtime: what the runtime broker calls it (services/sandbox-manager), or null if it is no action of the runtime. resource: the kind of thing it is about, or null if the tool says it. risk: its class, or null if an administrator gives it to the tool. person_only: only a person can ask for it, in the mode edit. An agent that acts for this person cannot. starts: whether it starts a program, so that the call has to say how; a tool says it when it is registered. run: always: the call names a run and an attempt. for_permission: they do not exist yet when somebody asks whether it may be, and no permission is given without them. never: no run belongs to it. optional: a tool can also be called outside of a run. previous_attempt: the call names the attempt before, because the hash of the runtime does not contain it.",
+  "actions": {
+    "tool.invoke": {
+      "runtime": null,
+      "resource": null,
+      "risk": null,
+      "person_only": false,
+      "starts": null,
+      "run": "optional",
+      "previous_attempt": false
+    },
+    "run.create": {
+      "runtime": "runtime.run.start",
+      "resource": "workspace",
+      "risk": "process_exec",
+      "person_only": false,
+      "starts": true,
+      "run": "for_permission",
+      "previous_attempt": false
+    },
+    "run.resume": {
+      "runtime": "runtime.run.resume",
+      "resource": "workspace",
+      "risk": "process_exec",
+      "person_only": false,
+      "starts": true,
+      "run": "always",
+      "previous_attempt": true
+    },
+    "run.settle": {
+      "runtime": "runtime.run.settle",
+      "resource": "workspace",
+      "risk": "workspace_write",
+      "person_only": true,
+      "starts": false,
+      "run": "always",
+      "previous_attempt": false
+    },
+    "workspace.create": {
+      "runtime": "runtime.workspace.create",
+      "resource": "project",
+      "risk": "workspace_write",
+      "person_only": false,
+      "starts": false,
+      "run": "never",
+      "previous_attempt": false
+    },
+    "folder.open": {
+      "runtime": "runtime.root.authorize",
+      "resource": "backend",
+      "risk": "workspace_write",
+      "person_only": true,
+      "starts": false,
+      "run": "never",
+      "previous_attempt": false
+    }
+  }
+}

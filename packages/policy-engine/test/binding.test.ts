@@ -4,7 +4,18 @@ import { test } from "node:test";
 import * as fc from "fast-check";
 import vectors from "../../contracts/fixtures/policy/binding.v1.json" with { type: "json" };
 import { binding, pinTool, type Facts, type ToolDefinition } from "../src/index.ts";
-import { create, environment, id, invoke, made, repository, runs, thing, tool } from "./samples.ts";
+import {
+  create,
+  environment,
+  id,
+  invoke,
+  made,
+  repository,
+  runs,
+  steps,
+  thing,
+  tool,
+} from "./samples.ts";
 
 test("gives every call of the contract the fingerprint that stands there", () => {
   assert.ok(vectors.cases.length >= 8);
@@ -22,7 +33,9 @@ test("holds exactly what 5A-F06 asks for", () => {
     domain: "agentforge/approval-binding/v1",
     tenant_id: call.tenant.id,
     principal_id: call.subject.principal_id,
+    principal_type: "agent",
     action: "tool.invoke",
+    starts: "none",
     tool: call.tool,
     arguments: { files: ["src/a.ts"] },
     resources: [thing("workspace")],
@@ -37,6 +50,7 @@ const typed = pinTool({
   tool_name: "all/kinds",
   risk: "external_side_effect",
   paths: "named",
+  starts: "none",
   input_schema: {
     type: "object",
     properties: {
@@ -62,6 +76,7 @@ const some = fc.record({
   args: parts,
   tenant: n,
   principal: n,
+  who: fc.constantFrom("agent" as const, "user" as const, "unknown" as const),
   branch: word,
   guarded: fc.boolean(),
   things: fc.uniqueArray(n, { maxLength: 3 }),
@@ -83,7 +98,7 @@ const facts = (s: Some, turned = false): Facts => {
     tool: typed,
     arguments: mixed({ ...s.args, inner: mixed(s.args.inner) }),
     tenant: mixed({ id: tenant_id, state: "active", kind: "managed" }),
-    subject: { type: "agent", principal_id: id("usr", s.principal) },
+    subject: { type: s.who, principal_id: id("usr", s.principal) },
     resources: order(resources),
     environment: { class: s.place, id: id("env") },
     run: mixed({ run_id: id("run", s.run), attempt_id: id("att", s.attempt) }),
@@ -97,6 +112,7 @@ test("5A-N02: 10,000 calls, in any order of members, and with any one thing chan
       ...s,
       [k]: s[k] + 1,
     })),
+    (s) => ({ ...s, who: s.who === "user" ? "agent" : "user" }),
     (s) => ({ ...s, branch: s.branch + "x" }),
     (s) => ({ ...s, guarded: !s.guarded }),
     (s) => ({ ...s, things: [...s.things, 1e9 + 1] }),
@@ -129,6 +145,7 @@ test("another tool, another version of it or another action is another fingerpri
     tool_name: "note",
     risk: "read_only",
     paths: "none",
+    starts: "none",
     input_schema: { type: "object", properties: { note: { type: "string" } } },
   } as const satisfies ToolDefinition;
   const of = (change: Partial<ToolDefinition>) =>
@@ -140,11 +157,23 @@ test("another tool, another version of it or another action is another fingerpri
     of({ tool_name: "Note" }),
     of({ input_schema: { ...definition.input_schema, description: "New." } }),
     hash(create()),
-    hash(create({ spec_hash: "sha256:" + "1".repeat(64) })),
+    hash(create({ request_hash: "sha256:" + "1".repeat(64) })),
     hash(create({ run: null })),
     hash(create({ environment: "unknown" })),
     hash(create({ environment: environment("test") })),
     hash(create({ environment: { class: "test", id: id("env", 2) } })),
+    // The same call by an agent, by its person, and by nobody of whom there is a record.
+    hash(create({ subject: { type: "user", principal_id: id("usr") } })),
+    hash(create({ subject: { type: "unknown", principal_id: id("usr") } })),
+    hash(create({ starts: "shell" })),
+    hash(create({ starts: "terminal" })),
+    of({ starts: "program" }),
+    of({ starts: "unknown" }),
+    hash(steps["run.resume"]()),
+    hash(steps["run.resume"]({ previous_attempt_id: id("att", 3) })),
+    hash(steps["run.settle"]()),
+    hash(steps["workspace.create"]()),
+    hash(steps["folder.open"]()),
   ];
   assert.equal(new Set(all).size, all.length);
 });
@@ -155,6 +184,7 @@ test("a default that the caller leaves out or writes down is the same call", () 
     tool_name: "list",
     risk: "read_only",
     paths: "none",
+    starts: "none",
     input_schema: { type: "object", properties: { limit: { type: "integer", default: 20 } } },
   });
   const of = (given: unknown) => hash(invoke({ tool: limited, arguments: given }));

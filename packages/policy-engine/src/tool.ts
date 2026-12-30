@@ -2,7 +2,7 @@
 // arguments say about files. Of all this only the schema comes from the server that offers the tool, and
 // the administrator has read it.
 import { Ajv2020, type AnySchema } from "ajv/dist/2020.js";
-import type { Risk } from "@agentforge/contracts/policy/v1";
+import type { Risk, Way } from "@agentforge/contracts/policy/v1";
 import {
   canonical,
   forArguments,
@@ -26,6 +26,8 @@ export interface ToolDefinition {
   readonly tool_name: string;
   readonly risk: Risk;
   readonly paths: PathUse;
+  // How it starts programs, or that it starts none.
+  readonly starts: Way | "none" | "unknown";
   readonly input_schema: Json;
 }
 export interface PinnedTool extends Omit<ToolDefinition, "input_schema"> {
@@ -193,6 +195,7 @@ const read = reader<ToolDefinition>(
       ],
     },
     paths: { enum: ["named", "below", "none", "unknown"] },
+    starts: { enum: ["program", "shell", "terminal", "none", "unknown"] },
     input_schema: { type: "object" },
   }),
   forBundles,
@@ -212,6 +215,8 @@ export function pinTool(definition: ToolDefinition): PinnedTool {
       ? tool.paths === "unknown"
       : tool.paths === "unknown" || (tool.paths === "none") === !paths;
   if (!fits) throw new Refused("paths_contradict", "/paths");
+  if (tool.risk === "process_exec" && tool.starts === "none")
+    throw new Refused("starts_contradict", "/starts");
   const found: string[] = [];
   const ajv = new Ajv2020({
     strictTypes: false,

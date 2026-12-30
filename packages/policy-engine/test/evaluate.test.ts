@@ -69,6 +69,7 @@ const parts = {
   branches: some("protected", "unprotected"),
   branch_names: some("main", "forge/*", "**"),
   budgets: some("within", "exhausted", "not_tracked"),
+  starts: some("program", "shell"),
   paths: some(...globs),
   except_paths: some(...globs),
 };
@@ -87,7 +88,10 @@ const few = fc
 const all = <R, E>(risks: fc.Arbitrary<R>, environments: fc.Arbitrary<E>) => {
   const { actions, subjects, modes } = parts;
   const resources = most("workspace", "repository", "database");
-  return fc.record({ actions, subjects, modes, resources, risks, environments });
+  const starts = fc.option(some("program", "shell"), { nil: undefined, freq: 1 });
+  return fc
+    .record({ actions, subjects, modes, resources, risks, environments, starts })
+    .map(({ starts, ...when }) => ({ ...when, ...(starts ? { starts } : {}) }));
 };
 const extras = {
   redact_output: fc.constant(true as const),
@@ -98,22 +102,17 @@ const extras = {
 const agreement = {
   approver_role: some("project_admin", "org_admin", "org_owner", "security_admin"),
   approver_count: fc.integer({ min: 1, max: 3 }),
-  separation_of_duties: fc.boolean(),
+  separation_of_duties: fc.constant(true as const),
   approval_valid_seconds: fc.integer({ min: 60, max: 63 }),
 };
 const needed = Object.keys(agreement) as (keyof typeof agreement)[];
 const approval = fc.record({ ...agreement, ...extras }, { requiredKeys: needed });
 type Draft = Omit<Rule, "id" | "reason">;
-const asking = (when: When, o: Obligations, platform = false): Draft => {
-  const grave = when.risks?.includes("destructive") || when.environments?.includes("production");
-  const separation_of_duties = o.separation_of_duties! || (platform && !!grave);
-  const approver_count = separation_of_duties ? o.approver_count! : 1;
-  return {
-    effect: "require_approval",
-    when,
-    obligations: { ...o, separation_of_duties, approver_count },
-  };
-};
+const asking = (when: When, obligations: Obligations): Draft => ({
+  effect: "require_approval",
+  when,
+  obligations,
+});
 const denies = few.map((when): Draft => ({ effect: "deny", when }));
 const opens = fc.oneof(
   fc
@@ -128,7 +127,7 @@ const opens = fc.oneof(
     })),
   fc
     .tuple(all(most(...risks), most("none", "test", "production")), approval)
-    .map(([when, o]) => asking(when, o as Obligations, true)),
+    .map(([when, o]) => asking(when, o as Obligations)),
 );
 const load = (drafts: readonly Draft[], scope: Bundle["scope"] = "platform") => {
   const named = drafts.map((d, i) => ({ id: scope + "_" + i, reason: "Because.", ...d }));
@@ -200,8 +199,14 @@ const calls: fc.Arbitrary<Known> = fc
     ),
     budget: fc.constantFrom("within" as const, "not_tracked" as const, "exhausted" as const),
     kind: fc.constantFrom("managed" as const, "managed" as const, "personal" as const),
+    way: fc.constantFrom(
+      "program" as const,
+      "program" as const,
+      "shell" as const,
+      "terminal" as const,
+    ),
   })
-  .map(({ run, risk, files, place, subject, kind, ...c }) => {
+  .map(({ run, risk, files, place, subject, kind, way, ...c }) => {
     const common = {
       ...c,
       subject: { type: subject, principal_id: id("usr") },
@@ -209,11 +214,12 @@ const calls: fc.Arbitrary<Known> = fc
       tenant: { id: tnt, state: "active" as const, kind },
     };
     const named = files.length && risk !== "process_exec";
+    const others = c.resources.filter((r) => r.type !== "workspace");
     const facts = run
-      ? create(common)
+      ? create({ ...common, starts: way, resources: [thing("workspace"), ...others] })
       : invoke({
           ...common,
-          tool: tool(risk, named ? "named" : undefined),
+          tool: tool(risk, named ? "named" : undefined, risk === "process_exec" ? way : undefined),
           arguments: named ? { files } : {},
         });
     return { facts, files };
@@ -240,11 +246,12 @@ function holds(call: Call, { when: w }: Rule, r: Resource) {
   const has = <T>(list: readonly T[] | undefined, value: T) => !list || list.includes(value);
   const branch = r.type === "repository" && typeof r.branch === "object" ? r.branch : undefined;
   const named = typeof call.paths === "object" ? call.paths.list : [];
-  const { environment: place, budget } = call;
-  assert.ok(place !== "unknown" && budget !== "unknown");
+  const { environment: place, budget, starts: way } = call;
+  assert.ok(place !== "unknown" && budget !== "unknown" && way !== "unknown");
   return (
     has(w.actions, call.action) &&
-    has(w.subjects, call.subject.type) &&
+    (!w.starts || (way !== "none" && w.starts.includes(way))) &&
+    has<unknown>(w.subjects, call.subject.type) &&
     has(w.modes, call.mode) &&
     has(w.risks, call.risk) &&
     has(w.resources, r.type) &&
@@ -263,29 +270,38 @@ function plainly(call: Call, platform: Bundle, tenant?: Bundle): Partial<Decisio
     tenant: (tenant?.rules ?? []).filter((rule) => holds(call, rule, r)),
   }));
   const all = [...new Set(found.flatMap((f) => [...f.platform, ...f.tenant]))];
-  const denied = { effect: "deny", obligations: {} } as const;
+  const denied = { effect: "deny", obligations: {}, high_risk: true } as const;
+  // A rule that says nothing about how a program starts opens nothing but a program.
+  const opens = (r: Rule) =>
+    call.starts === "none" ||
+    call.starts === "program" ||
+    !!r.when.starts?.some((way) => way === call.starts);
   const permitted = { edit: ["read_only", "workspace_write"], agent: risks } as Record<
     string,
     readonly string[]
   >;
   if (!permitted[call.mode]!.includes(call.risk)) return denied;
   if (all.some((r) => r.effect === "deny")) return denied;
-  if (found.some((f) => !f.platform.length)) return denied;
+  if (found.some((f) => !f.platform.some(opens))) return denied;
   const said = all.map((r) => r.obligations ?? {});
   const asked = said.filter((o) => o.approver_role);
   const who = ["project_admin", "security_admin", "org_admin", "org_owner"].filter((role) =>
     asked.every((o) => (o.approver_role as readonly string[]).includes(role)),
   );
-  const else_ = asked.some((o) => o.separation_of_duties);
-  if (asked.length && (!who.length || (else_ && call.tenant.kind === "personal"))) return denied;
+  if (asked.length && (!who.length || call.tenant.kind === "personal")) return denied;
   const bytes = said.flatMap((o) => o.max_output_bytes ?? []);
   const open = found.every(
     (f) =>
-      f.platform.some((r) => r.obligations?.egress_policy === "declared") &&
+      f.platform.some((r) => opens(r) && r.obligations?.egress_policy === "declared") &&
       ![...f.platform, ...f.tenant].some((r) => r.obligations?.egress_policy === "none"),
   );
+  const place = typeof call.environment === "object" ? call.environment.class : "";
   return {
     effect: asked.length ? "require_approval" : "allow",
+    high_risk:
+      asked.length > 0 ||
+      ["external_side_effect", "destructive"].includes(call.risk) ||
+      place === "production",
     obligations: {
       ...(said.some((o) => o.redact_output) ? { redact_output: true } : {}),
       ...(said.some((o) => o.require_mfa_fresh) ? { require_mfa_fresh: true } : {}),
@@ -295,7 +311,7 @@ function plainly(call: Call, platform: Bundle, tenant?: Bundle): Partial<Decisio
         ? {
             approver_role: who,
             approver_count: Math.max(...asked.map((o) => o.approver_count!)),
-            separation_of_duties: else_,
+            separation_of_duties: true,
             approval_valid_seconds: Math.min(...asked.map((o) => o.approval_valid_seconds!)),
           }
         : {}),
@@ -315,8 +331,11 @@ test("agrees with a second evaluator on random rules and calls", async () => {
         paths && (!risks || risks.includes(call.risk));
       fc.pre(call.paths !== "unknown" || ![...drafts, ...(more ?? [])].some(about));
       const decision = evaluate(call, platform, tenant);
-      const { effect, obligations } = decision;
-      assert.deepEqual({ effect, obligations }, plainly(call, platform.bundle, tenant?.bundle));
+      const { effect, obligations, high_risk } = decision;
+      assert.deepEqual(
+        { effect, obligations, high_risk },
+        plainly(call, platform.bundle, tenant?.bundle),
+      );
       assert.ok(isDecision(decision), JSON.stringify(isDecision.errors));
       seen[effect]++;
       if (tenant && effect !== "deny") seen["not denied by the organization"]++;
@@ -336,9 +355,12 @@ const strict = (a: Decision, b: Decision, note = "") =>
   assert.ok(noWeaker(a, b), note + "\n" + JSON.stringify(a) + "\n" + JSON.stringify(b));
 
 test("knowing less never makes a decision weaker", async () => {
-  const hide = fc.subarray(["environment", "budget", "branch", "files", "below"] as const, {
-    minLength: 1,
-  });
+  const hide = fc.subarray(
+    ["environment", "budget", "branch", "files", "below", "who", "way"] as const,
+    {
+      minLength: 1,
+    },
+  );
   const often = runs(4000);
   let changed = 0;
   await fc.assert(
@@ -353,6 +375,12 @@ test("knowing less never makes a decision weaker", async () => {
         ...facts,
         ...(hidden.includes("environment") ? { environment: "unknown" } : {}),
         ...(hidden.includes("budget") ? { budget: "unknown" } : {}),
+        ...(hidden.includes("who")
+          ? { subject: { type: "unknown", principal_id: id("usr") } }
+          : {}),
+        ...(hidden.includes("way") && facts.tool && risk === "process_exec"
+          ? { tool: tool(risk, "unknown", "unknown") }
+          : {}),
         ...(hidden.includes("branch")
           ? {
               resources: [
@@ -422,7 +450,8 @@ test("one more resource never makes a decision weaker", async () => {
       const platform = load(drafts);
       const both = evaluate(made({ ...facts, resources: [...facts.resources, extra] }), platform);
       strict(both, evaluate(made(facts), platform));
-      strict(both, evaluate(made({ ...facts, resources: [extra] }), platform));
+      // A run is always about a workspace, and there is only one of them.
+      if (facts.tool) strict(both, evaluate(made({ ...facts, resources: [extra] }), platform));
     }),
     runs(2000),
   );

@@ -10,6 +10,7 @@ const definition = (input_schema: Json, change: Partial<ToolDefinition> = {}): T
   tool_name: "files/read_text",
   risk: "read_only",
   paths: JSON.stringify(input_schema).includes("workspace-path") ? "named" : "none",
+  starts: "none",
   input_schema,
   ...change,
 });
@@ -234,10 +235,28 @@ test("what it says about files has to fit the schema and the risk", () => {
   assert.equal(verdict(withPath, { paths: "none" }), "paths_contradict at /paths");
   assert.equal(verdict(withPath, { paths: "unknown" }), "nothing");
   // Whatever its arguments say, a program reaches every file.
-  const risk = "process_exec";
-  assert.equal(verdict(withPath, { risk, paths: "named" }), "paths_contradict at /paths");
-  assert.equal(verdict(plainOne, { risk, paths: "none" }), "paths_contradict at /paths");
-  assert.equal(verdict(withPath, { risk, paths: "unknown" }), "nothing");
+  const risk = "process_exec",
+    starts = "program";
+  assert.equal(verdict(withPath, { risk, starts, paths: "named" }), "paths_contradict at /paths");
+  assert.equal(verdict(plainOne, { risk, starts, paths: "none" }), "paths_contradict at /paths");
+  assert.equal(verdict(withPath, { risk, starts, paths: "unknown" }), "nothing");
+});
+test("what it says about programs has to fit the risk", () => {
+  const verdict = (change: Partial<ToolDefinition>) =>
+    problem(() => pinTool(definition(object({}), change)));
+  const program = { risk: "process_exec", paths: "unknown" } as const;
+  for (const starts of ["program", "shell", "terminal", "unknown"] as const) {
+    assert.equal(verdict({ ...program, starts }), "nothing");
+    // A test that deletes something, or a script that deploys.
+    assert.equal(verdict({ risk: "destructive", starts }), "nothing");
+  }
+  assert.equal(verdict({ ...program, starts: "none" }), "starts_contradict at /starts");
+  assert.equal(verdict({ starts: "bash" as "shell" }), "invalid_value at /starts");
+  const { starts: _, ...silent } = definition(object({}));
+  assert.equal(
+    problem(() => pinTool(silent as ToolDefinition)),
+    "missing_member at /starts",
+  );
 });
 test("refuses a tool that is not described completely", () => {
   const good = definition(object({}));

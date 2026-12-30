@@ -19,7 +19,7 @@ const verdict = (facts: unknown) => {
 };
 
 test("refuses facts that are missing, unknown or not possible", () => {
-  const spec_hash = create().spec_hash!;
+  const request_hash = create().request_hash!;
   const branch = (name: string) => ({ resources: [repository({ name, protected: false })] });
   // Not many, but 64 KiB together.
   const long = Array.from({ length: 16 }, (_, i) => String(i).padStart(4096, "f"));
@@ -90,8 +90,8 @@ test("refuses facts that are missing, unknown or not possible", () => {
       name ? "branch_not_plain at /resources/0/branch/name" : "invalid_value at /resources/0",
     ]),
     [invoke({ arguments: undefined }), "not_json at /arguments"],
-    [{ ...invoke(), spec_hash }, "unknown_member at /spec_hash"],
-    [{ ...create(), spec_hash: "sha256:1" }, "invalid_value at /spec_hash"],
+    [{ ...invoke(), request_hash }, "unknown_member at /request_hash"],
+    [{ ...create(), request_hash: "sha256:1" }, "invalid_value at /request_hash"],
     [{ ...create(), tool: tool("read_only") }, "unknown_member at /tool"],
     [{ ...create(), arguments: {} }, "unknown_member at /arguments"],
     [
@@ -101,8 +101,8 @@ test("refuses facts that are missing, unknown or not possible", () => {
     [invoke({ arguments: { files: [...long, "f"] } }), "too_many_paths at /arguments"],
   ];
   for (const [facts, message] of cases) assert.equal(verdict(facts), message);
-  const { spec_hash: _, ...without } = create();
-  assert.equal(verdict(without), "missing_member at /spec_hash");
+  const { request_hash: _, ...without } = create();
+  assert.equal(verdict(without), "missing_member at /request_hash");
 });
 test("a refusal never repeats a value", () => {
   const secret = "hunter2-hunter2";
@@ -161,7 +161,8 @@ test("a run is judged as something that runs programs", () => {
   const call = made(create());
   assert.equal(call.risk, "process_exec");
   assert.equal(call.tool, null);
-  assert.deepEqual(call.arguments, { spec_hash: create().spec_hash });
+  assert.deepEqual(call.arguments, { request_hash: create().request_hash });
+  assert.equal(call.starts, "program");
 });
 test("what is judged and what is fingerprinted come from one reading", () => {
   // Names a harmless file when it is first read, and another one after that.

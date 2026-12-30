@@ -1,7 +1,9 @@
+export { actions } from "./actions.ts";
 export { canonical, Refused, sha256, type Json, type Limits } from "./canonical.ts";
 export { binding, type Binding } from "./binding.ts";
 export { engineCodes, loadBundle, type EngineCode, type LoadedBundle } from "./bundle.ts";
 export {
+  isComplete,
   prepare,
   type Branch,
   type Call,

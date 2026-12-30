@@ -61,14 +61,17 @@ rule opens is denied. Where several rules apply, the strictest value of each cou
 |---|---|
 | `read_workspace` | Reading files and the repository is allowed |
 | `write_workspace` | Writing files and committing on a branch of one's own is allowed in Edit and Agent |
-| `run_declared_target` | Builds and tests are allowed in Agent, without network |
+| `run_declared_target` | Builds and tests, and starting or resuming a run with a program, are allowed in Agent, without network |
+| `create_workspace` | Creating an empty workspace in a project is allowed in Edit and Agent |
+| `open_folder` | A person may open a folder on their own computer for local work, with a fresh second factor. An agent may not |
+| `settle_run` | A person may state what became of a run that nobody can determine, with a fresh second factor. An agent may not |
 | `read_database` | Reading a database for development or tests is allowed, with personal data masked |
 | `read_evidence` | Reading the evidence of a case is allowed in Forensics. Access to the case is checked elsewhere as well |
-| `change_outside` | A push, a pull request or a message: the person for whom it is done has to agree, and may do so alone |
+| `change_outside` | A push, a pull request or a message: somebody else has to agree |
 | `install_dependencies` | Installing packages: the same |
 | `protected_files` | Changing the build pipeline, lockfiles, or files that steer tools and reviews: the same |
-| `staging` | Everything in staging: somebody else has to agree |
-| `production` | Everything in production: an administrator other than that person has to agree, with a fresh second factor |
+| `staging` | Everything in staging: the same |
+| `production` | Everything in production: an administrator who is somebody else has to agree, with a fresh second factor |
 | `change_environment` | A deployment reaches the destinations that the tool declares. `staging` or `production` applies too |
 | `destructive` | Deleting or overwriting for good: like production |
 | `credential_use` | Using a credential: a security administrator or the owner has to agree |
@@ -81,13 +84,15 @@ rule opens is denied. Where several rules apply, the strictest value of each cou
 | `budget_exhausted` | Denied: everything, once the budget of the run is used up |
 | `production_database` | Denied: opening a production database |
 
-`change_outside`, `install_dependencies` and `protected_files` ask for less than the approved documents, which
-want somebody else every time. That is provisional until the owner decides, and 5A.2 holds to the documents until
-then ([ADR-0049](../../docs/adr/ADR-0049-policy-rules-and-evaluation.md), item 9).
+**Nobody agrees to what they asked for themselves.** No bundle can say otherwise: it is refused when it is
+loaded, and the engine puts the obligation into every decision by itself. In a personal workspace nobody else is
+there, so what needs somebody's agreement is denied. This is the stricter reading of the documents, and it holds
+until the owner decides otherwise ([ADR-0049](../../docs/adr/ADR-0049-policy-rules-and-evaluation.md), item 9).
 
 What the engine finds by itself: `invalid_call`, `unknown_action`, `tenant_suspended`, `tenant_mismatch`,
-`mode_does_not_permit`, `no_matching_rule`, `no_possible_approver`, `personal_workspace` (somebody else
-would have to agree, and nobody else is there).
+`mode_does_not_permit`, `person_needed` (only a person can ask for this, in Edit), `no_matching_rule`,
+`no_possible_approver`, `personal_workspace` (somebody else would have to agree, and nobody else is there),
+`too_much_work` (see below).
 
 A reason with `"certain": false` means that something about the call is unknown, and with one of its
 possible values the rule applies.

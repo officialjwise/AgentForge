@@ -14,7 +14,7 @@ const every: When = {
 const ask: Obligations = {
   approver_role: ["org_owner"],
   approver_count: 1,
-  separation_of_duties: false,
+  separation_of_duties: true,
   approval_valid_seconds: 3600,
 };
 type Change = Omit<Partial<Rule>, "when" | "obligations"> & {
@@ -90,6 +90,15 @@ test("refuses what its schema does not allow", () => {
       "missing_member at /rules/0/when/paths",
     ],
     [platform({ ...rule({ effect: "deny" }), when: {} }), "invalid_value at /rules/0/when"],
+    // Nobody can write a rule for a call of which it is not known who asked.
+    [
+      platform({ ...rule({ effect: "deny" }), when: { subjects: ["unknown"] } }),
+      "invalid_value at /rules/0/when/subjects/0",
+    ],
+    [
+      platform({ ...rule({ effect: "deny" }), when: { starts: ["unknown"] } }),
+      "invalid_value at /rules/0/when/starts/0",
+    ],
     [
       platform(asks({}, { notify: "owner" } as object)),
       "unknown_member at /rules/0/obligations/notify",
@@ -129,6 +138,17 @@ test("refuses what could hide a mistake", () => {
       }),
       "rule_never_holds at /rules/0",
     ],
+    ...(
+      [
+        { actions: ["run.create", "run.resume"], risks: ["workspace_write"] },
+        { actions: ["workspace.create"], risks: ["process_exec"] },
+        { actions: ["run.settle", "folder.open"], subjects: ["agent", "service"] },
+        { actions: ["workspace.create"], starts: ["shell"] },
+      ] satisfies When[]
+    ).map((when): [unknown, string] => [
+      platform({ ...rule({ effect: "deny" }), when }),
+      "rule_never_holds at /rules/0",
+    ]),
     [
       platform({
         ...rule({ effect: "deny" }),
@@ -174,13 +194,6 @@ test("refuses what could hide a mistake", () => {
       "approval_incomplete at /rules/0",
     ]),
     [platform(rule({ effect: "require_approval" })), "approval_incomplete at /rules/0"],
-    [platform(asks({}, { approver_count: 2 })), "approval_contradicts at /rules/0"],
-    ...[
-      { risks: ["destructive"] },
-      { risks: ["credential_use"] },
-      { environments: ["staging"] },
-      { environments: ["production"] },
-    ].map((when): [unknown, string] => [platform(asks(when)), "needs_somebody_else at /rules/0"]),
     [
       platform({ ...rule({ effect: "deny" }), when: { paths: ["a", "/etc/**"] } }),
       "glob_invalid at /rules/0/when/paths/1",
@@ -195,8 +208,9 @@ test("refuses what could hide a mistake", () => {
     ],
   ];
   for (const [value, message] of cases) assert.equal(problem(value), message);
-  // An organization may want the person's own word as well. The platform still asks somebody else.
-  assert.equal(problem(tenant(asks({ risks: ["destructive"] }))), "nothing");
+  // Nobody can write down that somebody agrees to what they asked for themselves.
+  for (const alone of [platform, tenant].map((b) => b(asks({}, { separation_of_duties: false }))))
+    assert.equal(problem(alone), "invalid_value at /rules/0/obligations/separation_of_duties");
   const hundred = (id: string, before: string) => ({
     ...rule({ id, effect: "deny" }),
     when: { paths: Array.from({ length: 100 }, (_, n) => before + n) },
