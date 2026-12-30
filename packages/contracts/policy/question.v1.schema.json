@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:policy:question:v1",
+  "title": "Question of a program about one step, version 1",
+  "description": "Draft. A program asks whether a step of the runtime may happen. Everything in here comes from its own records. It cannot say who asked for the step, in which mode it is judged, which role somebody has or in which state an organization is: the service takes these from the records of the server. A question that tries to say one of them is refused.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "question_id",
+    "ask",
+    "action",
+    "tenant_id",
+    "project_id",
+    "principal_id",
+    "resource",
+    "request_hash"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "question_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/question_id"
+    },
+    "ask": {
+      "description": "may_this_be: uses up nothing, and its answer is never enough to act. now: right before the step. Its answer can be a permission.",
+      "enum": ["may_this_be", "now"]
+    },
+    "action": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/action"
+    },
+    "tenant_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/tenant_id"
+    },
+    "project_id": {
+      "description": "null only for a folder, which belongs to the organization.",
+      "anyOf": [
+        {
+          "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/project_id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "principal_id": {
+      "description": "For whom it is done, as the caller of the program gave it. It is only compared: with the person in the record, or with the program itself if it acts for nobody. Another one is refused.",
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/principal_id"
+    },
+    "resource": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/resource"
+    },
+    "request_hash": {
+      "description": "What the runtime made over what it is about to do. For a run it is the spec_hash.",
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/hash"
+    },
+    "starts": {
+      "description": "Only where a program is started.",
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/starts"
+    },
+    "run_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/run_id"
+    },
+    "attempt_id": {
+      "description": "The attempt that is to begin, or the one that is settled.",
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/attempt_id"
+    },
+    "previous_attempt_id": {
+      "description": "Only when a run is resumed: the attempt that the new one follows. The specification does not contain it.",
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/attempt_id"
+    },
+    "asked_id": {
+      "description": "The record that a person asked for this step. Without one nobody knows who asked, and then nothing is opened.",
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/asked_id"
+    },
+    "content": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/content"
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/members"
+    },
+    {
+      "$comment": "The content is read once, when it is asked whether something may be. Right before the step only its hash counts.",
+      "if": {
+        "properties": {
+          "ask": {
+            "const": "may_this_be"
+          }
+        }
+      },
+      "then": {
+        "required": ["content"]
+      },
+      "else": {
+        "properties": {
+          "content": false
+        }
+      }
+    },
+    {
+      "$comment": "A permission that names no run would fit every one.",
+      "if": {
+        "properties": {
+          "ask": {
+            "const": "now"
+          },
+          "action": {
+            "enum": ["run.create", "run.resume"]
+          }
+        }
+      },
+      "then": {
+        "required": ["run_id", "attempt_id"]
+      }
+    }
+  ]
+}

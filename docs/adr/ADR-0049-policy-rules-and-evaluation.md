@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Status | Proposed |
-| Date | 2026-12-24 |
+| Date | 2026-12-24; items 9 and 12 and the follow-ups changed on 2026-12-30 with Phase 5A.2 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 5A.1 Claude Code session |
 | Finalize in | Phase 5A gate review. The default rules again in 5B, 5C and 6E, when the first tools exist |
-| Related | [ADR-0050](ADR-0050-canonical-form-and-fingerprint-of-a-call.md) (fingerprint of a call); [ADR-0042](ADR-0042-organizations-roles-and-permission-matrix.md) (permission matrix); [ADR-0048](ADR-0048-personal-workspaces.md); [prompt 05a](../../prompts/05a-policy-approval-mcp-gateway.md) (5A-F01 to F05, 5A-N01); FR-POL-001, FR-POL-004 |
+| Related | [ADR-0050](ADR-0050-canonical-form-and-fingerprint-of-a-call.md) (fingerprint of a call); [ADR-0042](ADR-0042-organizations-roles-and-permission-matrix.md) (permission matrix); [ADR-0061](ADR-0061-decisions-approvals-and-permissions.md) (approvals and permissions); [ADR-0048](ADR-0048-personal-workspaces.md); [prompt 05a](../../prompts/05a-policy-approval-mcp-gateway.md) (5A-F01 to F05, 5A-N01); FR-POL-001, FR-POL-004 |
 
 ## Context
 
@@ -41,7 +41,7 @@ Phase 5A.1 is the first part of the answer: a library. The 5A.1 entry exception 
 
    | What | Who may agree | Somebody else? | Good for |
    |---|---|---|---|
-   | External side effect outside of staging and production; change of a protected file | `project_maintainer`, `project_admin`, `org_admin`, `org_owner` | No. The person for whom the run works sees the exact call and may agree alone | 1 hour |
+   | External side effect outside of staging and production; change of a protected file | `project_maintainer`, `project_admin`, `org_admin`, `org_owner` | No. The person for whom the run works sees the exact call and may agree alone. **Not in force: see below** | 1 hour |
    | Everything in staging | The same | Yes | 1 hour |
    | Everything in production, everything destructive | `project_admin`, `org_admin`, `org_owner`, with a fresh second factor | Yes | 15 minutes |
    | Use of a credential | `security_admin`, `org_owner`, with a fresh second factor | Yes | 15 minutes |
@@ -50,7 +50,7 @@ Phase 5A.1 is the first part of the answer: a library. The 5A.1 entry exception 
 
    The row covers two cases. An agent asks, and the person of its run agrees. Or a person calls the tool, and agrees to their own call. **In the second case nobody else looks at all.** The rules permit it, so no test refuses it. Taking `user` out of these rules would make it worse: a person's change to a protected file would then need no agreement, because `write_workspace` allows it.
 
-   Until the owner has decided, 5A.2 holds to 5A-F07: it refuses an approval by whoever asked, also where a rule has `separation_of_duties: false`.
+   **In force since 30 December 2026, until the owner decides: nobody agrees to their own request, whatever a rule says.** A bundle with `separation_of_duties: false` is refused, the default rules say `true` everywhere, and the engine puts it into every decision that asks for an agreement. So the third column is "Yes" in every row. Whoever works alone can do nothing that needs an agreement.
 
    Where two of these apply, both have to hold. An auditor, a program or an agent never agrees to anything. In a personal workspace nobody else is there, so what needs somebody else is denied, and the reason says so.
 
@@ -58,7 +58,7 @@ Phase 5A.1 is the first part of the answer: a library. The 5A.1 entry exception 
 
 11. **Every decision names what it comes from**: the rules, whether each surely applies, the hash of each bundle and the version of the evaluator.
 
-12. **The work for one decision has a limit.** A call names at most 500 files with 64 KiB of paths together. The bundle of an organization has at most 500 rules, and its globs hold at most 300 names and stars together. More than that is refused, when the bundle is read or when the call is prepared.
+12. **The work for one decision has a limit.** A call names at most 500 files with 64 KiB of paths together. The bundle of an organization has at most 500 rules, and its globs hold at most 300 names and stars together. More than that is refused, when the bundle is read or when the call is prepared. Each of these limits, and those for one path, one branch and one glob, holds for the text as it is written and as it is compared, because one character can stand for up to 18 others. The work of comparing is counted as well, before it is done, for the rules of the platform and for those of an organization apart. Beyond its count, a decision is a denial with the reason `too_much_work`. The [README of the package](../../packages/policy-engine/README.md#the-limits) lists all limits.
 
 The default rules, one by one, stand in the [README of the package](../../packages/policy-engine/README.md#the-default-rules).
 
@@ -79,7 +79,7 @@ The default rules, one by one, stand in the [README of the package](../../packag
 
 - The rules can be read, reviewed and compared as data. A test checks them against the documents for every combination of facts.
 - A stricter environment or a smaller mode never allows more. Tests show this for the default rules, and for made-up ones that knowing less never helps.
-- By the default rules, 95 of 100 decisions take far less than the 5 ms of 5A-N01, also for a call that names 500 files. The [evidence page](../evidence/phase-5a1/README.md) has the numbers.
+- By the default rules, 95 of 100 decisions take far less than the 5 ms of 5A-N01, also for a call that names 500 files. The [evidence page](../evidence/phase-5a1/README.md) has the numbers. (Added on 2026-12-30: this was measured with ordinary names. 16 names of files with 4,070 dots each took 11.5 ms at the time.)
 
 ### Negative and risks
 
@@ -89,13 +89,13 @@ The default rules, one by one, stand in the [README of the package](../../packag
 - That a harmless name leads to a protected file through a link is the business of the workspace (4A), not of these rules.
 - In a personal workspace nobody can agree to anything destructive, not even to deleting a folder.
 - A credential in staging or production needs an `org_owner`, because that is the only role in both lists.
-- Rules of an organization and names of files that were made to be slow still take about 0.1 s for one decision, and twice as long on a busy computer. Nobody can store such rules before 5A.2.
+- Rules of an organization and names of files that were made to be slow still take about 0.1 s for one decision, and twice as long on a busy computer. Nobody can store such rules before 5A.2. (Added on 2026-12-30: the 0.1 s were too low. Rules with characters that stand for several others took 1.2 s when we looked again. [PR #127](https://github.com/officialjwise/AgentForge/pull/127) limits the work, item 12.)
 - Some normal files of a project can hold a password or a token, so the rules treat them as files with secrets: `.npmrc`, `.yarnrc.yml`, `gradle.properties`, `nuget.config`, `pip.conf` and `auth.json`, which can also be a translation. An agent can neither read nor change them. Builds still use them.
 - The lists of protected files and of files with secrets are provisional. Prompt 05c leaves the final list to the owner.
 
 ## Follow-ups
 
-- 5A.2: store decisions and approvals, and judge again right before a call is carried out. Whether an approval is there (5A-F03) is looked up at that moment, so it is not a fact that a rule can use. Before an organization can store rules of its own, make sure that they cannot slow down the decisions of others.
+- 5A.2 ([ADR-0061](ADR-0061-decisions-approvals-and-permissions.md)): store decisions and approvals, and judge again right before a call is carried out. Whether an approval is there (5A-F03) is looked up at that moment, so it is not a fact that a rule can use. Before an organization can store rules of its own, make sure that they cannot slow down the decisions of others: beside the count of item 12, the service gives each organization, each person and all of them together a share of the time.
 - 5C: two requirements of prompt 05c need a tool that is cut to fit. Deleting more than one file or a folder needs approval (5C-F08), but the rules cannot count, so that is a tool of its own with the risk `destructive`. One write may have 8 MiB (5C-F07), but arguments have at most 256 KiB (5A-F14), so larger contents come by reference, with their digest in the arguments.
 - 5C: look at both lists of files again. Decide whether a person can open a normal project file that is closed because it may hold a password.
 - 5B and 5C: register the first tools. Reading a database in production, merging into a protected branch and asking for a copy of evidence stay closed until their phases open them.

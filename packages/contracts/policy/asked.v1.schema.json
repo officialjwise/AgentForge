@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:policy:asked:v1",
+  "title": "Record that a person asked, version 1",
+  "description": "Draft. The customer API writes it when a signed-in person asks for one step, and nobody else can. It is good for exactly this step, once, for 5 minutes. A program that names it proves with it who asked. It says nothing about whether the step is allowed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "asked_id",
+    "tenant_id",
+    "principal_id",
+    "environment_id",
+    "session_ref",
+    "mfa_fresh",
+    "asked_at",
+    "expires_at",
+    "asked_hash"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "asked_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/asked_id"
+    },
+    "tenant_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/tenant_id"
+    },
+    "principal_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/user_id"
+    },
+    "environment_id": {
+      "description": "The environment of the project that the person named. null: none. The service compares it with the records of the project and takes its class from there. The person chooses it, so it protects nothing by itself.",
+      "anyOf": [
+        {
+          "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/environment_id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "session_ref": {
+      "description": "A keyed hash of the ID of the session (32 bytes, base64url), never the ID itself. The record ends with this session: whoever signs out has taken back what they asked for, unless it is used up already.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "mfa_fresh": {
+      "description": "Whether the person had just used their second factor when they asked.",
+      "type": "boolean"
+    },
+    "asked_at": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/time"
+    },
+    "expires_at": {
+      "description": "asked_at and the seconds of ends.v1.json. Nothing moves it.",
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/time"
+    },
+    "asked_hash": {
+      "description": "The fingerprint of the call as far as it was known: everything in the fingerprint of the call, except the run and the attempt if they do not exist yet. One changed part gives another one.",
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/hash"
+    }
+  }
+}
