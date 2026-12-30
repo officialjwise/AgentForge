@@ -151,6 +151,7 @@ export interface Asked {
   readonly asked_id: string;
   readonly tenant_id: string;
   readonly principal_id: string;
+  readonly environment_id: string | null;
   readonly session_ref: string;
   readonly mfa_fresh: boolean;
   readonly asked_at: string;

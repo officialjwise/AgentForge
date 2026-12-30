@@ -7,8 +7,11 @@
 export class TooMuch extends Error {}
 export class Work {
   #left: number;
-  constructor(most: number) {
+  readonly #made: Map<object, unknown>;
+  // The second count of a decision shares what was made for the first one.
+  constructor(most: number, first?: Work) {
     this.#left = most;
+    this.#made = first ? first.#made : new Map();
   }
   get left() {
     return this.#left;
@@ -16,6 +19,12 @@ export class Work {
   spend(units: number) {
     this.#left -= units;
     if (this.#left < 0) throw new TooMuch();
+  }
+  // Something that is made once for a decision. The call never keeps it: a second decision about the same call
+  // would cost less then, and could end in another way.
+  once<T>(of: object, make: () => T): T {
+    if (!this.#made.has(of)) this.#made.set(of, make());
+    return this.#made.get(of) as T;
   }
 }
 export const endless = () => new Work(Infinity);

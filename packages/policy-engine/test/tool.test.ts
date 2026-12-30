@@ -210,6 +210,8 @@ test("refuses a schema that it cannot check completely", () => {
       { items: { type: "object" } },
       { items: { type: ["string", "array"] } },
       { items: { enum: [1, 2] } },
+      // Two equal objects among the first ones would not be noticed.
+      { items: { type: "string" }, prefixItems: [{ type: "object" }, { type: "object" }] },
       { items: { $ref: "#/$defs/word" } },
     ].map((more): [Json, string] => [
       object(

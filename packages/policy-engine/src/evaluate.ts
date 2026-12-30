@@ -272,7 +272,7 @@ export function evaluate(
     const look = (all: readonly ReadRule[], source: Found["source"], work: Work) =>
       call.resources.map(judge(call, touches, names.branches, all, source, work));
     const platforms = look(rules, "platform", first),
-      theirs = more && look(more, "tenant", new Work(most.tenant));
+      theirs = more && look(more, "tenant", new Work(most.tenant, first));
     found = platforms.map((f, i) => [...f, ...(theirs?.[i] ?? [])]);
   } catch (e) {
     if (e instanceof TooMuch) return decide("deny", [own("too_much_work")]);
@@ -295,7 +295,9 @@ export function evaluate(
     ]);
   // What only may apply counts here too, so that knowing less never leaves an obligation out.
   const flat = found.flat(),
-    obligations = strictest(found);
+    // What only a person may ask for takes a second factor that was just used, whatever a rule says.
+    fresh = actions[call.action].person_only ? { require_mfa_fresh: true as const } : {},
+    obligations: Obligations = { ...strictest(found), ...fresh };
   const asking = flat.filter((f) => f.rule.effect === "require_approval");
   if (!asking.length) return decide("allow", reasons(flat), obligations, atStake(call));
   if (!obligations.approver_role?.length)

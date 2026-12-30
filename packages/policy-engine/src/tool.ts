@@ -185,8 +185,9 @@ function writeOut(root: Schema, from: string) {
             throw new Refused("schema_word", here);
         }
     }
-    // Of lists and objects, every one would be compared with every other one.
-    if (said.uniqueItems === true && !isScalar(out.items))
+    // Of lists and objects, every one would be compared with every other one. And Ajv passes over whatever is
+    // not of the type of the other items, so among the first ones it would not notice two that are the same.
+    if (said.uniqueItems === true && (!isScalar(out.items) || "prefixItems" in out))
       throw new Refused("schema_costly", step(at, "uniqueItems"));
     if (together.length) out.allOf = together;
     if (spot.place !== "same" && !("enum" in out) && !("const" in out)) {

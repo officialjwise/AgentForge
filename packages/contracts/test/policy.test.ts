@@ -386,6 +386,7 @@ describe("question.v1", () => {
     ["says how the organization is", { ...run, tenant: { state: "active" } }],
     ["says which role somebody has", { ...run, role: "org_owner" }],
     ["says how much is at stake", { ...run, risk: "read_only" }],
+    ["names an environment", { ...run, environment_id: id("env") }],
     ["asks something else", { ...run, ask: "please" }],
     ["asks about a tool", { ...run, action: "tool.invoke" }],
     ["uses the words of the runtime", { ...run, action: "runtime.run.start" }],
@@ -419,6 +420,7 @@ describe("asked.v1", () => {
     asked_id: id("ask"),
     tenant_id: id("tnt"),
     principal_id: id("usr"),
+    environment_id: id("env"),
     session_ref: "a".repeat(43),
     mfa_fresh: false,
     asked_at: "2027-01-04T10:00:00.25Z",
@@ -427,12 +429,15 @@ describe("asked.v1", () => {
   };
   it("accepts a record that a person asked", () => {
     expect(isAsked(asked), ajv.errorsText(isAsked.errors)).toBe(true);
+    expect(isAsked({ ...asked, environment_id: null })).toBe(true);
   });
   it.each<[string, object]>([
     ["a program as the person", { ...asked, principal_id: id("svc") }],
     ["the ID of a session", { ...asked, session_ref: id("ses") }],
     ["a record without an end", without(asked, "expires_at")],
     ["silence about the second factor", without(asked, "mfa_fresh")],
+    ["silence about the environment", without(asked, "environment_id")],
+    ["only the class of an environment", { ...asked, environment_id: "staging" }],
     ["a second text for the same moment", { ...asked, asked_at: "2027-01-04T10:00:00.250Z" }],
     ["a member that nobody knows", { ...asked, approved: true }],
   ])("refuses %s", (_, record) => {
@@ -465,7 +470,13 @@ describe("ends.v1 and refusals.v1", () => {
       expect(["later", "person", "never"]).toContain(again);
     }
     // Whatever is used up or over never comes back by asking again.
-    for (const code of ["asked_used", "asked_ended", "approval_used", "approval_ended"])
+    for (const code of [
+      "asked_used",
+      "asked_ended",
+      "approval_used",
+      "approval_ended",
+      "permission_ended",
+    ])
       expect(refusals[code]?.again).toBe("person");
   });
 });

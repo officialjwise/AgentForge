@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ApprovalRequest } from "@agentforge/contracts/policy/v1";
+import type { ApprovalRequest, Way } from "@agentforge/contracts/policy/v1";
 import bindings from "../../contracts/fixtures/policy/binding.v1.json" with { type: "json" };
 import given from "../../contracts/fixtures/policy/approval.v1.json" with { type: "json" };
 import specs from "../../contracts/fixtures/runtime/run-spec/vectors.v1.json" with { type: "json" };
@@ -8,6 +8,7 @@ import {
   approval,
   asking,
   binding,
+  canonical,
   contentHash,
   contentOf,
   prepare,
@@ -91,6 +92,7 @@ const [one] = specs.valid,
   about = (change: Partial<Facts> = {}) =>
     made(create({ request_hash: one!.spec_hash, ...change })),
   why = [{ code: "staging", reason: "Somebody else has to agree." }];
+const room = { depth: 32, bytes: 256 * 1024, values: 20_000 };
 test("shows nobody anything but what is carried out", () => {
   const { projection } = one!;
   const refuse = (call: ReturnType<typeof about>, content: unknown, message: string) =>
@@ -105,6 +107,41 @@ test("shows nobody anything but what is carried out", () => {
   assert.deepEqual(seen.content, projection);
   assert.deepEqual(seen.call, JSON.parse(binding(about()).text));
   assert.ok(Object.isFrozen(seen.content));
+});
+test('nobody reads "program" above a script', () => {
+  const { projection } = one!,
+    { command } = projection;
+  const starting = (
+    said: object,
+    starts: Way,
+    step: "run.create" | "run.resume" = "run.create",
+  ) => {
+    const content = { ...projection, command: { ...command, ...said } };
+    const request_hash = contentHash(specs.tag, canonical(content, room));
+    return () => contentOf(made(steps[step]({ request_hash, starts })), content);
+  };
+  const script = { mode: "shell", shell: "/bin/sh", script: "true", argv: [] };
+  starting({}, "program")();
+  starting(script, "shell")();
+  starting(script, "shell", "run.resume")();
+  const no: [object, Way][] = [
+    [script, "program"],
+    [script, "terminal"],
+    [{}, "shell"],
+    [{}, "terminal"],
+    // Whatever the runtime calls something new, it is none of these until both agree on it.
+    ...(["program", "shell", "terminal"] as const).flatMap((way): [object, Way][] => [
+      [{ mode: "something_new" }, way],
+      [{ mode: null }, way],
+    ]),
+  ];
+  for (const [said, starts] of no)
+    for (const step of ["run.create", "run.resume"] as const)
+      assert.throws(
+        starting(said, starts, step),
+        { message: "content_differs at /starts" },
+        JSON.stringify([said, starts]),
+      );
 });
 test("the arguments of a tool stand in the call, and its content nowhere else", () => {
   const call = made(invoke());

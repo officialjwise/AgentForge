@@ -45,6 +45,7 @@
       ]
     },
     "principal_id": {
+      "description": "For whom it is done, as the caller of the program gave it. It is only compared: with the person in the record, or with the program itself if it acts for nobody. Another one is refused.",
       "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/principal_id"
     },
     "resource": {

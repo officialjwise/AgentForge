@@ -98,7 +98,7 @@ const all = <R, E>(risks: fc.Arbitrary<R>, environments: fc.Arbitrary<E>) => {
 const extras = {
   redact_output: fc.constant(true as const),
   require_mfa_fresh: fc.constant(true as const),
-  max_output_bytes: fc.integer({ min: 0, max: 3 }),
+  max_output_bytes: fc.integer({ min: 1, max: 4 }),
   egress_policy: fc.constantFrom("none" as const, "declared" as const),
 };
 const agreement = {
@@ -610,6 +610,8 @@ test("ends when a decision takes too much work, and never says yes then", () => 
   assert.equal(no.bundles.length, 2);
   // It counts and looks at no clock. So the same call always ends in the same way.
   for (let i = 0; i < 5; i++) assert.deepEqual(decide(facts, theirs(15)), no);
+  const once = made(facts);
+  for (let i = 0; i < 5; i++) assert.deepEqual(evaluate(once, rules, theirs(15)), no);
 });
 test("asks nobody when no role is left that could agree", () => {
   const by = (role: string, n: number) => ({
@@ -693,6 +695,42 @@ test("only a person settles a run or opens a folder, and only in the mode Edit",
       why({ subject: { type: "service", principal_id: id("svc") } }).includes("person_needed"),
       step,
     );
+  }
+});
+test("what only a person may ask for takes a fresh second factor, whatever a rule says", () => {
+  const rule = (action: Action, resource: string) => ({
+    id: action.replace(".", "_"),
+    reason: "Because.",
+    effect: "allow",
+    when: {
+      actions: [action],
+      subjects: ["user"],
+      modes: ["edit"],
+      risks: ["workspace_write"],
+      resources: [resource],
+      environments: ["none"],
+    },
+  });
+  const silent = loadBundle({
+    schema_version: "1.0",
+    bundle_id: "ours",
+    version: 1,
+    scope: "platform",
+    rules: [
+      rule("run.settle", "workspace"),
+      rule("folder.open", "backend"),
+      rule("workspace.create", "project"),
+    ],
+  });
+  const person = { mode: "edit", subject: { type: "user", principal_id: id("usr") } } as const;
+  const fresh = { require_mfa_fresh: true, egress_policy: "none" };
+  for (const [step, obligations] of [
+    ["run.settle", fresh],
+    ["folder.open", fresh],
+    ["workspace.create", { egress_policy: "none" }],
+  ] as const) {
+    const decision = decide(steps[step](person), undefined, silent);
+    assert.deepEqual([decision.effect, decision.obligations], ["allow", obligations], step);
   }
 });
 test("a rule that says nothing about shells holds them back and does not open them", () => {

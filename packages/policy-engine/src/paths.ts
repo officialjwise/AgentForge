@@ -84,7 +84,6 @@ interface Pattern {
 interface Path {
   readonly text: string;
   readonly names: readonly string[];
-  search?: Text;
 }
 // Once as it is written and once folded. If both are the same, it is the same object.
 interface Both<T> {
@@ -174,9 +173,10 @@ function reach({ parts, stars }: Pattern, { names }: Path, work: Work) {
 }
 const has = (text: Text, { pieces }: Pattern, work: Work) =>
   pieces.every((piece) => text.has(piece, work));
-const whole = (g: Pattern, p: Path, work: Work) =>
-  has((p.search ??= new Text(p.text, work)), g, work) &&
-  (reach(g, p, work) & (1 << g.parts.length)) !== 0;
+const whole = (g: Pattern, p: Path, work: Work) => {
+  const text = work.once(p, () => new Text(p.text, work));
+  return has(text, g, work) && (reach(g, p, work) & (1 << g.parts.length)) !== 0;
+};
 const below = (g: Pattern, p: Path, work: Work) =>
   (reach(g, p, work) & ((1 << g.parts.length) - 1)) !== 0;
 const folded = (g: Glob, n: Name) => g.folded !== g.exact || n.folded !== n.exact;

@@ -1,5 +1,5 @@
 {
-  "description": "Made up. What a program does with an answer of the policy service: acts says whether it may act. Every reader passes all of these cases, whatever language it is written in. question: what it asked. seconds_since_question: since the moment before it sent the question. database_time: null if it cannot ask that clock. can_meet: the obligations that the backend has shown to enforce, those with a choice together with the choice.",
+  "description": "Made up. What a program does with an answer of the policy service: acts says whether it may act. Every reader passes all of these cases, whatever language it is written in. question: what it asked. seconds_since_question: since the moment before it sent the question to which this is the answer. database_time: null if it cannot ask that clock. can_meet: the obligations that the backend has shown to enforce, those with a choice together with the choice. texts: answers to the question of the first case, as they come, read with everything else as in that case. The service sends the canonical form (RFC 8785).",
   "program_id": "svc_00000000000000000000000001",
   "cases": [
     {
@@ -3740,6 +3740,990 @@
         "egress_policy:none",
         "max_output_bytes"
       ],
+      "acts": false
+    },
+    {
+      "name": "the same question again, with the seconds that are left",
+      "question": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "ask": "now",
+        "action": "run.create",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "principal_id": "usr_00000000000000000000000001",
+        "resource": {
+          "type": "workspace",
+          "id": "wsp_00000000000000000000000001"
+        },
+        "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "starts": "program",
+        "run_id": "run_00000000000000000000000001",
+        "attempt_id": "att_00000000000000000000000001",
+        "asked_id": "ask_00000000000000000000000001"
+      },
+      "answer": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "outcome": "permission",
+        "permission": {
+          "schema_version": "1.0",
+          "permission_id": "prm_00000000000000000000000001",
+          "question_id": "qst_00000000000000000000000001",
+          "program_id": "svc_00000000000000000000000001",
+          "decision_id": "pdc_00000000000000000000000001",
+          "approval_id": null,
+          "action": "run.create",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "project_id": "prj_00000000000000000000000001",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "mode": "agent",
+          "resource": {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001"
+          },
+          "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "call_hash": "sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41",
+          "starts": "program",
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001",
+          "obligations": {
+            "egress_policy": "none",
+            "max_output_bytes": 1048576
+          },
+          "given_at": "2027-01-04T10:00:00.5Z",
+          "expires_at": "2027-01-04T10:01:00.5Z",
+          "seconds_left": 10
+        }
+      },
+      "seconds_since_question": 9,
+      "database_time": null,
+      "can_meet": [
+        "egress_policy:none",
+        "max_output_bytes"
+      ],
+      "acts": true
+    },
+    {
+      "name": "the same question again, and these seconds are over",
+      "question": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "ask": "now",
+        "action": "run.create",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "principal_id": "usr_00000000000000000000000001",
+        "resource": {
+          "type": "workspace",
+          "id": "wsp_00000000000000000000000001"
+        },
+        "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "starts": "program",
+        "run_id": "run_00000000000000000000000001",
+        "attempt_id": "att_00000000000000000000000001",
+        "asked_id": "ask_00000000000000000000000001"
+      },
+      "answer": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "outcome": "permission",
+        "permission": {
+          "schema_version": "1.0",
+          "permission_id": "prm_00000000000000000000000001",
+          "question_id": "qst_00000000000000000000000001",
+          "program_id": "svc_00000000000000000000000001",
+          "decision_id": "pdc_00000000000000000000000001",
+          "approval_id": null,
+          "action": "run.create",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "project_id": "prj_00000000000000000000000001",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "mode": "agent",
+          "resource": {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001"
+          },
+          "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "call_hash": "sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41",
+          "starts": "program",
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001",
+          "obligations": {
+            "egress_policy": "none",
+            "max_output_bytes": 1048576
+          },
+          "given_at": "2027-01-04T10:00:00.5Z",
+          "expires_at": "2027-01-04T10:01:00.5Z",
+          "seconds_left": 10
+        }
+      },
+      "seconds_since_question": 10,
+      "database_time": null,
+      "can_meet": [
+        "egress_policy:none",
+        "max_output_bytes"
+      ],
+      "acts": false
+    },
+    {
+      "name": "the clock of the database says nothing",
+      "question": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "ask": "now",
+        "action": "run.create",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "principal_id": "usr_00000000000000000000000001",
+        "resource": {
+          "type": "workspace",
+          "id": "wsp_00000000000000000000000001"
+        },
+        "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "starts": "program",
+        "run_id": "run_00000000000000000000000001",
+        "attempt_id": "att_00000000000000000000000001",
+        "asked_id": "ask_00000000000000000000000001"
+      },
+      "answer": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "outcome": "permission",
+        "permission": {
+          "schema_version": "1.0",
+          "permission_id": "prm_00000000000000000000000001",
+          "question_id": "qst_00000000000000000000000001",
+          "program_id": "svc_00000000000000000000000001",
+          "decision_id": "pdc_00000000000000000000000001",
+          "approval_id": null,
+          "action": "run.create",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "project_id": "prj_00000000000000000000000001",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "mode": "agent",
+          "resource": {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001"
+          },
+          "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "call_hash": "sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41",
+          "starts": "program",
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001",
+          "obligations": {
+            "egress_policy": "none",
+            "max_output_bytes": 1048576
+          },
+          "given_at": "2027-01-04T10:00:00.5Z",
+          "expires_at": "2027-01-04T10:01:00.5Z",
+          "seconds_left": 60
+        }
+      },
+      "seconds_since_question": 1,
+      "database_time": "",
+      "can_meet": [
+        "egress_policy:none",
+        "max_output_bytes"
+      ],
+      "acts": false
+    },
+    {
+      "name": "the clock of the database says something that is no time",
+      "question": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "ask": "now",
+        "action": "run.create",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "principal_id": "usr_00000000000000000000000001",
+        "resource": {
+          "type": "workspace",
+          "id": "wsp_00000000000000000000000001"
+        },
+        "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "starts": "program",
+        "run_id": "run_00000000000000000000000001",
+        "attempt_id": "att_00000000000000000000000001",
+        "asked_id": "ask_00000000000000000000000001"
+      },
+      "answer": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "outcome": "permission",
+        "permission": {
+          "schema_version": "1.0",
+          "permission_id": "prm_00000000000000000000000001",
+          "question_id": "qst_00000000000000000000000001",
+          "program_id": "svc_00000000000000000000000001",
+          "decision_id": "pdc_00000000000000000000000001",
+          "approval_id": null,
+          "action": "run.create",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "project_id": "prj_00000000000000000000000001",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "mode": "agent",
+          "resource": {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001"
+          },
+          "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "call_hash": "sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41",
+          "starts": "program",
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001",
+          "obligations": {
+            "egress_policy": "none",
+            "max_output_bytes": 1048576
+          },
+          "given_at": "2027-01-04T10:00:00.5Z",
+          "expires_at": "2027-01-04T10:01:00.5Z",
+          "seconds_left": 60
+        }
+      },
+      "seconds_since_question": 1,
+      "database_time": "soon",
+      "can_meet": [
+        "egress_policy:none",
+        "max_output_bytes"
+      ],
+      "acts": false
+    },
+    {
+      "name": "the clock of the database names no time zone",
+      "question": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "ask": "now",
+        "action": "run.create",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "principal_id": "usr_00000000000000000000000001",
+        "resource": {
+          "type": "workspace",
+          "id": "wsp_00000000000000000000000001"
+        },
+        "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "starts": "program",
+        "run_id": "run_00000000000000000000000001",
+        "attempt_id": "att_00000000000000000000000001",
+        "asked_id": "ask_00000000000000000000000001"
+      },
+      "answer": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "outcome": "permission",
+        "permission": {
+          "schema_version": "1.0",
+          "permission_id": "prm_00000000000000000000000001",
+          "question_id": "qst_00000000000000000000000001",
+          "program_id": "svc_00000000000000000000000001",
+          "decision_id": "pdc_00000000000000000000000001",
+          "approval_id": null,
+          "action": "run.create",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "project_id": "prj_00000000000000000000000001",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "mode": "agent",
+          "resource": {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001"
+          },
+          "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "call_hash": "sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41",
+          "starts": "program",
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001",
+          "obligations": {
+            "egress_policy": "none",
+            "max_output_bytes": 1048576
+          },
+          "given_at": "2027-01-04T10:00:00.5Z",
+          "expires_at": "2027-01-04T10:01:00.5Z",
+          "seconds_left": 60
+        }
+      },
+      "seconds_since_question": 1,
+      "database_time": "2027-01-04T10:00:01",
+      "can_meet": [
+        "egress_policy:none",
+        "max_output_bytes"
+      ],
+      "acts": false
+    },
+    {
+      "name": "the clock of the database is in another time zone",
+      "question": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "ask": "now",
+        "action": "run.create",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "principal_id": "usr_00000000000000000000000001",
+        "resource": {
+          "type": "workspace",
+          "id": "wsp_00000000000000000000000001"
+        },
+        "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "starts": "program",
+        "run_id": "run_00000000000000000000000001",
+        "attempt_id": "att_00000000000000000000000001",
+        "asked_id": "ask_00000000000000000000000001"
+      },
+      "answer": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "outcome": "permission",
+        "permission": {
+          "schema_version": "1.0",
+          "permission_id": "prm_00000000000000000000000001",
+          "question_id": "qst_00000000000000000000000001",
+          "program_id": "svc_00000000000000000000000001",
+          "decision_id": "pdc_00000000000000000000000001",
+          "approval_id": null,
+          "action": "run.create",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "project_id": "prj_00000000000000000000000001",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "mode": "agent",
+          "resource": {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001"
+          },
+          "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "call_hash": "sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41",
+          "starts": "program",
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001",
+          "obligations": {
+            "egress_policy": "none",
+            "max_output_bytes": 1048576
+          },
+          "given_at": "2027-01-04T10:00:00.5Z",
+          "expires_at": "2027-01-04T10:01:00.5Z",
+          "seconds_left": 60
+        }
+      },
+      "seconds_since_question": 1,
+      "database_time": "2027-01-04T10:00:01+01:00",
+      "can_meet": [
+        "egress_policy:none",
+        "max_output_bytes"
+      ],
+      "acts": false
+    },
+    {
+      "name": "the outcome in other letters",
+      "question": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "ask": "now",
+        "action": "run.create",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "principal_id": "usr_00000000000000000000000001",
+        "resource": {
+          "type": "workspace",
+          "id": "wsp_00000000000000000000000001"
+        },
+        "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "starts": "program",
+        "run_id": "run_00000000000000000000000001",
+        "attempt_id": "att_00000000000000000000000001",
+        "asked_id": "ask_00000000000000000000000001"
+      },
+      "answer": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "permission": {
+          "schema_version": "1.0",
+          "permission_id": "prm_00000000000000000000000001",
+          "question_id": "qst_00000000000000000000000001",
+          "program_id": "svc_00000000000000000000000001",
+          "decision_id": "pdc_00000000000000000000000001",
+          "approval_id": null,
+          "action": "run.create",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "project_id": "prj_00000000000000000000000001",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "mode": "agent",
+          "resource": {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001"
+          },
+          "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "call_hash": "sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41",
+          "starts": "program",
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001",
+          "obligations": {
+            "egress_policy": "none",
+            "max_output_bytes": 1048576
+          },
+          "given_at": "2027-01-04T10:00:00.5Z",
+          "expires_at": "2027-01-04T10:01:00.5Z",
+          "seconds_left": 60
+        },
+        "Outcome": "permission"
+      },
+      "seconds_since_question": 1,
+      "database_time": "2027-01-04T10:00:01Z",
+      "can_meet": [
+        "egress_policy:none",
+        "max_output_bytes"
+      ],
+      "acts": false
+    },
+    {
+      "name": "the end in other letters",
+      "question": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "ask": "now",
+        "action": "run.create",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "principal_id": "usr_00000000000000000000000001",
+        "resource": {
+          "type": "workspace",
+          "id": "wsp_00000000000000000000000001"
+        },
+        "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "starts": "program",
+        "run_id": "run_00000000000000000000000001",
+        "attempt_id": "att_00000000000000000000000001",
+        "asked_id": "ask_00000000000000000000000001"
+      },
+      "answer": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "outcome": "permission",
+        "permission": {
+          "schema_version": "1.0",
+          "permission_id": "prm_00000000000000000000000001",
+          "question_id": "qst_00000000000000000000000001",
+          "program_id": "svc_00000000000000000000000001",
+          "decision_id": "pdc_00000000000000000000000001",
+          "approval_id": null,
+          "action": "run.create",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "project_id": "prj_00000000000000000000000001",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "mode": "agent",
+          "resource": {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001"
+          },
+          "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "call_hash": "sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41",
+          "starts": "program",
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001",
+          "obligations": {
+            "egress_policy": "none",
+            "max_output_bytes": 1048576
+          },
+          "given_at": "2027-01-04T10:00:00.5Z",
+          "seconds_left": 60,
+          "Expires_At": "2027-01-04T10:01:00.5Z"
+        }
+      },
+      "seconds_since_question": 1,
+      "database_time": "2027-01-04T10:00:01Z",
+      "can_meet": [
+        "egress_policy:none",
+        "max_output_bytes"
+      ],
+      "acts": false
+    },
+    {
+      "name": "the seconds twice, once in other letters",
+      "question": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "ask": "now",
+        "action": "run.create",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "principal_id": "usr_00000000000000000000000001",
+        "resource": {
+          "type": "workspace",
+          "id": "wsp_00000000000000000000000001"
+        },
+        "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "starts": "program",
+        "run_id": "run_00000000000000000000000001",
+        "attempt_id": "att_00000000000000000000000001",
+        "asked_id": "ask_00000000000000000000000001"
+      },
+      "answer": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "outcome": "permission",
+        "permission": {
+          "schema_version": "1.0",
+          "permission_id": "prm_00000000000000000000000001",
+          "question_id": "qst_00000000000000000000000001",
+          "program_id": "svc_00000000000000000000000001",
+          "decision_id": "pdc_00000000000000000000000001",
+          "approval_id": null,
+          "action": "run.create",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "project_id": "prj_00000000000000000000000001",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "mode": "agent",
+          "resource": {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001"
+          },
+          "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "call_hash": "sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41",
+          "starts": "program",
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001",
+          "obligations": {
+            "egress_policy": "none",
+            "max_output_bytes": 1048576
+          },
+          "given_at": "2027-01-04T10:00:00.5Z",
+          "expires_at": "2027-01-04T10:01:00.5Z",
+          "seconds_left": 30,
+          "Seconds_Left": 60
+        }
+      },
+      "seconds_since_question": 1,
+      "database_time": "2027-01-04T10:00:01Z",
+      "can_meet": [
+        "egress_policy:none",
+        "max_output_bytes"
+      ],
+      "acts": false
+    },
+    {
+      "name": "null for a run where none belongs",
+      "question": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "ask": "now",
+        "action": "workspace.create",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "principal_id": "usr_00000000000000000000000001",
+        "resource": {
+          "type": "project",
+          "id": "prj_00000000000000000000000001"
+        },
+        "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "asked_id": "ask_00000000000000000000000001"
+      },
+      "answer": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "outcome": "permission",
+        "permission": {
+          "schema_version": "1.0",
+          "permission_id": "prm_00000000000000000000000001",
+          "question_id": "qst_00000000000000000000000001",
+          "program_id": "svc_00000000000000000000000001",
+          "decision_id": "pdc_00000000000000000000000001",
+          "approval_id": null,
+          "action": "workspace.create",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "project_id": "prj_00000000000000000000000001",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "mode": "edit",
+          "resource": {
+            "type": "project",
+            "id": "prj_00000000000000000000000001"
+          },
+          "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "call_hash": "sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41",
+          "run_id": null,
+          "obligations": {
+            "egress_policy": "none",
+            "max_output_bytes": 1048576
+          },
+          "given_at": "2027-01-04T10:00:00.5Z",
+          "expires_at": "2027-01-04T10:01:00.5Z",
+          "seconds_left": 60
+        }
+      },
+      "seconds_since_question": 1,
+      "database_time": "2027-01-04T10:00:01Z",
+      "can_meet": [
+        "egress_policy:none",
+        "max_output_bytes"
+      ],
+      "acts": false
+    },
+    {
+      "name": "null for the run",
+      "question": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "ask": "now",
+        "action": "run.create",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "principal_id": "usr_00000000000000000000000001",
+        "resource": {
+          "type": "workspace",
+          "id": "wsp_00000000000000000000000001"
+        },
+        "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "starts": "program",
+        "run_id": "run_00000000000000000000000001",
+        "attempt_id": "att_00000000000000000000000001",
+        "asked_id": "ask_00000000000000000000000001"
+      },
+      "answer": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "outcome": "permission",
+        "permission": {
+          "schema_version": "1.0",
+          "permission_id": "prm_00000000000000000000000001",
+          "question_id": "qst_00000000000000000000000001",
+          "program_id": "svc_00000000000000000000000001",
+          "decision_id": "pdc_00000000000000000000000001",
+          "approval_id": null,
+          "action": "run.create",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "project_id": "prj_00000000000000000000000001",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "mode": "agent",
+          "resource": {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001"
+          },
+          "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "call_hash": "sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41",
+          "starts": "program",
+          "run_id": null,
+          "attempt_id": "att_00000000000000000000000001",
+          "obligations": {
+            "egress_policy": "none",
+            "max_output_bytes": 1048576
+          },
+          "given_at": "2027-01-04T10:00:00.5Z",
+          "expires_at": "2027-01-04T10:01:00.5Z",
+          "seconds_left": 60
+        }
+      },
+      "seconds_since_question": 1,
+      "database_time": "2027-01-04T10:00:01Z",
+      "can_meet": [
+        "egress_policy:none",
+        "max_output_bytes"
+      ],
+      "acts": false
+    },
+    {
+      "name": "null for the end",
+      "question": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "ask": "now",
+        "action": "run.create",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "principal_id": "usr_00000000000000000000000001",
+        "resource": {
+          "type": "workspace",
+          "id": "wsp_00000000000000000000000001"
+        },
+        "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "starts": "program",
+        "run_id": "run_00000000000000000000000001",
+        "attempt_id": "att_00000000000000000000000001",
+        "asked_id": "ask_00000000000000000000000001"
+      },
+      "answer": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "outcome": "permission",
+        "permission": {
+          "schema_version": "1.0",
+          "permission_id": "prm_00000000000000000000000001",
+          "question_id": "qst_00000000000000000000000001",
+          "program_id": "svc_00000000000000000000000001",
+          "decision_id": "pdc_00000000000000000000000001",
+          "approval_id": null,
+          "action": "run.create",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "project_id": "prj_00000000000000000000000001",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "mode": "agent",
+          "resource": {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001"
+          },
+          "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "call_hash": "sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41",
+          "starts": "program",
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001",
+          "obligations": {
+            "egress_policy": "none",
+            "max_output_bytes": 1048576
+          },
+          "given_at": "2027-01-04T10:00:00.5Z",
+          "expires_at": null,
+          "seconds_left": 60
+        }
+      },
+      "seconds_since_question": 1,
+      "database_time": "2027-01-04T10:00:01Z",
+      "can_meet": [
+        "egress_policy:none",
+        "max_output_bytes"
+      ],
+      "acts": false
+    },
+    {
+      "name": "it does not say whether somebody agreed",
+      "question": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "ask": "now",
+        "action": "run.create",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "principal_id": "usr_00000000000000000000000001",
+        "resource": {
+          "type": "workspace",
+          "id": "wsp_00000000000000000000000001"
+        },
+        "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "starts": "program",
+        "run_id": "run_00000000000000000000000001",
+        "attempt_id": "att_00000000000000000000000001",
+        "asked_id": "ask_00000000000000000000000001"
+      },
+      "answer": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "outcome": "permission",
+        "permission": {
+          "schema_version": "1.0",
+          "permission_id": "prm_00000000000000000000000001",
+          "question_id": "qst_00000000000000000000000001",
+          "program_id": "svc_00000000000000000000000001",
+          "decision_id": "pdc_00000000000000000000000001",
+          "action": "run.create",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "project_id": "prj_00000000000000000000000001",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "mode": "agent",
+          "resource": {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001"
+          },
+          "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "call_hash": "sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41",
+          "starts": "program",
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001",
+          "obligations": {
+            "egress_policy": "none",
+            "max_output_bytes": 1048576
+          },
+          "given_at": "2027-01-04T10:00:00.5Z",
+          "expires_at": "2027-01-04T10:01:00.5Z",
+          "seconds_left": 60
+        }
+      },
+      "seconds_since_question": 1,
+      "database_time": "2027-01-04T10:00:01Z",
+      "can_meet": [
+        "egress_policy:none",
+        "max_output_bytes"
+      ],
+      "acts": false
+    },
+    {
+      "name": "the output is limited to nothing",
+      "question": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "ask": "now",
+        "action": "run.create",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "principal_id": "usr_00000000000000000000000001",
+        "resource": {
+          "type": "workspace",
+          "id": "wsp_00000000000000000000000001"
+        },
+        "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "starts": "program",
+        "run_id": "run_00000000000000000000000001",
+        "attempt_id": "att_00000000000000000000000001",
+        "asked_id": "ask_00000000000000000000000001"
+      },
+      "answer": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "outcome": "permission",
+        "permission": {
+          "schema_version": "1.0",
+          "permission_id": "prm_00000000000000000000000001",
+          "question_id": "qst_00000000000000000000000001",
+          "program_id": "svc_00000000000000000000000001",
+          "decision_id": "pdc_00000000000000000000000001",
+          "approval_id": null,
+          "action": "run.create",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "project_id": "prj_00000000000000000000000001",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "mode": "agent",
+          "resource": {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001"
+          },
+          "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "call_hash": "sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41",
+          "starts": "program",
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001",
+          "obligations": {
+            "egress_policy": "none",
+            "max_output_bytes": 0
+          },
+          "given_at": "2027-01-04T10:00:00.5Z",
+          "expires_at": "2027-01-04T10:01:00.5Z",
+          "seconds_left": 60
+        }
+      },
+      "seconds_since_question": 1,
+      "database_time": "2027-01-04T10:00:01Z",
+      "can_meet": [
+        "egress_policy:none",
+        "max_output_bytes"
+      ],
+      "acts": false
+    },
+    {
+      "name": "an obligation that says no",
+      "question": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "ask": "now",
+        "action": "run.create",
+        "tenant_id": "tnt_00000000000000000000000001",
+        "project_id": "prj_00000000000000000000000001",
+        "principal_id": "usr_00000000000000000000000001",
+        "resource": {
+          "type": "workspace",
+          "id": "wsp_00000000000000000000000001"
+        },
+        "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "starts": "program",
+        "run_id": "run_00000000000000000000000001",
+        "attempt_id": "att_00000000000000000000000001",
+        "asked_id": "ask_00000000000000000000000001"
+      },
+      "answer": {
+        "schema_version": "1.0",
+        "question_id": "qst_00000000000000000000000001",
+        "outcome": "permission",
+        "permission": {
+          "schema_version": "1.0",
+          "permission_id": "prm_00000000000000000000000001",
+          "question_id": "qst_00000000000000000000000001",
+          "program_id": "svc_00000000000000000000000001",
+          "decision_id": "pdc_00000000000000000000000001",
+          "approval_id": null,
+          "action": "run.create",
+          "tenant_id": "tnt_00000000000000000000000001",
+          "project_id": "prj_00000000000000000000000001",
+          "principal_id": "usr_00000000000000000000000001",
+          "principal_type": "user",
+          "mode": "agent",
+          "resource": {
+            "type": "workspace",
+            "id": "wsp_00000000000000000000000001"
+          },
+          "request_hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "call_hash": "sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41",
+          "starts": "program",
+          "run_id": "run_00000000000000000000000001",
+          "attempt_id": "att_00000000000000000000000001",
+          "obligations": {
+            "egress_policy": "none",
+            "max_output_bytes": 1048576,
+            "redact_output": false
+          },
+          "given_at": "2027-01-04T10:00:00.5Z",
+          "expires_at": "2027-01-04T10:01:00.5Z",
+          "seconds_left": 60
+        }
+      },
+      "seconds_since_question": 1,
+      "database_time": "2027-01-04T10:00:01Z",
+      "can_meet": [
+        "egress_policy:none",
+        "max_output_bytes",
+        "redact_output"
+      ],
+      "acts": false
+    }
+  ],
+  "texts": [
+    {
+      "name": "a permission",
+      "text": "{\"outcome\":\"permission\",\"permission\":{\"action\":\"run.create\",\"approval_id\":null,\"attempt_id\":\"att_00000000000000000000000001\",\"call_hash\":\"sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41\",\"decision_id\":\"pdc_00000000000000000000000001\",\"expires_at\":\"2027-01-04T10:01:00.5Z\",\"given_at\":\"2027-01-04T10:00:00.5Z\",\"mode\":\"agent\",\"obligations\":{\"egress_policy\":\"none\",\"max_output_bytes\":1048576},\"permission_id\":\"prm_00000000000000000000000001\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"user\",\"program_id\":\"svc_00000000000000000000000001\",\"project_id\":\"prj_00000000000000000000000001\",\"question_id\":\"qst_00000000000000000000000001\",\"request_hash\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"resource\":{\"id\":\"wsp_00000000000000000000000001\",\"type\":\"workspace\"},\"run_id\":\"run_00000000000000000000000001\",\"schema_version\":\"1.0\",\"seconds_left\":60,\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\"},\"question_id\":\"qst_00000000000000000000000001\",\"schema_version\":\"1.0\"}",
+      "acts": true
+    },
+    {
+      "name": "the outcome twice",
+      "text": "{\"outcome\":\"denied\",\"outcome\":\"permission\",\"permission\":{\"action\":\"run.create\",\"approval_id\":null,\"attempt_id\":\"att_00000000000000000000000001\",\"call_hash\":\"sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41\",\"decision_id\":\"pdc_00000000000000000000000001\",\"expires_at\":\"2027-01-04T10:01:00.5Z\",\"given_at\":\"2027-01-04T10:00:00.5Z\",\"mode\":\"agent\",\"obligations\":{\"egress_policy\":\"none\",\"max_output_bytes\":1048576},\"permission_id\":\"prm_00000000000000000000000001\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"user\",\"program_id\":\"svc_00000000000000000000000001\",\"project_id\":\"prj_00000000000000000000000001\",\"question_id\":\"qst_00000000000000000000000001\",\"request_hash\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"resource\":{\"id\":\"wsp_00000000000000000000000001\",\"type\":\"workspace\"},\"run_id\":\"run_00000000000000000000000001\",\"schema_version\":\"1.0\",\"seconds_left\":60,\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\"},\"question_id\":\"qst_00000000000000000000000001\",\"schema_version\":\"1.0\"}",
+      "acts": false
+    },
+    {
+      "name": "the run twice",
+      "text": "{\"outcome\":\"permission\",\"permission\":{\"action\":\"run.create\",\"approval_id\":null,\"attempt_id\":\"att_00000000000000000000000001\",\"call_hash\":\"sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41\",\"decision_id\":\"pdc_00000000000000000000000001\",\"expires_at\":\"2027-01-04T10:01:00.5Z\",\"given_at\":\"2027-01-04T10:00:00.5Z\",\"mode\":\"agent\",\"obligations\":{\"egress_policy\":\"none\",\"max_output_bytes\":1048576},\"permission_id\":\"prm_00000000000000000000000001\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"user\",\"program_id\":\"svc_00000000000000000000000001\",\"project_id\":\"prj_00000000000000000000000001\",\"question_id\":\"qst_00000000000000000000000001\",\"request_hash\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"resource\":{\"id\":\"wsp_00000000000000000000000001\",\"type\":\"workspace\"},\"run_id\":\"run_00000000000000000000000002\",\"run_id\":\"run_00000000000000000000000001\",\"schema_version\":\"1.0\",\"seconds_left\":60,\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\"},\"question_id\":\"qst_00000000000000000000000001\",\"schema_version\":\"1.0\"}",
+      "acts": false
+    },
+    {
+      "name": "the same end twice",
+      "text": "{\"outcome\":\"permission\",\"permission\":{\"action\":\"run.create\",\"approval_id\":null,\"attempt_id\":\"att_00000000000000000000000001\",\"call_hash\":\"sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41\",\"decision_id\":\"pdc_00000000000000000000000001\",\"expires_at\":\"2027-01-04T10:01:00.5Z\",\"given_at\":\"2027-01-04T10:00:00.5Z\",\"mode\":\"agent\",\"obligations\":{\"egress_policy\":\"none\",\"max_output_bytes\":1048576},\"permission_id\":\"prm_00000000000000000000000001\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"user\",\"program_id\":\"svc_00000000000000000000000001\",\"project_id\":\"prj_00000000000000000000000001\",\"question_id\":\"qst_00000000000000000000000001\",\"request_hash\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"resource\":{\"id\":\"wsp_00000000000000000000000001\",\"type\":\"workspace\"},\"run_id\":\"run_00000000000000000000000001\",\"schema_version\":\"1.0\",\"seconds_left\":60,\"seconds_left\":60,\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\"},\"question_id\":\"qst_00000000000000000000000001\",\"schema_version\":\"1.0\"}",
+      "acts": false
+    },
+    {
+      "name": "a second answer after the end",
+      "text": "{\"outcome\":\"permission\",\"permission\":{\"action\":\"run.create\",\"approval_id\":null,\"attempt_id\":\"att_00000000000000000000000001\",\"call_hash\":\"sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41\",\"decision_id\":\"pdc_00000000000000000000000001\",\"expires_at\":\"2027-01-04T10:01:00.5Z\",\"given_at\":\"2027-01-04T10:00:00.5Z\",\"mode\":\"agent\",\"obligations\":{\"egress_policy\":\"none\",\"max_output_bytes\":1048576},\"permission_id\":\"prm_00000000000000000000000001\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"user\",\"program_id\":\"svc_00000000000000000000000001\",\"project_id\":\"prj_00000000000000000000000001\",\"question_id\":\"qst_00000000000000000000000001\",\"request_hash\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"resource\":{\"id\":\"wsp_00000000000000000000000001\",\"type\":\"workspace\"},\"run_id\":\"run_00000000000000000000000001\",\"schema_version\":\"1.0\",\"seconds_left\":60,\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\"},\"question_id\":\"qst_00000000000000000000000001\",\"schema_version\":\"1.0\"}{\"outcome\":\"permission\",\"permission\":{\"action\":\"run.create\",\"approval_id\":null,\"attempt_id\":\"att_00000000000000000000000001\",\"call_hash\":\"sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41\",\"decision_id\":\"pdc_00000000000000000000000001\",\"expires_at\":\"2027-01-04T10:01:00.5Z\",\"given_at\":\"2027-01-04T10:00:00.5Z\",\"mode\":\"agent\",\"obligations\":{\"egress_policy\":\"none\",\"max_output_bytes\":1048576},\"permission_id\":\"prm_00000000000000000000000001\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"user\",\"program_id\":\"svc_00000000000000000000000001\",\"project_id\":\"prj_00000000000000000000000001\",\"question_id\":\"qst_00000000000000000000000001\",\"request_hash\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"resource\":{\"id\":\"wsp_00000000000000000000000001\",\"type\":\"workspace\"},\"run_id\":\"run_00000000000000000000000001\",\"schema_version\":\"1.0\",\"seconds_left\":60,\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\"},\"question_id\":\"qst_00000000000000000000000001\",\"schema_version\":\"1.0\"}",
+      "acts": false
+    },
+    {
+      "name": "something else after the end",
+      "text": "{\"outcome\":\"permission\",\"permission\":{\"action\":\"run.create\",\"approval_id\":null,\"attempt_id\":\"att_00000000000000000000000001\",\"call_hash\":\"sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41\",\"decision_id\":\"pdc_00000000000000000000000001\",\"expires_at\":\"2027-01-04T10:01:00.5Z\",\"given_at\":\"2027-01-04T10:00:00.5Z\",\"mode\":\"agent\",\"obligations\":{\"egress_policy\":\"none\",\"max_output_bytes\":1048576},\"permission_id\":\"prm_00000000000000000000000001\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"user\",\"program_id\":\"svc_00000000000000000000000001\",\"project_id\":\"prj_00000000000000000000000001\",\"question_id\":\"qst_00000000000000000000000001\",\"request_hash\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"resource\":{\"id\":\"wsp_00000000000000000000000001\",\"type\":\"workspace\"},\"run_id\":\"run_00000000000000000000000001\",\"schema_version\":\"1.0\",\"seconds_left\":60,\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\"},\"question_id\":\"qst_00000000000000000000000001\",\"schema_version\":\"1.0\"}x",
+      "acts": false
+    },
+    {
+      "name": "the last character is missing",
+      "text": "{\"outcome\":\"permission\",\"permission\":{\"action\":\"run.create\",\"approval_id\":null,\"attempt_id\":\"att_00000000000000000000000001\",\"call_hash\":\"sha256:dbe7c8a307d5fded8ebb906dcf458679805a96055b0ac469ec32ce854bf27c41\",\"decision_id\":\"pdc_00000000000000000000000001\",\"expires_at\":\"2027-01-04T10:01:00.5Z\",\"given_at\":\"2027-01-04T10:00:00.5Z\",\"mode\":\"agent\",\"obligations\":{\"egress_policy\":\"none\",\"max_output_bytes\":1048576},\"permission_id\":\"prm_00000000000000000000000001\",\"principal_id\":\"usr_00000000000000000000000001\",\"principal_type\":\"user\",\"program_id\":\"svc_00000000000000000000000001\",\"project_id\":\"prj_00000000000000000000000001\",\"question_id\":\"qst_00000000000000000000000001\",\"request_hash\":\"sha256:1111111111111111111111111111111111111111111111111111111111111111\",\"resource\":{\"id\":\"wsp_00000000000000000000000001\",\"type\":\"workspace\"},\"run_id\":\"run_00000000000000000000000001\",\"schema_version\":\"1.0\",\"seconds_left\":60,\"starts\":\"program\",\"tenant_id\":\"tnt_00000000000000000000000001\"},\"question_id\":\"qst_00000000000000000000000001\",\"schema_version\":\"1.0\"",
+      "acts": false
+    },
+    {
+      "name": "nothing",
+      "text": "",
       "acts": false
     }
   ]

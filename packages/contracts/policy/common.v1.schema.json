@@ -26,7 +26,7 @@
       "pattern": "^(?:usr|svc)_[0-7][0-9a-hjkmnp-tv-z]{25}$"
     },
     "question_id": {
-      "description": "Whoever asks makes it, a new one for every question.",
+      "description": "Whoever asks makes it, a new one for every question, and stores it before the question is sent.",
       "type": "string",
       "pattern": "^qst_[0-7][0-9a-hjkmnp-tv-z]{25}$"
     },
@@ -53,6 +53,10 @@
     "attempt_id": {
       "type": "string",
       "pattern": "^att_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+    },
+    "environment_id": {
+      "type": "string",
+      "pattern": "^env_[0-7][0-9a-hjkmnp-tv-z]{25}$"
     },
     "hash": {
       "type": "string",

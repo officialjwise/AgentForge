@@ -120,7 +120,7 @@
         "max_output_bytes": {
           "description": "At most this much of both outputs together. If the run has a limit of its own, the smaller one counts.",
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 1073741824
         },
         "redact_output": {
@@ -140,7 +140,7 @@
       "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/time"
     },
     "seconds_left": {
-      "description": "How long it is good, for whoever has only a clock of its own. It counts from the moment before the question was sent, so that the way there makes nothing longer. Of the two ends the one that comes first counts.",
+      "description": "How long it is still good when this answer is sent, rounded down, for whoever has only a clock of its own. It counts from the moment before the question was sent to which this is the answer, so that the way there makes nothing longer. If the same question comes again, this is worked out again from expires_at. Of the two ends the one that comes first counts.",
       "type": "integer",
       "minimum": 1,
       "maximum": 60

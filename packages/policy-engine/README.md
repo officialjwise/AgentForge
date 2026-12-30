@@ -72,7 +72,7 @@ Decisions of all organizations share one thread, so none may take long.
 | Marks on one letter | 30 |
 | Globs of an organization's bundle; of the platform's | 300 names and stars together; 1,000 |
 | An organization's bundle | 500 rules, 256 KiB |
-| The schema of a tool | 500 parts; `uniqueItems` only for lists of simple values |
+| The schema of a tool | 500 parts; `uniqueItems` only for lists of simple values, and not together with `prefixItems` |
 | Arguments | 256 KiB and 20,000 values. A schema with several forms for one value allows fewer |
 
 **Each limit holds as something is written and as it is compared.** One character can stand for up to 18 others,
@@ -95,8 +95,8 @@ rule opens is denied. Where several rules apply, the strictest value of each cou
 | `write_workspace` | Writing files and committing on a branch of one's own is allowed in Edit and Agent |
 | `run_declared_target` | Builds and tests, and starting or resuming a run with a program, are allowed in Agent, without network |
 | `create_workspace` | Creating an empty workspace in a project is allowed in Edit and Agent |
-| `open_folder` | A person may open a folder on their own computer for local work, with a fresh second factor. An agent may not |
-| `settle_run` | A person may state what became of a run that nobody can determine, with a fresh second factor. An agent may not |
+| `open_folder` | A person may open a folder on their own computer for local work. An agent may not |
+| `settle_run` | A person may state what became of a run that nobody can determine. An agent may not |
 | `read_database` | Reading a database for development or tests is allowed, with personal data masked |
 | `read_evidence` | Reading the evidence of a case is allowed in Forensics. Access to the case is checked elsewhere as well |
 | `change_outside` | A push, a pull request or a message: somebody else has to agree |
@@ -120,6 +120,9 @@ rule opens is denied. Where several rules apply, the strictest value of each cou
 loaded, and the engine puts the obligation into every decision by itself. In a personal workspace nobody else is
 there, so what needs somebody's agreement is denied. This is the stricter reading of the documents, and it holds
 until the owner decides otherwise ([ADR-0049](../../docs/adr/ADR-0049-policy-rules-and-evaluation.md), item 9).
+
+For settling a run and opening a folder the engine asks for a person, the mode Edit and a fresh second factor by itself,
+whatever a rule says.
 
 What the engine finds by itself: `invalid_call`, `unknown_action`, `tenant_suspended`, `tenant_mismatch`,
 `mode_does_not_permit`, `person_needed` (only a person can ask for this, in Edit), `no_matching_rule`,
@@ -149,8 +152,9 @@ The engine also has the pure parts of what the policy service will do. It stores
 |---|---|
 | `asking(call)` | The fingerprint of what a person asked for. It leaves out a run or an attempt that did not exist yet |
 | `isComplete(call)` | Whether somebody may get a permission for it. A run without a name gets none |
-| `shown(call, content, reasons)` | What an approver sees, and its hash. It refuses a content that is not what the hash of the runtime is about |
+| `shown(call, content, reasons)` | What an approver sees, and its hash. It refuses a content that is not what the hash of the runtime is about, or that starts in another way than the call says |
 | `approval(request)` | The fingerprint of a request for an approval. A vote names it |
+| `answerIn(text)` | Reads an answer as it came. It refuses every text but the canonical one, so also one in which a member stands twice |
 | `permissionIn(answer, question, …)` | Gives back the permission in an answer, or says why there is none for this step |
 
 ## What it does not do

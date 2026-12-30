@@ -10,6 +10,7 @@
     "asked_id",
     "tenant_id",
     "principal_id",
+    "environment_id",
     "session_ref",
     "mfa_fresh",
     "asked_at",
@@ -29,8 +30,19 @@
     "principal_id": {
       "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/user_id"
     },
+    "environment_id": {
+      "description": "The environment of the project that the person named. null: none. The service compares it with the records of the project and takes its class from there. The person chooses it, so it protects nothing by itself.",
+      "anyOf": [
+        {
+          "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/environment_id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "session_ref": {
-      "description": "A keyed hash of the ID of the session (32 bytes, base64url), never the ID itself.",
+      "description": "A keyed hash of the ID of the session (32 bytes, base64url), never the ID itself. The record ends with this session: whoever signs out has taken back what they asked for, unless it is used up already.",
       "type": "string",
       "pattern": "^[A-Za-z0-9_-]{43}$"
     },

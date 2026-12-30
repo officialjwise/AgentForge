@@ -229,6 +229,22 @@ test("counts as much work as there is to read", () => {
   const longer = steps(4000) - steps(1000);
   assert.ok(longer > 3000, String(longer));
 });
+test("the same name costs the same in every decision", () => {
+  // What a decision makes for a name is not kept for the next one, or a call that is denied because it takes
+  // too much work could be allowed the second time.
+  const once = name("a".repeat(2000)),
+    g = parsed("b");
+  const cost = (first?: Work) => {
+    const work = new Work(1e9, first);
+    assert.equal(meansExactly(g, once, work), false);
+    return { work, spent: 1e9 - work.left };
+  };
+  const { work, spent } = cost();
+  assert.ok(spent > 2000, String(spent));
+  assert.equal(cost().spent, spent);
+  // Both counts of one decision share it.
+  assert.ok(cost(work).spent < spent - 2000);
+});
 test("bounds the work, whatever a path or a glob looks like", () => {
   assert.ok(plain("a/".repeat(63) + "a") && !plain("a/".repeat(64) + "a"));
   assert.ok(glob("**/a/".repeat(7) + "**/a") && !glob("**/a/".repeat(8) + "a"));

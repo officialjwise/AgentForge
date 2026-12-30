@@ -7,7 +7,11 @@
       "again": "never"
     },
     "content_differs": {
-      "means": "The content and its hash do not belong together.",
+      "means": "The content and its hash do not belong together, or the content starts in another way than the question says.",
+      "again": "never"
+    },
+    "content_too_large": {
+      "means": "The content is larger than 256 KiB in its canonical form. Nobody can look through that much, so it is neither judged nor shown.",
       "again": "never"
     },
     "secret_in_content": {
@@ -23,7 +27,7 @@
       "again": "never"
     },
     "asked_differs": {
-      "means": "The person asked for something else.",
+      "means": "The person asked for something else, or it was somebody else who asked.",
       "again": "person"
     },
     "asked_used": {
@@ -31,7 +35,7 @@
       "again": "person"
     },
     "asked_ended": {
-      "means": "It is too long ago that the person asked.",
+      "means": "It is too long ago that the person asked, or they have signed out since.",
       "again": "person"
     },
     "mfa_not_fresh": {
@@ -64,6 +68,10 @@
     },
     "approval_outdated": {
       "means": "The call, the rules or somebody's rights have changed since the agreement, and it does not cover this step any more.",
+      "again": "person"
+    },
+    "permission_ended": {
+      "means": "The permission for this question was given, and its time is over. Whoever asked looks into its own records to see whether the step has begun.",
       "again": "person"
     },
     "evidence_unavailable": {

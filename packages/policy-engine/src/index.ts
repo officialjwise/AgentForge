@@ -13,5 +13,5 @@ export {
   type Resource,
 } from "./call.ts";
 export { evaluate, evaluator, modes } from "./evaluate.ts";
-export { permissionIn, type Reading } from "./reader.ts";
+export { answerIn, permissionIn, type Reading } from "./reader.ts";
 export { pinTool, type PathUse, type PinnedTool, type ToolDefinition } from "./tool.ts";
