@@ -678,9 +678,19 @@ func TestCrashBesideUnknownSupervisor(t *testing.T) {
 			t.Errorf("the program that may still run is not reported, %s: %+v %v", when, r, err)
 		}
 	}
+	// Another run of the same workspace, which a broker would send after a person has settled the first one.
+	other := req
+	other.Run, other.Attempt = domain.NewID(domain.Run), domain.NewID(domain.Attempt)
+	if _, err := b.StartRun(t.Context(), other); !domain.Is(err, domain.WorkspaceNotReady) {
+		t.Errorf("another run beside the program: %v", err)
+	}
+	start(t, b, workspace(t, b), nil, "true") // Another workspace has nothing to do with it.
 	a.Close()
 	if syscall.Kill(journaled(t, b, req).Child.PID, 0) == nil {
 		t.Error("closing a worker leaves its program behind")
+	}
+	if _, err := b.StartRun(t.Context(), other); err != nil {
+		t.Errorf("another run after its end: %v", err)
 	}
 	if _, err := b.ResumeRun(t.Context(), following(req)); err != nil {
 		t.Errorf("a resume after its end: %v", err)
@@ -743,11 +753,18 @@ func TestCrashAndNumberGivenAgain(t *testing.T) {
 	}
 	defer other.Wait()
 	defer other.Process.Kill()
+	before, err := New(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := workspace(t, before)
+	before.Close()
 	log, err := attemptlog.Open(config.State)
 	if err != nil {
 		t.Fatal(err)
 	}
 	req := domain.StartRequest{Tenant: domain.NewID(domain.Tenant), Run: domain.NewID(domain.Run), Attempt: domain.NewID(domain.Attempt), Token: 1}
+	req.Spec.WorkspaceID = w.ID
 	_, _, begun := log.Begin(req, 1)
 	if err := os.MkdirAll(filepath.Join(config.State, "attempts", req.Attempt, "supervisor"), 0o700); err != nil {
 		t.Fatal(err)
@@ -757,9 +774,12 @@ func TestCrashAndNumberGivenAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := domain.CleanupItem{Kind: "process", Ref: req.Attempt, Reason: "may_still_run"}
-	if r, err := adapter(t, config).Cleanup(t.Context(), req.Run); err != nil || !slices.Contains(r.Retained, want) {
+	a := adapter(t, config)
+	if r, err := a.Cleanup(t.Context(), req.Run); err != nil || !slices.Contains(r.Retained, want) {
 		t.Errorf("%+v %v", r, err)
 	}
+	// It does not block other runs of the workspace, or a settlement could never free it.
+	start(t, a, w, nil, "true")
 	if err := other.Process.Signal(syscall.Signal(0)); err != nil {
 		t.Errorf("the other program: %v", err)
 	}

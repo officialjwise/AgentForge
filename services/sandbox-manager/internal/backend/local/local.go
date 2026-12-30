@@ -388,6 +388,14 @@ func (a *Adapter) StartRun(ctx context.Context, req domain.StartRequest) (domain
 			return none, domain.Errorf(domain.OutcomeUnknown, "a process of an earlier attempt may still run")
 		}
 	}
+	// A person may have settled another run of this workspace whose process nobody follows any more. The broker
+	// cannot see it, and this worker can. Only a process that is certainly the right one counts here: a number
+	// that belongs to somebody else by now would block the workspace for good, in spite of the settlement.
+	for _, at := range a.log.Attempts(func(at attemptlog.Attempt) bool { return at.Workspace == spec.WorkspaceID && at.Run != req.Run }) {
+		if at.Phase() == domain.PhaseIndeterminate && at.Child != nil && supervisor.Look(*at.Child) == supervisor.There {
+			return none, domain.Errorf(domain.WorkspaceNotReady, "a process that nobody follows any more still runs in this workspace")
+		}
+	}
 	a.mu.Lock() // A stop that finds the attempt has to find it among the live ones too.
 	defer a.mu.Unlock()
 	status, fresh, err := a.log.Begin(req, a.config.MaxRuns)

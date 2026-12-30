@@ -580,16 +580,25 @@ func (b *Broker) files(ctx context.Context, tenant, id string, by auth.Caller, f
 	gate.RLock()
 	defer gate.RUnlock()
 	var w store.Workspace
+	var conn *connection
 	err := b.Store.In(ctx, tenant, func(tx *store.Tx) (err error) {
 		if w, err = tx.Workspace(ctx, id); err != nil {
 			return err
 		}
-		return ready(ctx, tx, w)
+		if err := ready(ctx, tx, w); err != nil {
+			return err
+		}
+		if conn = b.connected(w.Backend); conn == nil {
+			return nil
+		}
+		if free, err := reviewed(ctx, tx, conn, id); err != nil || free {
+			return err
+		}
+		return domain.Errorf(domain.WorkspaceNotReady, "a process of a settled run may still use the workspace, by what its worker has said until now")
 	})
 	if err != nil {
 		return err
 	}
-	conn := b.connected(w.Backend)
 	if conn == nil {
 		return away()
 	}

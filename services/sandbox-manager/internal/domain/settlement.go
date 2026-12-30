@@ -27,10 +27,10 @@ type WorkerThen string
 const (
 	// WorkerAway means that no worker was connected.
 	WorkerAway WorkerThen = "away"
-	// SameRecords means that the worker had the records of the attempt, and with them the locks that keep
-	// others out of the workspace.
+	// SameRecords means that the worker had the records of the attempt and could not say what became of the
+	// process. It starts nothing beside a process that it can still recognize.
 	SameRecords WorkerThen = "same_records"
-	// OtherRecords means that the records, and so the locks, are lost. Then only the statement stands.
+	// OtherRecords means that the records are lost. Then only the statement stands.
 	OtherRecords WorkerThen = "other_records"
 )
 

@@ -342,3 +342,29 @@ func TestMoreThanIsEverKept(t *testing.T) {
 		t.Errorf("%d bytes, cut %d times, broken %v, %+v %v", got, o.truncated[stdoutFile], o.broken, e, err)
 	}
 }
+
+// If less of the output is there than the record says, the end of the run says that some is missing.
+func TestLessThanWasKept(t *testing.T) {
+	const claimed, there = 100, 10
+	dir := t.TempDir()
+	child := Child{PID: 7, Start: "1", Session: 6, Boot: "b"}
+	j, _, err := openJournal(dir, testRun, testAttempt)
+	must(t, err)
+	must(t, errors.Join(
+		j.write(record{Type: recordChild, Child: &child}, false),
+		j.write(record{Type: recordResult, Child: &child, Result: &Result{
+			Cause: domain.BySelf, Stdout: Stream{Produced: claimed, Kept: claimed},
+		}}, false),
+		j.file.Close(),
+		os.WriteFile(filepath.Join(dir, stdoutFile), make([]byte, there), 0o600),
+		os.WriteFile(filepath.Join(dir, stderrFile), nil, 0o600),
+	))
+	o := observer()
+	p, living, err := Attach(exec.Spec{Run: testRun, Attempt: testAttempt, Folder: dir, StreamLimit: claimed}, child, Past{}, o)
+	if err != nil || living {
+		t.Fatal(living, err)
+	}
+	if e, err := p.Wait(); err != nil || !e.OutputTruncated || o.truncated[stdoutFile] != 1 {
+		t.Errorf("cut %d times, %+v %v", o.truncated[stdoutFile], e, err)
+	}
+}

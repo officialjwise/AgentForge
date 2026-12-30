@@ -231,7 +231,8 @@ func (p *process) finish(r Result) {
 	p.show(r.Stdout, r.Stderr, true)
 	p.exit = domain.Exit{
 		Code: r.Code, Signal: r.Signal, DurationMS: r.DurationMS, Cause: r.Cause,
-		OutputTruncated: r.Stdout.Cut != "" || r.Stderr.Cut != "",
+		// Also if less was there than the record says.
+		OutputTruncated: p.tails[0].over || p.tails[1].over,
 	}
 	if p.exited != nil {
 		select {

@@ -131,6 +131,8 @@ func TestOfPerson(t *testing.T) {
 	}{
 		"the person asked":                     {Grant{Principal: user, Mode: "plan", AskedByPerson: true}, true},
 		"another mode, and the person asked":   {Grant{Principal: user, Mode: "edit", AskedByPerson: true}, true},
+		"the person asks":                      {Grant{Principal: user, Mode: "ask", AskedByPerson: true}, true},
+		"a mode without a person":              {Grant{Principal: user, Mode: "security", AskedByPerson: true}, false},
 		"a service":                            {Grant{Principal: service, Mode: "plan", AskedByPerson: true}, false},
 		"an agent for the person":              {Grant{Principal: user, Mode: "agent"}, false},
 		"an agent, and the person asked":       {Grant{Principal: user, Mode: "agent", AskedByPerson: true}, false},
@@ -151,6 +153,11 @@ func TestOfPerson(t *testing.T) {
 			t.Errorf("%s and %s are told the same", name, other)
 		}
 		said[err.Error()] = name
+	}
+	for _, mode := range []string{"", "forensics", "Plan", "a mode of later"} {
+		if err := (Grant{Principal: user, Mode: mode, AskedByPerson: true}).OfPerson(); !domain.Is(err, domain.PolicyDenied) {
+			t.Errorf("the mode %q: %v", mode, err)
+		}
 	}
 	for _, marked := range []bool{false, true} {
 		if err := (Grant{Principal: user, Mode: "autonomous", AskedByPerson: marked}).OfPerson(); !domain.Is(err, domain.PolicyDenied) {

@@ -13,7 +13,9 @@ releasable artifacts exist; until then entries are grouped by phase.
 - The run never counts as successful, stopped or finished, and a later result changes nothing.
 - The decision has to name the person and say that this person asked for it. An agent or a service cannot do it. Until Phase
   5A.2 decisions are files on the development machine, so whoever writes them can write this too.
-- A connected worker is asked first. If the process turns out to be there later, it is ended and the workspace goes on hold.
+- A connected worker is asked first. If the same worker still has the process later, the process is ended and the workspace
+  goes on hold. Nothing new starts in the workspace before this worker was asked.
+- If the worker has lost its records or cannot recognize the process, only the statement of the person counts.
 - Database migration `0005_run_settlements.sql`. Decision record: ADR-0059, Proposed.
 
 ### Commands that survive a crash of their worker (Phase 4B, first slice)

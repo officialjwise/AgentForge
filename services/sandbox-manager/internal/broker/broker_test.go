@@ -2195,11 +2195,11 @@ func TestReports(t *testing.T) {
 		}
 		before := r
 		again := domain.AttemptEvent{Kind: domain.ProcessExited, Source: r.Last.Source, OccurredAt: time.Now(), Exit: &domain.Exit{}}
-		if err := apply(ctx, tx, &r, again, true); err != nil || r.LastSeq != before.LastSeq || r.State != before.State {
+		if err := apply(ctx, tx, &r, r.Last.ID, again, true); err != nil || r.LastSeq != before.LastSeq || r.State != before.State {
 			t.Errorf("a repeated report changed the run to %s, %d: %v", r.State, r.LastSeq, err)
 		}
 		again.Source += 2
-		refuses(t, "a report after a gap", apply(ctx, tx, &r, again, true), domain.Conflict)
+		refuses(t, "a report after a gap", apply(ctx, tx, &r, r.Last.ID, again, true), domain.Conflict)
 		if err := tx.Save(ctx, &r); err != nil {
 			return err
 		}

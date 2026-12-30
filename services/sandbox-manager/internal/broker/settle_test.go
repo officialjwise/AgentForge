@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/auth"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/fake"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
@@ -31,9 +32,13 @@ type told struct {
 	mu    sync.Mutex
 	says  map[string]domain.Phase
 	fails error
+	// silent is a run about which it only gives an error.
+	silent string
 	// asked is called with each question about an attempt, before the answer is made.
 	asked func(ctx context.Context, run string)
-	stops []domain.CancelRequest
+	// checked is called with each question about its health.
+	checked func(ctx context.Context)
+	stops   []domain.CancelRequest
 }
 
 func tell(a backend.Adapter, boot string) *told {
@@ -64,10 +69,20 @@ func (w *told) Attempt(ctx context.Context, run, attempt string) (domain.Attempt
 		w.asked(ctx, run)
 	}
 	p, known, err := w.about(run)
+	if run == w.silent {
+		return domain.AttemptStatus{}, domain.Errorf(domain.Internal, "this cannot be said")
+	}
 	if !known {
 		return w.Adapter.Attempt(ctx, run, attempt)
 	}
 	return domain.AttemptStatus{Run: run, Attempt: attempt, Phase: p}, err
+}
+
+func (w *told) Health(ctx context.Context) (domain.Health, error) {
+	if w.checked != nil {
+		w.checked(ctx)
+	}
+	return w.Adapter.Health(ctx)
 }
 
 func (w *told) Events(ctx context.Context, run, attempt string, from uint64) (<-chan domain.AttemptEvent, error) {
@@ -316,6 +331,7 @@ func TestSettleRefuses(t *testing.T) {
 	refused("the machine was not restarted", b.statement(run, domain.MachineRestarted, nil), domain.PreconditionFailed)
 	refused("the machine is there", b.statement(run, domain.MachineGone, nil), domain.PreconditionFailed)
 	refused("no statement", b.statement(run, "", nil), domain.Invalid)
+	past := time.Now().Add(-time.Second)
 	for name, x := range map[string]struct {
 		change func(*SettleRequest, *policy.Grant)
 		want   domain.Code
@@ -329,6 +345,8 @@ func TestSettleRefuses(t *testing.T) {
 		"a service":                   {func(_ *SettleRequest, g *policy.Grant) { g.Principal = "svc_" + strings.TrimPrefix(b.person, "usr_") }, domain.PolicyDenied},
 		"an agent":                    {func(_ *SettleRequest, g *policy.Grant) { g.Mode, g.AskedByPerson = "agent", false }, domain.PolicyDenied},
 		"an agent with the mark":      {func(_ *SettleRequest, g *policy.Grant) { g.Mode = "agent" }, domain.PolicyDenied},
+		"a mode without a person":     {func(_ *SettleRequest, g *policy.Grant) { g.Mode = "security" }, domain.PolicyDenied},
+		"after the decision expired":  {func(_ *SettleRequest, g *policy.Grant) { g.Until = &past }, domain.DecisionRequired},
 		"a person who asked for else": {func(_ *SettleRequest, g *policy.Grant) { g.AskedByPerson = false }, domain.PolicyDenied},
 	} {
 		refused(name, b.statement(run, domain.ProcessEnded, x.change), x.want)
@@ -588,7 +606,7 @@ func TestReportAfterSettlement(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			return apply(t.Context(), tx, &r, e, true)
+			return apply(t.Context(), tx, &r, was.Last.ID, e, true)
 		})
 		if err != nil {
 			t.Errorf("%s: %v", e.Kind, err)
@@ -600,6 +618,228 @@ func TestReportAfterSettlement(t *testing.T) {
 			t.Errorf("%s: the events were %v and are %v", e.Kind, kinds, now)
 		}
 	}
+}
+
+// Between the question to the worker and its reports a person can settle the run and resume it. The reports are
+// about the old attempt, and nothing of them gets into the new one.
+func TestReportsOfAnAttemptBefore(t *testing.T) {
+	b, a, c, w := simple(t, func(o *Config) { o.Reconcile, o.Patience = 100*time.Millisecond, time.Hour })
+	c.loseStart.Store(true) // So no report of the first attempt is stored, and its first one is number 1.
+	run := b.run(w, fake.Waits)
+	stale := b.reaches(run, statemachine.RunUnknownOutcome)
+	if stale.Last.Source != 0 {
+		t.Fatalf("%d reports are stored already", stale.Last.Source)
+	}
+	a.Finish(stale.Last.ID)
+	b.settle(b.statement(run, domain.ProcessEnded, nil))
+	if _, err := b.resume(run, stale.Last.ID); err != nil {
+		t.Fatal(err)
+	}
+	was, kinds := b.look(run), b.kinds(run)
+	if was.State != statemachine.RunAccepted || was.Last.ID == stale.Last.ID {
+		t.Fatalf("the run is %s", was.State)
+	}
+
+	// What a driver does that has read the run before all this, and has asked the worker already.
+	d := &driver{b: b.b, tenant: b.tenant, run: run}
+	conn := &connection{backend: stale.Backend, tenant: b.tenant, journal: stale.Last.Journal, adapter: a, gone: make(chan struct{}), since: time.Now()}
+	for _, x := range []struct {
+		what string
+		do   func() error
+	}{ // The cleanup is the last one, since the worker forgets the reports with it.
+		{"reading the reports", func() error {
+			_, err := d.replay(conn, stale)
+			return err
+		}},
+		{"hearing the worker", func() error {
+			now, _, err := d.hear(conn, stale)
+			if now.Last.ID != was.Last.ID {
+				t.Errorf("it goes on with attempt %s", now.Last.ID)
+			}
+			return err
+		}},
+		{"the cleanup", func() error {
+			_, err := d.remove(conn, stale)
+			return err
+		}},
+	} {
+		if err := x.do(); err != nil {
+			t.Errorf("%s: %v", x.what, err)
+		}
+		if now := b.look(run); !reflect.DeepEqual(now, was) {
+			t.Errorf("%s changed the run from\n%+v to\n%+v", x.what, was, now)
+		}
+		if now := b.kinds(run); !slices.Equal(now, kinds) {
+			t.Errorf("%s: the events were %v and are %v", x.what, kinds, now)
+		}
+	}
+}
+
+// A person settles a run while its worker is away, and another run waits in the same workspace. When the worker
+// is back, that one starts only after the worker was asked about the settled one, and never beside its process.
+func TestNothingStartsBeforeTheReview(t *testing.T) {
+	for name, c := range map[string]struct {
+		answer domain.Phase
+		starts bool
+	}{
+		"the process is still there": {domain.PhaseRunning, false},
+		"the worker cannot know":     {domain.PhaseIndeterminate, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, a, cable, w := simple(t, func(o *Config) { o.Reconcile, o.Patience = 100*time.Millisecond, time.Hour })
+			run := b.run(w, fake.Waits)
+			b.reaches(run, statemachine.RunRunning)
+			cable.cut()
+			b.reaches(run, statemachine.RunUnknownOutcome)
+			b.settle(b.statement(run, domain.MachineGone, nil))
+			next := b.run(w, "true")
+			attempt := b.look(next).Last.ID
+
+			back := tell(a, "fake")
+			back.say(run, c.answer, nil)
+			asked, goOn := make(chan struct{}), make(chan struct{})
+			var first sync.Once
+			back.asked = func(_ context.Context, about string) {
+				if about == run {
+					first.Do(func() {
+						close(asked)
+						<-goOn
+					})
+				}
+			}
+			// A run that wants to start looks at the health of its backend first. Whoever watches the backend
+			// does that too, but with a time limit.
+			var looks atomic.Int32
+			back.checked = func(ctx context.Context) {
+				if _, limited := ctx.Deadline(); !limited {
+					looks.Add(1)
+				}
+			}
+			b.attach("one", back)
+			<-asked
+			// At its second look the first one is over, and it has not led to a start.
+			b.until("the next run has looked twice or started", func() bool { return looks.Load() > 1 || a.Starts()[attempt] > 0 })
+			if a.Starts()[attempt] > 0 {
+				t.Error("it started before the worker was asked about the settled run")
+			}
+			err := b.b.files(t.Context(), b.tenant, w, auth.Caller{}, func(context.Context, backend.Files) (*events.FileChange, error) {
+				t.Error("the files were used")
+				return nil, nil
+			})
+			refuses(t, "the files before the answer", err, domain.WorkspaceNotReady)
+			close(goOn)
+			if c.starts {
+				b.closes(next, domain.Succeeded)
+				return
+			}
+			if r := b.closes(next, ""); r.Reason != domain.WorkspaceNotReady {
+				t.Errorf("the next run ended with %s", r.Reason)
+			}
+			if a.Starts()[attempt] > 0 {
+				t.Error("it started beside the process")
+			}
+			b.spaceIs(w, statemachine.WorkspaceQuarantined)
+		})
+	}
+}
+
+// The hold after a contradiction can be released while the process is still there. Then the worker goes on being
+// asked, and nothing starts before it says something else.
+func TestReleaseWhileTheProcessIsThere(t *testing.T) {
+	b, a, c, w := simple(t, func(o *Config) { o.Reconcile, o.Patience = 100*time.Millisecond, time.Hour })
+	run := b.run(w, fake.Waits)
+	b.reaches(run, statemachine.RunRunning)
+	c.cut()
+	b.reaches(run, statemachine.RunUnknownOutcome)
+	b.settle(b.statement(run, domain.ProcessEnded, nil))
+	back := tell(a, "fake")
+	back.say(run, domain.PhaseRunning, nil) // Whatever is done to end it.
+	var looks atomic.Int32
+	back.checked = func(ctx context.Context) {
+		if _, limited := ctx.Deadline(); !limited { // As in the test before.
+			looks.Add(1)
+		}
+	}
+	b.attach("one", back)
+	b.until("the workspace is on hold", func() bool {
+		space, _, err := b.b.Workspace(t.Context(), b.tenant, w)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return space.State == statemachine.WorkspaceQuarantined
+	})
+	if err := b.hold(w, false); err != nil {
+		t.Fatal(err)
+	}
+	next := b.run(w, "true")
+	attempt := b.look(next).Last.ID
+	b.until("the next run has looked twice or started", func() bool { return looks.Load() > 1 || a.Starts()[attempt] > 0 })
+	if a.Starts()[attempt] > 0 {
+		t.Error("it started beside the process")
+	}
+	back.say(run, domain.PhaseIndeterminate, nil)
+	b.closes(next, domain.Succeeded)
+}
+
+// The table refuses a settlement in a mode in which no person acts, whatever the program checks.
+func TestSettlementModes(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	run, _ := b.open(w, c, tell(a, "fake"))
+	b.settle(b.statement(run, domain.ProcessEnded, nil))
+	for mode, good := range map[string]bool{
+		"ask": true, "plan": true, "edit": true, "agent": false, "autonomous": false, "security": false, "forensics": false, "": false,
+	} {
+		if _, err := b.db.Owner.Exec(t.Context(), "UPDATE runtime.run_settlements SET mode=$1", mode); (err == nil) != good {
+			t.Errorf("the mode %q: %v", mode, err)
+		}
+	}
+}
+
+// One settlement about which the worker gives only errors does not hide the others.
+func TestReviewGoesOnAfterAnError(t *testing.T) {
+	b, a, c, w := simple(t, func(o *Config) { o.Reconcile = 100 * time.Millisecond })
+	second := b.workspace(b.backendID())
+	one, two := b.run(w, fake.Waits), b.run(second, fake.Waits)
+	b.reaches(one, statemachine.RunRunning)
+	b.reaches(two, statemachine.RunRunning)
+	c.cut()
+	attempt := ""
+	for _, run := range []string{one, two} { // In this order, which is the order of the review.
+		b.reaches(run, statemachine.RunUnknownOutcome)
+		q := b.statement(run, domain.ProcessEnded, nil)
+		b.settle(q)
+		attempt = q.Attempt
+	}
+	back := tell(a, "fake")
+	back.silent = one
+	b.attach("one", back)
+	b.until("the second one is contradicted", func() bool {
+		s, err := b.settlement(attempt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Contradicted != nil
+	})
+}
+
+// If the answer to a settlement was lost, the same request asks the worker again too.
+func TestSameSettlementAsksAgain(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	worker := tell(a, "fake")
+	var questions atomic.Int64
+	worker.asked = func(context.Context, string) { questions.Add(1) }
+	run, _ := b.open(w, c, worker)
+	q := b.statement(run, domain.ProcessEnded, nil)
+	b.settle(q)
+	quiet := func() bool {
+		b.b.mu.Lock()
+		defer b.b.mu.Unlock()
+		return len(b.b.reviews) == 0 && b.b.drivers[run] == nil
+	}
+	b.until("nobody asks any more", quiet)
+	before := questions.Load()
+	b.settle(q)
+	b.until("the worker is asked again", func() bool { return questions.Load() > before })
 }
 
 // A hold is not touched by a settlement. The workspace is free after its release.

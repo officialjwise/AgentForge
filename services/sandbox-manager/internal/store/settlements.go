@@ -104,6 +104,27 @@ func (tx *Tx) ToReview(ctx context.Context, backend, journal string) ([]Settleme
 	return pgx.CollectRows(rows, scanSettlement)
 }
 
+// SettledIn lists the attempts of a workspace that were dispatched under a journal and settled, and of which
+// nobody knows yet that their process has ended.
+func (tx *Tx) SettledIn(ctx context.Context, workspace, journal string) ([]string, error) {
+	id, err := raw(domain.Workspace, workspace)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, `SELECT s.attempt_id FROM runtime.run_settlements s
+ JOIN runtime.run_attempts a ON a.id=s.attempt_id JOIN runtime.runs r ON r.id=s.run_id
+ WHERE r.workspace_id=$1 AND a.journal_id=$2
+  AND NOT EXISTS (SELECT 1 FROM runtime.settlement_findings f WHERE f.attempt_id=s.attempt_id AND f.finding='ended')`, id, journal)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (string, error) {
+		var attempt [16]byte
+		err := row.Scan(&attempt)
+		return external(domain.Attempt, attempt), err
+	})
+}
+
 // Found stores what a worker found about a settled attempt. False means that it was known.
 func (tx *Tx) Found(ctx context.Context, attempt, finding string) (bool, error) {
 	id, err1 := raw(domain.Attempt, attempt)

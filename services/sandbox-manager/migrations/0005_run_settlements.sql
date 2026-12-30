@@ -6,15 +6,15 @@ CREATE TABLE runtime.run_settlements (
  decision_id uuid NOT NULL UNIQUE REFERENCES runtime.used_decisions,
  -- The person, from the decision, and the service that passed the statement on.
  principal_id text NOT NULL CHECK (principal_id LIKE 'usr\_%'),
- mode text NOT NULL CHECK (mode NOT IN ('agent','autonomous')),
+ mode text NOT NULL CHECK (mode IN ('ask','plan','edit')),
  service_id text NOT NULL,
  statement text NOT NULL CHECK (statement IN ('process_ended','machine_restarted','machine_gone')),
  -- The free text stays here and is in no event.
  reason text NOT NULL CHECK (char_length(reason) BETWEEN 1 AND 500),
  -- What was known when the person decided: the last event of the run and the last report about its process.
  seen_seq bigint NOT NULL CHECK (seen_seq>0), seen_cleanup_id uuid,
- -- What supports the statement. Only with the same records does the worker still have the locks that keep
- -- others out of the workspace. Otherwise the statement stands alone.
+ -- What the worker could add. With the same records it could not say what became of the process, and starts
+ -- nothing beside one that it can still recognize. With other records, or away, the statement stands alone.
  worker text NOT NULL CHECK (worker IN ('away','same_records','other_records')),
  worker_boot_id text CHECK (char_length(worker_boot_id) BETWEEN 1 AND 64),
  created_at timestamptz NOT NULL DEFAULT now(),

@@ -97,7 +97,11 @@ Only a person can do this, and only after looking. The outcome stays unknown for
 | `precondition.failed` | More is known since step 3, or the statement does not fit the machine. Begin again at step 3 |
 | `policy.denied` | The decision is for a service or an agent, or does not say that the person asked |
 
-If the worker finds the process alive later, the event `run.settlement.contradicted` says so and the log has a warning. The process is ended and the workspace is on hold. Look at its files before the release.
+If the worker of the run comes back with its records and still has the process, the event `run.settlement.contradicted` says so and the log has a warning. The process is ended and the workspace is on hold. Look at its files before the release.
+
+**This does not find every process.** One that the worker cannot follow any more is neither reported nor ended. If the worker can still recognize it, it refuses each new run in that workspace with `workspace.not_ready`: end the process by hand then. If the worker has lost its records or cannot recognize the process, nothing keeps a new run out. So step 1 counts.
+
+A run or a use of the files right after a worker has connected can have to wait until the worker was asked about the settled runs of the workspace.
 
 "Nothing is left" means the process group. On macOS a child that has left the group is seen by nobody, so the report of every run has `process_outside_group` with `cannot_be_seen`, also after a normal end. On Linux the supervisor finds such a child as long as it lives itself.
 

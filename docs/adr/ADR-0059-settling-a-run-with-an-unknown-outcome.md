@@ -30,7 +30,8 @@ The run becomes `closed` and keeps `run.outcome_unknown`. Its attempt stays `unk
 
 - The calling service needs the permission `runtime.run.settle`.
 - The policy decision has to be about this action and this run. It is bound to the run, the attempt, the statement, the words of the reason, the number of the last event and the last cleanup report. If more is known by the time of the request, a new decision is needed.
-- The decision has to name a person (`usr_`) and carry the mark that **the person asked for this step** (`asked_by_person`). A decision for a service, for an agent, or without the mark is refused, each with words of its own. The mark together with the mode `agent` or `autonomous` contradicts itself and is refused too.
+- The decision has to name a person (`usr_`) and carry the mark that **the person asked for this step** (`asked_by_person`). A decision for a service, for an agent, or without the mark is refused, each with words of its own. The mode has to be `ask`, `plan` or `edit`, in which a person takes each step. Every other mode is refused, also with the mark.
+- The decision must not have expired. That is checked again just before the settlement is stored, by the clock of the database.
 - The request has no field for the mark. Nothing that the calling service sends can replace it.
 
 ### 3. The worker is asked first
@@ -53,7 +54,7 @@ If a worker comes or goes between its answer and the closing, the question is as
 ### 4. What is kept
 
 - The table `runtime.run_settlements` has one row for each settled attempt: person, mode, service, decision, statement, reason, what was known then, and what the worker could add (`away`, `same_records`, `other_records`). The runtime can add rows and can neither change nor delete them.
-- The event `run.settled` has all of this except the words of the reason, since events go to places where free text does not belong. The hash in the decision covers the words.
+- The event `run.settled` has the run, the attempt, the decision, the person, the statement and what the worker could add. The reason, the mode, the service and what was known then are only in the table. Free text does not belong in the places where events go. The hash in the decision covers the words.
 
 ### 5. If the person was wrong
 
@@ -61,7 +62,24 @@ Each worker that connects with the records of a settled attempt is asked about i
 
 If the process is still there, the broker first stores the finding, the event `run.settlement.contradicted` and a hold on the workspace, in one transaction. Then it ends the process. What the person stated stays as it is.
 
-**The locks of the worker are the last guard.** A worker starts nothing in a workspace in which it still holds the lock of an attempt. If its state folder is lost, the locks are lost too, and only the statement stands. `other_records` and `away` say so.
+This hold does not wait for what is under way in the workspace, unlike one that a person asks for. Otherwise the process would go on for that long. So a use of the files or a removal that has begun goes to its end, and nothing new begins.
+
+If the worker gives an error or an answer that cannot be read about one settlement, the others are looked at all the same, and it is asked again.
+
+### 6. What keeps others out of the workspace
+
+After a settlement the workspace can be used again. If the person was wrong, two programs could work on the same files. Two things stand against that:
+
+- **The broker waits for the answer.** After a worker has connected, no run starts in the workspace and nobody uses its files until this worker was asked about each settled attempt there of which it has the records. If it has the process, both stay closed until the process has ended, also if somebody releases the hold before that.
+- **The worker looks for itself.** It refuses to start a run in a workspace if it sees that a process still runs there which it cannot follow any more, for example because its supervisor is of another version. Number, start time, session and start of the machine have to match.
+
+**Nothing guards the workspace in these cases, and only the statement stands:**
+
+- The worker has lost its records (`other_records`), or none comes back (`away`).
+- The worker has the records and cannot recognize the process with certainty: its number may belong to another program by now, or the system does not say. That blocks nobody, because otherwise such a workspace could never be used again.
+- A process has left its process group, so the look at the group does not find it.
+
+A process that the worker cannot follow is also neither reported as a contradiction nor ended. A person has to look for it.
 
 ## Alternatives considered
 
@@ -82,7 +100,8 @@ If the process is still there, the broker first stores the finding, the event `r
 
 **Negative and risks**
 
-- A person can be wrong or lie. With lost records nobody finds out, and two programs can then write to the same files.
+- A person can be wrong or lie. In the cases named in section 6 nobody finds out, and two programs can then write to the same files.
+- A worker that is connected and never answers about a settled attempt holds up the workspace. A run that waits there ends when its decision expires or when somebody stops it.
 - Until Phase 5A.2 decisions are files on the development machine. Whoever can write them can also write the mark. The mark is only as good as whoever writes the decision.
 - The broker compares starts of a machine as the worker reports them. Until 4D nothing but its own word supports a worker.
 

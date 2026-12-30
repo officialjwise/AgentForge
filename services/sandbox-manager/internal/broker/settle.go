@@ -49,8 +49,12 @@ func (b *Broker) SettleRun(ctx context.Context, tenant string, q SettleRequest) 
 		return r, err
 	}
 	again, err := b.settledBy(ctx, tenant, q)
-	if err != nil || again {
+	if err != nil {
 		return r, err
+	}
+	if again {
+		b.settled(tenant, r) // The first answer may have been lost before anybody was told.
+		return r, nil
 	}
 	hash, err := q.Hash()
 	if err != nil {
@@ -97,6 +101,17 @@ func (b *Broker) SettleRun(ctx context.Context, tenant string, q SettleRequest) 
 				moved = true
 				return nil
 			}
+			// The worker was asked and locks were waited for since the decision was checked.
+			if over, err := tx.Passed(ctx, grant.Until); err != nil {
+				return err
+			} else if over {
+				return domain.Errorf(domain.DecisionRequired, "the decision has expired")
+			}
+			if then == domain.SameRecords {
+				// It was asked a moment ago. This comes before the settlement can be seen, so what a review
+				// hears later counts more.
+				conn.answered(q.Attempt, true)
+			}
 			if err := tx.Settle(ctx, &r, store.Settlement{
 				Decision: q.Decision, Principal: grant.Principal, Mode: grant.Mode, Service: q.Service, Statement: q.Statement, Reason: q.Reason,
 				SeenSeq: q.SeenSeq, SeenReport: q.SeenReport, Worker: then, WorkerBoot: boot,
@@ -117,12 +132,25 @@ func (b *Broker) SettleRun(ctx context.Context, tenant string, q SettleRequest) 
 			return store.Run{}, err
 		}
 	}
-	b.tell(q.Run)
-	b.drive(tenant, q.Run) // Whoever still waits for its worker finds that it is closed.
+	b.settled(tenant, r)
+	return r, nil
+}
+
+// settled tells everybody whom a settlement concerns.
+func (b *Broker) settled(tenant string, r store.Run) {
+	b.tell(r.ID)
+	b.drive(tenant, r.ID) // Whoever still waits for its worker finds that it is closed.
 	b.wakeAll()
 	// A worker may have come while this was being stored, too late to be asked and too early to find it.
 	b.review(b.connected(r.Backend))
-	return r, nil
+}
+
+// reviewed says whether a worker was asked on this connection about each settled attempt of a workspace that
+// it has records of, and has no process of any of them, as far as it knows. Until then nothing may use the
+// workspace. Of attempts with other records nobody can learn anything, so they hold up nobody.
+func reviewed(ctx context.Context, tx *store.Tx, conn *connection, workspace string) (bool, error) {
+	attempts, err := tx.SettledIn(ctx, workspace, conn.journal)
+	return err == nil && conn.allFree(attempts), err
 }
 
 func (b *Broker) settledBy(ctx context.Context, tenant string, q SettleRequest) (again bool, err error) {
@@ -240,43 +268,69 @@ func (b *Broker) review(conn *connection) {
 	})
 }
 
-// reviewOnce returns how many processes are still there that nobody should have.
+// reviewOnce returns how many processes are still there that nobody should have. An error about one settlement
+// does not keep the others from being looked at. Everything is tried again after an error.
 func (b *Broker) reviewOnce(conn *connection) (left int, err error) {
-	ctx, cancel := context.WithTimeout(b.ctx, workspaceTime)
-	defer cancel()
 	var todo []store.Settlement
+	ctx, cancel := context.WithTimeout(b.ctx, callTime)
+	defer cancel()
 	if err := b.Store.In(ctx, conn.tenant, func(tx *store.Tx) (err error) {
 		todo, err = tx.ToReview(ctx, conn.backend, conn.journal)
 		return err
 	}); err != nil {
 		return 0, err
 	}
-	var unread error
 	for _, s := range todo {
-		status, err := conn.adapter.Attempt(ctx, s.Run, s.Attempt)
-		if err != nil {
-			return left, err
+		if conn.ended() || b.ctx.Err() != nil {
+			return left, away()
 		}
-		switch status.Phase {
-		case domain.PhasePrepared, domain.PhaseRunning:
+		there, failed := b.reviewOf(conn, s)
+		if there {
 			left++
-			if err := b.contradict(ctx, conn, s); err != nil {
-				return left, err
-			}
-		case domain.PhaseFinished, domain.PhaseNotStarted:
-			if err := b.cleanSettled(ctx, conn, s); err != nil {
-				return left, err
-			}
-		case domain.PhaseUnknown, domain.PhaseIndeterminate: // It knows no more than the person did.
-		default:
-			unread = domain.Errorf(domain.BackendUnavailable, "the worker gives an answer that cannot be read")
+		}
+		if failed != nil {
+			err = failed
 		}
 	}
-	return left, unread // Tried again, since a process may still be there. The other runs were looked at.
+	return left, err
+}
+
+// reviewOf asks a worker about one settled attempt and does what follows. Each has a time of its own.
+func (b *Broker) reviewOf(conn *connection, s store.Settlement) (there bool, err error) {
+	ctx, cancel := context.WithTimeout(b.ctx, callTime)
+	defer cancel()
+	status, err := conn.adapter.Attempt(ctx, s.Run, s.Attempt)
+	if err != nil {
+		return false, err
+	}
+	answered := func(free bool) {
+		if conn.answered(s.Attempt, free) {
+			b.wakeAll()
+		}
+	}
+	switch status.Phase {
+	case domain.PhasePrepared, domain.PhaseRunning:
+		answered(false)
+		return true, b.contradict(conn, s)
+	case domain.PhaseFinished, domain.PhaseNotStarted:
+		answered(true)
+		return false, b.cleanSettled(conn, s)
+	case domain.PhaseUnknown, domain.PhaseIndeterminate:
+		answered(true) // It knows no more than the person did. Its own look at a start is what is left.
+		return false, nil
+	}
+	answered(false) // A process may still be there.
+	return false, domain.Errorf(domain.BackendUnavailable, "the worker gives an answer that cannot be read")
 }
 
 // contradict stores that a process was still there before it ends the process, so that nobody misses it.
-func (b *Broker) contradict(ctx context.Context, conn *connection, s store.Settlement) error {
+//
+// The hold does not wait for the gate of the workspace, unlike one that a person asks for: a removal that is
+// under way can take a minute, and the process would go on for that long. So a use of the files or a removal
+// that has begun goes to its end, and nothing new begins.
+func (b *Broker) contradict(conn *connection, s store.Settlement) error {
+	ctx, cancel := context.WithTimeout(b.ctx, callTime)
+	defer cancel()
 	var r store.Run
 	token := uint64(0)
 	if s.Contradicted == nil {
@@ -304,7 +358,9 @@ func (b *Broker) contradict(ctx context.Context, conn *connection, s store.Settl
 
 // cleanSettled stores that the process has ended, and lets the worker remove what the attempt left. What it
 // says about the end changes nothing any more. A held workspace keeps everything until its release.
-func (b *Broker) cleanSettled(ctx context.Context, conn *connection, s store.Settlement) error {
+func (b *Broker) cleanSettled(conn *connection, s store.Settlement) error {
+	ctx, cancel := context.WithTimeout(b.ctx, workspaceTime)
+	defer cancel()
 	var r store.Run
 	held := false
 	look := func(tx *store.Tx) (err error) {

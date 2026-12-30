@@ -991,8 +991,8 @@ type RunSettlement struct {
 	PrincipalId string                 `protobuf:"bytes,3,opt,name=principal_id,json=principalId,proto3" json:"principal_id,omitempty"` // the person, from the verified decision
 	Statement   SettlementStatement    `protobuf:"varint,4,opt,name=statement,proto3,enum=forge.runtime.v1.SettlementStatement" json:"statement,omitempty"`
 	SettledAt   *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=settled_at,json=settledAt,proto3" json:"settled_at,omitempty"`
-	// What supported the statement: "away" (no worker was connected), "same_records" (the worker still has
-	// the locks that keep others out of the workspace) or "other_records" (only the statement stands).
+	// What supported the statement: "away" (no worker was connected), "same_records" (the worker has the
+	// records and could not say what became of the process) or "other_records" (only the statement stands).
 	Worker string `protobuf:"bytes,6,opt,name=worker,proto3" json:"worker,omitempty"`
 	// When a worker found the process alive after all. The workspace is on hold since then.
 	ContradictedAt *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=contradicted_at,json=contradictedAt,proto3" json:"contradicted_at,omitempty"`

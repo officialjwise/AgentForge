@@ -53,6 +53,8 @@ type Grant struct {
 func (g Grant) OfPerson() error {
 	_, err := domain.ParseID(domain.User, g.Principal)
 	agent := g.Mode == "agent" || g.Mode == "autonomous"
+	// The modes in which a person takes each step. Any other word is refused, also one that is new.
+	person := g.Mode == "ask" || g.Mode == "plan" || g.Mode == "edit"
 	switch {
 	case err != nil:
 		return domain.Errorf(domain.PolicyDenied, "only a person can do this, and the decision names a service")
@@ -60,6 +62,8 @@ func (g Grant) OfPerson() error {
 		return domain.Errorf(domain.PolicyDenied, "the decision contradicts itself: it says that the person asked, and that an agent acts")
 	case agent:
 		return domain.Errorf(domain.PolicyDenied, "only a person can do this, and the decision is for an agent")
+	case !person:
+		return domain.Errorf(domain.PolicyDenied, "only a person can do this, and the decision is for a mode in which none has to act")
 	case !g.AskedByPerson:
 		return domain.Errorf(domain.PolicyDenied, "the decision does not say that the person asked for this")
 	}

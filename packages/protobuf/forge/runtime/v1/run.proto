@@ -156,8 +156,8 @@ message RunSettlement {
   string principal_id = 3; // the person, from the verified decision
   SettlementStatement statement = 4;
   google.protobuf.Timestamp settled_at = 5;
-  // What supported the statement: "away" (no worker was connected), "same_records" (the worker still has
-  // the locks that keep others out of the workspace) or "other_records" (only the statement stands).
+  // What supported the statement: "away" (no worker was connected), "same_records" (the worker has the
+  // records and could not say what became of the process) or "other_records" (only the statement stands).
   string worker = 6;
   // When a worker found the process alive after all. The workspace is on hold since then.
   google.protobuf.Timestamp contradicted_at = 7;
