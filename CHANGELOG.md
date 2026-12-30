@@ -6,6 +6,16 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### ws 8.23.4 for rendering the explainer videos
+
+- `ws` 8.23.1 becomes 8.23.4. Version 8.23.2 is the first that fixes GHSA-rx28-c24h-x234 (memory that is
+  never freed) and GHSA-w7p6-25gg-jppr (a frame that stops the program), both high and published on
+  2026-12-30. Only `@remotion/renderer` in `apps/explainer` uses `ws`, when a video is rendered. The API,
+  the web applications, the sensor and the runtime do not use it.
+- The override now covers every version from 8.0.0 up to, but not including, 8.23.2. The earlier one
+  stopped at 8.23.0. `pnpm audit --audit-level high` finds nothing.
+- No video was rendered again with the new version.
+
 ### What a command may see and leave behind (Phase 4B, third slice)
 
 - A run can hand a script to a shell. Its decision needs a mark of its own for that, and a known shell is refused as a plain
