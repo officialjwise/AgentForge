@@ -127,10 +127,10 @@ test("a program signs exactly the text that it sends", async () => {
   const same = { code: "auth.unauthenticated" };
   for (const [why, bearer] of Object.entries(refused))
     await assert.rejects(asks(bearer), same, why);
-  await assert.rejects(
-    programs.authenticate(request("Bearer " + (await token(own.key, body)))),
-    same,
-  );
+  // Only a JSON body arrives with its text. Any other kind gets the answer that all our APIs give to it.
+  await assert.rejects(programs.authenticate(request("Bearer " + (await token(own.key, body)))), {
+    code: "request.unsupported_media_type",
+  });
   await assert.rejects(programs.authenticate(request("Basic YTpi", body)), same);
   // Who is not in the list, or has ended, gets the same answer.
   const nobody = new Programs(list(), retry, () => at);
