@@ -1,0 +1,204 @@
+{
+  "about": "The one source for the status of each phase. The meanings and the roadmap table in README.md are written from this file by `node scripts/phase-status.mjs --write`, and CI fails when they differ, or when this file disagrees with current.md, ROADMAP.md or prompts/PHASE-INDEX.md. A person decides what is accepted; this file only records it.",
+  "updated": "2026-12-29",
+  "statuses": {
+    "Planned": "Approved as a plan. There is no code yet.",
+    "In progress": "Work has started. Parts of it may already be on main.",
+    "Built": "The code is on main and its tests passed. No acceptance by the owner is recorded.",
+    "Accepted for development": "The owner accepted it within the limits on its details page. This does not cover staging, production or real customer data."
+  },
+  "phases": [
+    {
+      "id": "0A",
+      "line": "Public website",
+      "status": "Built",
+      "details": "docs/evidence/phase-0a/README.md"
+    },
+    {
+      "id": "0B",
+      "line": "Engineering foundation: requirements, native build, checks",
+      "status": "Accepted for development",
+      "details": "docs/evidence/phase-0b/README.md"
+    },
+    {
+      "id": "1",
+      "line": "ForgeSensor: records what programs do on Linux",
+      "status": "In progress",
+      "details": "prompts/01-forgesensor.md"
+    },
+    {
+      "id": "1A",
+      "line": "Portable core",
+      "status": "Accepted for development",
+      "details": "docs/evidence/phase-1a/README.md"
+    },
+    {
+      "id": "1B",
+      "line": "Programs that start and end",
+      "status": "Accepted for development",
+      "details": "docs/evidence/phase-1b/README.md"
+    },
+    {
+      "id": "1C",
+      "line": "File and network metadata, never content",
+      "status": "Accepted for development",
+      "details": "docs/evidence/phase-1c/README.md"
+    },
+    {
+      "id": "1D",
+      "line": "Encrypted delivery that survives a lost connection",
+      "status": "Accepted for development",
+      "details": "docs/evidence/phase-1d/README.md"
+    },
+    {
+      "id": "1D-P",
+      "line": "Speed and capacity: the first measurements are being prepared",
+      "status": "In progress",
+      "details": "docs/planning/phase-1d-p-plan.md"
+    },
+    {
+      "id": "1E",
+      "line": "More file and network events",
+      "status": "Planned",
+      "details": "prompts/01e-extended-file-network-telemetry.md"
+    },
+    {
+      "id": "2",
+      "line": "ForgeForensics: records that show if they were changed",
+      "status": "In progress",
+      "details": "prompts/02-forgeforensics.md"
+    },
+    {
+      "id": "2A",
+      "line": "Evidence format, hashes and signatures",
+      "status": "Accepted for development",
+      "details": "docs/evidence/phase-2a/README.md"
+    },
+    {
+      "id": "2B",
+      "line": "Evidence vault for development, with a custody record",
+      "status": "Accepted for development",
+      "details": "docs/evidence/phase-2b/README.md"
+    },
+    {
+      "id": "2C",
+      "line": "Offline check, links between records, timeline",
+      "status": "In progress",
+      "details": "docs/evidence/phase-2c/README.md"
+    },
+    {
+      "id": "3",
+      "line": "Identity and control plane. Exit gate passed, for development only",
+      "status": "In progress",
+      "details": "docs/planning/handoffs/2026-12-29-phase-3-gate.md"
+    },
+    {
+      "id": "3A",
+      "line": "Customer API, database and event delivery",
+      "status": "Accepted for development",
+      "details": "docs/evidence/phase-3a/README.md"
+    },
+    {
+      "id": "3B",
+      "line": "Sign-in, organizations, permissions and cases",
+      "status": "Accepted for development",
+      "details": "docs/evidence/phase-3b/README.md"
+    },
+    {
+      "id": "3C",
+      "line": "Administration API for our own staff",
+      "status": "Accepted for development",
+      "details": "docs/evidence/phase-3c/README.md"
+    },
+    {
+      "id": "3D",
+      "line": "First pages of Forge Web",
+      "status": "In progress",
+      "details": "apps/web/README.md"
+    },
+    {
+      "id": "3E",
+      "line": "First pages of the staff console",
+      "status": "In progress",
+      "details": "apps/admin/README.md"
+    },
+    {
+      "id": "4",
+      "line": "ForgeRuntime: where agents will run commands",
+      "status": "In progress",
+      "details": "prompts/04-forgeruntime.md"
+    },
+    {
+      "id": "4A",
+      "line": "Rules for starting, watching and stopping a run. Nothing is isolated yet",
+      "status": "Accepted for development",
+      "details": "docs/planning/handoffs/2026-12-24-phase-4a-backend-contract.md"
+    },
+    {
+      "id": "5",
+      "line": "ForgeMCP and Git: tools, approvals, connectors, pull requests",
+      "status": "In progress",
+      "details": "prompts/05-forgemcp-git-infrastructure.md"
+    },
+    {
+      "id": "5A.1",
+      "line": "Rules that decide about one tool call. Nothing uses them yet",
+      "status": "Built",
+      "details": "docs/evidence/phase-5a1/README.md"
+    },
+    {
+      "id": "6",
+      "line": "ForgeCore: AI models, the first coding agent, command line",
+      "status": "Planned",
+      "details": "prompts/06-forgecore-ai-agents.md"
+    },
+    {
+      "id": "7",
+      "line": "From an idea to a working application, with specialized agents",
+      "status": "Planned",
+      "details": "prompts/07-software-engineering-lifecycle.md"
+    },
+    {
+      "id": "8",
+      "line": "ForgeShield: security checks and investigations",
+      "status": "Planned",
+      "details": "prompts/08-forgeshield-investigation.md"
+    },
+    {
+      "id": "9",
+      "line": "ForgeDeploy: signed builds and AWS",
+      "status": "Planned",
+      "details": "prompts/09-forgedeploy-cloud-infrastructure.md"
+    },
+    {
+      "id": "10",
+      "line": "ForgeObserve and automations",
+      "status": "Planned",
+      "details": "prompts/10-forgeobserve-automations.md"
+    },
+    {
+      "id": "11",
+      "line": "Complete Forge Web, staff console and VS Code extension",
+      "status": "Planned",
+      "details": "prompts/11-web-vscode-extension.md"
+    },
+    {
+      "id": "12",
+      "line": "Forge IDE",
+      "status": "Planned",
+      "details": "prompts/12-forgeide.md"
+    },
+    {
+      "id": "13",
+      "line": "Hardening and a private pilot with first users",
+      "status": "Planned",
+      "details": "prompts/13-enterprise-hardening-release.md"
+    },
+    {
+      "id": "14",
+      "line": "Plans, payment, downloads and public launch",
+      "status": "Planned",
+      "details": "prompts/14-commercial-saas-launch.md"
+    }
+  ]
+}

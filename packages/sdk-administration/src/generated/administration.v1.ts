@@ -473,7 +473,7 @@ export interface paths {
     put?: never;
     /**
      * Approve a request
-     * @description The change is made in the same moment, or not at all. Before that everything is looked at again: approval.invalid says that the request has lapsed, that whoever asked no longer may, or that what it is about has changed since. Your own request is refused with policy.separation_of_duties, and one that would give you something with policy.self_elevation.
+     * @description The decision and the change are made together, or neither of them. Where the identity provider has work to do, that follows in the background: the request stays approved meanwhile, or for good if the work fails, and becomes executed once it is done. Everything is looked at again first: approval.invalid says that the request has lapsed, that whoever asked no longer may, or that what it is about has changed since. Your own request is refused with policy.separation_of_duties, and one that would give you something with policy.self_elevation.
      */
     post: operations["approve"];
     delete?: never;

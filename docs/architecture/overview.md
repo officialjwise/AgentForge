@@ -204,7 +204,7 @@ sequenceDiagram
     GIT->>EV: Provider events as an independent source
 ```
 
-Stage gates (full table in [README.md](../../README.md#-complete-software-lifecycle)): brief accepted, requirements approved, architecture approved, preview and design approved, security and infrastructure approved, implementation scope approved, quality and security gates, required reviewers and checks, environment-specific deployment approval, and incident and retention policies during operation.
+Stage gates (full table in the [product overview](../product/overview.md#complete-software-lifecycle)): brief accepted, requirements approved, architecture approved, preview and design approved, security and infrastructure approved, implementation scope approved, quality and security gates, required reviewers and checks, environment-specific deployment approval, and incident and retention policies during operation.
 
 ## 5. Agent execution contract
 
