@@ -6,6 +6,20 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 5A.2, first part: what a program asks, and when it may act
+
+- **Nothing uses this yet.** It is the contract for the parts that follow, and the engine still enforces nothing.
+- The policy engine judges every step of the runtime: starting and resuming a run, settling one, creating a workspace and
+  opening a folder. A rule can tell a program, a shell and a terminal apart. No default rule opens the last two.
+- Nobody agrees to their own request, whatever a rule says. In a personal workspace, what needs an agreement is denied.
+- If nobody has a record of who asked, nothing is opened. Only a person can settle a run or open a folder.
+- Contracts for the two questions of a program, for the permission, for the record that a person asked and for the request
+  for an approval. Cases that every program passes that reads an answer.
+- The fingerprint of a call also covers its project, who asked (a person or an agent), and how a program is started.
+- The work for one decision is counted and limited, apart for the rules of the platform and of an organization. Limits hold
+  before and after characters are folded.
+- The default rules are version 2, the evaluator is version 2. Decision record: ADR-0061, Proposed.
+
 ### A private way to report vulnerabilities
 
 - Vulnerabilities can be reported privately through GitHub's form for this repository. `SECURITY.md`

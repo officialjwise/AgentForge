@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:policy:permission:v1",
+  "title": "Permission for one step, version 1",
+  "description": "Draft. What a program needs to act: good for exactly one step, once, for 60 seconds at most. A reader that meets a member, a value or an obligation that it does not know does not act.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "permission_id",
+    "question_id",
+    "program_id",
+    "decision_id",
+    "approval_id",
+    "action",
+    "tenant_id",
+    "project_id",
+    "principal_id",
+    "principal_type",
+    "mode",
+    "resource",
+    "request_hash",
+    "call_hash",
+    "obligations",
+    "given_at",
+    "expires_at",
+    "seconds_left"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "permission_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/permission_id"
+    },
+    "question_id": {
+      "description": "The question that it answers.",
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/question_id"
+    },
+    "program_id": {
+      "description": "The program that asked. Nobody else can use it.",
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/program_id"
+    },
+    "decision_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/decision_id"
+    },
+    "approval_id": {
+      "description": "The request to which somebody agreed, now used up. null: nobody had to agree.",
+      "anyOf": [
+        {
+          "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/approval_id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "action": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/action"
+    },
+    "tenant_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/tenant_id"
+    },
+    "project_id": {
+      "description": "null only for a folder, which belongs to the organization.",
+      "anyOf": [
+        {
+          "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/project_id"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "principal_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/principal_id"
+    },
+    "resource": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/resource"
+    },
+    "principal_type": {
+      "description": "Who asked for this very step, and not what kind of ID the principal has: an agent that acts for a person is \"agent\", although principal_id is that of the person. The service takes it from the authenticated identity and its own records, never from the question. There is no permission if nobody knows it.",
+      "enum": ["user", "agent", "service"]
+    },
+    "mode": {
+      "description": "The mode in which it was judged. It comes from the service, and whoever calls never chooses it.",
+      "enum": ["ask", "plan", "edit", "agent", "autonomous", "security", "forensics"]
+    },
+    "request_hash": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/hash"
+    },
+    "call_hash": {
+      "description": "The fingerprint of the whole call (ADR-0050).",
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/hash"
+    },
+    "starts": {
+      "description": "Only where a program is started.",
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/starts"
+    },
+    "run_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/run_id"
+    },
+    "attempt_id": {
+      "description": "The attempt that is to begin, or the one that is settled.",
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/attempt_id"
+    },
+    "previous_attempt_id": {
+      "description": "Only when a run is resumed: the attempt that the new one follows. The specification does not contain it.",
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/attempt_id"
+    },
+    "obligations": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["egress_policy"],
+      "properties": {
+        "egress_policy": {
+          "description": "none: the step reaches nothing outside. The backend has to have shown that it enforces this. What the run asks for is no proof.",
+          "enum": ["none", "declared"]
+        },
+        "max_output_bytes": {
+          "description": "At most this much of both outputs together. If the run has a limit of its own, the smaller one counts.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1073741824
+        },
+        "redact_output": {
+          "const": true
+        },
+        "dry_run_only": {
+          "const": true
+        }
+      },
+      "description": "What the program has to make sure of. What the service has made sure of itself, for example who agreed, stands in the decision and not here."
+    },
+    "given_at": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/time"
+    },
+    "expires_at": {
+      "description": "By the clock of the database of the service. Whoever can ask that clock compares with it, after its own locks. It is never later than the end of the record that a person asked, or of the agreement.",
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/time"
+    },
+    "seconds_left": {
+      "description": "How long it is still good when this answer is sent, rounded down, for whoever has only a clock of its own. It counts from the moment before the question was sent to which this is the answer, so that the way there makes nothing longer. If the same question comes again, this is worked out again from expires_at. Of the two ends the one that comes first counts.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/members"
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": ["run.create", "run.resume"]
+          }
+        }
+      },
+      "then": {
+        "required": ["run_id", "attempt_id"]
+      }
+    },
+    {
+      "$comment": "Only a person can ask for these.",
+      "if": {
+        "properties": {
+          "action": {
+            "enum": ["run.settle", "folder.open"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "principal_type": {
+            "const": "user"
+          },
+          "mode": {
+            "const": "edit"
+          }
+        }
+      }
+    },
+    {
+      "$comment": "A program is no person, and the other way round.",
+      "if": {
+        "properties": {
+          "principal_type": {
+            "const": "service"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "principal_id": {
+            "pattern": "^svc_"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "principal_id": {
+            "pattern": "^usr_"
+          }
+        }
+      }
+    }
+  ]
+}

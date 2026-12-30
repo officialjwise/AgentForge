@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Status | Proposed |
-| Date | 2026-12-24 |
+| Date | 2026-12-24; items 6, 7 and 9 changed on 2026-12-30 with Phase 5A.2 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 5A.1 Claude Code session |
 | Finalize in | Phase 5A gate review, before the first program stores a fingerprint. Until then the form is a draft |
-| Related | [ADR-0049](ADR-0049-policy-rules-and-evaluation.md); [ADR-0024](ADR-0024-evidence-canonicalization-hashing-and-merkle.md) (canonical form of evidence); [prompt 05a](../../prompts/05a-policy-approval-mcp-gateway.md) (5A-F06, 5A-N02); FR-POL-002, NFR-POL-001 |
+| Related | [ADR-0049](ADR-0049-policy-rules-and-evaluation.md); [ADR-0024](ADR-0024-evidence-canonicalization-hashing-and-merkle.md) (canonical form of evidence); [ADR-0061](ADR-0061-decisions-approvals-and-permissions.md) (approvals and permissions); [prompt 05a](../../prompts/05a-policy-approval-mcp-gateway.md) (5A-F06, 5A-N02); FR-POL-002, NFR-POL-001 |
 
 ## Context
 
@@ -26,17 +26,21 @@ That is harder than it sounds. The same JSON can be written in many ways. A sche
 
 5. **A tool is pinned before it is used.** An administrator registers the schema, the risk, and what the arguments say about files. The fingerprint contains the tool's server, version and name and the hash of its schema. A changed schema is another tool.
 
-6. **Schemas can use a listed part of JSON Schema.** Other words are refused when the tool is registered. That includes `pattern`: a regular expression from somebody else can keep the engine busy for minutes, and leaving it out in silence would be worse. 5A.3 decides on a matcher that always ends in time.
+6. **Schemas can use a listed part of JSON Schema.** Other words are refused when the tool is registered. That includes `pattern`: a regular expression from somebody else can keep the engine busy for minutes, and leaving it out in silence would be worse. 5A.3 decides on a matcher that always ends in time. `uniqueItems` is permitted for lists of simple values only, because every list or object in it would be compared with every other one.
 
-7. **The fingerprint** is `sha256:` and the SHA-256 of the canonical JSON of these members, as 5A-F06 lists them:
+7. **The fingerprint** is `sha256:` and the SHA-256 of the canonical JSON of these members. 5A-F06 lists them, except for the three that came with Phase 5A.2:
 
-   `domain` (`agentforge/approval-binding/v1`), `tenant_id`, `principal_id`, `action`, `tool` (`server_id`, `server_version`, `tool_name`, `schema_sha256`, or null), `arguments`, `resources` (sorted), `environment`, `run_id`, `attempt_id`.
+   `domain` (`agentforge/approval-binding/v1`), `tenant_id`, `project_id`, `principal_id`, `principal_type`, `action`, `starts`, `tool` (`server_id`, `server_version`, `tool_name`, `schema_sha256`, or null), `arguments`, `resources` (sorted), `environment`, `run_id`, `attempt_id`.
 
-   When a run is started, the arguments are the fingerprint of its specification. That one is made by the runtime (Phase 4A) and is only compared here, never worked out again.
+   - `project_id`: it decides who may agree. Null for what belongs to no project.
+   - `principal_type`: whether the person asked, or an agent for this person, or a program, or whether nobody knows. The ID of the principal is the same for a person and their agent, so without this member both calls would have one fingerprint.
+   - `starts`: whether it starts a program, a shell or a terminal, or nothing.
+
+   For the steps of the runtime, `arguments` holds `request_hash`: the hash that the runtime makes over what it is about to do (Phase 4A), for a run the hash of its specification. When a run is resumed, `arguments` also holds the attempt before, because the specification does not contain it. The fingerprint takes this hash as it is. Where an approver is shown the content, it is made again out of that content and compared (ADR-0061, item 6).
 
 8. **What was judged is part of it, as far as it is about the target.** A resource stands in the fingerprint with its branch and whether that branch is protected. If somebody protects the branch after the agreement, the agreement no longer counts. The mode, the risk of the tool, the state of the organization and the budget are not part of it. They are judged again right before the call is carried out.
 
-9. **The fingerprint is not the approval.** The end and the one-time value that FR-POL-002 asks for belong to the approval. It gets a fingerprint of its own in 5A.2, which contains this one.
+9. **The fingerprint is not the approval.** The end and the one-time value that FR-POL-002 asks for belong to the approval. It has a fingerprint of its own, which contains this one (ADR-0061, item 5).
 
 [`fixtures/policy/binding.v1.json`](../../packages/contracts/fixtures/policy/binding.v1.json) has examples for programs in other languages. A separate program that shares no code with the engine worked them out.
 
@@ -66,7 +70,6 @@ That is harder than it sounds. The same JSON can be written in many ways. A sche
 
 ## Follow-ups
 
-- 5A.2: the fingerprint of an approval, its end and its one-time value.
 - 5A.3: which regular expressions a schema may contain, and what checks them.
 - 4A: the specification of a run and its hash are a draft as well. Both become final together.
 
