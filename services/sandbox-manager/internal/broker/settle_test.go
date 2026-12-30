@@ -294,38 +294,42 @@ func TestSettle(t *testing.T) {
 	}
 }
 
-// Nothing is settled if somebody can still find out more, if the statement cannot be true, or if it was not a
-// person who asked for exactly this.
-func TestSettleRefuses(t *testing.T) {
-	b, a, c, w := simple(t, nil)
-	worker := tell(a, "fake")
-	run, _ := b.open(w, c, worker)
+// refusals returns a check that a request is refused and changes nothing about an open run.
+func (b *bench) refusals(run string) func(name string, q SettleRequest, want domain.Code) {
 	before := b.look(run)
 	said := map[string]string{}
-	refused := func(name string, q SettleRequest, want domain.Code) {
-		t.Helper()
-		r, err := b.b.SettleRun(t.Context(), b.tenant, q)
-		refuses(t, name, err, want)
+	return func(name string, q SettleRequest, want domain.Code) {
+		b.Helper()
+		r, err := b.b.SettleRun(b.Context(), b.tenant, q)
+		refuses(b, name, err, want)
 		if err == nil {
-			t.Fatal("it was settled")
+			b.Fatal("it was settled")
 		}
 		if r.ID != "" {
-			t.Errorf("%s: the answer has a run in it", name)
+			b.Errorf("%s: the answer has a run in it", name)
 		}
 		if _, err := b.settlement(before.Last.ID); !domain.Is(err, domain.NotFound) {
-			t.Errorf("%s: a settlement is stored, %v", name, err)
+			b.Errorf("%s: a settlement is stored, %v", name, err)
 		}
 		if r := b.look(run); r.State != statemachine.RunUnknownOutcome || r.LastSeq != before.LastSeq {
-			t.Errorf("%s: the run is %s with %d events", name, r.State, r.LastSeq)
+			b.Errorf("%s: the run is %s with %d events", name, r.State, r.LastSeq)
 		}
 		if want == domain.PolicyDenied {
 			if other := said[err.Error()]; other != "" {
-				t.Errorf("%s and %s are told the same", name, other)
+				b.Errorf("%s and %s are told the same", name, other)
 			}
 			said[err.Error()] = name
 		}
 	}
+}
 
+// Nothing is settled while the worker can still say more, or says nothing. The broker asks it by itself too, and
+// may store a report about any of these answers at any time. So this test does not settle the run in the end.
+func TestSettleAsksTheWorker(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	worker := tell(a, "fake")
+	run, _ := b.open(w, c, worker)
+	refused := b.refusals(run)
 	for phase, want := range map[domain.Phase]domain.Code{
 		domain.PhasePrepared: domain.OutcomeUnknown, domain.PhaseRunning: domain.OutcomeUnknown,
 		domain.PhaseFinished: domain.InvalidTransition, domain.PhaseNotStarted: domain.InvalidTransition,
@@ -336,8 +340,34 @@ func TestSettleRefuses(t *testing.T) {
 	}
 	worker.say(run, domain.PhaseIndeterminate, context.DeadlineExceeded)
 	refused("the worker gives no answer", b.statement(run, domain.ProcessEnded, nil), domain.BackendUnavailable)
-	worker.say(run, domain.PhaseIndeterminate, nil)
+}
 
+// A decision counts only for what was known when it was made. If the broker has stored a new report since, the
+// person has to decide again.
+func TestSettleAfterNews(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	worker := tell(a, "fake")
+	run, _ := b.open(w, c, worker)
+	stored := func(phase domain.Phase, reason string) {
+		t.Helper()
+		worker.say(run, phase, nil)
+		b.b.drive(b.tenant, run)
+		b.leaves(run, reason)
+	}
+	stored(domain.PhaseRunning, stillRuns)
+	old := b.statement(run, domain.ProcessEnded, nil)
+	stored(domain.PhaseIndeterminate, mayStillRun)
+	b.refusals(run)("a decision from before the news", old, domain.PreconditionFailed)
+	b.settle(b.statement(run, domain.ProcessEnded, nil))
+	b.isUnknown(run)
+}
+
+// Nothing is settled if the statement cannot be true, or if it was not a person who asked for exactly this. The
+// worker says the same all the time, so the broker stores no new report meanwhile.
+func TestSettleRefuses(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	run, _ := b.open(w, c, tell(a, "fake"))
+	refused := b.refusals(run)
 	refused("the machine was not restarted", b.statement(run, domain.MachineRestarted, nil), domain.PreconditionFailed)
 	refused("the machine is there", b.statement(run, domain.MachineGone, nil), domain.PreconditionFailed)
 	refused("no statement", b.statement(run, "", nil), domain.Invalid)
