@@ -92,7 +92,7 @@ Only a person can do this, and only after looking. The outcome stays unknown for
 | Refused with | Meaning |
 |---|---|
 | `run.outcome_unknown` | The worker has the process. Stop the run instead |
-| `run.invalid_state_transition` | The run is not in this state, or the worker knows the result and the run closes by itself |
+| `run.invalid_state_transition` | The run is not in this state, or the worker knows the result and the run closes by itself. If it does not close because the worker never gives its reports, stop that worker first |
 | `backend.unavailable` | The worker is connected and does not answer. Try again, or stop the worker |
 | `precondition.failed` | More is known since step 3, or the statement does not fit the machine. Begin again at step 3 |
 | `policy.denied` | The decision is for a service or an agent, or does not say that the person asked |
