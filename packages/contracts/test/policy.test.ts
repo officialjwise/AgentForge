@@ -171,19 +171,28 @@ describe("actions.v1", () => {
   it("has every action", () => {
     expect(Object.keys(actions).sort()).toEqual(lists.actions);
   });
-  it("names what the runtime broker really asks about", () => {
-    // The broker's own words, out of its source. It may know fewer of them than this table.
-    const source = readFileSync(
-      fileURLToPath(
-        new URL("../../../services/sandbox-manager/internal/policy/policy.go", import.meta.url),
-      ),
+  // The broker's own words, out of its source.
+  const broker = (file: string) =>
+    readFileSync(
+      fileURLToPath(new URL("../../../services/sandbox-manager/internal/" + file, import.meta.url)),
       "utf8",
     );
-    const asked = [...source.matchAll(/ Action = "(runtime\.[a-z]+\.[a-z]+)"/g)].map((m) => m[1]);
+  it("names what the runtime broker really asks about", () => {
+    // It may know fewer of them than this table.
+    const asked = [
+      ...broker("policy/policy.go").matchAll(/ Action = "(runtime\.[a-z]+\.[a-z]+)"/g),
+    ].map((m) => m[1]);
     expect(asked.length).toBeGreaterThanOrEqual(4);
     expect(Object.values(actions).flatMap((a) => a.runtime ?? [])).toEqual(
       expect.arrayContaining(asked),
     );
+  });
+  it("makes the hash of a content as the runtime broker does", () => {
+    const run = /^const SpecTag = "(.+)"$/m.exec(broker("domain/spec.go"))?.[1];
+    expect(run).toMatch(/^agentforge\//);
+    expect(broker("policy/policy.go")).toContain('canon.Hash("agentforge/"+string(a)+"/v1", c)');
+    for (const { runtime, starts, hash_tag } of Object.values(actions))
+      if (runtime) expect(hash_tag).toBe(starts ? run : `agentforge/${runtime}/v1`);
   });
   it.each(Object.entries(actions))("%s fits together", (name, about) => {
     // Only a tool says these itself.

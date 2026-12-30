@@ -14,6 +14,7 @@ import bundleSchema from "@agentforge/contracts/policy/bundle.v1.schema.json" wi
 import decisionSchema from "@agentforge/contracts/policy/decision.v1.schema.json" with { type: "json" };
 import { Ajv2020 } from "ajv/dist/2020.js";
 import * as fc from "fast-check";
+import { atStake } from "../src/evaluate.ts";
 import {
   evaluate,
   loadBundle,
@@ -37,6 +38,7 @@ import {
   repository,
   rules,
   runs,
+  steps,
   thing,
   tnt,
   tool,
@@ -651,6 +653,124 @@ test("asks nobody when no role is left that could agree", () => {
     "change_outside",
     "by_1",
   ]);
+});
+test("says how much is at stake, without looking at the rules", () => {
+  const much = (change: Partial<Facts>) => atStake(made(invoke(change)));
+  const by = (risk: (typeof risks)[number] | "credential_use" | "evidence_read") =>
+    much({ tool: tool(risk), arguments: {} });
+  assert.deepEqual(
+    ["read_only", "workspace_write", "process_exec"].map((r) => by(r as "read_only")),
+    [false, false, false],
+  );
+  for (const risk of [
+    "external_side_effect",
+    "destructive",
+    "credential_use",
+    "evidence_read",
+  ] as const)
+    assert.equal(by(risk), true, risk);
+  for (const [where, expected] of [
+    ["none", false],
+    [environment("development"), false],
+    [environment("test"), false],
+    [environment("staging"), true],
+    [environment("production"), true],
+    ["unknown", true],
+  ] as const)
+    assert.equal(much({ environment: where }), expected, JSON.stringify(where));
+});
+test("only a person settles a run or opens a folder, and only in the mode Edit", () => {
+  for (const step of ["run.settle", "folder.open"] as const) {
+    const why = (change: Partial<Facts>) => codes(decide(steps[step](change)));
+    assert.ok(!why({}).includes("person_needed"), step);
+    assert.ok(why({ mode: "agent" }).includes("person_needed"), step);
+    for (const type of ["agent", "unknown"] as const)
+      assert.ok(
+        why({ subject: { type, principal_id: id("usr") } }).includes("person_needed"),
+        step,
+      );
+    assert.ok(
+      why({ subject: { type: "service", principal_id: id("svc") } }).includes("person_needed"),
+      step,
+    );
+  }
+});
+test("a rule that says nothing about shells holds them back and does not open them", () => {
+  const when = {
+    actions: ["run.create"],
+    subjects: ["agent"],
+    modes: ["agent"],
+    risks: ["process_exec"],
+    resources: ["workspace"],
+    environments: ["none"],
+  };
+  const load = (scope: "platform" | "tenant", ...rules: unknown[]) =>
+    loadBundle({
+      schema_version: "1.0",
+      bundle_id: "ours",
+      version: 1,
+      scope,
+      ...(scope === "tenant" ? { tenant_id: tnt } : {}),
+      rules,
+    });
+  const allow = (more: object) => ({
+    id: "opens",
+    reason: "Because.",
+    effect: "allow",
+    when: { ...when, ...more },
+  });
+  const every = ["program", "shell", "terminal"] as const;
+  const silent = load("platform", allow({})),
+    open = load("platform", allow({ starts: every }));
+  const no = load("tenant", {
+    id: "no_runs",
+    reason: "Because.",
+    effect: "deny",
+    when: { actions: ["run.create"] },
+  });
+  for (const starts of every) {
+    const facts = create({ starts });
+    assert.equal(decide(facts, undefined, open).effect, "allow", starts);
+    assert.equal(decide(facts, undefined, silent).effect, starts === "program" ? "allow" : "deny");
+    const denied = decide(facts, no, open);
+    assert.deepEqual([denied.effect, codes(denied)], ["deny", ["no_runs"]], starts);
+  }
+});
+test("folds nothing while it decides, because that was done once for the whole call", () => {
+  const ours = loadBundle({
+    schema_version: "1.0",
+    bundle_id: "ours",
+    version: 1,
+    scope: "tenant",
+    tenant_id: tnt,
+    rules: [
+      {
+        id: "no_release",
+        reason: "Because.",
+        effect: "deny",
+        when: { branch_names: ["\u2100/*", "gr\u00f6\u00dfe/*"] },
+      },
+      { id: "no_docs", reason: "Because.", effect: "deny", when: { paths: ["\ufdfa/**"] } },
+    ],
+  });
+  const call = made(
+    invoke({
+      arguments: { files: ["GR\u00d6SSE/a", "\ufdfa/b"] },
+      resources: [repository({ name: "GR\u00d6SSE/1", protected: false })],
+    }),
+  );
+  const before = evaluate(call, rules, ours);
+  assert.deepEqual(
+    codes(before).filter((c) => c.startsWith("no_")),
+    ["no_docs", "no_release"],
+  );
+  const { normalize } = String.prototype;
+  try {
+    String.prototype.normalize = () => assert.fail("folded again");
+    assert.deepEqual(evaluate(call, rules, ours), before);
+  } finally {
+    String.prototype.normalize = normalize;
+  }
 });
 test("needs neither a clock nor chance", () => {
   const { now } = Date,

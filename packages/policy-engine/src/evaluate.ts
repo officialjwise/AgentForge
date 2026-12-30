@@ -189,14 +189,15 @@ function strictest(resources: readonly (readonly Found[])[]): Obligations {
   };
 }
 // What is only done if its records can be written as evidence. So is everything to which somebody has to
-// agree, which the decision itself says.
+// agree, which the decision itself says. No bundle can simply allow most of these, and this does not rely
+// on it.
 const grave: readonly Risk[] = [
   "external_side_effect",
   "destructive",
   "credential_use",
   "evidence_read",
 ];
-const atStake = ({ risk, environment: e }: Call) =>
+export const atStake = ({ risk, environment: e }: Call) =>
   grave.includes(risk) ||
   e === "unknown" ||
   (e !== "none" && (e.class === "staging" || e.class === "production"));

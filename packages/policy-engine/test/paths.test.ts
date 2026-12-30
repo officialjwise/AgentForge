@@ -7,10 +7,12 @@ import {
   means,
   meansBelow,
   meansExactly,
+  nearTo,
   name as read,
   plain,
   size,
 } from "../src/paths.ts";
+import { Work } from "../src/work.ts";
 import { runs } from "./samples.ts";
 const parsed = (text: string) => glob(text) ?? assert.fail("no glob: " + text);
 const name = (text: string) => read(text) ?? assert.fail("no path: " + text);
@@ -188,6 +190,9 @@ test("every limit holds before and after the characters are folded", () => {
   assert.ok(glob("*" + "…".repeat(66)) && !glob("*" + "…".repeat(67)));
   assert.ok(glob("s/" + care.repeat(14)) && !glob("s/" + care.repeat(15)));
   assert.ok(glob("x".repeat(200)) && !glob("x".repeat(201)));
+  // An "é" in two characters folds to one, and the longer form counts here.
+  const long = "e\u0301".repeat(101);
+  assert.ok(fold(long).length < 200 && !glob(long) && glob(long.slice(4)));
   // Some signs fold to a star, and those count as well.
   assert.equal(size(parsed("a＊b＊c")), 3);
 });
@@ -203,6 +208,26 @@ test("a file is found however many of its characters stand for several", () => {
 test("nobody can put more marks on a letter than a language does", () => {
   const letter = (n: number) => "a" + "\u0301\u0323".repeat(n / 2);
   assert.ok(plain("src/" + letter(30) + letter(30)) && !plain("src/" + letter(32)));
+});
+test("counts as much work as there is to read", () => {
+  // What it costs to look for this glob, once the names are read.
+  const search = (g: string, n: string) => {
+    const near = nearTo([name(n)]),
+      work = new Work(1e9);
+    assert.equal(near([parsed(g)], work).length, 0);
+    return 1e9 - work.left;
+  };
+  const text = (n: number) => "a".repeat(n) + "b".repeat(n);
+  // Every place with a "b" is a place to look at.
+  const places = search("*ba*", text(2000)) - search("*ba*", text(500));
+  assert.ok(places > 1500, String(places));
+  const steps = (n: number) => {
+    const work = new Work(1e9);
+    assert.equal(meansBelow(parsed("a*q*z/x"), name("a" + "b".repeat(n) + "z"), work), false);
+    return 1e9 - work.left;
+  };
+  const longer = steps(4000) - steps(1000);
+  assert.ok(longer > 3000, String(longer));
 });
 test("bounds the work, whatever a path or a glob looks like", () => {
   assert.ok(plain("a/".repeat(63) + "a") && !plain("a/".repeat(64) + "a"));
