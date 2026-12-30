@@ -69,7 +69,7 @@ Status of each item: [implementation-status.md, section 1A](implementation-statu
 
 1A portable core with mock source and fixtures; 1B real exec and exit events in `agentforge-lab` through the binding SSH workflow, with attach, event, detach and cleanup evidence for the exact repository commit; 1C file and network metadata in authorized workloads; 1D transport, spool and health. The live gate stays open until real lab evidence exists.
 
-### 2.3a Phase 1D-P (approved 2026-12-17, DEC-1D-27; not started)
+### 2.3a Phase 1D-P (approved 2026-12-17, DEC-1D-27; in progress: slice 1D-P.0, nothing merged)
 
 Performance engineering and capacity optimization, in slices 1D-P.0 to 1D-P.9 ([plan](phase-1d-p-plan.md)). Acceptance, as measured evidence rather than thresholds:
 

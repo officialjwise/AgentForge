@@ -6,7 +6,7 @@
 | Date | 2026-12-21 |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 3E session (`feat/3e-staff-console`) |
 | Finalize in | Phase 3E-4 (staff sign-in and the real administration API, after 3C) and Phase 11C (the remaining panels) |
-| Related | [ADR-0016](ADR-0016-administration-surface-and-api-boundary.md); [ADR-0017](ADR-0017-platform-identity-roles-and-privileged-access.md); [ADR-0018](ADR-0018-platform-configuration-and-versioned-activation.md) (Proposed); [ADR-0030](ADR-0030-customer-web-workspace-foundation.md) (shared primitives); [platform administration record](../security/platform-administration.md); design specification (recorded in coordination records not yet published); prompt 3E (recorded in coordination records not yet published); [prompt 11C](../../prompts/11c-platform-administration-console.md); DEC-1D-140 (recorded in coordination records not yet published) |
+| Related | [ADR-0016](ADR-0016-administration-surface-and-api-boundary.md); [ADR-0017](ADR-0017-platform-identity-roles-and-privileged-access.md); [ADR-0018](ADR-0018-platform-configuration-and-versioned-activation.md) (Accepted for development only since 2026-12-29); [ADR-0030](ADR-0030-customer-web-workspace-foundation.md) (shared primitives); [platform administration record](../security/platform-administration.md); design specification (recorded in coordination records not yet published); prompt 3E (recorded in coordination records not yet published); [prompt 11C](../../prompts/11c-platform-administration-console.md); DEC-1D-140 (recorded in coordination records not yet published) |
 
 ## Context
 

@@ -1,6 +1,6 @@
 # AgentForge documentation index
 
-**Last updated:** 2026-12-22 (customer API, identity, setup and restore guides)
+**Last updated:** 2026-12-29 (product overview, technology and folders, phase status, Phase 3 gate report)
 
 This is the index of the private engineering documentation. It is not customer-facing. Reviewed customer-facing content lives only in [public/](public/README.md), and public documentation is an approved projection of that folder ([ADR-0012](adr/ADR-0012-public-documentation-boundary.md)).
 
@@ -22,7 +22,7 @@ The engineering constitution, [CLAUDE.md](../CLAUDE.md), is the authoritative so
 | Document | Description | Status |
 |---|---|---|
 | [CLAUDE.md](../CLAUDE.md) | Engineering constitution and implementation blueprint, Revision 2.0 | Accepted (owner-approved) |
-| [README.md](../README.md) | Product overview, architecture, status, roadmap and documentation index | Living |
+| [README.md](../README.md) | Short introduction: what works, screenshots, roadmap, architecture, how to run it | Living |
 | [ARCHITECTURE.md](../ARCHITECTURE.md) | Top-level architecture: planes, trust domains, module boundaries, dependency rules, communication, data ownership, tenancy | Initial |
 | [ROADMAP.md](../ROADMAP.md) | Phases and subphases, dependency graph, exit gates and status | Living |
 | [DEVELOPMENT.md](../DEVELOPMENT.md) | Local-first development guide, lab baseline and binding SSH workflow | Living |
@@ -33,6 +33,16 @@ The engineering constitution, [CLAUDE.md](../CLAUDE.md), is the authoritative so
 | [LICENSE](../LICENSE) | Proprietary all-rights-reserved notice | Initial (owner and legal review pending) |
 | [LICENSING.md](../LICENSING.md) | Product licensing, upstream obligations, dependency license policy, fonts and assets | Initial (owner and legal review pending) |
 | [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) | Third-party licenses and notices, including fonts | Living |
+| [.github/workflows/ci.yml](../.github/workflows/ci.yml) | Continuous integration workflow | Living |
+| [.github/pull_request_template.md](../.github/pull_request_template.md) | Pull request template | Living |
+| [.github/CODEOWNERS](../.github/CODEOWNERS) | Code ownership | Living |
+| [.vscode/extensions.json](../.vscode/extensions.json), [.vscode/settings.json](../.vscode/settings.json) | VS Code workspace recommendations and settings | Living |
+
+## Product
+
+| Document | Description | Status |
+|---|---|---|
+| [product/overview.md](product/overview.md) | The whole product as planned: vision, problems, use cases, lifecycle, surfaces, modules, agents, backends, automations, evidence and security model | Living |
 
 ## Requirements and traceability
 
@@ -48,6 +58,7 @@ The engineering constitution, [CLAUDE.md](../CLAUDE.md), is the authoritative so
 | [architecture/overview.md](architecture/overview.md) | C4-style context and container views, planes, lifecycle flow, execution contract and evidence flow | Initial |
 | [architecture/trust-domains.md](architecture/trust-domains.md) | Production, execution, development and evidence trust domains; identities; boundary crossings; residual risks | Initial |
 | [architecture/module-map.md](architecture/module-map.md) | Every module and logical sub-module with language, planned path, phase, status and owning prompt | Living |
+| [architecture/stack-and-layout.md](architecture/stack-and-layout.md) | Approved technology for each layer, and what is in each folder | Living |
 | [architecture/identity-federation.md](architecture/identity-federation.md) | Signing in through Google, GitHub and, later, a company's own provider | Living |
 
 ## Architecture decision records
@@ -109,6 +120,8 @@ The [index](adr/README.md) lists every record with its status. The table below s
 | Document | Description | Status |
 |---|---|---|
 | [planning/current.md](planning/current.md) | Current phase, active session state, blockers and next action | Living |
+| [planning/phase-status.json](planning/phase-status.json) | The one source for the status of each phase. The README's roadmap is written from it | Living |
+| [planning/handoffs/2026-12-29-phase-3-gate.md](planning/handoffs/2026-12-29-phase-3-gate.md) | Report on the Phase 3 exit gate, with the owner's answers | Accepted |
 | [planning/roadmap.md](planning/roadmap.md) | Detailed planning roadmap with acceptance criteria and blocked items | Living |
 | [planning/implementation-status.md](planning/implementation-status.md) | Status of every capability (Planned, In progress, Implemented, Verified, Blocked) | Living |
 | [planning/decisions.md](planning/decisions.md) | Decision log and open owner decisions | Living |
