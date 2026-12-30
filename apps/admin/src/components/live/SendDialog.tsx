@@ -79,6 +79,8 @@ export function SendDialog<T>({
   const confirm = refused ? refused.next === "confirm" : confirmFirst;
 
   function close() {
+    // The browser reports every close, also the one this console asked for: it counts once.
+    if (!open) return;
     // Somebody signed in again, perhaps somebody else. The whole page then belongs to the former
     // session: only a new check gives the person, the roles and the token that counts.
     if (!busy && problem?.code === "auth.csrf_invalid") return reloadSession();
