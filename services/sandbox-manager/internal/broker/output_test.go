@@ -83,8 +83,8 @@ func TestOutputFromAnywhere(t *testing.T) {
 // Each attempt has its own output, and a reader stays with the one it began with.
 func TestOutputOfEachAttempt(t *testing.T) {
 	b, _, _, w := simple(t, nil)
-	run := b.run(w, "echo", "hello")
-	first := b.closes(run, domain.Succeeded).Last
+	run := b.run(w, fake.Fails)
+	first := b.closes(run, domain.Failed).Last
 	if _, err := b.resume(run, first.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -92,8 +92,9 @@ func TestOutputOfEachAttempt(t *testing.T) {
 		r := b.look(run)
 		return r.Last.ID != first.ID && r.State == statemachine.RunClosed
 	})
-	for _, attempt := range []string{"", first.ID, b.look(run).Last.ID} {
-		if text, _, _, err := b.read(OutputRequest{Run: run, Attempt: attempt, Stream: "stdout", Follow: true}); err != nil || text != "hello\n" {
+	second := b.look(run).Last.ID
+	for attempt, want := range map[string]string{"": second, first.ID: first.ID, second: second} {
+		if text, _, _, err := b.read(OutputRequest{Run: run, Attempt: attempt, Stream: "stdout", Follow: true}); err != nil || text != want+"\n" {
 			t.Errorf("attempt %q: %q, %v", attempt, text, err)
 		}
 	}

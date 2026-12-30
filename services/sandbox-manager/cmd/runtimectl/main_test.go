@@ -323,7 +323,9 @@ func TestSlowReaderOfOutput(t *testing.T) {
 	protocols.SetUnencryptedHTTP2(true)
 	// The smallest window there is, so that the broker soon has to wait for the reader.
 	small := &http.Client{Transport: &http.Transport{Protocols: protocols, HTTP2: &http.HTTP2Config{MaxReceiveBufferPerStream: 64 << 10}}}
-	stream, err := rpc.NewCallerServiceClient(small, s.address, connect.WithGRPC()).StreamRunOutput(t.Context(),
+	// Compressed, the repeated letters would fit into the window all at once.
+	plain := connect.WithAcceptCompression("gzip", nil, nil)
+	stream, err := rpc.NewCallerServiceClient(small, s.address, connect.WithGRPC(), plain).StreamRunOutput(t.Context(),
 		with(token, &runtimev1.StreamRunOutputRequest{RunId: run, Stream: runtimev1.OutputRecorded_STREAM_STDOUT}))
 	if err != nil {
 		t.Fatal(err)

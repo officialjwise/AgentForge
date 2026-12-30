@@ -1313,6 +1313,40 @@ func TestResultAfterLoss(t *testing.T) {
 	}
 }
 
+// endsAfterAnswer is a worker whose program ends right after it has said that the program still runs.
+type endsAfterAnswer struct {
+	*fake.Adapter
+	once *sync.Once
+}
+
+func (e endsAfterAnswer) Attempt(ctx context.Context, run, attempt string) (domain.AttemptStatus, error) {
+	s, err := e.Adapter.Attempt(ctx, run, attempt)
+	if s.Phase == domain.PhaseRunning {
+		e.once.Do(func() { e.Finish(attempt) })
+	}
+	return s, err
+}
+
+// Between the answer of the worker and the cleanup, the program can end. Its result is heard before anything
+// is removed.
+func TestEndsBeforeCleanup(t *testing.T) {
+	b, a, c, w := simple(t, nil)
+	run := b.run(w, fake.Waits)
+	last := b.reaches(run, statemachine.RunRunning).Last
+	c.cut()
+	b.reaches(run, statemachine.RunLost, statemachine.RunReconciling)
+	_, c = b.attach("one", scripted(t, t.TempDir(), fake.Report(domain.TrustedLocalNone)))
+	b.leaves(run, "may_still_run")
+	c.cut()
+	b.until("the other worker is gone", func() bool { return b.b.connected(last.Backend) == nil })
+	b.attach("one", endsAfterAnswer{a, &sync.Once{}})
+	if r := b.closes(run, domain.Succeeded); r.Reason != "" || !r.Last.Recovered {
+		t.Errorf("%s, %+v", r.Reason, r.Last)
+	}
+	same(t, "ends", b.exits(run), "unknown_outcome/true")
+	once(t, a)
+}
+
 // A program that still runs when its worker is back goes on, and its outcome never was unknown. What the
 // worker learns from its supervisor is marked all the same.
 func TestGoesOnAfterRestart(t *testing.T) {

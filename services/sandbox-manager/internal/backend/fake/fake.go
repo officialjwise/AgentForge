@@ -34,6 +34,8 @@ const (
 	Waits = "fake-waits"
 	// Loud writes as many parts of the largest size as its argument says.
 	Loud = "fake-loud"
+	// Fails writes the ID of its attempt and ends with exit code 1.
+	Fails = "fake-fails"
 )
 
 // Adapter is the scripted backend.
@@ -253,7 +255,7 @@ func (a *Adapter) play(req domain.StartRequest, spec domain.RunSpec, p *play) {
 	add := func(e domain.AttemptEvent) { a.log.Append(req.Attempt, e) }
 	add(domain.AttemptEvent{Kind: domain.Prepared})
 	argv := spec.Command.Argv
-	known := []string{"true", "false", "echo", "env", "sleep", Stubborn, Chatty, Loud, Forgets, Waits}
+	known := []string{"true", "false", "echo", "env", "sleep", Stubborn, Chatty, Loud, Fails, Forgets, Waits}
 	if !slices.Contains(known, argv[0]) {
 		add(domain.AttemptEvent{Kind: domain.NotStarted, ReasonCode: domain.NotFound})
 		return
@@ -293,6 +295,9 @@ func (a *Adapter) play(req domain.StartRequest, spec domain.RunSpec, p *play) {
 	}
 	switch argv[0] {
 	case "false":
+		exit.Code = 1
+	case Fails:
+		say(req.Attempt + "\n")
 		exit.Code = 1
 	case "echo":
 		say(strings.Join(argv[1:], " ") + "\n")
