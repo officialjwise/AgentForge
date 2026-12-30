@@ -47,13 +47,11 @@ function ReviewDialog({ review, ...sending }: Sending<Review> & { review: Review
       {...sending}
       title="Review this?"
       about={
-        <>
-          <p className="break-anywhere">
-            <strong>{actionWords(review.action)}</strong>: {target(review)}
-          </p>
-          <p>Your result and your note are recorded. Nothing else changes.</p>
-        </>
+        <p className="break-anywhere">
+          <strong>{actionWords(review.action)}</strong>: {target(review)}
+        </p>
       }
+      effect="A review records your result and your note. It changes nothing else."
       button="Record the review"
       variant="primary"
       noun="review"
@@ -84,7 +82,7 @@ function ReviewDialog({ review, ...sending }: Sending<Review> & { review: Review
       </SelectField>
       <TextAreaField
         label={result === "follow_up" ? "What remains to be done" : "What you looked at"}
-        hint="It stays in the audit trail, and staff who may read the reviews can read it. No secrets and no customer content."
+        hint="Once recorded, it stays in the audit trail, and staff who may read the reviews can read it. No secrets and no customer content."
         rows={3}
         value={note}
         error={touched ? noteError(note) : undefined}

@@ -35,6 +35,7 @@ export interface Sending<T> {
 export function SendDialog<T>({
   title,
   about,
+  effect,
   button,
   variant,
   noun,
@@ -53,8 +54,10 @@ export function SendDialog<T>({
   onProblem,
 }: Sending<T> & {
   title: string;
-  /** What it is about, and what happens. */
+  /** What it is about. */
   about: ReactNode;
+  /** What the button does. */
+  effect: string;
   button: string;
   variant: "primary" | "danger";
   /** "A … needs a second factor". */
@@ -128,7 +131,11 @@ export function SendDialog<T>({
           <h2 id={titleId} className="af-panel-title">
             {title}
           </h2>
-          <div className="muted">{about}</div>
+          <div className="muted">
+            {about}
+            {/* After a failed attempt it could be read as what has happened. */}
+            {problem || unsure ? null : <p>{effect}</p>}
+          </div>
           {refused && !confirm ? (
             <Alert tone="warning" title={refused.title}>
               <p>{refused.body}</p>

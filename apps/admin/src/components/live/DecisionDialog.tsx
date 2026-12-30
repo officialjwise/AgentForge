@@ -41,13 +41,11 @@ export function DecisionDialog({
       {...sending}
       title={words.title}
       about={
-        <>
-          <p className="break-anywhere">
-            <strong>{approval.title}</strong>: {approval.target.label ?? approval.target.id}
-          </p>
-          <p>{words.effect}</p>
-        </>
+        <p className="break-anywhere">
+          <strong>{approval.title}</strong>: {approval.target.label ?? approval.target.id}
+        </p>
       }
+      effect={words.effect}
       button={words.button}
       variant={verdict === "approve" ? "primary" : "danger"}
       noun="decision"
@@ -60,7 +58,7 @@ export function DecisionDialog({
     >
       <TextAreaField
         label={verdict === "reject" ? "Reason" : "Comment (optional)"}
-        hint={`${personName(approval.requested_by)} can read it, and it stays in the audit trail. No secrets and no customer content.`}
+        hint={`Once recorded, ${personName(approval.requested_by)} can read it, and it stays in the audit trail. No secrets and no customer content.`}
         rows={3}
         value={text}
         error={touched ? textError(verdict, text) : undefined}

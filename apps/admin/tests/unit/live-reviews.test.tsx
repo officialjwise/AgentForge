@@ -290,6 +290,45 @@ describe("reviewing", () => {
     expect(third).not.toBe(first);
   });
 
+  describe("explains what a review does", () => {
+    const EFFECT = "A review records your result and your note. It changes nothing else.";
+
+    it("before it is sent, and never after an attempt without an answer", async () => {
+      let answer: (r: Response) => void = () => {};
+      serve({
+        [LIST]: () => page([ONE]),
+        [COMPLETE]: () => new Promise<Response>((resolve) => (answer = resolve)),
+      });
+      await open();
+      await fill();
+      expect(within(dialog()).getByText(EFFECT)).toBeTruthy();
+      await record();
+      await act(async () => answer(problem(502, "dependency.unavailable")));
+      expect(within(dialog()).getByText("No confirmation arrived")).toBeTruthy();
+      expect(within(dialog()).queryByText(EFFECT)).toBeNull();
+      expect(dialog().textContent).not.toMatch(/\b(is|are|was|were|been) recorded\b|\bIt stays\b/);
+      expect(dialog().textContent).toContain(ONE.target.id);
+      // The second attempt is on its way, and nobody knows about the first.
+      await press("Send it again", dialog());
+      expect(posts()).toHaveLength(2);
+      expect(within(dialog()).queryByText(EFFECT)).toBeNull();
+    });
+
+    it("but not beside the review of somebody else", async () => {
+      serve({
+        [LIST]: () => page([ONE]),
+        [COMPLETE]: () => problem(409, "resource.conflict", { reason: "already_done" }),
+      });
+      await open();
+      await fill();
+      expect(within(dialog()).getByText(EFFECT)).toBeTruthy();
+      await record();
+      expect(within(dialog()).getByText("It has already been reviewed")).toBeTruthy();
+      expect(within(dialog()).queryByText(EFFECT)).toBeNull();
+      expect(dialog().textContent).toContain(ONE.target.id);
+    });
+  });
+
   it("does not let a later refusal speak for an attempt without an answer", async () => {
     let first = true;
     serve({

@@ -14,6 +14,8 @@ releasable artifacts exist; until then entries are grouped by phase.
   press sends one review. Without a confirmation the console says that it cannot tell whether it counts.
 - A request that happens by itself after a waiting time no longer names a time until which it can be
   decided.
+- After an attempt that failed or got no answer, the dialogs of reviews and approvals no longer explain
+  what the button does, because that could be read as what has happened.
 
 ### A person can close a run that nobody can explain (Phase 4B, second slice)
 
