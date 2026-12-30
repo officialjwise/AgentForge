@@ -262,7 +262,8 @@ func TestShellNeedsItsMode(t *testing.T) {
 	if last.Kind != domain.ProcessExited || last.Exit.Code != 0 || output != "0|a  b||"+dir+"\n" {
 		t.Errorf("%+v, %q", last, output)
 	}
-	if last, output := ends(inShell("-c 'echo wrong'")); last.Kind != domain.ProcessExited || last.Exit.Code == 0 || strings.HasPrefix(output, "wrong") {
+	// As an option, "-e; echo right" would be refused by the shell. As a script, its first command is not found.
+	if last, output := ends(inShell("-e; echo right")); last.Kind != domain.ProcessExited || last.Exit.Code != 0 || !strings.Contains(output, "right\n") {
 		t.Errorf("a script that looks like options: %+v, %q", last, output)
 	}
 	last, _ = ends(func(s *domain.RunSpec) { inShell("true")(s); s.Command.Shell = "/bin/zsh" })
