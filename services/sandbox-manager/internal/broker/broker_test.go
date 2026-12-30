@@ -861,9 +861,11 @@ func TestWorkerNeverReturns(t *testing.T) {
 type mute struct {
 	backend.Adapter
 	ended bool // It says that the run has ended, and has no report of it.
+	asked func()
 }
 
 func (m mute) Attempt(_ context.Context, run, attempt string) (domain.AttemptStatus, error) {
+	m.asked()
 	if m.ended {
 		return domain.AttemptStatus{Run: run, Attempt: attempt, Phase: domain.PhaseFinished}, nil
 	}
@@ -878,12 +880,20 @@ func (m mute) Events(context.Context, string, string, uint64) (<-chan domain.Att
 func TestWorkerCannotSay(t *testing.T) {
 	for name, ended := range map[string]bool{"no answer": false, "an end without a report": true} {
 		t.Run(name, func(t *testing.T) {
-			b, a, c, w := simple(t, func(c *Config) { c.Reconcile = 300 * time.Millisecond })
+			b, a, c, w := simple(t, func(c *Config) { c.Reconcile = 2 * time.Second })
 			run := b.run(w, "sleep", "300")
 			b.reaches(run, statemachine.RunRunning)
 			c.cut()
-			_, c = b.attach("one", mute{a, ended})
+			var before atomic.Int32 // Questions while it was still open what became of the run.
+			_, c = b.attach("one", mute{a, ended, func() {
+				if b.look(run).State == statemachine.RunReconciling {
+					before.Add(1)
+				}
+			}})
 			r := b.reaches(run, statemachine.RunUnknownOutcome)
+			if before.Load() == 0 {
+				t.Error("the worker was not asked before the outcome was called unknown")
+			}
 			if r.Reason != domain.OutcomeUnknown || r.Last.State != statemachine.AttemptUnknownOutcome {
 				t.Errorf("%s, %s", r.Reason, r.Last.State)
 			}
@@ -2209,6 +2219,7 @@ func TestPermissionOfEachCall(t *testing.T) {
 		auth.ReadFiles:       {"ReadFile", "ListFiles", "StatFile"},
 		auth.ReadOutput:      {"StreamRunOutput"},
 		auth.WriteFiles:      {"CreateFile", "EditFile", "DeleteFile"},
+		auth.Settle:          {"SettleRun"},
 	} {
 		calls += len(names)
 		for _, name := range names {
@@ -2235,6 +2246,10 @@ func TestOtherTenant(t *testing.T) {
 	refuses(t, "a cancel", err, domain.NotFound)
 	_, err = b.b.ResumeRun(ctx, stranger, run, last.ID, domain.NewID(domain.Decision))
 	refuses(t, "a resume", err, domain.NotFound)
+	_, err = b.b.SettleRun(ctx, stranger, SettleRequest{
+		Run: run, Attempt: last.ID, Decision: domain.NewID(domain.Decision), Statement: domain.ProcessEnded, Reason: "a reason", SeenSeq: 1, Service: "svc_test",
+	})
+	refuses(t, "a settlement", err, domain.NotFound)
 	err = b.b.Events(ctx, stranger, run, 0, true, func(store.Run, []store.Event) error { t.Error("events"); return nil })
 	refuses(t, "the events", err, domain.NotFound)
 	err = b.b.Output(ctx, stranger, OutputRequest{Run: run, Stream: "stdout", Follow: true}, func(Piece) error { t.Error("output"); return nil })

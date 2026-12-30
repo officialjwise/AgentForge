@@ -439,6 +439,9 @@ func (b *Broker) Hold(ctx context.Context, tenant, id string, hold bool, reason,
 	})
 	if err == nil {
 		b.wakeAll()
+		if !hold {
+			b.review(b.connected(w.Backend)) // What a settled run left there was kept until now.
+		}
 	}
 	return w, t, err
 }

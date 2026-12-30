@@ -49,7 +49,7 @@ func TestMigrations(t *testing.T) {
 		t.Error("a migration that was changed after it was applied is accepted")
 	}
 	more := copied()
-	more["0005_more.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE runtime.more(id int); SELECT 1/0")}
+	more["0006_more.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE runtime.more(id int); SELECT 1/0")}
 	if err := store.Current(ctx, db.Runtime, more); err == nil {
 		t.Error("a pending migration is not noticed")
 	}
@@ -61,12 +61,12 @@ func TestMigrations(t *testing.T) {
 		t.Errorf("a failed migration left something: %v, %v", left, err)
 	}
 	fewer := copied()
-	delete(fewer, "0004_recovered_results.sql")
+	delete(fewer, "0005_run_settlements.sql")
 	if err := store.Current(ctx, db.Runtime, fewer); err == nil {
 		t.Error("an older build accepts a newer database")
 	}
 	gap := copied()
-	gap["0006_gap.sql"] = &fstest.MapFile{Data: []byte("SELECT 1")}
+	gap["0007_gap.sql"] = &fstest.MapFile{Data: []byte("SELECT 1")}
 	if _, err := store.Migrate(ctx, db.Owner, gap); err == nil {
 		t.Error("a gap in the numbers is accepted")
 	}
@@ -102,7 +102,7 @@ func TestRoles(t *testing.T) {
 		t.Errorf("tables without a data class: %v, %v", open, err)
 	}
 	tables := []string{"backends", "used_decisions", "local_authorizations", "workspaces", "workspace_holds", "runs", "run_attempts", "run_events",
-		"artifacts", "cleanup_reports", "tenant_scopes", "migrations", "outbox_events"}
+		"artifacts", "cleanup_reports", "run_settlements", "settlement_findings", "tenant_scopes", "migrations", "outbox_events"}
 	for _, table := range tables {
 		_, err := db.Runtime.Exec(ctx, "DELETE FROM runtime."+table)
 		denied(t, "the broker deletes from "+table, err)
@@ -118,6 +118,7 @@ func TestRoles(t *testing.T) {
 		"runs SET spec_hash=spec_hash", "run_attempts SET fencing_token=1", "run_attempts SET decision_id=decision_id",
 		"run_events SET payload=payload", "used_decisions SET used_for=used_for", "cleanup_reports SET report=report",
 		"workspaces SET trust='trusted'", "workspace_holds SET reason='x'", "local_authorizations SET root_path='/x'", "backends SET kind='local'",
+		"run_settlements SET reason='x'", "run_settlements SET statement=statement", "settlement_findings SET finding='ended'",
 	} {
 		_, err := db.Runtime.Exec(ctx, "UPDATE runtime."+change)
 		denied(t, "the broker does UPDATE "+change, err)

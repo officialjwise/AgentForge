@@ -198,28 +198,42 @@ func (b *Broker) review(conn *connection) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.closed || b.reviews[conn] {
+	if b.closed {
 		return
 	}
-	b.reviews[conn] = true
+	if _, busy := b.reviews[conn]; busy {
+		b.reviews[conn] = true // It may have read the list before the newest settlement was in it.
+		return
+	}
+	b.reviews[conn] = false
+	// done ends the review, unless somebody asked for another look meanwhile.
+	done := func(left int) bool {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		again := b.reviews[conn]
+		b.reviews[conn] = false
+		if left > 0 || again {
+			return false
+		}
+		delete(b.reviews, conn)
+		return true
+	}
 	b.work.Go(func() {
-		defer func() {
-			b.mu.Lock()
-			delete(b.reviews, conn)
-			b.mu.Unlock()
-		}()
 		for failures := 0; !conn.ended(); {
 			left, err := b.reviewOnce(conn)
 			if err != nil {
 				failures++
 				b.Log.Warn("a review of settled runs failed and is tried again", "backend_id", conn.backend, "code", domain.CodeOf(err))
-			} else if left == 0 {
+			} else if failures = 0; done(left) {
 				return
 			}
-			if !b.wait(max(time.Second, backoff(failures)), conn.gone) {
-				return
+			if (err != nil || left > 0) && !b.wait(max(time.Second, backoff(failures)), conn.gone) {
+				break
 			}
 		}
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		delete(b.reviews, conn)
 	})
 }
 

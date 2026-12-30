@@ -70,7 +70,7 @@ type Broker struct {
 	changed chan struct{}
 	// news is closed when a run has a new event. It exists while somebody waits.
 	news map[string]chan struct{}
-	// reviews has the connections that are being asked about settled runs.
+	// reviews has the connections that are being asked about settled runs, and whether to look once more.
 	reviews map[*connection]bool
 	// gates are shared by workspaces whose IDs have the same hash, so that their number is bounded.
 	gates [1024]sync.RWMutex
