@@ -1063,6 +1063,8 @@ test("the database refuses what the process must not do", async (t) => {
     } as const;
     for (const [what, [wrong, by]] of Object.entries(no))
       await assert.rejects(give(wrong), { message: "Refused by permissions_" + by }, what);
+    // One question never has two decisions either.
+    await assert.rejects(give({ question: first.question }), { code: "resource.conflict" });
   });
   await t.test("the role that locks rows cannot change one of them", async () => {
     await place.rules([
