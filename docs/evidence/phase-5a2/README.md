@@ -14,9 +14,20 @@ What was checked for decisions, approvals and permissions, with which result, an
 
 ## Results
 
-**There is no result that counts yet.** The run that counts comes on the last commit of the code, after its reviews: types, the engine's tests, the same with ten times as many made-up cases, the contracts, all planted mistakes together, the lint of all packages, the tests of the API, and hosted CI. This page gets its numbers from that run.
+Run once on 2026-12-30 19:37 to 19:43 UTC, on a MacBook (Apple M2, macOS 26.5.1, Node 22.23.5), at commit `170ca97cb051cd804e425a80bf9300cae11df8d2`, with no other tests running on the computer. Commits after it change documents only.
 
-During development, on 2026-12-30 at commit `0cd73947dc4b280def2d3cef0f4fce2a0a43ccd9`, 166 tests of the engine and 890 of the contracts passed on a MacBook, while other work ran on the same computer.
+| Check | Result |
+|---|---|
+| Types of the engine and the contracts | Passed |
+| Tests of the engine | 193 of 193 |
+| The same with ten times as many made-up cases | 193 of 193 |
+| Tests of the contracts | 893 of 893, in 21 files |
+| Planted mistakes, all together | 98 of 98 noticed |
+| Lint of all packages | Passed |
+| Tests of the API that need no database | 178 of 178, 9 of them about its scripts |
+| `pnpm contracts:check` | Passed: 184 operations, compatible with `main` |
+
+Hosted CI runs the tests again for every commit of the pull request.
 
 | Requirement | What this part shows | Where | What is missing |
 |---|---|---|---|
@@ -29,9 +40,9 @@ During development, on 2026-12-30 at commit `0cd73947dc4b280def2d3cef0f4fce2a0a4
 
 ## Mistakes planted in the code
 
-In a copy, one check at a time was taken out or turned around, and the tests of that part ran. There are 98 mistakes. Ten of them came with the corrections after the reviews and have not been planted yet. During development the tests noticed 85 of the other 88, in several rounds. For the last three there is a test by now, and they have not been planted again yet.
+In a copy, one check at a time was taken out or turned around, and the tests of that part ran. There are 98 mistakes, and the run above noticed all of them.
 
-It was not so at first. In the first round 13 of them went unnoticed, and one could not be planted because the text around it had changed:
+It was not so at first. In the first round, 13 of 87 went unnoticed, and one could not be planted because the text around it had changed. After the reviews, 20 were tried before the run above, at commit `c8aae482`, and one of them went unnoticed: the last row.
 
 | What no test noticed | Now |
 |---|---|
@@ -42,6 +53,7 @@ It was not so at first. In the first round 13 of them went unnoticed, and one co
 | Two kinds of work were not counted | The count is compared for a short and a long text |
 | A glob that is too long as it is written, and short enough once it is folded | Tested with letters that fold to one |
 | A reader looked for a permission instead of the outcome. The schema refuses every other outcome that has one, so nothing got through | Planted together with a reader that skips the schema, and noticed |
+| A rule could limit the output to nothing | A test that such a rule is refused |
 
 One change cannot be noticed and was left out: a reader that does not compare the action. Another action always has other members as well, and those are compared. The program that plants the mistakes is not part of the repository.
 
@@ -73,7 +85,7 @@ These tests asked for something else before:
 
 ## Not checked
 
-- **How long a decision takes (5A-N01).** Not run. The computer was not on its charger, and a measurement on battery says nothing. A test holds the usual calls below 5 ms and the slowest that were found below 100 ms of computing time. It does not replace the measurement.
+- **How long a decision takes (5A-N01).** Not run. It needs a time of its own, with nothing else running and the computer on its charger. A test holds the usual calls below 5 ms and the slowest that were found below 100 ms of computing time. It does not replace the measurement.
 - **Everything that needs a database**: that an agreement is used up once, that a role that is taken away stops a permission, the order of the locks, and what happens after a crash.
 - **A reader in Go.** The cases are there for it, and the broker gets one with the fifth part.
 - **Whether an approver understands what they see.** The page for it does not exist.
