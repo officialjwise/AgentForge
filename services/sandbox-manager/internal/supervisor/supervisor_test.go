@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -108,6 +109,13 @@ func helper(args []string) {
 				fmt.Printf("%d:%o\n", i, s.Mode&unix.S_IFMT)
 			}
 		}
+	case "leave":
+		// The program itself goes into the group of its supervisor.
+		if err := syscall.Setpgid(0, os.Getppid()); err != nil {
+			panic(err)
+		}
+		fmt.Println("ready")
+		time.Sleep(time.Minute)
 	case "escape":
 		// So many descendants, one below the other. Each has a session of its own and keeps the output open.
 		if n, _ := strconv.Atoi(args[1]); n > 0 {
@@ -477,6 +485,90 @@ func TestStop(t *testing.T) {
 				t.Errorf("%+v", f)
 			}
 		})
+	}
+}
+
+// A program that leaves its own group is still reached: by a stop, by the time limit, and by a worker that
+// finds the supervisor gone.
+func TestProgramLeavesItsGroup(t *testing.T) {
+	begin := func(t *testing.T) (string, Order, *started) {
+		dir, o := t.TempDir(), this(t, "leave")
+		setClock(t, dir, time.Hour)
+		s := start(t, dir, o)
+		until(t, "ready", func() bool { return s.output(stdoutFile) != "" })
+		if g, err := syscall.Getpgid(s.child.PID); err != nil || g == s.child.PID {
+			t.Fatalf("it is still in its own group: %d %v", g, err)
+		}
+		return dir, o, s
+	}
+	for mode, cause := range map[domain.CancelMode]domain.StopCause{domain.Graceful: domain.ByCancel, domain.Terminate: domain.ByKill} {
+		t.Run(string(mode), func(t *testing.T) {
+			_, _, s := begin(t)
+			s.stop(mode)
+			if r := s.end(); r.Cause != cause {
+				t.Errorf("%+v", r)
+			}
+		})
+	}
+	t.Run("time limit", func(t *testing.T) {
+		dir, o, s := begin(t)
+		setClock(t, dir, time.Hour+2*o.Timeout)
+		if r := s.end(); r.Cause != domain.ByTimeout {
+			t.Errorf("%+v", r)
+		}
+	})
+	t.Run("without its supervisor", func(t *testing.T) {
+		_, _, s := begin(t)
+		must(t, syscall.Kill(s.link.pid, syscall.SIGKILL))
+		<-s.exited
+		if Look(s.child) != There {
+			t.Fatal("the program is not seen")
+		}
+		other := s.child
+		other.Start += "1"
+		if Look(other) == There {
+			t.Error("another process with this number is taken for ours")
+		}
+		if !End(s.child, 5*time.Second) {
+			t.Error("the program did not end")
+		}
+		until(t, "the system reaps it", func() bool { return !alive(s.child.PID) })
+	})
+}
+
+// The gate opens at the end of the message and not at its last bracket. If the child closed its end before, the
+// supervisor would see an error for a program that runs.
+func TestGateReadsToTheEnd(t *testing.T) {
+	dir := t.TempDir()
+	ran := filepath.Join(dir, "ran")
+	in, order, err := os.Pipe()
+	must(t, err)
+	defer order.Close()
+	answer, out, err := os.Pipe()
+	must(t, err)
+	defer answer.Close()
+	child := osexec.Command(os.Args[0], gateArgument)
+	child.ExtraFiles = []*os.File{in, out}
+	must(t, child.Start())
+	in.Close()
+	out.Close()
+	message, err := json.Marshal(become{Program: "/usr/bin/touch", Argv: []string{"touch", ran}, Env: []string{}})
+	must(t, err)
+	_, err = order.Write(message)
+	must(t, err)
+	for range 50 {
+		time.Sleep(10 * time.Millisecond)
+		if _, err := order.WriteString("\n"); err != nil {
+			t.Fatalf("the child closed its end before the message was over: %v", err)
+		}
+	}
+	if exists(ran) {
+		t.Fatal("the program ran before the message was over")
+	}
+	must(t, order.Close())
+	must(t, child.Wait())
+	if !exists(ran) {
+		t.Error("the program did not run")
 	}
 }
 

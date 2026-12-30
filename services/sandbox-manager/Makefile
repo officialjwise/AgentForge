@@ -52,8 +52,13 @@ test:
 race:
 	go test -race -count=1 ./...
 # What the race detector would falsify or make too slow: memory during a flood, and a thousand programs.
+# A test that is gone or was skipped is a failure too, since "go test" is content without it.
+LIMITS := TestFlood TestManyPrograms
 limits:
-	go test -v -count=1 -run '^(TestFlood|TestManyPrograms)$$' ./internal/supervisor
+	@log=$$(mktemp); status=0; for t in $(LIMITS); do \
+	  go test -v -count=1 -run "^$$t$$" ./internal/supervisor >"$$log" 2>&1 || status=1; cat "$$log"; \
+	  grep -q "^--- PASS: $$t " "$$log" || { echo "$$t did not pass" >&2; status=1; }; \
+	done; exit $$status
 FUZZTIME ?= 30s
 fuzz:
 	go test -run '^$$' -fuzz FuzzNormalizePath -fuzztime $(FUZZTIME) ./internal/workspacefs

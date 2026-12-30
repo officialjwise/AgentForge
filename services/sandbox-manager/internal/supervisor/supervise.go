@@ -386,6 +386,7 @@ func (s *supervisor) watch(w *waiting) error {
 	s.drainInputs()
 	if lost != nil {
 		// Nobody can say when the program ends. Without that there is no result that is true.
+		signalGroup(w.PID, syscall.SIGKILL)
 		s.endAll(w.PID)
 		return fmt.Errorf("the program cannot be watched: %w", lost)
 	}
@@ -472,7 +473,7 @@ func (p *stopping) gently(cause domain.StopCause, now time.Duration) {
 	}
 	p.note(cause)
 	p.kill = max(now+p.s.order.Grace, 1)
-	syscall.Kill(-p.pid, syscall.SIGTERM)
+	signalGroup(p.pid, syscall.SIGTERM)
 }
 
 // look kills the group when the time of grace is over.
@@ -484,7 +485,7 @@ func (p *stopping) look(now time.Duration) {
 		p.note(domain.ByKill)
 	}
 	p.kill = 0
-	syscall.Kill(-p.pid, syscall.SIGKILL)
+	signalGroup(p.pid, syscall.SIGKILL)
 }
 
 func (p *stopping) now() {
@@ -492,7 +493,7 @@ func (p *stopping) now() {
 		p.note(domain.ByKill)
 	}
 	p.kill = 0
-	syscall.Kill(-p.pid, syscall.SIGKILL)
+	signalGroup(p.pid, syscall.SIGKILL)
 }
 
 // note writes the cause down before the signal goes out, so that a result that is lost later still has it.

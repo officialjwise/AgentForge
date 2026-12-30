@@ -30,6 +30,12 @@ func startOf(pid int) (string, error) {
 	return began(*p), nil
 }
 
+// ended says whether a process only waits to be reaped, or is gone.
+func ended(pid int) bool {
+	p, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	return err != nil || p.Proc.P_stat == zombie
+}
+
 // group returns the members of a process group that have not ended.
 func group(number int) ([]member, error) {
 	found, err := unix.SysctlKinfoProcSlice("kern.proc.pgrp", number)

@@ -85,6 +85,12 @@ func all(match func(stat) bool) ([]stat, error) {
 	return out, nil
 }
 
+// ended says whether a process only waits to be reaped, or is gone.
+func ended(pid int) bool {
+	s, err := readStat(pid)
+	return err != nil || s.state == "Z" || s.state == "X"
+}
+
 // group returns the members of a process group that have not ended.
 func group(number int) ([]member, error) {
 	found, err := processes(func(s stat) bool { return s.group == number })

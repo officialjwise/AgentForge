@@ -217,7 +217,7 @@ func reach() string {
 	if supervisor.SeesAll {
 		return "Applies to the process and everything it has started, as long as its supervisor lives. After that only its process group is found."
 	}
-	return "Applies to the process and its process group. A descendant that makes a session of its own is not seen and not stopped."
+	return "Applies to the process and its process group. A descendant that leaves this group is not seen and not stopped."
 }
 
 func (a *Adapter) Health(context.Context) (domain.Health, error) {

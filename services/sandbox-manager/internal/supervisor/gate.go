@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"runtime"
 	"strconv"
@@ -31,12 +32,15 @@ func gate() int {
 		return 2
 	}
 	syscall.CloseOnExec(gateOut)
+	// To the end and not only to the last bracket. Otherwise the supervisor could still be writing when this
+	// closes, and would take the error for a program that has not started.
+	message, err := io.ReadAll(in)
 	var b become
-	if err := json.NewDecoder(in).Decode(&b); err != nil {
+	if err != nil || json.Unmarshal(message, &b) != nil {
 		return 1
 	}
 	in.Close()
-	err := forbidNewRights()
+	err = forbidNewRights()
 	if err == nil {
 		err = syscall.Exec(b.Program, b.Argv, b.Env)
 	}

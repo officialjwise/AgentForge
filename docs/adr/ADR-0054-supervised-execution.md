@@ -69,17 +69,21 @@ Everything that a worker learns in this way about a program that an earlier life
 
 A run that is lost for longer than 15 minutes, or whose worker cannot answer, goes to `unknown_outcome` with its event. This is never taken back. A true result can follow as a later event with `recovered` (R22 and A11), only if all of this holds:
 
-- it comes from the same backend, with the same credential and the same journal;
+- it comes from the same backend and the same journal. The backend follows from the name in the credential of the worker, so a renewed credential with this name counts as the same;
 - the worker was back within 15 minutes after the run was last lost, and no more than 15 minutes have passed since it came back;
 - nobody has settled the run meanwhile. The way for a person to settle a run comes with the next slice.
 
-A result that is too late is added as a note and changes no outcome.
+A result that is too late is added as a note and changes no outcome. If the worker says only now that the program was never started, the run closes with an unknown outcome and without a note.
 
-The broker asks for the result before it lets the worker remove anything. If the worker says that the process is still there, nothing is removed until it has ended: a program that ends between the answer and the cleanup would lose its result.
+The broker lets the worker remove something only when it has stored every report that the worker has:
+
+- If the process is still there, nothing is removed until it has ended. A program that ends between the answer and the cleanup would lose its result.
+- If reading breaks off, the broker compares the number of the last report that it stored with that of the worker, and reads on later. For as long as the worker gives nothing, the run stays as it is.
+- A report that is impossible, for example one with a gap before it, ends the reading for good. It is logged, the outcome stays unknown, and the run can close.
 
 ### 5. The time limit
 
-10 minutes by default (4A: one hour). It is wall-clock time and counts the sleep of the machine: `CLOCK_BOOTTIME` on Linux, `CLOCK_MONOTONIC_RAW` on macOS. Neither follows a change of the time of day, by their documentation. The supervisor reads the clock at least every 250 ms, since a timer of the system does not count the sleep. At the limit it sends SIGTERM to the group, waits 5 seconds and sends SIGKILL.
+10 minutes by default (4A: one hour). It is wall-clock time and counts the sleep of the machine: `CLOCK_BOOTTIME` on Linux, `CLOCK_MONOTONIC_RAW` on macOS. Neither follows a change of the time of day, by their documentation. The supervisor reads the clock at least every 250 ms, since a timer of the system does not count the sleep. At the limit it sends SIGTERM to the group, waits 5 seconds and sends SIGKILL. A program that has left its own group gets the same signals.
 
 ### 6. What a stop ends
 
@@ -88,7 +92,7 @@ The supervisor learns that the first process has ended **without** reaping it (`
 | System | Ended | Not ended |
 |---|---|---|
 | Linux | The group and every other descendant. The supervisor adopts orphans (`PR_SET_CHILD_SUBREAPER`) and ends them until none is left | Descendants outside the group, if the supervisor itself was killed first. A cgroup closes this in a later slice |
-| macOS | The process group | A child that made a session of its own. Nobody can see it, so every cleanup report says so (`process_outside_group`, `cannot_be_seen`) |
+| macOS | The program and its process group | Every other process that left the group, in a new session or in a group of its own, as the jobs of a shell with `set -m` do. The supervisor does not find it, so every cleanup report says so (`process_outside_group`, `cannot_be_seen`) |
 
 On macOS, NFR-RUN-001 (no descendant is left) is therefore met for the process group only.
 
@@ -145,7 +149,7 @@ A worker sends event `n` of an attempt only if `n` is at most 128 above the last
 
 ## Follow-ups
 
-Later slices of 4B: a way for an authorized person to settle a run that nobody can determine; redaction; hashes of the files that a command changed; terminals; containment by cgroup on Linux. Phase 4C: isolation, a separate user and a closed network.
+Later slices of 4B: on macOS, a search in the whole session for processes that only changed their group; a way for an authorized person to settle a run that nobody can determine; redaction; hashes of the files that a command changed; terminals; containment by cgroup on Linux. Phase 4C: isolation, a separate user and a closed network.
 
 A change of the time of day and a sleep of a real machine are not tested. Tests move the clock of the supervisor instead. A real test needs an administrator, and so the lab.
 

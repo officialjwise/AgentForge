@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"errors"
+	"slices"
 	"syscall"
 	"time"
 
@@ -28,7 +29,8 @@ func identify(pid int) (Child, error) {
 type Presence int
 
 const (
-	// Gone means that no process of the group is left. One that made a session of its own is not seen.
+	// Gone means that neither the child nor any process of its group is left. Another process that left the
+	// group is not seen.
 	Gone Presence = iota
 	// There means that the group has members, and all of them belong to this child.
 	There
@@ -44,6 +46,12 @@ func Look(c Child) Presence {
 		return Gone // The machine was started again since.
 	}
 	members, err := group(c.PID)
+	if !slices.ContainsFunc(members, func(m member) bool { return m.pid == c.PID }) {
+		// The child may have left its own group. Its number and its start together are enough to know it.
+		if start, err := startOf(c.PID); err == nil && start == c.Start && !ended(c.PID) {
+			return There
+		}
+	}
 	switch {
 	case err != nil || c.PID <= 0:
 		return Unsure
@@ -73,7 +81,15 @@ func End(c Child, within time.Duration) bool {
 		}
 		// Between the look and the signal lies a moment in which the group could end and its number be
 		// given out again. Nothing can close it from outside of the parent.
-		syscall.Kill(-c.PID, syscall.SIGKILL)
+		signalGroup(c.PID, syscall.SIGKILL)
+	}
+}
+
+// signalGroup reaches the group of a program, and the program itself if it has left that group.
+func signalGroup(pid int, s syscall.Signal) {
+	syscall.Kill(-pid, s)
+	if group, err := syscall.Getpgid(pid); err == nil && group != pid {
+		syscall.Kill(pid, s)
 	}
 }
 
