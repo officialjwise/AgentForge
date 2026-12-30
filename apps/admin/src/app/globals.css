@@ -1575,6 +1575,11 @@ a.row-link:hover {
   max-width: 24rem;
 }
 
+/* A badge beside a button keeps its own height, so it does not look like a second button. */
+.live-actions {
+  align-items: center;
+}
+
 .prio {
   flex: none;
   width: 3px;

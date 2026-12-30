@@ -1,6 +1,7 @@
 package attemptlog
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -173,4 +174,58 @@ func TestTokens(t *testing.T) {
 			t.Errorf("a forgotten attempt starts again: %v", err)
 		}
 	}
+}
+
+// Which process it was is known after a crash, also from the compacted file.
+func TestPlacedAfterACrash(t *testing.T) {
+	dir := t.TempDir()
+	l := open(t, dir)
+	req, child := request("a", 1), domain.Child{PID: 7, Start: "1.5", Session: 6, Boot: "b"}
+	begin(t, l, req)
+	if err := errors.Join(l.Intend(req.Attempt), l.Place(req.Attempt, child)); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Place("att_other", child); !domain.Is(err, domain.NotFound) {
+		t.Errorf("an attempt that nobody knows: %v", err)
+	}
+	for range 2 {
+		l.Close()
+		l = open(t, dir)
+		all := l.Attempts(func(a Attempt) bool { return a.ID == req.Attempt })
+		if len(all) != 1 || all[0].Child == nil || *all[0].Child != child || all[0].Phase() != domain.PhaseIndeterminate {
+			t.Fatalf("%+v", all)
+		}
+	}
+	l.Close()
+	if err := l.Place(req.Attempt, child); err == nil {
+		t.Error("a process was placed although nobody can write it down")
+	}
+}
+
+// Whoever follows an attempt that is lost is not left waiting, and nothing is added to it afterwards.
+func TestLose(t *testing.T) {
+	l := open(t, t.TempDir())
+	req, other := request("a", 1), request("b", 1)
+	begin(t, l, req)
+	begin(t, l, other)
+	add(t, l, req, domain.Prepared)
+	if err := l.Intend(req.Attempt); err != nil {
+		t.Fatal(err)
+	}
+	events, err := l.Events(t.Context(), req.Run, req.Attempt, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-events
+	l.Lose(req.Attempt)
+	if e, more := <-events; more {
+		t.Errorf("%+v", e)
+	}
+	if s := l.Status(req.Run, req.Attempt); s.Phase != domain.PhaseIndeterminate || s.LastSource != 1 {
+		t.Errorf("%+v", s)
+	}
+	if _, err := l.Append(req.Attempt, domain.AttemptEvent{Kind: domain.NotStarted}); !domain.Is(err, domain.InvalidTransition) {
+		t.Errorf("a result of an attempt that nobody can observe: %v", err)
+	}
+	add(t, l, other, domain.Prepared)
 }

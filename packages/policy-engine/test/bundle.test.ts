@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Bundle, Obligations, Rule, When } from "@agentforge/contracts/policy/v1";
 import { engineCodes, evaluate, loadBundle, Refused } from "../src/index.ts";
-import { bundle, invoke, made, rules, tnt } from "./samples.ts";
+import { bundle, id, invoke, made, rules, tnt } from "./samples.ts";
 const every: When = {
   actions: ["tool.invoke"],
   subjects: ["agent"],
@@ -14,7 +14,7 @@ const every: When = {
 const ask: Obligations = {
   approver_role: ["org_owner"],
   approver_count: 1,
-  separation_of_duties: false,
+  separation_of_duties: true,
   approval_valid_seconds: 3600,
 };
 type Change = Omit<Partial<Rule>, "when" | "obligations"> & {
@@ -90,6 +90,15 @@ test("refuses what its schema does not allow", () => {
       "missing_member at /rules/0/when/paths",
     ],
     [platform({ ...rule({ effect: "deny" }), when: {} }), "invalid_value at /rules/0/when"],
+    // Nobody can write a rule for a call of which it is not known who asked.
+    [
+      platform({ ...rule({ effect: "deny" }), when: { subjects: ["unknown"] } }),
+      "invalid_value at /rules/0/when/subjects/0",
+    ],
+    [
+      platform({ ...rule({ effect: "deny" }), when: { starts: ["unknown"] } }),
+      "invalid_value at /rules/0/when/starts/0",
+    ],
     [
       platform(asks({}, { notify: "owner" } as object)),
       "unknown_member at /rules/0/obligations/notify",
@@ -105,6 +114,10 @@ test("refuses what its schema does not allow", () => {
     [
       platform(asks({}, { redact_output: false })),
       "invalid_value at /rules/0/obligations/redact_output",
+    ],
+    [
+      platform(rule({ obligations: { max_output_bytes: 0 } })),
+      "invalid_value at /rules/0/obligations/max_output_bytes",
     ],
     [platform(rule({ obligations: {} })), "invalid_value at /rules/0/obligations"],
   ];
@@ -129,6 +142,17 @@ test("refuses what could hide a mistake", () => {
       }),
       "rule_never_holds at /rules/0",
     ],
+    ...(
+      [
+        { actions: ["run.create", "run.resume"], risks: ["workspace_write"] },
+        { actions: ["workspace.create"], risks: ["process_exec"] },
+        { actions: ["run.settle", "folder.open"], subjects: ["agent", "service"] },
+        { actions: ["workspace.create"], starts: ["shell"] },
+      ] satisfies When[]
+    ).map((when): [unknown, string] => [
+      platform({ ...rule({ effect: "deny" }), when }),
+      "rule_never_holds at /rules/0",
+    ]),
     [
       platform({
         ...rule({ effect: "deny" }),
@@ -174,13 +198,6 @@ test("refuses what could hide a mistake", () => {
       "approval_incomplete at /rules/0",
     ]),
     [platform(rule({ effect: "require_approval" })), "approval_incomplete at /rules/0"],
-    [platform(asks({}, { approver_count: 2 })), "approval_contradicts at /rules/0"],
-    ...[
-      { risks: ["destructive"] },
-      { risks: ["credential_use"] },
-      { environments: ["staging"] },
-      { environments: ["production"] },
-    ].map((when): [unknown, string] => [platform(asks(when)), "needs_somebody_else at /rules/0"]),
     [
       platform({ ...rule({ effect: "deny" }), when: { paths: ["a", "/etc/**"] } }),
       "glob_invalid at /rules/0/when/paths/1",
@@ -195,8 +212,9 @@ test("refuses what could hide a mistake", () => {
     ],
   ];
   for (const [value, message] of cases) assert.equal(problem(value), message);
-  // An organization may want the person's own word as well. The platform still asks somebody else.
-  assert.equal(problem(tenant(asks({ risks: ["destructive"] }))), "nothing");
+  // Nobody can write down that somebody agrees to what they asked for themselves.
+  for (const alone of [platform, tenant].map((b) => b(asks({}, { separation_of_duties: false }))))
+    assert.equal(problem(alone), "invalid_value at /rules/0/obligations/separation_of_duties");
   const hundred = (id: string, before: string) => ({
     ...rule({ id, effect: "deny" }),
     when: { paths: Array.from({ length: 100 }, (_, n) => before + n) },
@@ -213,6 +231,21 @@ test("refuses what could hide a mistake", () => {
     problem(tenant(pairs, ...many.slice(0, 2))),
     "too_many_globs at /rules/2/when/paths/0",
   );
+  // An organization has 256 KiB and 20,000 values, and the platform 1 MiB and 50,000.
+  const ids = (name: string, n: number, k: number) => ({
+    ...rule({ id: name, effect: "deny" }),
+    when: { resource_ids: Array.from({ length: n }, (_, i) => id("wsp", k * 100 + i)) },
+  });
+  const lists = (n: number) => Array.from({ length: n }, (_, k) => ids("r" + k, 100, k));
+  assert.equal(problem(tenant(...lists(70))), "nothing");
+  assert.match(problem(tenant(...lists(90))), /^too_large at \/rules\//);
+  assert.equal(problem(platform(...lists(90))), "nothing");
+  // Whoever claims to be the platform when the size is looked at is read as what it says in the end.
+  let asked = 0;
+  const shifty = new Proxy(tenant(...lists(90)), {
+    get: (o, name) => (name === "scope" && !asked++ ? "platform" : Reflect.get(o, name)),
+  });
+  assert.equal(problem(shifty), "too_large");
   // A star counts like one more name.
   const stars = ["b", "c", "d", "e"].map((end) => "a*".repeat(98) + end);
   const starry = (...paths: string[]) => tenant({ ...many[0], when: { paths } });

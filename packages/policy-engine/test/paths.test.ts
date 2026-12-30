@@ -1,9 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as fc from "fast-check";
-import { fold, glob, means, meansBelow, meansExactly, name, plain } from "../src/paths.ts";
+import {
+  fold,
+  glob,
+  means,
+  meansBelow,
+  meansExactly,
+  nearTo,
+  name as read,
+  plain,
+  size,
+} from "../src/paths.ts";
+import { Work } from "../src/work.ts";
 import { runs } from "./samples.ts";
 const parsed = (text: string) => glob(text) ?? assert.fail("no glob: " + text);
+const name = (text: string) => read(text) ?? assert.fail("no path: " + text);
 
 test("knows one spelling of a path", () => {
   const good = [
@@ -166,6 +178,72 @@ test("says when something further down could be meant", async () => {
     ),
     runs(1000),
   );
+});
+// One character can stand for several others, and some of them have a "/" between them: U+2100 is "a/c".
+const care = "\u2100";
+test("every limit holds before and after the characters are folded", () => {
+  assert.equal(fold(care + "\ufdfa").length, 3 + 18);
+  // 4,096 characters and 64 names for a path.
+  assert.ok(read("\ufdfa".repeat(227)) && !read("\ufdfa".repeat(228)));
+  assert.ok(read("x" + care.repeat(63)) && !read("x" + care.repeat(64)));
+  // 200 characters and 16 names for a glob.
+  assert.ok(glob("*" + "…".repeat(66)) && !glob("*" + "…".repeat(67)));
+  assert.ok(glob("s/" + care.repeat(14)) && !glob("s/" + care.repeat(15)));
+  assert.ok(glob("x".repeat(200)) && !glob("x".repeat(201)));
+  // An "é" in two characters folds to one, and the longer form counts here.
+  const long = "e\u0301".repeat(101);
+  assert.ok(fold(long).length < 200 && !glob(long) && glob(long.slice(4)));
+  // Some signs fold to a star, and those count as well.
+  assert.equal(size(parsed("a＊b＊c")), 3);
+});
+test("a file is found however many of its characters stand for several", () => {
+  for (let n = 1; n <= 14; n++) {
+    const g = parsed("s/" + care.repeat(n));
+    const written = "s/" + "a/c".repeat(n);
+    assert.ok(means(g, name(written)), String(n));
+    assert.ok(means(g, name(written.toUpperCase())), String(n));
+    assert.ok(!means(g, name(written + "/x")) && !means(g, name("s/" + "a/c".repeat(n + 1))));
+  }
+});
+test("nobody can put more marks on a letter than a language does", () => {
+  const letter = (n: number) => "a" + "\u0301\u0323".repeat(n / 2);
+  assert.ok(plain("src/" + letter(30) + letter(30)) && !plain("src/" + letter(32)));
+});
+test("counts as much work as there is to read", () => {
+  // What it costs to look for this glob, once the names are read.
+  const search = (g: string, n: string) => {
+    const near = nearTo([name(n)]),
+      work = new Work(1e9);
+    assert.equal(near([parsed(g)], work).length, 0);
+    return 1e9 - work.left;
+  };
+  const text = (n: number) => "a".repeat(n) + "b".repeat(n);
+  // Every place with a "b" is a place to look at.
+  const places = search("*ba*", text(2000)) - search("*ba*", text(500));
+  assert.ok(places > 1500, String(places));
+  const steps = (n: number) => {
+    const work = new Work(1e9);
+    assert.equal(meansBelow(parsed("a*q*z/x"), name("a" + "b".repeat(n) + "z"), work), false);
+    return 1e9 - work.left;
+  };
+  const longer = steps(4000) - steps(1000);
+  assert.ok(longer > 3000, String(longer));
+});
+test("the same name costs the same in every decision", () => {
+  // What a decision makes for a name is not kept for the next one, or a call that is denied because it takes
+  // too much work could be allowed the second time.
+  const once = name("a".repeat(2000)),
+    g = parsed("b");
+  const cost = (first?: Work) => {
+    const work = new Work(1e9, first);
+    assert.equal(meansExactly(g, once, work), false);
+    return { work, spent: 1e9 - work.left };
+  };
+  const { work, spent } = cost();
+  assert.ok(spent > 2000, String(spent));
+  assert.equal(cost().spent, spent);
+  // Both counts of one decision share it.
+  assert.ok(cost(work).spent < spent - 2000);
 });
 test("bounds the work, whatever a path or a glob looks like", () => {
   assert.ok(plain("a/".repeat(63) + "a") && !plain("a/".repeat(64) + "a"));

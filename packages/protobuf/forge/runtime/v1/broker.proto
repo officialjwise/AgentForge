@@ -36,7 +36,14 @@ service CallerService {
   rpc GetRun(GetRunRequest) returns (Run);
   rpc CancelRun(CancelRunRequest) returns (Run); // 4A-F10; disconnect never cancels
   rpc ResumeRun(ResumeRunRequest) returns (Run); // 4A-F11; only after reconciliation and cleanup
+  // Closes a run whose outcome nobody can determine, on the word of a person. The outcome stays unknown and
+  // never becomes a success, a stop or an end. It needs a decision in which the person asked for this step.
+  rpc SettleRun(SettleRunRequest) returns (Run);
   rpc StreamRunEvents(StreamRunEventsRequest) returns (stream RunEvent); // 4A-F12
+  // What the program writes, as it comes, from any position (4B-F09, 4B-F14). A caller that is too slow is
+  // cut off and goes on from its position. The program never waits for anybody who reads. The output is not
+  // redacted yet, so this call is refused outside dev and test.
+  rpc StreamRunOutput(StreamRunOutputRequest) returns (stream RunOutput);
   rpc ListArtifacts(ListArtifactsRequest) returns (ListArtifactsResponse);
   // The newest report about a run or a workspace (4A-F15). What it lists as retained may still be
   // there, for example a process that nobody can stop any more.
@@ -121,6 +128,18 @@ message ResumeRunRequest {
   string previous_attempt_id = 2; // the newest attempt; its run must be closed
   string decision_ref = 3; // a resume is a new consequential action and needs its own
 }
+message SettleRunRequest {
+  string run_id = 1;
+  string attempt_id = 2; // the newest one
+  SettlementStatement statement = 3;
+  string reason = 4; // 1 to 500 characters of plain text, in the words of the person
+  // What the person knew. If more is known by now, a new decision is needed.
+  uint64 seen_seq = 5; // Run.last_seq
+  string seen_cleanup_id = 6; // of the newest cleanup report, or empty if there is none
+  // The decision is bound to all of the fields above. Nothing here can say that a person asked: only the
+  // decision can.
+  string decision_ref = 7;
+}
 message GetCleanupReportRequest {
   string scope_id = 1; // run_ or wsp_
 }
@@ -129,6 +148,23 @@ message StreamRunEventsRequest {
   uint64 from_seq = 2; // first seq to return; 0 means from the beginning
   // Close the stream at the last event stored now, instead of following the run to its end.
   bool no_follow = 3;
+}
+message StreamRunOutputRequest {
+  string run_id = 1;
+  string attempt_id = 2; // empty: the newest one
+  OutputRecorded.Stream stream = 3;
+  uint64 from_byte = 4; // position of the first byte to return
+  // Close the stream after what is stored now, instead of following the attempt to its end.
+  bool no_follow = 5;
+}
+// The next part of an output. The parts follow each other, and what is missing in between is said.
+message RunOutput {
+  string attempt_id = 1;
+  OutputRecorded.Stream stream = 2;
+  uint64 byte_offset = 3; // of the first byte in content, or of the first one that is missing
+  bytes content = 4; // at most 64 KiB
+  uint64 missing_bytes = 5; // so many bytes could not be kept or read; content is empty then
+  bool truncated = 6; // a limit was reached after this part; what the program wrote later is not kept
 }
 message ListArtifactsRequest {
   string run_id = 1;

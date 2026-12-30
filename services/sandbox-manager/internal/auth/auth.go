@@ -35,15 +35,17 @@ type Permission string
 
 const (
 	Read            Permission = "runtime.read"
+	ReadOutput      Permission = "runtime.output.read"
 	Execute         Permission = "runtime.run.execute"
 	ManageWorkspace Permission = "runtime.workspace.manage"
 	ReadFiles       Permission = "runtime.file.read"
 	WriteFiles      Permission = "runtime.file.write"
 	AuthorizeRoot   Permission = "runtime.root.authorize"
 	Hold            Permission = "runtime.workspace.hold"
+	Settle          Permission = "runtime.run.settle"
 )
 
-var permissions = []Permission{Read, Execute, ManageWorkspace, ReadFiles, WriteFiles, AuthorizeRoot, Hold}
+var permissions = []Permission{Read, ReadOutput, Execute, ManageWorkspace, ReadFiles, WriteFiles, AuthorizeRoot, Hold, Settle}
 
 // Caller is an authenticated service.
 type Caller struct {

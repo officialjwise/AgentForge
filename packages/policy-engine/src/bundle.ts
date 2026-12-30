@@ -1,7 +1,8 @@
 // Reads a bundle of rules. Whatever could hide a mistake is refused here, before the bundle judges anything.
 import schema from "@agentforge/contracts/policy/bundle.v1.schema.json" with { type: "json" };
 import type { Bundle, Rule, When } from "@agentforge/contracts/policy/v1";
-import { forBundles, Refused, sha256, step } from "./canonical.ts";
+import { actions } from "./actions.ts";
+import { forBundles, forTheirs, Refused, sha256, step } from "./canonical.ts";
 import { reader } from "./check.ts";
 import { glob, size, type Glob } from "./paths.ts";
 // What the engine finds by itself. No rule may look like one of these.
@@ -10,9 +11,11 @@ export const engineCodes = [
   "mode_does_not_permit",
   "no_matching_rule",
   "no_possible_approver",
+  "person_needed",
   "personal_workspace",
   "tenant_mismatch",
   "tenant_suspended",
+  "too_much_work",
   "unknown_action",
 ] as const;
 export type EngineCode = (typeof engineCodes)[number];
@@ -26,8 +29,9 @@ export interface LoadedBundle {
   readonly bundle: Bundle;
   readonly hash: string;
 }
-const read = reader<Bundle>(schema, forBundles);
-// Everything in the globs is compared with every file of a call. So this bounds how long a decision takes.
+const read = reader<Bundle>(schema);
+// Everything in the globs is compared with every file of a call. This refuses most of what would be slow
+// when the bundle is read. What is left is counted in every decision (work.ts).
 const mostInGlobs = { platform: 1000, tenant: 300 } as const;
 const rules = new WeakMap<LoadedBundle, readonly ReadRule[]>();
 // Without one of these an opening rule would grow by itself with the next mode or the next kind of tool.
@@ -42,11 +46,17 @@ const isGrave = (w: When) =>
   about(w.risks, grave.risks) || about(w.environments, grave.environments);
 // A rule that can never hold protects nothing, and nobody would notice.
 function neverHolds(w: When) {
-  const runs =
-    w.actions?.every((a) => a === "run.create") && w.risks && !w.risks.includes("process_exec");
+  const about = w.actions?.map((a) => actions[a]);
+  // An action of the runtime has one risk and one kind of thing, and only some of them start a program.
+  const action = about?.every(
+    (a) =>
+      (a.risk && w.risks && !w.risks.includes(a.risk)) ||
+      (a.starts === false && w.starts) ||
+      (a.person_only && w.subjects && !w.subjects.includes("user")),
+  );
   const branch =
     (w.branches ?? w.branch_names) && w.resources && !w.resources.includes("repository");
-  return !!runs || !!branch;
+  return !!action || !!branch;
 }
 function inspect(rule: Rule, platform: boolean): string | undefined {
   const { effect, when, obligations: o = {} } = rule;
@@ -68,14 +78,17 @@ function inspect(rule: Rule, platform: boolean): string | undefined {
     if (when.paths || when.branch_names || when.resource_ids) return "allowed_by_name";
     return;
   }
-  if (approval.includes(undefined)) return "approval_incomplete";
-  if (o.separation_of_duties) return;
-  // Agreeing alone is for one person, and only where little can go wrong.
-  if (o.approver_count !== 1) return "approval_contradicts";
-  return platform && isGrave(when) ? "needs_somebody_else" : undefined;
+  return approval.includes(undefined) ? "approval_incomplete" : undefined;
 }
 export function loadBundle(value: unknown): LoadedBundle {
-  const { text, value: bundle } = read(value);
+  // Only what the text says in the end counts. This decides beforehand how much of it is read.
+  const claimed = Object(value) as { readonly scope?: unknown };
+  const { text, value: bundle } = read(
+    value,
+    claimed.scope === "platform" ? forBundles : forTheirs,
+  );
+  if (bundle.scope !== "platform" && Buffer.byteLength(text) > forTheirs.bytes)
+    throw new Refused("too_large");
   const ids = new Set<string>();
   let inGlobs = 0;
   const all = bundle.rules.map((rule, i): ReadRule => {

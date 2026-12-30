@@ -317,8 +317,9 @@ TEST_F(IngestServiceTest, AHeldLockOfOneTenantDoesNotKeepTheCollectorsOfAnotherW
   auto second = streaming(two);
   expect_accepted(first, one.transport_batch(1, 2, 1));
 
-  // As another program: this thread is not the writer's. Upkeep runs every 5 ms here.
-  auto lock = files_->lock(layout(kTenantA).lock_file, 0ms, "another program");
+  // As another program: this thread is not the writer's. Upkeep runs every 5 ms here and may hold
+  // the lock at this moment, so it is waited for.
+  auto lock = files_->lock(layout(kTenantA).lock_file, kPatience, "another program");
   ASSERT_TRUE(lock);
   const auto began = std::chrono::steady_clock::now();
   for (std::uint32_t number = 0; number < 5; ++number) {

@@ -41,10 +41,17 @@ type Attempt struct {
 	Source              uint64
 	Journal, Decision   string
 	Grant               string
+	// Boot is the start of the machine under which the worker was asked to start the attempt.
+	Boot string
 	// Until is when the decision stops being good for a start.
 	Until          *time.Time
 	Started, Ended *time.Time
 	Exit           *domain.Exit
+	// Lost is when the broker lost the attempt for the last time.
+	Lost *time.Time
+	// Recovered means that the exit became known only after the worker had lost the process, or after the
+	// outcome was called unknown.
+	Recovered bool
 }
 
 const runColumns = `id,project_id,workspace_id,backend_id,principal_id,mode,idempotency_key,spec_hash,spec,state,result,
@@ -72,20 +79,22 @@ func (tx *Tx) scanRun(row pgx.CollectableRow) (r Run, err error) {
 const active = "state IN ('provisioning','ready','running','stopping','lost','reconciling')"
 
 const attemptColumns = `id,parent_attempt_id,backend_id,attempt_no,state,fencing_token,source_seq,journal_id,decision_id,
- grant_id,valid_until,started_at,ended_at,exit`
+ grant_id,valid_until,started_at,ended_at,exit,lost_at,recovered,boot_id`
 
 func scanAttempt(row pgx.CollectableRow) (a Attempt, err error) {
 	var id, b, decision [16]byte
 	var parent *[16]byte
 	var token, source int64
-	var journal, grant *string
+	var journal, grant, boot *string
 	var exit []byte
-	err = row.Scan(&id, &parent, &b, &a.No, &a.State, &token, &source, &journal, &decision, &grant, &a.Until, &a.Started, &a.Ended, &exit)
+	err = row.Scan(&id, &parent, &b, &a.No, &a.State, &token, &source, &journal, &decision, &grant, &a.Until, &a.Started, &a.Ended, &exit,
+		&a.Lost, &a.Recovered, &boot)
 	if err != nil {
 		return a, err
 	}
 	a.ID, a.Parent, a.Backend = external(domain.Attempt, id), optional(domain.Attempt, parent), external(domain.Backend, b)
 	a.Token, a.Source, a.Journal, a.Grant = uint64(token), uint64(source), value(journal), value(grant)
+	a.Boot = value(boot)
 	a.Decision = external(domain.Decision, decision)
 	if exit != nil {
 		a.Exit = &domain.Exit{}
@@ -263,6 +272,12 @@ func (tx *Tx) Over(ctx context.Context, attempt string) (over bool, err error) {
 	return over, err
 }
 
+// Passed says whether a time is over, by the same clock as Over. Nil is never over.
+func (tx *Tx) Passed(ctx context.Context, until *time.Time) (over bool, err error) {
+	err = tx.QueryRow(ctx, "SELECT coalesce($1::timestamptz<=clock_timestamp(),false)", until).Scan(&over)
+	return over, err
+}
+
 // Resume adds an attempt to a closed run (R17).
 func (tx *Tx) Resume(ctx context.Context, r *Run, next Attempt) error {
 	next.No, next.Token, next.Parent, next.Backend = r.Last.No+1, r.Last.Token+1, r.Last.ID, r.Backend
@@ -285,7 +300,9 @@ type Outcome struct {
 	Result domain.Result
 	Reason domain.Code
 	Exit   *domain.Exit
-	At     time.Time // Zero is now.
+	// Recovered belongs to Exit.
+	Recovered bool
+	At        time.Time // Zero is now.
 }
 
 // Move applies a rule of the run table, what it means for the attempt, and the event.
@@ -298,10 +315,18 @@ func (tx *Tx) Move(ctx context.Context, r *Run, rule string, o Outcome) error {
 	if o.At.IsZero() {
 		o.At = time.Now()
 	}
+	now := time.Now()
+	switch rule {
+	case "R10":
+		r.Last.Lost = &now
+	case "R22":
+		// The attempt ended when its process did, and not when the broker gave up asking.
+		r.Last.Ended, r.Reason = nil, ""
+	}
 	if err := tx.moveAttempt(ctx, r, rule, o); err != nil {
 		return err
 	}
-	r.State, r.Since = to, time.Now()
+	r.State, r.Since = to, now
 	switch to {
 	case statemachine.RunClosed:
 		tx.Count(RunsClosed)
@@ -341,7 +366,7 @@ func (tx *Tx) SetAttempt(ctx context.Context, r *Run, state statemachine.Attempt
 	}
 	var exit []byte
 	if o.Exit != nil {
-		a.Exit = o.Exit
+		a.Exit, a.Recovered = o.Exit, o.Recovered
 	}
 	if a.Exit != nil {
 		var err error
@@ -353,8 +378,9 @@ func (tx *Tx) SetAttempt(ctx context.Context, r *Run, state statemachine.Attempt
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, "UPDATE runtime.run_attempts SET state=$2,source_seq=$3,journal_id=$4,started_at=$5,ended_at=$6,exit=$7 WHERE id=$1",
-		id, a.State, int64(a.Source), text(a.Journal), a.Started, a.Ended, exit)
+	_, err = tx.Exec(ctx, `UPDATE runtime.run_attempts SET state=$2,source_seq=$3,journal_id=$4,started_at=$5,ended_at=$6,exit=$7,
+ lost_at=$8,recovered=$9,boot_id=$10 WHERE id=$1`, id, a.State, int64(a.Source), text(a.Journal), a.Started, a.Ended, exit, a.Lost, a.Recovered,
+		text(a.Boot))
 	return err
 }
 
@@ -457,6 +483,36 @@ type Event struct {
 	Type        events.Type
 	Payload     json.RawMessage
 	OccurredAt  time.Time
+}
+
+// Part is a part of an output, as its event describes it.
+type Part struct {
+	Seq int64
+	events.Output
+}
+
+// Output finds the next part of an output of an attempt: the first one after an event that reaches beyond a
+// position, or ends there because of a limit. It returns nil if there is none yet.
+func (tx *Tx) Output(ctx context.Context, run, attempt, stream string, after int64, position uint64) (*Part, error) {
+	id, err1 := raw(domain.Run, run)
+	of, err2 := raw(domain.Attempt, attempt)
+	if err := errors.Join(err1, err2); err != nil {
+		return nil, err
+	}
+	p := &Part{}
+	var payload []byte
+	err := tx.QueryRow(ctx, `SELECT seq,payload FROM runtime.run_events
+ WHERE run_id=$1 AND seq>$2 AND attempt_id=$3 AND type=$4 AND payload->>'stream'=$5
+  AND ((payload->>'byte_offset')::numeric+(payload->>'byte_length')::numeric>$6::bigint
+   OR (payload->>'byte_offset')::numeric+(payload->>'byte_length')::numeric=$6::bigint AND (payload->>'truncated')::boolean)
+ ORDER BY seq LIMIT 1`, id, after, of, events.OutputRecorded, stream, int64(position)).Scan(&p.Seq, &payload)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return p, json.Unmarshal(payload, &p.Output)
 }
 
 // Events returns events of a run from a number on.

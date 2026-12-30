@@ -67,6 +67,8 @@ Verify before starting any Phase 5 session:
 
 ### 2.1 Entry exception for 5A.1 only
 
+**The Phase 3 gate is closed since 29 December 2026, for development with made-up data only ([report](../docs/planning/handoffs/2026-12-29-phase-3-gate.md#13-the-owners-answers)). 5A.1 was built under this exception before that, and nothing needs it any more.** The rest of this section says what held until then. The start of any other part of Phase 5 is still the decision of the owner.
+
 The 5A.1 entry exception was approved by the owner on 24 December 2026 (DEC-1D-268, recorded in coordination records not yet published). The Phase 3 gate is not passed while its evidence part is **Blocked**, and nothing in this section changes that.
 
 5A.1 is the first slice of [5A](05a-policy-approval-mcp-gateway.md): the policy engine, its bundles of rules and the binding hash. It is a library. It has no database, no API and no network, and it sends nothing to the evidence vault. The [dependency graph of 5A](05a-policy-approval-mcp-gateway.md#2-dependency-graph-and-repository-prerequisites) shows that it needs the Phase 3 gate and nothing of 4A. 5A.2 to 5A.4 need 4A as well.

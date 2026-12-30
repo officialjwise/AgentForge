@@ -1,6 +1,5 @@
 // The default rules, compared with what the approved documents say. That stands here a second time and in
-// another form, so that a mistake in one of the two shows. Where the rules ask for less than the documents,
-// it says so (ADR-0049, item 9).
+// another form, so that a mistake in one of the two shows.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -14,8 +13,10 @@ import type {
   ResourceType,
   Risk,
   Subject,
+  When,
 } from "@agentforge/contracts/policy/v1";
 import {
+  actions,
   engineCodes,
   loadBundle,
   modes,
@@ -34,6 +35,7 @@ import {
   invoke,
   noWeaker,
   repository,
+  steps,
   thing,
   tnt,
   tool,
@@ -119,10 +121,16 @@ const team: readonly ApproverRole[] = [
   "org_owner",
 ];
 const admins = team.slice(1);
-function documents(c: Case): Pick<Decision, "effect" | "obligations"> {
+type Said = Pick<Decision, "effect" | "obligations" | "high_risk">;
+const said = ({ effect, obligations, high_risk }: Decision): Said => ({
+  effect,
+  obligations,
+  high_risk,
+});
+const no = { effect: "deny", obligations: {}, high_risk: true } as const;
+function documents(c: Case): Said {
   const { risk, mode, environment: env } = c,
     { type } = places[c.place];
-  const no = { effect: "deny", obligations: {} } as const;
   // Programs that act for nobody come with Phase 10, and what nobody knows is not allowed (5A-F02).
   if (c.subject === "service" || env === "unknown") return no;
   if (!permitted[mode].includes(risk) || !meant[risk].includes(type)) return no;
@@ -136,21 +144,18 @@ function documents(c: Case): Pick<Decision, "effect" | "obligations"> {
   const closed = ["a secret file", "a file of Git", "a whole folder", "unknown"].includes(c.files);
   if (closed && risk !== "process_exec" && risk !== "evidence_read") return no;
 
-  // ADR-0049, item 9: who has to agree, for how long that is good, and whether it takes somebody else. In
-  // the first of these nobody else has to, although the documents say so (5A-F07).
-  const asked: { by: readonly ApproverRole[]; other: boolean; minutes: number }[] = [];
+  // ADR-0049, item 9: who has to agree, and for how long that is good. It always takes somebody else than
+  // whoever asks (5A-F07), so in a personal workspace nobody can.
+  const asked: { by: readonly ApproverRole[]; minutes: number }[] = [];
   if (
     risk === "external_side_effect" ||
     (risk === "workspace_write" && c.files === "a protected file")
   )
-    asked.push({ by: team, other: false, minutes: 60 });
-  if (env === "staging") asked.push({ by: team, other: true, minutes: 60 });
-  if (env === "production" || risk === "destructive")
-    asked.push({ by: admins, other: true, minutes: 15 });
-  if (risk === "credential_use")
-    asked.push({ by: ["security_admin", "org_owner"], other: true, minutes: 15 });
-  const other = asked.some((a) => a.other);
-  if (other && c.kind === "personal") return no;
+    asked.push({ by: team, minutes: 60 });
+  if (env === "staging") asked.push({ by: team, minutes: 60 });
+  if (env === "production" || risk === "destructive") asked.push({ by: admins, minutes: 15 });
+  if (risk === "credential_use") asked.push({ by: ["security_admin", "org_owner"], minutes: 15 });
+  if (asked.length && c.kind === "personal") return no;
 
   const people =
     env === "staging" || env === "production" || type === "database" || type === "case";
@@ -167,12 +172,14 @@ function documents(c: Case): Pick<Decision, "effect" | "obligations"> {
       ? {
           approver_role: asked.map((a) => a.by).reduce((a, b) => a.filter((r) => b.includes(r))),
           approver_count: 1,
-          separation_of_duties: other,
+          separation_of_duties: true,
           approval_valid_seconds: minutes * 60,
         }
       : {}),
   };
-  return { effect: asked.length ? "require_approval" : "allow", obligations };
+  // FR-POL-005: without its records nothing of this happens. Whoever reads evidence leaves a record as well.
+  const high_risk = asked.length > 0 || risk === "evidence_read";
+  return { effect: asked.length ? "require_approval" : "allow", obligations, high_risk };
 }
 
 const environments = ["none", "development", "test", "staging", "production", "unknown"] as const;
@@ -194,9 +201,9 @@ test("the default rules say what the documents say", () => {
   each((c) => {
     for (const subject of ["user", "agent", "service"] as const) {
       const one = { ...c, subject };
-      const { effect, obligations } = decide(facts(one));
-      assert.deepEqual({ effect, obligations }, documents(one), JSON.stringify(one));
-      seen[effect]++;
+      const decision = decide(facts(one));
+      assert.deepEqual(said(decision), documents(one), JSON.stringify(one));
+      seen[decision.effect]++;
     }
   });
   // The numbers say that all of this was really compared.
@@ -230,14 +237,82 @@ test("a used-up budget ends everything, and so does one that nobody knows", () =
     assert.deepEqual(codes(decide({ ...one, budget: "unknown" })), ["budget_exhausted?"]);
   });
 });
-test("starting a run is judged like running a program", () => {
+// The same as a run. It always has its workspace, and here something else as well.
+const running = (one: Facts) => {
+  const { tool: _, arguments: __, action: ___, run: ____, ...rest } = one;
+  const workspace = thing("workspace"),
+    others = one.resources.filter((r) => r.type !== "workspace");
+  return { ...rest, resources: [workspace, ...others] };
+};
+test("starting or resuming a run is judged like running a program", () => {
   each((c) => {
     if (c.risk !== "process_exec") return;
     const one = facts({ ...c, subject: "agent" }),
-      { tool: _, arguments: __, action: ___, ...rest } = one;
-    for (const budget of ["within", "exhausted"] as const)
-      assert.deepEqual(decide(create({ ...rest, budget })), decide({ ...one, budget }));
+      run = running(one);
+    for (const budget of ["within", "exhausted"] as const) {
+      const as = decide({ ...one, resources: run.resources, budget });
+      for (const step of ["run.create", "run.resume"] as const)
+        assert.deepEqual(decide(steps[step]({ ...run, budget })), as, step + JSON.stringify(c));
+    }
   });
+});
+test("the other steps of the runtime", () => {
+  let allowed = 0;
+  for (const step of ["run.settle", "folder.open", "workspace.create"] as const)
+    for (const subject of ["user", "agent", "service", "unknown"] as const)
+      for (const mode of keys(permitted))
+        for (const env of environments)
+          for (const kind of kinds) {
+            const one = steps[step]({
+              mode,
+              subject: { type: subject, principal_id: id(subject === "service" ? "svc" : "usr") },
+              environment: env === "none" || env === "unknown" ? env : environment(env),
+              tenant: { id: tnt, state: "active", kind },
+            });
+            // Whoever settles a run or opens a folder on a computer is a person. A new workspace is as
+            // harmless as a new file in it. None of the three has rules for staging or production yet.
+            const person = step !== "workspace.create";
+            const may =
+              ["none", "development", "test"].includes(env) &&
+              (person
+                ? subject === "user" && mode === "edit"
+                : ["user", "agent"].includes(subject) && ["edit", "agent"].includes(mode));
+            const obligations: Obligations = {
+              ...(person ? { require_mfa_fresh: true } : {}),
+              egress_policy: "none",
+            };
+            assert.deepEqual(
+              said(decide(one)),
+              may ? { effect: "allow", obligations, high_risk: false } : no,
+              JSON.stringify([step, subject, mode, env, kind]),
+            );
+            if (may) allowed++;
+          }
+  assert.equal(allowed, (1 + 1 + 4) * 3 * 2);
+});
+test("no default rule opens a shell or a terminal", () => {
+  for (const starts of ["shell", "terminal", "unknown"] as const)
+    for (const env of ["none", "test", "staging", "production"] as const) {
+      const place = { environment: env === "none" ? env : environment(env) };
+      const asTool = invoke({
+        ...place,
+        tool: tool("process_exec", "unknown", starts),
+        arguments: {},
+      });
+      assert.equal(decide(asTool).effect, "deny", starts + " " + env);
+      // Nobody can ask for a run without saying how it starts.
+      if (starts === "unknown") continue;
+      for (const step of ["run.create", "run.resume"] as const)
+        assert.equal(decide(steps[step]({ ...place, starts })).effect, "deny", step + " " + starts);
+    }
+  assert.equal(decide(create({ starts: "program" })).effect, "allow");
+});
+test("when nobody knows who asked, nothing is opened", () => {
+  const subject = { type: "unknown", principal_id: id("usr") } as const;
+  each((c) => {
+    assert.equal(decide({ ...facts({ ...c, subject: "user" }), subject }).effect, "deny");
+  });
+  for (const step of Object.values(steps)) assert.equal(decide(step({ subject })).effect, "deny");
 });
 
 const call = (risk: Risk, change: Partial<Facts> = {}) =>
@@ -249,6 +324,9 @@ const inside = (kind: EnvironmentClass) => ({ environment: environment(kind) });
 const outsideService = on(thing("external"));
 const database = on(thing("database"));
 const evidence = on(thing("case"));
+// A change of the call that reads a file, or one of the steps of the runtime.
+const given = (c: Partial<Facts>): Facts => (c.action ? (c as Facts) : invoke(c));
+const agent = { type: "agent", principal_id: id("usr") } as const;
 const examples: Record<string, [Partial<Facts>, Effect, string[]]> = {
   "reads a file": [{}, "allow", ["read_workspace"]],
   "reads a file in ask mode": [{ mode: "ask" }, "allow", ["read_workspace"]],
@@ -354,6 +432,22 @@ const examples: Record<string, [Partial<Facts>, Effect, string[]]> = {
     "deny",
     ["git_internals?", "secret_files?"],
   ],
+  "starts a run": [steps["run.create"](), "allow", ["run_declared_target"]],
+  "resumes a run": [steps["run.resume"](), "allow", ["run_declared_target"]],
+  "starts a run with a shell": [create({ starts: "shell" }), "deny", ["no_matching_rule"]],
+  "creates a workspace": [steps["workspace.create"](), "allow", ["create_workspace"]],
+  "opens a folder on their computer": [steps["folder.open"](), "allow", ["open_folder"]],
+  "lets an agent open a folder": [
+    steps["folder.open"]({ subject: agent }),
+    "deny",
+    ["person_needed"],
+  ],
+  "says what became of a run": [steps["run.settle"](), "allow", ["settle_run"]],
+  "lets an agent say what became of its run": [
+    steps["run.settle"]({ subject: agent, mode: "agent" }),
+    "deny",
+    ["person_needed"],
+  ],
   "goes on after the budget is used up": [{ budget: "exhausted" }, "deny", ["budget_exhausted"]],
   "works while nobody looks on": [{ mode: "autonomous" }, "deny", ["mode_does_not_permit"]],
   "is a program that acts for nobody": [
@@ -364,7 +458,7 @@ const examples: Record<string, [Partial<Facts>, Effect, string[]]> = {
 };
 test("says for each example what happens and why", () => {
   for (const [title, [change, effect, why]] of Object.entries(examples)) {
-    const decision = decide(invoke(change));
+    const decision = decide(given(change));
     assert.deepEqual([decision.effect, codes(decision)], [effect, why], "Somebody " + title);
   }
   const used = new Set(Object.values(examples).flatMap(([, , why]) => why));
@@ -383,35 +477,42 @@ test("several resources count together", () => {
   const push = call("external_side_effect", on(repository(), repository(main)));
   assert.deepEqual(codes(decide(invoke(push))), ["protected_branches"]);
 });
-// A later rule that opens far too much.
+// Later rules that open far too much.
+const mistake = (id: string, when: When) => ({
+  id,
+  reason: "A mistake.",
+  effect: "require_approval",
+  when: {
+    actions: keys(actions),
+    subjects: ["user", "agent", "service"],
+    modes: keys(permitted),
+    risks: keys(meant),
+    resources: ["workspace", "repository", "database", "case", "external", "project", "backend"],
+    environments: ["none", "development", "test", "staging", "production"],
+    ...when,
+  },
+  obligations: {
+    approver_role: team,
+    approver_count: 1,
+    separation_of_duties: true,
+    approval_valid_seconds: 3600,
+  },
+});
 const careless = loadBundle({
   ...bundle,
   rules: [
     ...bundle.rules,
-    {
-      id: "everything",
-      reason: "A mistake.",
-      effect: "require_approval",
-      when: {
-        actions: ["tool.invoke", "run.create"],
-        subjects: ["user", "agent", "service"],
-        modes: keys(permitted),
-        risks: keys(meant),
-        resources: ["workspace", "repository", "database", "case", "external"],
-        environments: ["none", "development", "test", "staging", "production"],
-      },
-      obligations: {
-        approver_role: team,
-        approver_count: 1,
-        separation_of_duties: true,
-        approval_valid_seconds: 3600,
-      },
-    },
+    mistake("everything", {}),
+    mistake("every_way", {
+      actions: ["tool.invoke", "run.create", "run.resume"],
+      risks: ["process_exec"],
+      starts: ["program", "shell", "terminal"],
+    }),
   ],
 });
 test("what is closed for good stays closed, even if a later rule opens far too much", () => {
   for (const [title, [change, effect, why]] of Object.entries(examples)) {
-    const decision = decide(invoke(change), undefined, careless);
+    const decision = decide(given(change), undefined, careless);
     // What nobody closed is open now. That shows that the new rule does what it says.
     const held = effect === "deny" ? why.filter((code) => code !== "no_matching_rule") : [];
     assert.equal(decision.effect, held.length ? "deny" : "require_approval", title);
@@ -452,8 +553,8 @@ test("the same in every combination, and nothing else is closed for good", () =>
     const untracked = { ...other, budget: "not_tracked" } as const;
     assert.equal(decide(untracked, undefined, careless).effect, effect, JSON.stringify(c));
     if (c.risk !== "process_exec") return;
-    const { tool: _, arguments: __, action: ___, ...rest } = one;
-    assert.equal(decide(create(rest), undefined, careless).effect, effect, JSON.stringify(c));
+    const run = create(running(one));
+    assert.equal(decide(run, undefined, careless).effect, effect, JSON.stringify(c));
   });
 });
 
@@ -474,12 +575,12 @@ test("the rules that open something open nothing else, even without the denials"
         : f;
   each((c) => {
     const one = { ...c, subject: "agent" } as const;
-    const { effect, obligations } = decide(facts(one), undefined, openings);
+    const decision = decide(facts(one), undefined, openings);
     // There the rules cover more than there is, because somebody else looks at every call anyway.
     if (c.environment === "staging" || c.environment === "production")
-      return assert.ok(effect === "deny" || obligations.separation_of_duties, JSON.stringify(c));
-    const said = documents({ ...one, place: place(c.place), files: about(c.files) });
-    assert.deepEqual({ effect, obligations }, said, JSON.stringify(c));
+      return assert.notEqual(decision.effect, "allow", JSON.stringify(c));
+    const less = documents({ ...one, place: place(c.place), files: about(c.files) });
+    assert.deepEqual(said(decision), less, JSON.stringify(c));
   });
 });
 
@@ -523,7 +624,7 @@ test("knows the files that matter", () => {
     }
     for (const text of paths!)
       assert.ok(
-        list.some((path) => means(glob(text)!, name(path))),
+        list.some((path) => means(glob(text)!, name(path)!)),
         "no example for " + text,
       );
   };

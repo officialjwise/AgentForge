@@ -174,6 +174,7 @@ func toAttempt(run string, a store.Attempt) *runtimev1.Attempt {
 	out := &runtimev1.Attempt{
 		AttemptId: a.ID, RunId: run, AttemptNo: uint32(a.No), ParentAttemptId: a.Parent, BackendId: a.Backend, FencingToken: a.Token,
 		State: wire.Enum[runtimev1.AttemptState](runtimev1.AttemptState_value, "ATTEMPT_STATE", a.State), Exit: wire.Exit(a.Exit), DecisionRef: a.Decision,
+		Recovered: a.Recovered,
 	}
 	if a.Started != nil {
 		out.StartedAt = wire.Time(*a.Started)
@@ -191,7 +192,7 @@ func toRun(r store.Run, attempts []store.Attempt) *runtimev1.Run {
 		State:     wire.Enum[runtimev1.RunState](runtimev1.RunState_value, "RUN_STATE", r.State),
 		Result:    wire.Enum[runtimev1.RunResult](runtimev1.RunResult_value, "RUN_RESULT", r.Result),
 		CreatedAt: wire.Time(r.Created), UpdatedAt: wire.Time(r.Updated), Version: uint64(r.Version), ReasonCode: string(r.Reason), Mode: r.Mode,
-		NeedsAttention: r.State == statemachine.RunUnknownOutcome,
+		NeedsAttention: r.State == statemachine.RunUnknownOutcome, LastSeq: uint64(r.LastSeq),
 	}
 	for _, a := range attempts {
 		out.Attempts = append(out.Attempts, toAttempt(r.ID, a))
@@ -204,8 +205,51 @@ func (s *callers) run(ctx context.Context, id string, err error) (*connect.Respo
 	if err != nil {
 		return nil, err
 	}
-	r, attempts, err := s.b.Run(ctx, from(ctx).Tenant, id)
-	return answer(toRun(r, attempts), err)
+	tenant := from(ctx).Tenant
+	r, attempts, err := s.b.Run(ctx, tenant, id)
+	if err != nil {
+		return nil, err
+	}
+	out := toRun(r, attempts)
+	err = s.b.Store.In(ctx, tenant, func(tx *store.Tx) error {
+		settled, err := tx.Settlement(ctx, r.Last.ID)
+		if err == nil {
+			out.Settlement = toSettlement(settled)
+		}
+		return err
+	})
+	if domain.Is(err, domain.NotFound) {
+		err = nil
+	}
+	return answer(out, err)
+}
+
+func toSettlement(s store.Settlement) *runtimev1.RunSettlement {
+	out := &runtimev1.RunSettlement{
+		AttemptId: s.Attempt, DecisionRef: s.Decision, PrincipalId: s.Principal, Statement: statement(string(s.Statement)),
+		SettledAt: wire.Time(s.At), Worker: string(s.Worker),
+	}
+	if s.Contradicted != nil {
+		out.ContradictedAt = wire.Time(*s.Contradicted)
+	}
+	return out
+}
+
+func statement(s string) runtimev1.SettlementStatement {
+	return wire.Enum[runtimev1.SettlementStatement](runtimev1.SettlementStatement_value, "SETTLEMENT_STATEMENT", s)
+}
+
+func (s *callers) SettleRun(ctx context.Context, q *connect.Request[runtimev1.SettleRunRequest]) (*connect.Response[runtimev1.Run], error) {
+	// A field that this build does not know could change what the person stated.
+	if err := wire.Known(q.Msg); err != nil {
+		return nil, err
+	}
+	c := from(ctx)
+	r, err := s.b.SettleRun(ctx, c.Tenant, SettleRequest{
+		Run: q.Msg.RunId, Attempt: q.Msg.AttemptId, Decision: q.Msg.DecisionRef, Reason: q.Msg.Reason, Service: c.Service,
+		Statement: wire.Name[domain.Statement]("SETTLEMENT_STATEMENT", q.Msg.Statement), SeenSeq: q.Msg.SeenSeq, SeenReport: q.Msg.SeenCleanupId,
+	})
+	return s.run(ctx, r.ID, err)
 }
 
 func (s *callers) CreateRun(ctx context.Context, q *connect.Request[runtimev1.CreateRunRequest]) (*connect.Response[runtimev1.Run], error) {
@@ -290,6 +334,22 @@ func (s *callers) StreamRunEvents(ctx context.Context, q *connect.Request[runtim
 	})
 }
 
+func (s *callers) StreamRunOutput(ctx context.Context, q *connect.Request[runtimev1.StreamRunOutputRequest], stream *connect.ServerStream[runtimev1.RunOutput]) error {
+	if err := wire.Known(q.Msg); err != nil {
+		return err
+	}
+	request := OutputRequest{
+		Run: q.Msg.RunId, Attempt: q.Msg.AttemptId, Stream: wire.Name[string]("STREAM", q.Msg.Stream), From: q.Msg.FromByte, Follow: !q.Msg.NoFollow,
+	}
+	return s.b.Output(ctx, from(ctx).Tenant, request, func(p Piece) error {
+		return within(ctx, s.b.Reader, func() error {
+			return stream.Send(&runtimev1.RunOutput{
+				AttemptId: p.Attempt, Stream: q.Msg.Stream, ByteOffset: p.Offset, Content: p.Content, MissingBytes: p.Missing, Truncated: p.Cut,
+			})
+		})
+	})
+}
+
 func text(s *string) string {
 	if s == nil {
 		return ""
@@ -332,7 +392,9 @@ func toEvent(r store.Run, e store.Event) (*runtimev1.RunEvent, error) {
 		var d events.Exited
 		read(&d)
 		exit := d.Exit.Exit()
-		out.Payload = &runtimev1.RunEvent_ProcessExited{ProcessExited: &runtimev1.ProcessExited{ProcessId: d.Process, Exit: wire.Exit(&exit)}}
+		out.Payload = &runtimev1.RunEvent_ProcessExited{ProcessExited: &runtimev1.ProcessExited{
+			ProcessId: d.Process, Exit: wire.Exit(&exit), Recovered: d.Recovered,
+		}}
 	case events.ArtifactCreated:
 		var d events.Artifact
 		read(&d)
@@ -342,6 +404,18 @@ func toEvent(r store.Run, e store.Event) (*runtimev1.RunEvent, error) {
 		read(&d)
 		out.Payload = &runtimev1.RunEvent_CleanupCompleted{CleanupCompleted: &runtimev1.CleanupCompleted{
 			CleanupId: d.Cleanup, Removed: uint32(d.Removed), Retained: uint32(d.Retained), Failed: uint32(d.Failed),
+		}}
+	case events.RunSettled:
+		var d events.Settled
+		read(&d)
+		out.Payload = &runtimev1.RunEvent_Settled{Settled: &runtimev1.RunSettled{
+			DecisionRef: d.Decision, PrincipalId: d.Principal, Statement: statement(d.Statement), Worker: d.Worker,
+		}}
+	case events.SettlementContradicted:
+		var d events.Contradicted
+		read(&d)
+		out.Payload = &runtimev1.RunEvent_SettlementContradicted{SettlementContradicted: &runtimev1.SettlementContradicted{
+			AttemptId: d.Attempt, Statement: statement(d.Statement),
 		}}
 	default:
 		return nil, domain.Errorf(domain.Internal, "an event of the unknown type %s is stored", e.Type)

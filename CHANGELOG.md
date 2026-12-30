@@ -21,6 +21,69 @@ releasable artifacts exist; until then entries are grouped by phase.
   press sends one review. Without a confirmation the console says that it cannot tell whether it counts.
 - A request that happens by itself after a waiting time no longer names a time until which it can be
   decided.
+- After an attempt that failed or got no answer, the dialogs of reviews and approvals no longer explain
+  what the button does, because that could be read as what has happened.
+
+### Database connections that break
+
+- A database connection that breaks ends only the transaction that used it. The caller gets `502` with
+  `dependency.unavailable`, and the log says `db.connection_lost`.
+- The database allows a transaction to be idle for at least four times `TIMEOUT_MS`, whatever `SHUTDOWN_MS` says. With the
+  built-in values nothing changes.
+
+### Phase 5A.2, first part: what a program asks, and when it may act
+
+- **Nothing uses this yet.** It is the contract for the parts that follow, and the engine still enforces nothing.
+- The policy engine judges every step of the runtime: starting and resuming a run, settling one, creating a workspace and
+  opening a folder. A rule can tell a program, a shell and a terminal apart. No default rule opens the last two.
+- Nobody agrees to their own request, whatever a rule says. In a personal workspace, what needs an agreement is denied.
+- If nobody has a record of who asked, nothing is opened. Only a person can settle a run or open a folder.
+- Contracts for the two questions of a program, for the permission, for the record that a person asked and for the request
+  for an approval. Cases that every program passes that reads an answer.
+- The fingerprint of a call also covers its project, who asked (a person or an agent), and how a program is started.
+- The work for one decision is counted and limited, apart for the rules of the platform and of an organization. Limits hold
+  before and after characters are folded.
+- The default rules are version 2, the evaluator is version 2. Decision record: ADR-0061, Proposed.
+
+### A private way to report vulnerabilities
+
+- Vulnerabilities can be reported privately through GitHub's form for this repository. `SECURITY.md`
+  names it and no longer says that the channel is to be confirmed.
+
+### A person can close a run that nobody can explain (Phase 4B, second slice)
+
+- If the worker of a run has lost its records, or its machine is gone, the outcome stays unknown and the workspace blocked.
+  An authorized person can now close such a run with a statement and a reason: `SettleRun`, or `runtimectl runs settle`.
+- The run never counts as successful, stopped or finished, and a later result changes nothing.
+- The decision has to name the person and say that this person asked for it. An agent or a service cannot do it. Until Phase
+  5A.2 decisions are files on the development machine, so whoever writes them can write this too.
+- A connected worker is asked first. If the same worker still has the process later, the process is ended and the workspace
+  goes on hold. Nothing new starts in the workspace before this worker was asked.
+- If the worker has lost its records or cannot recognize the process, only the statement of the person counts.
+- Database migration `0005_run_settlements.sql`. Decision record: ADR-0059, Proposed.
+
+### minimatch 11.0.25 for the lint tools
+
+- `minimatch` 11.0.10 becomes 11.0.25, the first version that fixes GHSA-p9q2-3w37-w9wr (slow
+  compiling of a pattern). Only ESLint and its Next.js configuration use it, as development tools of
+  the web apps. No running service or web page contains it.
+- Only `pnpm-lock.yaml` changes, with the two packages that this version needs: `brace-expansion`
+  5.1.6 and `@isaacs/nonrecursive-glob-match` 1.1.13. The versions 3.1.5 and 5.1.9 of `minimatch`,
+  which other tools use, are not affected and stay as they are.
+
+### Commands that survive a crash of their worker (Phase 4B, first slice)
+
+- Each run of the local backend now has a small supervisor process. It keeps the time limit, the output and the result, also
+  while the worker is gone. The default time limit is 10 minutes and no longer one hour.
+- A program starts only after the worker has recorded its process, so a crash in between leaves no doubt.
+- If the same worker is back within 15 minutes with a result that matches its records, the run shows that result, marked as
+  recovered. The events still show that the outcome was unknown first.
+- `runtimectl runs output` reads the output of a run while it goes on. It needs the permission
+  `runtime.output.read`. The output is limited in size and **not redacted**, so this works in `dev` and `test` only.
+- A stop ends the whole process group, and on Linux also what has left the group.
+- **Nothing is isolated.** A program still has every right of the user who runs the worker. On macOS a child that has left the
+  process group is not found, and the cleanup report says so. Only made-up test work may run.
+- Database migration `0004_recovered_results.sql`. Decision record: ADR-0054, Proposed.
 
 ### Phase 3E-4, second slice: approvals in the staff console
 
@@ -40,6 +103,39 @@ releasable artifacts exist; until then entries are grouped by phase.
   of focus work as before.
 - Moving quickly from one of these menus to the other no longer closes the second one.
 - The menu test waits until the page's scripts run before its first click.
+
+### Clearer words for an approval, and a test for the planned company sign-in
+
+- The administration API describes approving a request more exactly. The decision and the change are made
+  together. Work at the identity provider follows in the background, and the request becomes `executed` when
+  that is done. The behaviour is the same as before.
+- A new test shows that the application can read a planned company sign-in and can never write one. No
+  company can sign in through its own provider yet.
+
+### A shorter README, and one source for the status of each phase
+
+- The README is about a third of its former length: what AgentForge is, what works today and what does not yet,
+  screenshots with made-up data, the roadmap, the architecture, how to run it, security, and the licence.
+  The longer descriptions moved to `docs/product/overview.md` and `docs/architecture/stack-and-layout.md`.
+- `docs/planning/phase-status.json` holds the status of each phase. `node scripts/phase-status.mjs --write`
+  writes the README's roadmap and the meaning of each status from it, and CI fails when the README, `ROADMAP.md`, `prompts/PHASE-INDEX.md` or
+  the acceptance table of `current.md` disagree with it.
+- Corrected: Phase 1D-P has started, the repository is public as a recorded exception, and Phase 5A.1, Forge Web and
+  the staff console have their present status.
+
+### The Phase 3 exit gate, a new run (2026-12-29)
+
+- Every tested item passed on `b5db479d`: all backend suites, a first start in a fresh clone with a vault that stays
+  beside the local API, the API with the real process of the evidence vault, and the speed measurements.
+  All of it with made-up data on one computer. The run before it, on `d0333daa`, had not passed: a client lost
+  the answer to a body that was too large (DC-API-001). After the correction everything was run again.
+- [The report](docs/planning/handoffs/2026-12-29-phase-3-gate.md) names each item with its test, and what was
+  not run.
+- The owner accepted the report, and the gate is closed since 29 December 2026, for development with made-up data
+  only. Phase 4B may begin. The owner acknowledged the residual risks for the same use, and decides again
+  before staging, production or real customers. What is due before staging stays due.
+- The owner also accepted 11 ADRs for development only: 0018, 0035, 0042 to 0048, 0052 and 0057. Some
+  come back to the owner later, as their status says.
 
 ### The answer to a body that is too large arrives
 
@@ -61,9 +157,9 @@ releasable artifacts exist; until then entries are grouped by phase.
 - **`scope_confirmed` of the customer API means more in a personal workspace.** Its form is the same. It is
   `true` only when the vault has confirmed the sources as well, so a client that shows "not confirmed yet"
   for `false` needs no change.
-- A case that is opened before its organization was added to the vault waits, and the relay asks again once a
-  day and when it starts. It logs `evidence.organization_not_enrolled`. Before, the relay took this for a
-  disagreement, and a person had to let the case go on (DC-EVD-044).
+- A case that is opened before its organization was added to the vault waits. The relay asks again once a day,
+  when it starts and after each change of the scope of the case. It logs `evidence.organization_not_enrolled`.
+  Before, the relay took this for a disagreement, and a person had to let the case go on (DC-EVD-044).
 
 ### The vault confirms the sources of a case (evidence access 1.1)
 

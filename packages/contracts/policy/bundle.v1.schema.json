@@ -64,8 +64,24 @@
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
-        "actions": { "$ref": "#/$defs/some", "items": { "enum": ["tool.invoke", "run.create"] } },
-        "subjects": { "$ref": "#/$defs/some", "items": { "enum": ["user", "agent", "service"] } },
+        "actions": {
+          "$ref": "#/$defs/some",
+          "items": {
+            "enum": [
+              "tool.invoke",
+              "run.create",
+              "run.resume",
+              "run.settle",
+              "workspace.create",
+              "folder.open"
+            ]
+          }
+        },
+        "subjects": {
+          "description": "Nobody can name a call here of which it is not known who asked. It opens nothing.",
+          "$ref": "#/$defs/some",
+          "items": { "enum": ["user", "agent", "service"] }
+        },
         "modes": {
           "$ref": "#/$defs/some",
           "items": {
@@ -86,9 +102,24 @@
             ]
           }
         },
+        "starts": {
+          "description": "How the call starts a program. A rule that does not say it opens a program only, and holds back every way.",
+          "$ref": "#/$defs/some",
+          "items": { "enum": ["program", "shell", "terminal"] }
+        },
         "resources": {
           "$ref": "#/$defs/some",
-          "items": { "enum": ["workspace", "repository", "database", "case", "external"] }
+          "items": {
+            "enum": [
+              "workspace",
+              "repository",
+              "database",
+              "case",
+              "external",
+              "project",
+              "backend"
+            ]
+          }
         },
         "resource_ids": {
           "$ref": "#/$defs/some",
@@ -140,7 +171,7 @@
         "max_output_bytes": {
           "description": "What is longer is cut off, and the answer says so.",
           "type": "integer",
-          "minimum": 0,
+          "minimum": 1,
           "maximum": 1073741824
         },
         "dry_run_only": {
@@ -170,8 +201,8 @@
         },
         "approver_count": { "type": "integer", "minimum": 1, "maximum": 10 },
         "separation_of_duties": {
-          "description": "true: somebody else than the person for whom it is done has to agree. false: that person may agree alone, after seeing exactly what happens.",
-          "type": "boolean"
+          "description": "Somebody else has to agree than whoever asked and the person for whom it is done. There is no rule without it.",
+          "const": true
         },
         "approval_valid_seconds": { "type": "integer", "minimum": 60, "maximum": 86400 }
       }

@@ -14,19 +14,21 @@ import (
 type Type string
 
 const (
-	RunStateChanged       Type = "run.state.changed"
-	ProcessStarted        Type = "run.process.started"
-	OutputRecorded        Type = "run.output.recorded"
-	ProcessExited         Type = "run.process.exited"
-	ArtifactCreated       Type = "run.artifact.created"
-	CleanupCompleted      Type = "runtime.cleanup.completed"
-	WorkspaceStateChanged Type = "workspace.state.changed"
-	WorkspaceFileChanged  Type = "workspace.file.changed"
+	RunStateChanged        Type = "run.state.changed"
+	ProcessStarted         Type = "run.process.started"
+	OutputRecorded         Type = "run.output.recorded"
+	ProcessExited          Type = "run.process.exited"
+	ArtifactCreated        Type = "run.artifact.created"
+	CleanupCompleted       Type = "runtime.cleanup.completed"
+	RunSettled             Type = "run.settled"
+	SettlementContradicted Type = "run.settlement.contradicted"
+	WorkspaceStateChanged  Type = "workspace.state.changed"
+	WorkspaceFileChanged   Type = "workspace.file.changed"
 )
 
 // All lists every type.
 var All = []Type{RunStateChanged, ProcessStarted, OutputRecorded, ProcessExited, ArtifactCreated, CleanupCompleted,
-	WorkspaceStateChanged, WorkspaceFileChanged}
+	RunSettled, SettlementContradicted, WorkspaceStateChanged, WorkspaceFileChanged}
 
 // Data is what an event says. An absent value is null, never a guess.
 type Data interface{ Type() Type }
@@ -73,6 +75,9 @@ type Exited struct {
 	Attempt string   `json:"attempt_id"`
 	Process string   `json:"process_id"`
 	Exit    ExitData `json:"exit"`
+	// Recovered means that this became known only after the worker had lost the process, or after the
+	// outcome of the run was called unknown. New in version 1.1.
+	Recovered bool `json:"recovered"`
 }
 
 type Artifact struct {
@@ -90,6 +95,24 @@ type Cleaned struct {
 	Removed   int    `json:"removed"`
 	Retained  int    `json:"retained"`
 	Failed    int    `json:"failed"`
+}
+
+// Settled says that a person has closed a run whose outcome nobody could determine. The words of the
+// person are not here. They are read by whoever may read settlements.
+type Settled struct {
+	Run       string `json:"run_id"`
+	Attempt   string `json:"attempt_id"`
+	Decision  string `json:"decision_id"`
+	Principal string `json:"principal_id"`
+	Statement string `json:"statement"`
+	Worker    string `json:"worker"`
+}
+
+// Contradicted says that the process of a settled attempt was still there after all.
+type Contradicted struct {
+	Run       string `json:"run_id"`
+	Attempt   string `json:"attempt_id"`
+	Statement string `json:"statement"`
 }
 
 type WorkspaceChange struct {
@@ -117,6 +140,8 @@ func (Output) Type() Type          { return OutputRecorded }
 func (Exited) Type() Type          { return ProcessExited }
 func (Artifact) Type() Type        { return ArtifactCreated }
 func (Cleaned) Type() Type         { return CleanupCompleted }
+func (Settled) Type() Type         { return RunSettled }
+func (Contradicted) Type() Type    { return SettlementContradicted }
 func (WorkspaceChange) Type() Type { return WorkspaceStateChanged }
 func (FileChange) Type() Type      { return WorkspaceFileChanged }
 
@@ -199,8 +224,12 @@ func Seal(p Producer, o Origin, s Subject, id string, seq int64, at time.Time, t
 	if t == WorkspaceFileChanged {
 		class = "c3"
 	}
+	version := "1.0"
+	if t == ProcessExited {
+		version = "1.1"
+	}
 	return Envelope{
-		Version: "2.0", ID: id, Type: t, SchemaVersion: "1.0", Tenant: o.Tenant, OccurredAt: Stamp(at), Producer: p,
+		Version: "2.0", ID: id, Type: t, SchemaVersion: version, Tenant: o.Tenant, OccurredAt: Stamp(at), Producer: p,
 		Subject: s, Sequence: strconv.FormatInt(seq, 10), Correlation: o.Correlation, Causation: o.Correlation,
 		Trace: Trace{Parent: o.Traceparent}, Class: class, Data: data,
 	}

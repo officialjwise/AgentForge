@@ -416,6 +416,45 @@ describe("deciding", () => {
     expect(screen.getByText("The change has been made.")).toBeTruthy();
   });
 
+  describe("explains what a decision does", () => {
+    const EFFECT = /^The change is made right away/;
+
+    it("before it is sent, and never after an attempt without an answer", async () => {
+      let answer: (r: Response) => void = () => {};
+      serve({
+        [`GET ${PATH}`]: () => json(ONE),
+        [`POST ${PATH}/approve`]: () => new Promise<Response>((resolve) => (answer = resolve)),
+      });
+      await openRequest();
+      await press("Approve");
+      expect(within(dialog()).getByText(EFFECT)).toBeTruthy();
+      await press("Approve", dialog());
+      await act(async () => answer(problem(502, "dependency.unavailable")));
+      expect(within(dialog()).getByText("No confirmation arrived")).toBeTruthy();
+      expect(within(dialog()).queryByText(EFFECT)).toBeNull();
+      expect(dialog().textContent).toContain(ONE.title);
+      // The second attempt is on its way, and nobody knows about the first.
+      await press("Send it again", dialog());
+      expect(posts()).toHaveLength(2);
+      expect(within(dialog()).queryByText(EFFECT)).toBeNull();
+    });
+
+    it("but not beside the decision of somebody else", async () => {
+      serve({
+        [`GET ${PATH}`]: () => json(ONE),
+        [`POST ${PATH}/approve`]: () =>
+          problem(409, "resource.conflict", { reason: "already_decided" }),
+      });
+      await openRequest();
+      await press("Approve");
+      expect(within(dialog()).getByText(EFFECT)).toBeTruthy();
+      await press("Approve", dialog());
+      expect(within(dialog()).getByText("It has already been decided")).toBeTruthy();
+      expect(within(dialog()).queryByText(EFFECT)).toBeNull();
+      expect(dialog().textContent).toContain(ONE.title);
+    });
+  });
+
   it("reads the request again after somebody else decided it", async () => {
     let state: Approval["state"] = "proposed";
     serve({

@@ -38,7 +38,9 @@ var needs = map[string]auth.Permission{
 	rpc.CallerServiceGetRunProcedure:                   auth.Read,
 	rpc.CallerServiceCancelRunProcedure:                auth.Execute,
 	rpc.CallerServiceResumeRunProcedure:                auth.Execute,
+	rpc.CallerServiceSettleRunProcedure:                auth.Settle,
 	rpc.CallerServiceStreamRunEventsProcedure:          auth.Read,
+	rpc.CallerServiceStreamRunOutputProcedure:          auth.ReadOutput,
 	rpc.CallerServiceListArtifactsProcedure:            auth.Read,
 	rpc.CallerServiceGetCleanupReportProcedure:         auth.Read,
 	rpc.CallerServiceReadFileProcedure:                 auth.ReadFiles,
@@ -212,12 +214,42 @@ func origin(ctx context.Context, t *runtimev1.TraceContext) Origin {
 	return o
 }
 
+type controllerKey struct{}
+
+// controlled lets a call limit how long its own answer may take.
+func controlled(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), controllerKey{}, http.NewResponseController(w))))
+	})
+}
+
+// within sends one message. A caller who does not take it in time loses the connection, so that nobody can
+// hold on to it and to what is in memory for it.
+func within(ctx context.Context, limit time.Duration, send func() error) error {
+	control, ok := ctx.Value(controllerKey{}).(*http.ResponseController)
+	if !ok {
+		return domain.Errorf(domain.Internal, "the time for an answer cannot be limited")
+	}
+	began := time.Now()
+	if err := control.SetWriteDeadline(began.Add(limit)); err != nil {
+		return err
+	}
+	if err := send(); err != nil {
+		if time.Since(began) >= limit { // This ends the context as well, so it is asked first.
+			return domain.Errorf(domain.Invalid, "the caller reads too slowly").Because(err)
+		}
+		return errors.Join(ctx.Err(), err)
+	}
+	return control.SetWriteDeadline(time.Time{})
+}
+
 // Handler serves both services. Each has its own authentication, so a token of a service opens no
 // worker stream and a worker's credential no call.
 func Handler(b *Broker, who *auth.Authenticator, silence time.Duration) http.Handler {
 	mux := http.NewServeMux()
 	limit := connect.WithReadMaxBytes(workerlink.MaxMessage)
-	mux.Handle(rpc.NewCallerServiceHandler(&callers{b: b}, limit, connect.WithInterceptors(interceptor{who, b.Log})))
+	path, calls := rpc.NewCallerServiceHandler(&callers{b: b}, limit, connect.WithInterceptors(interceptor{who, b.Log}))
+	mux.Handle(path, controlled(calls))
 	mux.Handle(rpc.NewWorkerServiceHandler(&workers{b, who, silence}, limit))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {

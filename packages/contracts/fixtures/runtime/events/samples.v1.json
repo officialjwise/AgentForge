@@ -216,7 +216,7 @@
       "envelope_version": "2.0",
       "event_id": "evt_01kd800000e008000000000035",
       "event_type": "run.process.exited",
-      "schema_version": "1.0",
+      "schema_version": "1.1",
       "tenant_id": "tnt_01kd800000e00800000000003m",
       "occurred_at": "2026-12-24T08:00:00.123Z",
       "published_at": "2026-12-24T08:00:00.123Z",
@@ -247,14 +247,15 @@
           "duration_ms": 5,
           "output_truncated": false,
           "cause": "self"
-        }
+        },
+        "recovered": false
       }
     },
     {
       "envelope_version": "2.0",
       "event_id": "evt_01kd800000e008000000000035",
       "event_type": "run.process.exited",
-      "schema_version": "1.0",
+      "schema_version": "1.1",
       "tenant_id": "tnt_01kd800000e00800000000003m",
       "occurred_at": "2026-12-24T08:00:00.123Z",
       "published_at": "2026-12-24T08:00:00.123Z",
@@ -285,7 +286,8 @@
           "duration_ms": 0,
           "output_truncated": false,
           "cause": "killed"
-        }
+        },
+        "recovered": true
       }
     },
     {
@@ -362,7 +364,7 @@
     {
       "envelope_version": "2.0",
       "event_id": "evt_01kd800000e008000000000035",
-      "event_type": "workspace.state.changed",
+      "event_type": "run.settled",
       "schema_version": "1.0",
       "tenant_id": "tnt_01kd800000e00800000000003m",
       "occurred_at": "2026-12-24T08:00:00.123Z",
@@ -377,6 +379,71 @@
         "id": "run_01kd800000e00800000000003j"
       },
       "aggregate_sequence": "11",
+      "correlation_id": "req_01kd800000e00800000000003j",
+      "causation_id": "req_01kd800000e00800000000003j",
+      "trace_context": {
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": null
+      },
+      "data_classification": "c2",
+      "data": {
+        "run_id": "run_01kd800000e00800000000003j",
+        "attempt_id": "att_01kd800000e008000000000031",
+        "decision_id": "pdc_01kd800000e00800000000003g",
+        "principal_id": "usr_01kd800000e00800000000003n",
+        "statement": "process_ended",
+        "worker": "other_records"
+      }
+    },
+    {
+      "envelope_version": "2.0",
+      "event_id": "evt_01kd800000e008000000000035",
+      "event_type": "run.settlement.contradicted",
+      "schema_version": "1.0",
+      "tenant_id": "tnt_01kd800000e00800000000003m",
+      "occurred_at": "2026-12-24T08:00:00.123Z",
+      "published_at": "2026-12-24T08:00:00.123Z",
+      "producer": {
+        "service": "runtime-broker",
+        "version": "0.1.0",
+        "instance_id": "019b5000-0000-7000-8000-000000000000"
+      },
+      "subject": {
+        "type": "run",
+        "id": "run_01kd800000e00800000000003j"
+      },
+      "aggregate_sequence": "12",
+      "correlation_id": "req_01kd800000e00800000000003j",
+      "causation_id": "req_01kd800000e00800000000003j",
+      "trace_context": {
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": null
+      },
+      "data_classification": "c2",
+      "data": {
+        "run_id": "run_01kd800000e00800000000003j",
+        "attempt_id": "att_01kd800000e008000000000031",
+        "statement": "machine_restarted"
+      }
+    },
+    {
+      "envelope_version": "2.0",
+      "event_id": "evt_01kd800000e008000000000035",
+      "event_type": "workspace.state.changed",
+      "schema_version": "1.0",
+      "tenant_id": "tnt_01kd800000e00800000000003m",
+      "occurred_at": "2026-12-24T08:00:00.123Z",
+      "published_at": "2026-12-24T08:00:00.123Z",
+      "producer": {
+        "service": "runtime-broker",
+        "version": "0.1.0",
+        "instance_id": "019b5000-0000-7000-8000-000000000000"
+      },
+      "subject": {
+        "type": "run",
+        "id": "run_01kd800000e00800000000003j"
+      },
+      "aggregate_sequence": "13",
       "correlation_id": "req_01kd800000e00800000000003j",
       "causation_id": "req_01kd800000e00800000000003j",
       "trace_context": {
@@ -410,7 +477,7 @@
         "type": "run",
         "id": "run_01kd800000e00800000000003j"
       },
-      "aggregate_sequence": "12",
+      "aggregate_sequence": "14",
       "correlation_id": "req_01kd800000e00800000000003j",
       "causation_id": "req_01kd800000e00800000000003j",
       "trace_context": {

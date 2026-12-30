@@ -80,6 +80,7 @@ func TestEventsAndReports(t *testing.T) {
 		{Kind: domain.ArtifactCreated, Artifact: ref, Artifacts: "process.stdout"}, {Kind: domain.Stopping, Cause: domain.ByTimeout},
 		{Kind: domain.ProcessExited, Process: "p", Exit: &domain.Exit{Code: 3, DurationMS: 12, Cause: domain.BySelf}},
 		{Kind: domain.ProcessExited, Process: "p", Exit: &domain.Exit{Code: -1, Signal: "SIGKILL", OutputTruncated: true, Cause: domain.ByKill}},
+		{Kind: domain.ProcessExited, Process: "p", Exit: &domain.Exit{Cause: domain.BySelf}, Recovered: true},
 		{Kind: domain.NotStarted, ReasonCode: domain.NotFound}, {Kind: domain.NotStarted, Cancelled: true},
 	} {
 		e.Source, e.OccurredAt = 4, now

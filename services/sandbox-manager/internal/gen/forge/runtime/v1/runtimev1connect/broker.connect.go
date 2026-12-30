@@ -73,9 +73,14 @@ const (
 	CallerServiceCancelRunProcedure = "/forge.runtime.v1.CallerService/CancelRun"
 	// CallerServiceResumeRunProcedure is the fully-qualified name of the CallerService's ResumeRun RPC.
 	CallerServiceResumeRunProcedure = "/forge.runtime.v1.CallerService/ResumeRun"
+	// CallerServiceSettleRunProcedure is the fully-qualified name of the CallerService's SettleRun RPC.
+	CallerServiceSettleRunProcedure = "/forge.runtime.v1.CallerService/SettleRun"
 	// CallerServiceStreamRunEventsProcedure is the fully-qualified name of the CallerService's
 	// StreamRunEvents RPC.
 	CallerServiceStreamRunEventsProcedure = "/forge.runtime.v1.CallerService/StreamRunEvents"
+	// CallerServiceStreamRunOutputProcedure is the fully-qualified name of the CallerService's
+	// StreamRunOutput RPC.
+	CallerServiceStreamRunOutputProcedure = "/forge.runtime.v1.CallerService/StreamRunOutput"
 	// CallerServiceListArtifactsProcedure is the fully-qualified name of the CallerService's
 	// ListArtifacts RPC.
 	CallerServiceListArtifactsProcedure = "/forge.runtime.v1.CallerService/ListArtifacts"
@@ -117,7 +122,14 @@ type CallerServiceClient interface {
 	GetRun(context.Context, *connect.Request[v1.GetRunRequest]) (*connect.Response[v1.Run], error)
 	CancelRun(context.Context, *connect.Request[v1.CancelRunRequest]) (*connect.Response[v1.Run], error)
 	ResumeRun(context.Context, *connect.Request[v1.ResumeRunRequest]) (*connect.Response[v1.Run], error)
+	// Closes a run whose outcome nobody can determine, on the word of a person. The outcome stays unknown and
+	// never becomes a success, a stop or an end. It needs a decision in which the person asked for this step.
+	SettleRun(context.Context, *connect.Request[v1.SettleRunRequest]) (*connect.Response[v1.Run], error)
 	StreamRunEvents(context.Context, *connect.Request[v1.StreamRunEventsRequest]) (*connect.ServerStreamForClient[v1.RunEvent], error)
+	// What the program writes, as it comes, from any position (4B-F09, 4B-F14). A caller that is too slow is
+	// cut off and goes on from its position. The program never waits for anybody who reads. The output is not
+	// redacted yet, so this call is refused outside dev and test.
+	StreamRunOutput(context.Context, *connect.Request[v1.StreamRunOutputRequest]) (*connect.ServerStreamForClient[v1.RunOutput], error)
 	ListArtifacts(context.Context, *connect.Request[v1.ListArtifactsRequest]) (*connect.Response[v1.ListArtifactsResponse], error)
 	// The newest report about a run or a workspace (4A-F15). What it lists as retained may still be
 	// there, for example a process that nobody can stop any more.
@@ -220,10 +232,22 @@ func NewCallerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(callerServiceMethods.ByName("ResumeRun")),
 			connect.WithClientOptions(opts...),
 		),
+		settleRun: connect.NewClient[v1.SettleRunRequest, v1.Run](
+			httpClient,
+			baseURL+CallerServiceSettleRunProcedure,
+			connect.WithSchema(callerServiceMethods.ByName("SettleRun")),
+			connect.WithClientOptions(opts...),
+		),
 		streamRunEvents: connect.NewClient[v1.StreamRunEventsRequest, v1.RunEvent](
 			httpClient,
 			baseURL+CallerServiceStreamRunEventsProcedure,
 			connect.WithSchema(callerServiceMethods.ByName("StreamRunEvents")),
+			connect.WithClientOptions(opts...),
+		),
+		streamRunOutput: connect.NewClient[v1.StreamRunOutputRequest, v1.RunOutput](
+			httpClient,
+			baseURL+CallerServiceStreamRunOutputProcedure,
+			connect.WithSchema(callerServiceMethods.ByName("StreamRunOutput")),
 			connect.WithClientOptions(opts...),
 		),
 		listArtifacts: connect.NewClient[v1.ListArtifactsRequest, v1.ListArtifactsResponse](
@@ -292,7 +316,9 @@ type callerServiceClient struct {
 	getRun                   *connect.Client[v1.GetRunRequest, v1.Run]
 	cancelRun                *connect.Client[v1.CancelRunRequest, v1.Run]
 	resumeRun                *connect.Client[v1.ResumeRunRequest, v1.Run]
+	settleRun                *connect.Client[v1.SettleRunRequest, v1.Run]
 	streamRunEvents          *connect.Client[v1.StreamRunEventsRequest, v1.RunEvent]
+	streamRunOutput          *connect.Client[v1.StreamRunOutputRequest, v1.RunOutput]
 	listArtifacts            *connect.Client[v1.ListArtifactsRequest, v1.ListArtifactsResponse]
 	getCleanupReport         *connect.Client[v1.GetCleanupReportRequest, v1.CleanupReport]
 	readFile                 *connect.Client[v1.ReadFileRequest, v1.ReadFileResponse]
@@ -368,9 +394,19 @@ func (c *callerServiceClient) ResumeRun(ctx context.Context, req *connect.Reques
 	return c.resumeRun.CallUnary(ctx, req)
 }
 
+// SettleRun calls forge.runtime.v1.CallerService.SettleRun.
+func (c *callerServiceClient) SettleRun(ctx context.Context, req *connect.Request[v1.SettleRunRequest]) (*connect.Response[v1.Run], error) {
+	return c.settleRun.CallUnary(ctx, req)
+}
+
 // StreamRunEvents calls forge.runtime.v1.CallerService.StreamRunEvents.
 func (c *callerServiceClient) StreamRunEvents(ctx context.Context, req *connect.Request[v1.StreamRunEventsRequest]) (*connect.ServerStreamForClient[v1.RunEvent], error) {
 	return c.streamRunEvents.CallServerStream(ctx, req)
+}
+
+// StreamRunOutput calls forge.runtime.v1.CallerService.StreamRunOutput.
+func (c *callerServiceClient) StreamRunOutput(ctx context.Context, req *connect.Request[v1.StreamRunOutputRequest]) (*connect.ServerStreamForClient[v1.RunOutput], error) {
+	return c.streamRunOutput.CallServerStream(ctx, req)
 }
 
 // ListArtifacts calls forge.runtime.v1.CallerService.ListArtifacts.
@@ -432,7 +468,14 @@ type CallerServiceHandler interface {
 	GetRun(context.Context, *connect.Request[v1.GetRunRequest]) (*connect.Response[v1.Run], error)
 	CancelRun(context.Context, *connect.Request[v1.CancelRunRequest]) (*connect.Response[v1.Run], error)
 	ResumeRun(context.Context, *connect.Request[v1.ResumeRunRequest]) (*connect.Response[v1.Run], error)
+	// Closes a run whose outcome nobody can determine, on the word of a person. The outcome stays unknown and
+	// never becomes a success, a stop or an end. It needs a decision in which the person asked for this step.
+	SettleRun(context.Context, *connect.Request[v1.SettleRunRequest]) (*connect.Response[v1.Run], error)
 	StreamRunEvents(context.Context, *connect.Request[v1.StreamRunEventsRequest], *connect.ServerStream[v1.RunEvent]) error
+	// What the program writes, as it comes, from any position (4B-F09, 4B-F14). A caller that is too slow is
+	// cut off and goes on from its position. The program never waits for anybody who reads. The output is not
+	// redacted yet, so this call is refused outside dev and test.
+	StreamRunOutput(context.Context, *connect.Request[v1.StreamRunOutputRequest], *connect.ServerStream[v1.RunOutput]) error
 	ListArtifacts(context.Context, *connect.Request[v1.ListArtifactsRequest]) (*connect.Response[v1.ListArtifactsResponse], error)
 	// The newest report about a run or a workspace (4A-F15). What it lists as retained may still be
 	// there, for example a process that nobody can stop any more.
@@ -531,10 +574,22 @@ func NewCallerServiceHandler(svc CallerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(callerServiceMethods.ByName("ResumeRun")),
 		connect.WithHandlerOptions(opts...),
 	)
+	callerServiceSettleRunHandler := connect.NewUnaryHandler(
+		CallerServiceSettleRunProcedure,
+		svc.SettleRun,
+		connect.WithSchema(callerServiceMethods.ByName("SettleRun")),
+		connect.WithHandlerOptions(opts...),
+	)
 	callerServiceStreamRunEventsHandler := connect.NewServerStreamHandler(
 		CallerServiceStreamRunEventsProcedure,
 		svc.StreamRunEvents,
 		connect.WithSchema(callerServiceMethods.ByName("StreamRunEvents")),
+		connect.WithHandlerOptions(opts...),
+	)
+	callerServiceStreamRunOutputHandler := connect.NewServerStreamHandler(
+		CallerServiceStreamRunOutputProcedure,
+		svc.StreamRunOutput,
+		connect.WithSchema(callerServiceMethods.ByName("StreamRunOutput")),
 		connect.WithHandlerOptions(opts...),
 	)
 	callerServiceListArtifactsHandler := connect.NewUnaryHandler(
@@ -613,8 +668,12 @@ func NewCallerServiceHandler(svc CallerServiceHandler, opts ...connect.HandlerOp
 			callerServiceCancelRunHandler.ServeHTTP(w, r)
 		case CallerServiceResumeRunProcedure:
 			callerServiceResumeRunHandler.ServeHTTP(w, r)
+		case CallerServiceSettleRunProcedure:
+			callerServiceSettleRunHandler.ServeHTTP(w, r)
 		case CallerServiceStreamRunEventsProcedure:
 			callerServiceStreamRunEventsHandler.ServeHTTP(w, r)
+		case CallerServiceStreamRunOutputProcedure:
+			callerServiceStreamRunOutputHandler.ServeHTTP(w, r)
 		case CallerServiceListArtifactsProcedure:
 			callerServiceListArtifactsHandler.ServeHTTP(w, r)
 		case CallerServiceGetCleanupReportProcedure:
@@ -692,8 +751,16 @@ func (UnimplementedCallerServiceHandler) ResumeRun(context.Context, *connect.Req
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("forge.runtime.v1.CallerService.ResumeRun is not implemented"))
 }
 
+func (UnimplementedCallerServiceHandler) SettleRun(context.Context, *connect.Request[v1.SettleRunRequest]) (*connect.Response[v1.Run], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("forge.runtime.v1.CallerService.SettleRun is not implemented"))
+}
+
 func (UnimplementedCallerServiceHandler) StreamRunEvents(context.Context, *connect.Request[v1.StreamRunEventsRequest], *connect.ServerStream[v1.RunEvent]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("forge.runtime.v1.CallerService.StreamRunEvents is not implemented"))
+}
+
+func (UnimplementedCallerServiceHandler) StreamRunOutput(context.Context, *connect.Request[v1.StreamRunOutputRequest], *connect.ServerStream[v1.RunOutput]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("forge.runtime.v1.CallerService.StreamRunOutput is not implemented"))
 }
 
 func (UnimplementedCallerServiceHandler) ListArtifacts(context.Context, *connect.Request[v1.ListArtifactsRequest]) (*connect.Response[v1.ListArtifactsResponse], error) {

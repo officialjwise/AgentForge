@@ -396,7 +396,8 @@ Implemented in the control plane without a library; evidence IDs follow in Phase
 | `pae` | Entry of the platform audit trail (Phase 3C) | `aex` | Export of the platform audit trail (Phase 3C) |
 | `fnd` | Finding about the platform audit trail (Phase 3C) | `ntc` | Notice to customers (Phase 3C) |
 | `sup` | Support access to one organization (Phase 3C) | `dsr` | Request to export or delete a customer's data (Phase 3C) |
-| `rcv` | Recovery of the platform's administration (Phase 3C) | | |
+| `rcv` | Recovery of the platform's administration (Phase 3C) | `qst` | Question of a program about one step (Phase 5A.2) |
+| `ask` | Record that a person asked for one step (Phase 5A.2) | `prm` | Permission for one step (Phase 5A.2) |
 
 External identifiers (Git commit SHAs, provider event IDs, cloud request IDs, image digests, kernel boot IDs) are stored verbatim with a field naming their source; they are never re-encoded into AgentForge IDs.
 

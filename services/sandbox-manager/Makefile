@@ -5,7 +5,7 @@ export GOFLAGS ?= -p=2
 BIN := $(CURDIR)/.bin
 PROTO := ../../packages/protobuf
 
-.PHONY: tools generate generate-check lint-proto breaking fmt-check vet staticcheck licenses test race fuzz check
+.PHONY: tools generate generate-check lint-proto breaking fmt-check vet staticcheck licenses test race limits linux-only fuzz check
 
 tools: $(BIN)/buf $(BIN)/protoc-gen-go $(BIN)/protoc-gen-connect-go $(BIN)/staticcheck
 
@@ -51,6 +51,21 @@ test:
 	go test -count=1 ./...
 race:
 	go test -race -count=1 ./...
+# What the race detector would falsify or make too slow: memory during a flood, and a thousand programs.
+# A test that is gone or was skipped is a failure too, since "go test" is content without it.
+LIMITS := TestFlood TestManyPrograms
+limits:
+	$(call must-pass,$(LIMITS))
+# What only Linux can show, and what a program finds open there. Elsewhere this fails, since the first two are skipped.
+LINUX_ONLY := TestNoNewRights TestOrphansAreReaped TestProgramGetsNothingElse
+linux-only:
+	$(call must-pass,$(LINUX_ONLY))
+define must-pass
+	@log=$$(mktemp); status=0; for t in $(1); do \
+	  go test -v -count=1 -run "^$$t$$" ./internal/supervisor >"$$log" 2>&1 || status=1; cat "$$log"; \
+	  grep -q "^--- PASS: $$t " "$$log" || { echo "$$t did not pass" >&2; status=1; }; \
+	done; exit $$status
+endef
 FUZZTIME ?= 30s
 fuzz:
 	go test -run '^$$' -fuzz FuzzNormalizePath -fuzztime $(FUZZTIME) ./internal/workspacefs

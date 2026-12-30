@@ -18,17 +18,22 @@ export interface Limits {
   readonly depth: number;
   // Of the canonical text, in UTF-8.
   readonly bytes: number;
+  // Lists and objects count as well as what is in them.
+  readonly values: number;
 }
 const deepest = 32;
-export const forArguments: Limits = { depth: deepest, bytes: 256 * 1024 };
-export const forBundles: Limits = { depth: deepest, bytes: 1024 * 1024 };
+export const forArguments: Limits = { depth: deepest, bytes: 256 * 1024, values: 20_000 };
+// For the platform's rules, and for what an administrator registers. An organization's rules have less room.
+export const forBundles: Limits = { depth: deepest, bytes: 1024 * 1024, values: 50_000 };
+export const forTheirs: Limits = { depth: deepest, bytes: 256 * 1024, values: 20_000 };
 export const step = (at: string, name: string | number) =>
   at + "/" + String(name).slice(0, 100).replaceAll("~", "~0").replaceAll("/", "~1");
 // Half of a character that needs two units. It has no UTF-8 form.
 const broken = /\p{Surrogate}/u;
 // `from` says where the value stands, for the pointer in a refusal.
 export function canonical(value: unknown, limits: Limits, from = ""): string {
-  let bytes = 0;
+  let bytes = 0,
+    values = 0;
   const parts: string[] = [];
   const put = (text: string, at: string) => {
     bytes += Buffer.byteLength(text);
@@ -42,6 +47,7 @@ export function canonical(value: unknown, limits: Limits, from = ""): string {
   const write = (v: unknown, at: string, depth: number) => {
     // This also ends what contains itself.
     if (depth > limits.depth) throw new Refused("too_deep", at);
+    if (++values > limits.values) throw new Refused("too_large", at);
     if (v === null || typeof v === "boolean") return put(String(v), at);
     if (typeof v === "string") return put(quoted(v, at), at);
     if (typeof v === "number") {
@@ -51,19 +57,22 @@ export function canonical(value: unknown, limits: Limits, from = ""): string {
     if (typeof v !== "object") throw new Refused("not_json", at);
     // Each member is read once. One that is computed could say something else the next time. It has no value
     // here, so it is refused like a member without one.
-    const members = Object.getOwnPropertyDescriptors(v) as Record<string, PropertyDescriptor>;
     const read = (name: string) => {
-      const member = members[name];
+      const member = Object.getOwnPropertyDescriptor(v, name);
       if (!member?.enumerable) throw new Refused("not_json", step(at, name));
       return member.value as unknown;
     };
     if (Object.getOwnPropertySymbols(v).length) throw new Refused("not_json", at);
-    const names = Object.keys(members);
-    if (Array.isArray(v)) {
+    const list = Array.isArray(v),
+      length = list ? v.length : 0;
+    // Before their names are written down.
+    if (length > limits.values) throw new Refused("too_large", at);
+    const names = Object.getOwnPropertyNames(v);
+    if (list) {
       // The other one is the length. A gap or a member with a name has no place in JSON.
-      if (names.length !== v.length + 1) throw new Refused("not_json", at);
+      if (names.length !== length + 1) throw new Refused("not_json", at);
       put("[", at);
-      for (let i = 0; i < v.length; i++) {
+      for (let i = 0; i < length; i++) {
         if (i) put(",", at);
         write(read(String(i)), step(at, i), depth + 1);
       }
@@ -86,5 +95,12 @@ export const sha256 = (text: string) =>
   "sha256:" + createHash("sha256").update(text, "utf8").digest("hex");
 // A copy that nobody can change any more.
 export function frozen<T>(text: string): T {
-  return JSON.parse(text, (_, v: unknown) => Object.freeze(v)) as T;
+  const freeze = (v: unknown) => {
+    if (typeof v !== "object" || v === null) return;
+    Object.values(v).forEach(freeze);
+    Object.freeze(v);
+  };
+  const copy = JSON.parse(text) as T;
+  freeze(copy);
+  return copy;
 }

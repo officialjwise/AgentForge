@@ -23,6 +23,8 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	runtimev1 "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1"
 	rpc "github.com/officialjwise/AgentForge/services/sandbox-manager/internal/gen/forge/runtime/v1/runtimev1connect"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/policy"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/supervisor"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/wire"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/workerlink"
 )
@@ -38,14 +40,19 @@ const usage = `usage: runtimectl COMMAND [flags]
   runs create       -spec FILE -decision ID -key KEY
   runs get          -run ID
   runs cancel       -run ID [-mode graceful|terminate]
+  runs settle-hash  -run ID -statement process_ended|machine_restarted|machine_gone -reason TEXT
+  runs settle       -run ID -attempt ID -statement ... -reason TEXT -seen-seq N [-seen-cleanup ID] -decision ID
   runs cleanup      -run ID
   runs events       -run ID [-from N] [-follow]
+  runs output       -run ID [-stream stdout|stderr] [-from BYTE] [-follow]
   contract-test     -backend fake|local [-root PATH]
 
 RUNTIME_ADDRESS is the broker (http://127.0.0.1:7410), RUNTIME_TOKEN the token of a service.
+"runs output" shows what the program wrote as it is. It is not redacted and may hold secrets.
 A trusted local backend has no isolation`
 
 func main() {
+	supervisor.Handle() // This program is also the supervisor of its runs.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if err := run(ctx, os.Args[1:], os.Getenv, os.Stdout); err != nil {
@@ -122,8 +129,14 @@ func run(ctx context.Context, args []string, env func(string) string, out io.Wri
 	file := f.String("spec", "", "")
 	id := f.String("run", "", "")
 	mode := f.String("mode", "graceful", "")
+	which := f.String("stream", "stdout", "")
 	first := f.Uint64("from", 0, "")
 	follow := f.Bool("follow", false, "")
+	attempt := f.String("attempt", "", "")
+	stated := f.String("statement", "", "")
+	why := f.String("reason", "", "")
+	seen := f.Uint64("seen-seq", 0, "")
+	report := f.String("seen-cleanup", "", "")
 	if err := f.Parse(rest); err != nil || f.NArg() > 0 {
 		return errors.New(usage)
 	}
@@ -182,6 +195,14 @@ func run(ctx context.Context, args []string, env func(string) string, out io.Wri
 			RunId: *id, Mode: wire.Enum[runtimev1.CancelMode](runtimev1.CancelMode_value, "CANCEL_MODE", *mode),
 		}))
 		return done(c, r, err)
+	case "runs settle-hash":
+		return settlement(ctx, c, *id, domain.Statement(*stated), *why)
+	case "runs settle":
+		r, err := c.client.SettleRun(ctx, request(c, &runtimev1.SettleRunRequest{
+			RunId: *id, AttemptId: *attempt, Reason: *why, SeenSeq: *seen, SeenCleanupId: *report, DecisionRef: *decision,
+			Statement: wire.Enum[runtimev1.SettlementStatement](runtimev1.SettlementStatement_value, "SETTLEMENT_STATEMENT", *stated),
+		}))
+		return done(c, r, err)
 	case "runs cleanup", "workspaces cleanup":
 		scope := *id
 		if name == "workspaces cleanup" {
@@ -189,6 +210,11 @@ func run(ctx context.Context, args []string, env func(string) string, out io.Wri
 		}
 		r, err := c.client.GetCleanupReport(ctx, request(c, &runtimev1.GetCleanupReportRequest{ScopeId: scope}))
 		return done(c, r, err)
+	case "runs output":
+		return output(ctx, c, &runtimev1.StreamRunOutputRequest{
+			RunId: *id, FromByte: *first, NoFollow: !*follow,
+			Stream: wire.Enum[runtimev1.OutputRecorded_Stream](runtimev1.OutputRecorded_Stream_value, "STREAM", *which),
+		})
 	case "runs events":
 		stream, err := c.client.StreamRunEvents(ctx, request(c, &runtimev1.StreamRunEventsRequest{RunId: *id, FromSeq: *first, NoFollow: !*follow}))
 		if err != nil {
@@ -206,6 +232,63 @@ func run(ctx context.Context, args []string, env func(string) string, out io.Wri
 		return nil
 	}
 	return errors.New(usage)
+}
+
+// settlement prints what a decision to settle a run has to be bound to, by what is known now.
+func settlement(ctx context.Context, c command, run string, s domain.Statement, reason string) error {
+	if err := s.Valid(); err != nil {
+		return err
+	}
+	r, err := c.client.GetRun(ctx, request(c, &runtimev1.GetRunRequest{RunId: run}))
+	if err != nil {
+		return said(err)
+	}
+	attempts := r.Msg.Attempts
+	if len(attempts) == 0 {
+		return errors.New("the run has no attempt")
+	}
+	report := ""
+	last, err := c.client.GetCleanupReport(ctx, request(c, &runtimev1.GetCleanupReportRequest{ScopeId: run}))
+	switch {
+	case err == nil:
+		report = last.Msg.CleanupId
+	case connect.CodeOf(err) != connect.CodeNotFound:
+		return said(err)
+	}
+	attempt := attempts[len(attempts)-1].AttemptId
+	hash, err := policy.SettlementHash(run, attempt, s, reason, r.Msg.LastSeq, report)
+	if err == nil {
+		_, err = fmt.Fprintf(c.out, "attempt %s\nseen-seq %d\nseen-cleanup %s\nhash %s\n", attempt, r.Msg.LastSeq, report, hash)
+	}
+	return err
+}
+
+// output writes what a program wrote, byte for byte. If some of it is missing, the command fails after
+// writing the rest.
+func output(ctx context.Context, c command, q *runtimev1.StreamRunOutputRequest) error {
+	stream, err := c.client.StreamRunOutput(ctx, request(c, q))
+	if err != nil {
+		return said(err)
+	}
+	defer stream.Close()
+	var incomplete []error
+	for stream.Receive() {
+		m := stream.Msg()
+		if _, err := c.out.Write(m.Content); err != nil {
+			return err
+		}
+		end := m.ByteOffset + uint64(len(m.Content))
+		if m.MissingBytes > 0 {
+			incomplete = append(incomplete, fmt.Errorf("%d bytes from byte %d on are missing", m.MissingBytes, m.ByteOffset))
+		}
+		if m.Truncated {
+			incomplete = append(incomplete, fmt.Errorf("a limit was reached at byte %d, and the rest was not kept", end+m.MissingBytes))
+		}
+	}
+	if err := stream.Err(); err != nil {
+		return said(err)
+	}
+	return errors.Join(incomplete...)
 }
 
 // read reads a run spec in the form that is hashed.
@@ -240,7 +323,7 @@ func contract(ctx context.Context, kind domain.Kind, root string, out io.Writer)
 		if root, err = filepath.EvalSymlinks(root); err != nil {
 			return err
 		}
-		a, err := local.New(local.Config{State: state, Roots: []string{root}, Build: "runtimectl"})
+		a, err := local.New(local.Config{Stage: "test", State: state, Roots: []string{root}, Build: "runtimectl"})
 		if err != nil {
 			return err
 		}

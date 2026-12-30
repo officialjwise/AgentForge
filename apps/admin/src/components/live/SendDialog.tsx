@@ -35,6 +35,7 @@ export interface Sending<T> {
 export function SendDialog<T>({
   title,
   about,
+  effect,
   button,
   variant,
   noun,
@@ -53,8 +54,10 @@ export function SendDialog<T>({
   onProblem,
 }: Sending<T> & {
   title: string;
-  /** What it is about, and what happens. */
+  /** What it is about. */
   about: ReactNode;
+  /** What the button does. */
+  effect: string;
   button: string;
   variant: "primary" | "danger";
   /** "A … needs a second factor". */
@@ -79,6 +82,8 @@ export function SendDialog<T>({
   const confirm = refused ? refused.next === "confirm" : confirmFirst;
 
   function close() {
+    // The browser reports every close, also the one this console asked for: it counts once.
+    if (!open) return;
     // Somebody signed in again, perhaps somebody else. The whole page then belongs to the former
     // session: only a new check gives the person, the roles and the token that counts.
     if (!busy && problem?.code === "auth.csrf_invalid") return reloadSession();
@@ -126,7 +131,11 @@ export function SendDialog<T>({
           <h2 id={titleId} className="af-panel-title">
             {title}
           </h2>
-          <div className="muted">{about}</div>
+          <div className="muted">
+            {about}
+            {/* After a failed attempt it could be read as what has happened. */}
+            {problem || unsure ? null : <p>{effect}</p>}
+          </div>
           {refused && !confirm ? (
             <Alert tone="warning" title={refused.title}>
               <p>{refused.body}</p>

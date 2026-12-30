@@ -19,7 +19,9 @@ import (
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/fake"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/local"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/devfile"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/supervisor"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/workerlink"
 )
 
@@ -31,6 +33,7 @@ func (l *list) String() string     { return strings.Join(*l, ",") }
 func (l *list) Set(s string) error { *l = append(*l, s); return nil }
 
 func main() {
+	supervisor.Handle() // This program is also the supervisor of its runs.
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -67,7 +70,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 	var err error
 	switch domain.Kind(*kind) {
 	case domain.Local:
-		adapter, err = local.New(local.Config{State: *state, Roots: roots, Path: path, Build: version})
+		adapter, err = local.New(local.Config{Stage: devfile.Stage(os.Getenv("AGENTFORGE_ENV")), State: *state, Roots: roots, Path: path, Build: version, Log: log})
 	case domain.Fake:
 		adapter, err = fake.New(*state, fake.Report(domain.TrustedLocalNone))
 	default:

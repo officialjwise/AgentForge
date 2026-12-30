@@ -8,11 +8,13 @@ import (
 	"errors"
 	"hash/fnv"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/auth"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/devfile"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/policy"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/store"
@@ -23,6 +25,8 @@ type Config struct {
 	Store  *store.Store
 	Policy policy.DecisionVerifier
 	Log    *slog.Logger
+	// Stage is where the broker runs. The output of programs is shown in dev and test only.
+	Stage devfile.Stage
 	// ChooseFake lets the broker choose a fake backend by itself, which is for tests. Otherwise somebody
 	// has to name it, as they have to for the local one.
 	ChooseFake bool
@@ -31,13 +35,16 @@ type Config struct {
 	// Patience is how long an accepted run waits for a backend that is not there, from the moment it
 	// finds it missing. What it waited for before does not count.
 	Patience time.Duration
-	// Reconcile is how long a lost run waits for its worker before its outcome counts as unknown.
+	// Reconcile is how long a lost run waits for its worker before its outcome counts as unknown. A worker
+	// that comes back later cannot change the outcome any more.
 	Reconcile time.Duration
 	// Health is how often the health of backends is stored, and Sweep how often workspaces are
 	// looked through.
 	Health, Sweep time.Duration
 	// Count is how often the counters are logged, if they have changed.
 	Count time.Duration
+	// Reader is how long somebody who reads output may take for one part. Then the connection ends.
+	Reader time.Duration
 }
 
 const (
@@ -64,15 +71,42 @@ type Broker struct {
 	changed chan struct{}
 	// news is closed when a run has a new event. It exists while somebody waits.
 	news map[string]chan struct{}
+	// reviews has the connections that are being asked about settled runs, and whether to look once more.
+	reviews map[*connection]bool
 	// gates are shared by workspaces whose IDs have the same hash, so that their number is bounded.
 	gates [1024]sync.RWMutex
 }
 
 // connection is a backend that is there now.
 type connection struct {
-	backend, tenant, journal string
-	adapter                  backend.Adapter
-	gone                     <-chan struct{}
+	backend, tenant, journal, boot string
+	adapter                        backend.Adapter
+	gone                           <-chan struct{}
+	// since is when it came.
+	since time.Time
+
+	mu sync.Mutex
+	// free has what the worker said last about settled attempts: true if it has no process of one, or
+	// cannot know. An attempt that is not in here was not asked about on this connection.
+	free map[string]bool
+}
+
+// answered notes what the worker said about a settled attempt. True means that somebody may go on now.
+func (c *connection) answered(attempt string, free bool) (news bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	news = free && !c.free[attempt]
+	if c.free == nil {
+		c.free = map[string]bool{}
+	}
+	c.free[attempt] = free
+	return news
+}
+
+func (c *connection) allFree(attempts []string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return !slices.ContainsFunc(attempts, func(a string) bool { return !c.free[a] })
 }
 
 func (c *connection) ended() bool {
@@ -97,6 +131,7 @@ func Start(ctx context.Context, c Config) (*Broker, error) {
 	def(&c.Health, 10*time.Second)
 	def(&c.Sweep, 15*time.Second)
 	def(&c.Count, time.Minute)
+	def(&c.Reader, 30*time.Second)
 	if c.PerTenant <= 0 {
 		c.PerTenant = 20
 	}
@@ -105,7 +140,7 @@ func Start(ctx context.Context, c Config) (*Broker, error) {
 	}
 	b := &Broker{
 		Config: c, live: map[string]*connection{}, drivers: map[string]chan struct{}{}, changed: make(chan struct{}),
-		news: map[string]chan struct{}{},
+		news: map[string]chan struct{}{}, reviews: map[*connection]bool{},
 	}
 	b.ctx, b.stop = context.WithCancel(context.WithoutCancel(ctx))
 	tenants, err := c.Store.Tenants(ctx)
@@ -187,7 +222,9 @@ func (b *Broker) Attach(ctx context.Context, w auth.Worker, adapter backend.Adap
 		if b.live[stored.ID] != nil {
 			return domain.Errorf(domain.Conflict, "a worker for this backend is connected already")
 		}
-		b.live[stored.ID] = &connection{stored.ID, w.Tenant, r.JournalID, adapter, gone}
+		b.live[stored.ID] = &connection{
+			backend: stored.ID, tenant: w.Tenant, journal: r.JournalID, boot: r.BootID, adapter: adapter, gone: gone, since: time.Now(),
+		}
 		return nil
 	})
 	if err != nil {
@@ -208,6 +245,7 @@ func (b *Broker) Attach(ctx context.Context, w auth.Worker, adapter backend.Adap
 	b.work.Go(func() { b.watch(c) })
 	b.mu.Unlock()
 	b.Log.Info("backend connected", "backend_id", stored.ID, "tenant_id", w.Tenant, "kind", w.Kind)
+	b.review(c)
 	b.wakeAll()
 	return stored.ID, nil
 }

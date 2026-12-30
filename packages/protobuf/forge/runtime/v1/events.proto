@@ -31,6 +31,8 @@ message RunEvent {
     ProcessExited process_exited = 13; // run.process.exited
     ArtifactCreated artifact_created = 14; // run.artifact.created
     CleanupCompleted cleanup_completed = 15; // runtime.cleanup.completed
+    RunSettled settled = 16; // run.settled
+    SettlementContradicted settlement_contradicted = 17; // run.settlement.contradicted
   }
 }
 
@@ -45,7 +47,7 @@ message ProcessStarted {
   string process_id = 1; // prc_; runtime-assigned, never the OS PID
   // Observed attributes, never identity keys alone (PID reuse, prompt 04 section 8).
   int64 os_pid = 2;
-  string boot_id = 3; // empty when not observable (macOS)
+  string boot_id = 3; // empty when not observable
 }
 
 // A bounded chunk of output, referenced, never unbounded inline text (4A-F12).
@@ -66,11 +68,28 @@ message OutputRecorded {
 message ProcessExited {
   string process_id = 1;
   ExitStatus exit = 2;
+  // True when this became known only after the worker had lost the process, or after the outcome of the
+  // run was called unknown.
+  bool recovered = 3;
 }
 
 message ArtifactCreated {
   ArtifactRef artifact = 1;
   string kind = 2;
+}
+
+// A person has closed a run whose outcome nobody could determine.
+message RunSettled {
+  string decision_ref = 1;
+  string principal_id = 2;
+  SettlementStatement statement = 3;
+  string worker = 4; // as in RunSettlement
+}
+
+// The process of a settled attempt was still there after all. The runtime ends it.
+message SettlementContradicted {
+  string attempt_id = 1; // the settled one, which need not be the newest any more
+  SettlementStatement statement = 2;
 }
 
 message CleanupCompleted {

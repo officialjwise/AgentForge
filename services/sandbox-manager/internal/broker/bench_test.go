@@ -114,6 +114,13 @@ func (c *cable) Events(ctx context.Context, run, attempt string, from uint64) (<
 	return c.Adapter.Events(ctx, run, attempt, from)
 }
 
+func (c *cable) Artifact(ctx context.Context, tenant, sha256 string) ([]byte, error) {
+	if err := c.broken(); err != nil {
+		return nil, err
+	}
+	return c.Adapter.Artifact(ctx, tenant, sha256)
+}
+
 func (c *cable) Cleanup(ctx context.Context, run string) (domain.CleanupReport, error) {
 	if err := c.broken(); err != nil {
 		return domain.CleanupReport{}, err
@@ -138,7 +145,7 @@ func newBench(t *testing.T, change func(*Config)) *bench {
 		T: t, db: pgtest.New(t), desk: &desk{grants: map[policy.Request]policy.Grant{}},
 		tenant: domain.NewID(domain.Tenant), project: domain.NewID(domain.Project), person: domain.NewID(domain.User),
 	}
-	b.config = Config{Policy: b.desk, Patience: 5 * time.Second, Reconcile: time.Minute, Health: 50 * time.Millisecond, Sweep: 50 * time.Millisecond}
+	b.config = Config{Stage: "test", Policy: b.desk, Patience: 5 * time.Second, Reconcile: time.Minute, Health: 50 * time.Millisecond, Sweep: 50 * time.Millisecond}
 	if change != nil {
 		change(&b.config)
 	}
@@ -197,11 +204,14 @@ func (b *bench) until(what string, done func() bool) {
 
 // decide makes a decision that allows exactly one thing.
 func (b *bench) decide(a policy.Action, resource, hash string) string {
+	return b.grant(a, resource, hash, policy.Grant{Tenant: b.tenant, Project: b.project, Principal: b.person, Mode: "agent", ID: "grant-1"})
+}
+
+func (b *bench) grant(a policy.Action, resource, hash string, g policy.Grant) string {
 	b.desk.mu.Lock()
 	defer b.desk.mu.Unlock()
 	ref := domain.NewID(domain.Decision)
-	b.desk.grants[policy.Request{Ref: ref, Tenant: b.tenant, Action: a, Resource: resource, Hash: hash}] =
-		policy.Grant{Tenant: b.tenant, Project: b.project, Principal: b.person, Mode: "agent", ID: "grant-1"}
+	b.desk.grants[policy.Request{Ref: ref, Tenant: b.tenant, Action: a, Resource: resource, Hash: hash}] = g
 	return ref
 }
 

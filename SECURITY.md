@@ -1,20 +1,22 @@
 # Security policy
 
 **Product:** AgentForge (proprietary, J-Wise Tech Solutions)
-**Repository visibility:** Private
-**Last updated:** 2026-12-06
+**Repository visibility:** Public for the time being, as a [recorded exception](docs/security/repository-visibility-exception.md)
+**Last updated:** 2026-12-30 (reporting channel)
 
 ## 1. Reporting a vulnerability
 
-**Do not report vulnerabilities in public.** Never open a public issue, pull request, discussion, comment or any other publicly visible item that describes a vulnerability, a working exploit or exposed secret material. This applies even though the repository is private: issues and PR comments are visible to every collaborator and may be copied elsewhere.
+**Do not report vulnerabilities in public.** Never open a public issue, pull request, discussion, comment or any other publicly visible item that describes a vulnerability, a working exploit or exposed secret material. Issues and pull request comments can be read by everybody while the repository is public, and by every collaborator when it is private, and they may be copied elsewhere.
 
-**Reporting channel.** A dedicated security reporting channel (for example a security mailbox or an advisory workflow) is **to be confirmed by the owner**. Until it is confirmed and recorded in this file:
+**Reporting channel.** Use GitHub's private vulnerability reporting for this repository: open its **Security** tab and choose **Report a vulnerability**, or go to [the report form](https://github.com/officialjwise/AgentForge/security/advisories/new). You need a GitHub account. The report is visible to you and to the people who maintain this repository, not to the public.
 
-1. Report privately and directly to the repository owner, J-Wise Tech Solutions, through GitHub, using a private channel visible only to the owner (do not use a shared issue or PR thread).
-2. If you are unsure whether a channel is private, send only a short note asking the owner for a private channel, and include no technical details until one is agreed.
-3. If you believe a credential has been exposed, say so in the first message so that rotation can start immediately.
+1. Send the details only through that form.
+2. If the form is not available to you, send the repository owner, J-Wise Tech Solutions, only a short note on GitHub that asks for a private channel, and include no technical details until one is agreed.
+3. If you believe a credential has been exposed, say so at the start of the report so that rotation can start immediately.
 
-**What to include** once a private channel is established:
+GitHub offers this form for public repositories. If this repository becomes private again, this section is changed first.
+
+**What to include:**
 
 - Affected component, file paths and the exact commit SHA or branch.
 - Description of the issue and its security impact.
@@ -26,7 +28,7 @@
 
 ## 2. Supported versions
 
-AgentForge has **no released versions**. Nothing has been distributed to customers, and no binary, package, extension or hosted service is published.
+AgentForge has **no released versions**. Nothing has been distributed to customers, and no binary, package or extension is published. The public website is online; it has no accounts and no backend.
 
 | Version | Supported |
 |---|---|

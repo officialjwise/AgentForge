@@ -3,6 +3,7 @@ package workerlink
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -29,6 +30,79 @@ type worker struct {
 	ctx     context.Context
 	mu      sync.Mutex
 	seq     uint64
+
+	// windows are the subscriptions that are open. They have a lock of their own, since mu is held while a
+	// message is sent, and a confirmation must not wait for that.
+	looking sync.Mutex
+	windows map[string]*window
+}
+
+// window says how far a subscription may go.
+type window struct {
+	ctx       context.Context
+	stop      context.CancelFunc
+	confirmed atomic.Uint64
+	moved     chan struct{} // Has a place for one, so that no change is missed.
+}
+
+// open makes the window of a subscription, or returns nil if there is one with this name.
+func (w *worker) open(s *runtimev1.SubscribeAttempt) *window {
+	v := &window{moved: make(chan struct{}, 1)}
+	v.confirmed.Store(max(s.FromSourceSeq, 1) - 1)
+	w.looking.Lock()
+	defer w.looking.Unlock()
+	if w.windows[s.SubscriptionId] != nil {
+		return nil
+	}
+	v.ctx, v.stop = context.WithCancel(w.ctx)
+	w.windows[s.SubscriptionId] = v
+	return v
+}
+
+func (w *worker) close(id string, v *window) {
+	v.stop()
+	w.looking.Lock()
+	defer w.looking.Unlock()
+	if w.windows[id] == v {
+		delete(w.windows, id)
+	}
+}
+
+func (w *worker) confirm(c *runtimev1.ConfirmEvents) {
+	w.looking.Lock()
+	v := w.windows[c.SubscriptionId]
+	w.looking.Unlock()
+	if v == nil {
+		return // It has ended.
+	}
+	if c.Stop {
+		w.close(c.SubscriptionId, v)
+		return
+	}
+	// Only the loop of Serve gets here, so nobody changes it in between.
+	if c.SourceSeq > v.confirmed.Load() {
+		v.confirmed.Store(c.SourceSeq)
+		select {
+		case v.moved <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// wait returns when an event may be sent, or false when nobody wants it any more.
+func (v *window) wait(source uint64) bool {
+	for {
+		if v.ctx.Err() != nil {
+			return false
+		}
+		if confirmed := v.confirmed.Load(); source <= confirmed || source-confirmed <= Window {
+			return true
+		}
+		select {
+		case <-v.moved:
+		case <-v.ctx.Done():
+		}
+	}
 }
 
 // Serve lets the broker use an adapter until the stream ends. What runs goes on after that. An every
@@ -43,7 +117,7 @@ func Serve(ctx context.Context, stream WorkerStream, adapter backend.Adapter, ev
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	w := &worker{adapter: adapter, stream: stream, ctx: ctx}
+	w := &worker{adapter: adapter, stream: stream, ctx: ctx, windows: map[string]*window{}}
 	if err := w.send(&runtimev1.WorkerMessage{Body: &runtimev1.WorkerMessage_Hello{Hello: hello(registration)}}); err != nil {
 		return err
 	}
@@ -57,8 +131,22 @@ func Serve(ctx context.Context, stream WorkerStream, adapter backend.Adapter, ev
 		if err != nil {
 			return err
 		}
-		// This loop never waits, or it would not get to the command that stops a run. The broker keeps to
-		// the number of places, so they are full only if work goes on that nobody waits for any more.
+		// This loop never waits, or it would not get to the command that stops a run.
+		if c := command.GetConfirmEvents(); c != nil {
+			w.confirm(c)
+			continue
+		}
+		// Opened here, so that a stop which follows at once finds it.
+		var opened *window
+		if s := command.GetSubscribeAttempt(); s != nil {
+			if opened = w.open(s); opened == nil {
+				twice := domain.Errorf(domain.Conflict, "there is a subscription with this name")
+				busy.Go(func() { w.answer(command.CommandId, &runtimev1.CommandResult{Error: wire.Error(twice)}) })
+				continue
+			}
+		}
+		// The broker keeps to the number of places, so they are full only if work goes on that nobody waits
+		// for any more.
 		limited := usesFiles(command)
 		if limited {
 			select {
@@ -75,8 +163,11 @@ func Serve(ctx context.Context, stream WorkerStream, adapter backend.Adapter, ev
 				<-places // Before the answer, since the next call may follow at once.
 			}
 			w.answer(command.CommandId, result)
-			if s := command.GetSubscribeAttempt(); s != nil && result.Error == nil {
-				busy.Go(func() { w.pass(s) })
+			if s := command.GetSubscribeAttempt(); s != nil {
+				if result.Error == nil {
+					w.pass(s, opened)
+				}
+				w.close(s.SubscriptionId, opened)
 			}
 		})
 	}
@@ -85,14 +176,15 @@ func Serve(ctx context.Context, stream WorkerStream, adapter backend.Adapter, ev
 func usesFiles(command *runtimev1.BrokerCommand) bool {
 	switch command.Body.(type) {
 	case *runtimev1.BrokerCommand_ReadFile, *runtimev1.BrokerCommand_ListFiles, *runtimev1.BrokerCommand_StatFile,
-		*runtimev1.BrokerCommand_CreateFile, *runtimev1.BrokerCommand_EditFile, *runtimev1.BrokerCommand_DeleteFile:
+		*runtimev1.BrokerCommand_CreateFile, *runtimev1.BrokerCommand_EditFile, *runtimev1.BrokerCommand_DeleteFile,
+		*runtimev1.BrokerCommand_ReadArtifact:
 		return true
 	}
 	return false
 }
 
 func hello(r domain.Registration) *runtimev1.Hello {
-	return &runtimev1.Hello{WorkerBuild: r.Build, JournalId: r.JournalID, Capabilities: wire.Report(r.Capabilities)}
+	return &runtimev1.Hello{WorkerBuild: r.Build, JournalId: r.JournalID, Capabilities: wire.Report(r.Capabilities), BootId: r.BootID}
 }
 
 // send gives a message its number. Messages go out in the order of their numbers.
@@ -129,18 +221,21 @@ func (w *worker) beat(every time.Duration) {
 	}
 }
 
-// pass sends the events of an attempt until nothing can follow.
-func (w *worker) pass(s *runtimev1.SubscribeAttempt) {
-	events, err := w.adapter.Events(w.ctx, s.RunId, s.AttemptId, s.FromSourceSeq)
+// pass sends the events of an attempt until nothing can follow or the broker wants no more.
+func (w *worker) pass(s *runtimev1.SubscribeAttempt, v *window) {
+	events, err := w.adapter.Events(v.ctx, s.RunId, s.AttemptId, s.FromSourceSeq)
 	if err == nil {
 		for e := range events {
+			if !v.wait(e.Source) {
+				return
+			}
 			m := &runtimev1.AttemptEvents{SubscriptionId: s.SubscriptionId, Events: []*runtimev1.AttemptEvent{wire.Event(e)}}
 			if w.send(&runtimev1.WorkerMessage{Body: &runtimev1.WorkerMessage_AttemptEvents{AttemptEvents: m}}) != nil {
 				return
 			}
 		}
 	}
-	if w.ctx.Err() == nil {
+	if v.ctx.Err() == nil {
 		end := &runtimev1.AttemptEvents{SubscriptionId: s.SubscriptionId, End: true}
 		w.send(&runtimev1.WorkerMessage{Body: &runtimev1.WorkerMessage_AttemptEvents{AttemptEvents: end}})
 	}
@@ -222,6 +317,10 @@ func (w *worker) dispatch(command *runtimev1.BrokerCommand, r *runtimev1.Command
 			list.Artifacts = append(list.Artifacts, wire.Artifact(&ref))
 		}
 		r.Detail = &runtimev1.CommandResult_Artifacts{Artifacts: list}
+		return err
+	case *runtimev1.BrokerCommand_ReadArtifact:
+		content, err := w.adapter.Artifact(ctx, c.ReadArtifact.TenantId, c.ReadArtifact.Sha256)
+		r.Detail = &runtimev1.CommandResult_ReadArtifact{ReadArtifact: &runtimev1.ReadArtifactResponse{Content: content}}
 		return err
 	case *runtimev1.BrokerCommand_ReadFile:
 		return files(c.ReadFile.WorkspaceId, func(f backend.Files) error {

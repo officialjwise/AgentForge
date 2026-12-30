@@ -5,7 +5,15 @@
   "description": "Draft. What the policy engine says about one exact call. The same call and the same rules always give the same decision. This is not the authorization decision of packages/contracts/authz: that one says whether somebody may do something at all, this one whether this call may happen now. A reader that meets an effect other than allow, or an obligation it does not know, does not carry the call out.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "evaluator", "effect", "reasons", "obligations", "bundles"],
+  "required": [
+    "schema_version",
+    "evaluator",
+    "effect",
+    "reasons",
+    "obligations",
+    "high_risk",
+    "bundles"
+  ],
   "properties": {
     "schema_version": { "const": "1.0" },
     "evaluator": {
@@ -40,9 +48,11 @@
               "mode_does_not_permit",
               "no_matching_rule",
               "no_possible_approver",
+              "person_needed",
               "personal_workspace",
               "tenant_mismatch",
               "tenant_suspended",
+              "too_much_work",
               "unknown_action"
             ]
           },
@@ -56,6 +66,10 @@
     "obligations": {
       "description": "Empty when the call is denied.",
       "$ref": "urn:agentforge:contracts:policy:bundle:v1#/$defs/obligations"
+    },
+    "high_risk": {
+      "description": "true: the call is carried out only if its records can be written as evidence (FR-POL-005). Every call to which somebody has to agree is one of these.",
+      "type": "boolean"
     },
     "bundles": {
       "type": "array",

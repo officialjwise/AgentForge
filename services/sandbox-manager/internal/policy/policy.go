@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"time"
 
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/canon"
@@ -21,6 +22,7 @@ type Action string
 const (
 	StartRun        Action = "runtime.run.start"        // Resource: the workspace.
 	ResumeRun       Action = "runtime.run.resume"       // Resource: the run.
+	SettleRun       Action = "runtime.run.settle"       // Resource: the run. Only a person can ask for it.
 	CreateWorkspace Action = "runtime.workspace.create" // Resource: the project.
 	AuthorizeRoot   Action = "runtime.root.authorize"   // Resource: the backend.
 )
@@ -42,6 +44,30 @@ type Grant struct {
 	// Until is when the decision expires or the grant behind it ends, whichever comes first. A run that
 	// has waited until then does not start any more. Nil is no end.
 	Until *time.Time
+	// AskedByPerson means that the principal asked for exactly this step, and not an agent for them. Only
+	// whoever writes the decision can say so. Nothing that a calling service sends counts.
+	AskedByPerson bool
+}
+
+// OfPerson refuses a grant for a step that only a person may ask for, unless a person did.
+func (g Grant) OfPerson() error {
+	_, err := domain.ParseID(domain.User, g.Principal)
+	agent := g.Mode == "agent" || g.Mode == "autonomous"
+	// The modes in which a person takes each step. Any other word is refused, also one that is new.
+	person := g.Mode == "ask" || g.Mode == "plan" || g.Mode == "edit"
+	switch {
+	case err != nil:
+		return domain.Errorf(domain.PolicyDenied, "only a person can do this, and the decision names a service")
+	case agent && g.AskedByPerson:
+		return domain.Errorf(domain.PolicyDenied, "the decision contradicts itself: it says that the person asked, and that an agent acts")
+	case agent:
+		return domain.Errorf(domain.PolicyDenied, "only a person can do this, and the decision is for an agent")
+	case !person:
+		return domain.Errorf(domain.PolicyDenied, "only a person can do this, and the decision is for a mode in which none has to act")
+	case !g.AskedByPerson:
+		return domain.Errorf(domain.PolicyDenied, "the decision does not say that the person asked for this")
+	}
+	return nil
 }
 
 // DecisionVerifier checks a decision. It returns policy.decision_required if there is no valid one
@@ -57,6 +83,15 @@ func ProjectionHash(a Action, parameters map[string]any) (string, error) {
 		return "", domain.Errorf(domain.Invalid, "the request cannot be hashed").Because(err)
 	}
 	return canon.Hash("agentforge/"+string(a)+"/v1", c), nil
+}
+
+// SettlementHash is what a decision to settle a run is bound to: the run, the attempt, what the person
+// states and why, and what was known then.
+func SettlementHash(run, attempt string, s domain.Statement, reason string, seenSeq uint64, seenReport string) (string, error) {
+	return ProjectionHash(SettleRun, map[string]any{
+		"run_id": run, "attempt_id": attempt, "statement": string(s), "reason": reason,
+		"seen_seq": strconv.FormatUint(seenSeq, 10), "seen_cleanup_id": seenReport,
+	})
 }
 
 // Document is a development decision: a decision.v1 and what it is bound to.
@@ -82,6 +117,8 @@ type Document struct {
 		Grant     string     `json:"grant_id"`
 		Ends      *time.Time `json:"grant_ends_at"`
 		Expires   time.Time  `json:"expires_at"`
+		// AskedByPerson is the mark that the principal asked for this step in person.
+		AskedByPerson bool `json:"asked_by_person,omitempty"`
 	} `json:"binding"`
 }
 
@@ -158,5 +195,7 @@ func (v *StaticDevVerifier) Verify(_ context.Context, r Request) (Grant, error) 
 	if b.Ends != nil && b.Ends.Before(until) {
 		until = *b.Ends
 	}
-	return Grant{Tenant: r.Tenant, Project: b.Project, Principal: b.Principal, Mode: b.Mode, ID: b.Grant, Until: &until}, nil
+	return Grant{
+		Tenant: r.Tenant, Project: b.Project, Principal: b.Principal, Mode: b.Mode, ID: b.Grant, Until: &until, AskedByPerson: b.AskedByPerson,
+	}, nil
 }

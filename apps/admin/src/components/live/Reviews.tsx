@@ -47,13 +47,11 @@ function ReviewDialog({ review, ...sending }: Sending<Review> & { review: Review
       {...sending}
       title="Review this?"
       about={
-        <>
-          <p className="break-anywhere">
-            <strong>{actionWords(review.action)}</strong>: {target(review)}
-          </p>
-          <p>Your result and your note are recorded. Nothing else changes.</p>
-        </>
+        <p className="break-anywhere">
+          <strong>{actionWords(review.action)}</strong>: {target(review)}
+        </p>
       }
+      effect="A review records your result and your note. It changes nothing else."
       button="Record the review"
       variant="primary"
       noun="review"
@@ -84,7 +82,7 @@ function ReviewDialog({ review, ...sending }: Sending<Review> & { review: Review
       </SelectField>
       <TextAreaField
         label={result === "follow_up" ? "What remains to be done" : "What you looked at"}
-        hint="It stays in the audit trail, and staff who may read the reviews can read it. No secrets and no customer content."
+        hint="Once recorded, it stays in the audit trail, and staff who may read the reviews can read it. No secrets and no customer content."
         rows={3}
         value={note}
         error={touched ? noteError(note) : undefined}
@@ -123,17 +121,15 @@ function Row({
             {r.actor ? `${personName(r.actor)}, ` : ""}
             {formatUtc(r.created_at)}
           </p>
-          <p className="row-sub">
-            Audit entry {r.audit_id}
-            {r.approval_id ? (
-              <>
-                {" · "}
-                <Link href={`/approvals/${r.approval_id}`} prefetch={false}>
-                  See the request
-                </Link>
-              </>
-            ) : null}
-          </p>
+          <p className="row-sub">Audit entry {r.audit_id}</p>
+          {/* On its own line: inside a sentence only its colour would show that it is a link. */}
+          {r.approval_id ? (
+            <p className="row-sub">
+              <Link href={`/approvals/${r.approval_id}`} prefetch={false}>
+                See the request
+              </Link>
+            </p>
+          ) : null}
           {r.reviewed_at ? (
             <p className="row-sub">
               Reviewed{r.reviewed_by ? ` by ${personName(r.reviewed_by)}` : ""} at{" "}
@@ -144,14 +140,13 @@ function Row({
             <p className="row-sub">You did this, so somebody else has to review it.</p>
           ) : null}
         </div>
-        <span className="chip-list">
+        <span className="chip-list live-actions">
           <Badge>{kindWords(r.kind)}</Badge>
           {result ? <Badge tone={result.tone}>{result.label}</Badge> : null}
           {r.can_complete ? (
             <Button size="sm" pending={sending} disabled={waiting} onClick={onReview}>
-              Review
+              Review{" "}
               <span className="af-sr-only">
-                {" "}
                 {actionWords(r.action)}, {target(r)}
               </span>
             </Button>

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/artifacts"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend/attemptlog"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
@@ -31,6 +32,10 @@ const (
 	// Waits goes on until Finish is called or it is stopped, so a test decides when it ends and no
 	// machine is too slow for it.
 	Waits = "fake-waits"
+	// Loud writes as many parts of the largest size as its argument says.
+	Loud = "fake-loud"
+	// Fails writes the ID of its attempt and ends with exit code 1.
+	Fails = "fake-fails"
 )
 
 // Adapter is the scripted backend.
@@ -46,6 +51,7 @@ type Adapter struct {
 	ends   sync.WaitGroup
 	closed chan struct{}
 	starts map[string]int
+	said   map[string][]byte // By tenant and digest. It is gone after a restart.
 }
 
 var _ backend.Adapter = (*Adapter)(nil)
@@ -83,7 +89,7 @@ func New(dir string, report domain.CapabilityReport) (*Adapter, error) {
 	}
 	return &Adapter{
 		dir: dir, log: log, report: report, health: domain.Health{State: domain.Healthy, ReasonCodes: []string{}},
-		files: map[string]*workspacefs.FS{}, live: map[string]*play{}, starts: map[string]int{},
+		files: map[string]*workspacefs.FS{}, live: map[string]*play{}, starts: map[string]int{}, said: map[string][]byte{},
 		closed: make(chan struct{}),
 	}, nil
 }
@@ -131,7 +137,7 @@ func (a *Adapter) Finish(attempt string) {
 
 func (a *Adapter) Register(ctx context.Context) (domain.Registration, error) {
 	report, err := a.Capabilities(ctx)
-	return domain.Registration{Build: "fake", JournalID: a.log.ID(), Capabilities: report}, err
+	return domain.Registration{Build: "fake", JournalID: a.log.ID(), Capabilities: report, BootID: "fake"}, err
 }
 
 func (a *Adapter) Capabilities(context.Context) (domain.CapabilityReport, error) {
@@ -249,7 +255,7 @@ func (a *Adapter) play(req domain.StartRequest, spec domain.RunSpec, p *play) {
 	add := func(e domain.AttemptEvent) { a.log.Append(req.Attempt, e) }
 	add(domain.AttemptEvent{Kind: domain.Prepared})
 	argv := spec.Command.Argv
-	known := []string{"true", "false", "echo", "env", "sleep", Stubborn, Chatty, Forgets, Waits}
+	known := []string{"true", "false", "echo", "env", "sleep", Stubborn, Chatty, Loud, Fails, Forgets, Waits}
 	if !slices.Contains(known, argv[0]) {
 		add(domain.AttemptEvent{Kind: domain.NotStarted, ReasonCode: domain.NotFound})
 		return
@@ -272,6 +278,9 @@ func (a *Adapter) play(req domain.StartRequest, spec domain.RunSpec, p *play) {
 	exit := domain.Exit{Cause: domain.BySelf}
 	var offset uint64
 	say := func(text string) {
+		a.mu.Lock()
+		a.said[req.Tenant+workspacefs.Digest([]byte(text))] = []byte(text)
+		a.mu.Unlock()
 		add(domain.AttemptEvent{
 			Kind: domain.OutputRecorded, Process: process, Stream: "stdout", Offset: offset, Length: uint64(len(text)),
 			Artifact: &domain.ArtifactRef{
@@ -287,6 +296,9 @@ func (a *Adapter) play(req domain.StartRequest, spec domain.RunSpec, p *play) {
 	switch argv[0] {
 	case "false":
 		exit.Code = 1
+	case Fails:
+		say(req.Attempt + "\n")
+		exit.Code = 1
 	case "echo":
 		say(strings.Join(argv[1:], " ") + "\n")
 	case "env":
@@ -299,6 +311,11 @@ func (a *Adapter) play(req domain.StartRequest, spec domain.RunSpec, p *play) {
 		count, _ := strconv.Atoi(argv[1])
 		for range count {
 			say("line\n")
+		}
+	case Loud:
+		count, _ := strconv.Atoi(argv[1])
+		for i := range count {
+			say(strings.Repeat(string(rune('a'+i%26)), backend.MaxPart))
 		}
 	case Forgets:
 		<-a.closed
@@ -379,6 +396,19 @@ func (a *Adapter) Artifacts(_ context.Context, run string) ([]domain.ArtifactRef
 		}
 	}
 	return refs, nil
+}
+
+func (a *Adapter) Artifact(_ context.Context, tenant, sha256 string) ([]byte, error) {
+	if err := artifacts.Check(tenant, sha256); err != nil {
+		return nil, err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	content, ok := a.said[tenant+sha256]
+	if !ok {
+		return nil, domain.Errorf(domain.NotFound, "there is no such artifact")
+	}
+	return slices.Clone(content), nil
 }
 
 func (a *Adapter) Cleanup(_ context.Context, run string) (domain.CleanupReport, error) {

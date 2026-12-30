@@ -5,7 +5,7 @@ import * as fc from "fast-check";
 import { frozen } from "../src/canonical.ts";
 import { canonical, Refused, type Limits } from "../src/index.ts";
 import { runs } from "./samples.ts";
-const wide: Limits = { depth: 100, bytes: 10_000_000 };
+const wide: Limits = { depth: 100, bytes: 10_000_000, values: 1_000_000 };
 const refusal = (value: unknown, limits = wide) => {
   try {
     canonical(value, limits);
@@ -186,10 +186,18 @@ test("keeps names that mean something to JavaScript as plain names", () => {
 });
 test("stops at its limits, and not before", () => {
   const nested = (depth: number) => JSON.parse("[".repeat(depth) + "]".repeat(depth)) as unknown;
-  assert.equal(refusal(nested(5), { depth: 5, bytes: 100 }), "nothing");
-  assert.equal(refusal(nested(6), { depth: 5, bytes: 100 }), "too_deep at /0/0/0/0/0");
+  assert.equal(refusal(nested(5), { depth: 5, bytes: 100, values: 9 }), "nothing");
+  assert.equal(refusal(nested(6), { depth: 5, bytes: 100, values: 9 }), "too_deep at /0/0/0/0/0");
   // Two bytes of the ten are the quotes, and the euro sign has three.
-  assert.equal(refusal("€€aa", { depth: 1, bytes: 10 }), "nothing");
-  assert.equal(refusal("€€aaa", { depth: 1, bytes: 10 }), "too_large");
-  assert.equal(refusal({ a: ["x".repeat(20)] }, { depth: 9, bytes: 10 }), "too_large at /a/0");
+  assert.equal(refusal("€€aa", { depth: 1, bytes: 10, values: 9 }), "nothing");
+  assert.equal(refusal("€€aaa", { depth: 1, bytes: 10, values: 9 }), "too_large");
+  const few = { depth: 9, bytes: 100, values: 4 };
+  assert.equal(refusal({ a: [1, 2] }, few), "nothing");
+  assert.equal(refusal({ a: [1, 2, 3] }, few), "too_large at /a/2");
+  // A long list ends before anybody writes down its names.
+  assert.equal(refusal([1, 2, 3, 4, 5], few), "too_large");
+  assert.equal(
+    refusal({ a: ["x".repeat(20)] }, { depth: 9, bytes: 10, values: 9 }),
+    "too_large at /a/0",
+  );
 });
