@@ -173,7 +173,7 @@ const (
 	AttemptState_ATTEMPT_STATE_STARTED         AttemptState = 3 // the adapter confirmed the start
 	AttemptState_ATTEMPT_STATE_FINISHED        AttemptState = 4 // terminal, with an exit
 	AttemptState_ATTEMPT_STATE_LOST            AttemptState = 5
-	AttemptState_ATTEMPT_STATE_UNKNOWN_OUTCOME AttemptState = 6 // terminal; never replayed automatically
+	AttemptState_ATTEMPT_STATE_UNKNOWN_OUTCOME AttemptState = 6 // never replayed automatically; the true end can still become known
 	AttemptState_ATTEMPT_STATE_NOT_STARTED     AttemptState = 7 // terminal; the adapter confirmed it never started
 	AttemptState_ATTEMPT_STATE_SUPERSEDED      AttemptState = 8 // terminal; a newer attempt holds the fencing token
 )
@@ -235,7 +235,7 @@ type CancelMode int32
 
 const (
 	CancelMode_CANCEL_MODE_UNSPECIFIED CancelMode = 0
-	CancelMode_CANCEL_MODE_GRACEFUL    CancelMode = 1 // signal, wait grace (default 10 s), then terminate
+	CancelMode_CANCEL_MODE_GRACEFUL    CancelMode = 1 // signal, wait grace (default 5 s), then terminate
 	CancelMode_CANCEL_MODE_TERMINATE   CancelMode = 2 // immediate kill
 )
 
@@ -337,7 +337,7 @@ func (StopCause) EnumDescriptor() ([]byte, []int) {
 	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{4}
 }
 
-// The command of a run. 4A's basic executor uses argv only; shell mode and PTY are 4B.
+// The command of a run. It is started from argv, without a shell.
 type Command struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	Argv             []string               `protobuf:"bytes,1,rep,name=argv,proto3" json:"argv,omitempty"`                                                 // argv[0] is resolved inside the workspace or allowlist
@@ -608,8 +608,11 @@ type Attempt struct {
 	EndedAt         *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
 	Exit            *ExitStatus            `protobuf:"bytes,10,opt,name=exit,proto3" json:"exit,omitempty"`
 	DecisionRef     string                 `protobuf:"bytes,11,opt,name=decision_ref,json=decisionRef,proto3" json:"decision_ref,omitempty"` // pdc_; every attempt has a decision of its own
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// True when the exit became known only after the worker had lost the process, or after the outcome of
+	// the run was called unknown.
+	Recovered     bool `protobuf:"varint,12,opt,name=recovered,proto3" json:"recovered,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Attempt) Reset() {
@@ -717,6 +720,13 @@ func (x *Attempt) GetDecisionRef() string {
 		return x.DecisionRef
 	}
 	return ""
+}
+
+func (x *Attempt) GetRecovered() bool {
+	if x != nil {
+		return x.Recovered
+	}
+	return false
 }
 
 type Run struct {
@@ -981,7 +991,7 @@ const file_forge_runtime_v1_run_proto_rawDesc = "" +
 	"\bduration\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\bduration\x12)\n" +
 	"\x10output_truncated\x18\x04 \x01(\bR\x0foutputTruncated\x121\n" +
 	"\x05cause\x18\x05 \x01(\x0e2\x1b.forge.runtime.v1.StopCauseR\x05causeB\t\n" +
-	"\aoutcome\"\xcb\x03\n" +
+	"\aoutcome\"\xe9\x03\n" +
 	"\aAttempt\x12\x1d\n" +
 	"\n" +
 	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12\x15\n" +
@@ -998,7 +1008,8 @@ const file_forge_runtime_v1_run_proto_rawDesc = "" +
 	"\bended_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x120\n" +
 	"\x04exit\x18\n" +
 	" \x01(\v2\x1c.forge.runtime.v1.ExitStatusR\x04exit\x12!\n" +
-	"\fdecision_ref\x18\v \x01(\tR\vdecisionRef\"\xb2\x05\n" +
+	"\fdecision_ref\x18\v \x01(\tR\vdecisionRef\x12\x1c\n" +
+	"\trecovered\x18\f \x01(\bR\trecovered\"\xb2\x05\n" +
 	"\x03Run\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1b\n" +
 	"\ttenant_id\x18\x02 \x01(\tR\btenantId\x12\x1d\n" +

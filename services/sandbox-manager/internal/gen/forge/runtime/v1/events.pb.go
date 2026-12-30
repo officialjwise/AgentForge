@@ -355,7 +355,7 @@ type ProcessStarted struct {
 	ProcessId string                 `protobuf:"bytes,1,opt,name=process_id,json=processId,proto3" json:"process_id,omitempty"` // prc_; runtime-assigned, never the OS PID
 	// Observed attributes, never identity keys alone (PID reuse, prompt 04 section 8).
 	OsPid         int64  `protobuf:"varint,2,opt,name=os_pid,json=osPid,proto3" json:"os_pid,omitempty"`
-	BootId        string `protobuf:"bytes,3,opt,name=boot_id,json=bootId,proto3" json:"boot_id,omitempty"` // empty when not observable (macOS)
+	BootId        string `protobuf:"bytes,3,opt,name=boot_id,json=bootId,proto3" json:"boot_id,omitempty"` // empty when not observable
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -497,9 +497,12 @@ func (x *OutputRecorded) GetTruncated() bool {
 }
 
 type ProcessExited struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ProcessId     string                 `protobuf:"bytes,1,opt,name=process_id,json=processId,proto3" json:"process_id,omitempty"`
-	Exit          *ExitStatus            `protobuf:"bytes,2,opt,name=exit,proto3" json:"exit,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ProcessId string                 `protobuf:"bytes,1,opt,name=process_id,json=processId,proto3" json:"process_id,omitempty"`
+	Exit      *ExitStatus            `protobuf:"bytes,2,opt,name=exit,proto3" json:"exit,omitempty"`
+	// True when this became known only after the worker had lost the process, or after the outcome of the
+	// run was called unknown.
+	Recovered     bool `protobuf:"varint,3,opt,name=recovered,proto3" json:"recovered,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -546,6 +549,13 @@ func (x *ProcessExited) GetExit() *ExitStatus {
 		return x.Exit
 	}
 	return nil
+}
+
+func (x *ProcessExited) GetRecovered() bool {
+	if x != nil {
+		return x.Recovered
+	}
+	return false
 }
 
 type ArtifactCreated struct {
@@ -716,11 +726,12 @@ const file_forge_runtime_v1_events_proto_rawDesc = "" +
 	"\x06Stream\x12\x16\n" +
 	"\x12STREAM_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rSTREAM_STDOUT\x10\x01\x12\x11\n" +
-	"\rSTREAM_STDERR\x10\x02\"`\n" +
+	"\rSTREAM_STDERR\x10\x02\"~\n" +
 	"\rProcessExited\x12\x1d\n" +
 	"\n" +
 	"process_id\x18\x01 \x01(\tR\tprocessId\x120\n" +
-	"\x04exit\x18\x02 \x01(\v2\x1c.forge.runtime.v1.ExitStatusR\x04exit\"`\n" +
+	"\x04exit\x18\x02 \x01(\v2\x1c.forge.runtime.v1.ExitStatusR\x04exit\x12\x1c\n" +
+	"\trecovered\x18\x03 \x01(\bR\trecovered\"`\n" +
 	"\x0fArtifactCreated\x129\n" +
 	"\bartifact\x18\x01 \x01(\v2\x1d.forge.runtime.v1.ArtifactRefR\bartifact\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\"\x7f\n" +
