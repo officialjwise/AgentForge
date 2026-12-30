@@ -4,20 +4,21 @@
 privilege, Python 3 standard library only.
 
   capacity-measures.py cpu --out FILE NAME=PID [NAME=PID ...]
-      One reading of each process: every thread's run time in nanoseconds (/proc/<pid>/task/<tid>/
-      schedstat) and in clock ticks (stat), the process's own ticks and its start time, with the
-      moment of the reading on both clocks. The run time of a process is the sum over its threads:
+      One reading of each process: every thread's run time and waiting time in nanoseconds
+      (/proc/<pid>/task/<tid>/schedstat), its run time in clock ticks (stat) and how often it went to sleep
+      or was put aside (status), the process's own ticks and its start time, with the moment of the reading on both clocks. The run time of a process is the sum over its threads:
       /proc/<pid>/schedstat is the main thread alone.
 
   capacity-measures.py figures --run-dir DIR --configuration I1|I2|I1-null [--compressed-events]
-                               [--max-collector-bytes N]
+                               [--max-collector-bytes N] [--calculation [--idle-loop]]
       From the files of one step, one JSON object for its record (step schema 1.6): window, control,
       loader_cpu, receiver_cpu, queue_policy, losses, measure_faults, and for I2 "delivery" with
       the latencies and what shows that the receiver was fresh. With --compressed-events (step schema
       1.7) also event_file and space, from the files of event-file.py; the events themselves are then
       not read again, and in I2 receiver_limit: the limit the receiver was given, what it refused at it,
       and how busy its busiest thread was until the end of the load. I1-null (step schema 1.7 as well) is
-      I1 without an event file: event_file is null and counter_check says what the counters show. A missing or malformed input never
+      I1 without an event file: event_file is null and counter_check says what the counters show. With
+      --calculation also cause_test, from the files of cause-test.py. A missing or malformed input never
       becomes zero: the value is null (a count: "unknown") and measure_faults says what is missing.
       measure_faults does not repeat an incomplete latency or control: those have their own
       "complete" and "incomplete" members.
@@ -30,6 +31,7 @@ import datetime
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 
@@ -41,6 +43,9 @@ ROLES = {"I1": ("main", "producer", "consumer"),
 # From this share of one core on, the text names the test receiver as the limit.
 BUSY_SHARE = 0.9
 CPU_AGREEMENT_S = 0.05
+# Of each thread between two readings: run time in ns and ticks, time it waited for a processor, times it went
+# to sleep, times it was put aside for another.
+COUNTERS = ("ns", "ticks", "wait_ns", "slept", "put_aside")
 CONTROL_RATE = 10
 CONTROL_MIN_SHARE = 0.95
 SPACE_GAP_S = 10
@@ -67,6 +72,12 @@ def stat_fields(path):
     return text[text.index("(") + 1:text.rindex(")")], text[text.rindex(")") + 2:].split()
 
 
+def switches(path):
+    """(times the thread went to sleep, times it was put aside for another) from its status file."""
+    found = dict(re.findall(r"^(voluntary|nonvoluntary)_ctxt_switches:\s*(\d+)$", read_text(path), re.MULTILINE))
+    return int(found["voluntary"]), int(found["nonvoluntary"])
+
+
 def read_process(proc, pid):
     base = os.path.join(proc, str(pid))
     _, fields = stat_fields(os.path.join(base, "stat"))
@@ -75,8 +86,10 @@ def read_process(proc, pid):
         task = os.path.join(base, "task", tid)
         name, thread = stat_fields(os.path.join(task, "stat"))
         run_time = read_text(os.path.join(task, "schedstat")).split()
+        slept, put_aside = switches(os.path.join(task, "status"))
         threads.append({"tid": int(tid), "name": name, "ticks": int(thread[11]) + int(thread[12]),
-                        "ns": int(run_time[0]), "wait_ns": int(run_time[1])})
+                        "ns": int(run_time[0]), "wait_ns": int(run_time[1]), "slept": slept,
+                        "put_aside": put_aside})
     return {"pid": pid, "start_time": int(fields[19]),
             "ticks": int(fields[11]) + int(fields[12]), "threads": threads}
 
@@ -91,7 +104,7 @@ def command_cpu(arguments):
             return 2
         try:
             processes[name] = read_process(arguments.proc, int(pid))
-        except (OSError, ValueError, IndexError) as error:
+        except (OSError, ValueError, IndexError, KeyError) as error:
             print(f"capacity-measures: cannot read process {pid}: {error}", file=sys.stderr)
             return 2
     write_json(arguments.out, {"taken": taken, "ticks_per_second": os.sysconf("SC_CLK_TCK"),
@@ -183,13 +196,12 @@ def cpu_figures(name, start, end, roles):
     for thread in last["threads"]:
         role = "main" if thread["tid"] == last["pid"] else thread["name"]
         threads.append({"role": role, "tid": thread["tid"],
-                        "ns": thread["ns"] - before[thread["tid"]]["ns"],
-                        "ticks": thread["ticks"] - before[thread["tid"]]["ticks"]})
+                        **{field: thread[field] - before[thread["tid"]][field] for field in COUNTERS}})
     total = sum(thread["ns"] for thread in threads)
     process_seconds = (last["ticks"] - first["ticks"]) / end["ticks_per_second"]
     figures.update({"threads": threads, "ns": total, "process_ticks": last["ticks"] - first["ticks"],
                     "ticks_per_second": end["ticks_per_second"]})
-    if any(thread["ns"] < 0 or thread["ticks"] < 0 for thread in threads):
+    if any(thread[field] < 0 for thread in threads for field in COUNTERS):
         return figures, "a counter went down"
     if roles is not None and sorted(thread["role"] for thread in threads) != sorted(roles):
         return figures, "the threads are not " + ", ".join(roles)
@@ -226,6 +238,25 @@ def receiver_limit_figures(run_dir, limit, start, faults):
     share = max(thread["share"] for thread in threads)
     result.update(threads=threads, busiest_share=share, limited_by_receiver=share >= BUSY_SHARE)
     return result
+
+
+def cause_test_figures(run_dir, window, idle_loop, faults):
+    """The calculations during the load, and whether the idle loop ran all that time (cause-test.py)."""
+    begin, end = at(window["load_start"]), at(window["load_end"])
+    if begin is None or end is None or not begin < end:
+        faults.append("cause_test: the time of the load is unknown")
+        return None
+    program = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cause-test.py")
+    done = subprocess.run([sys.executable, "-I", program, "figures", "--loop",
+                           os.path.join(run_dir, "idle-loop.json") if idle_loop else "none", "--calculation",
+                           os.path.join(run_dir, "calculation.json"), "--from", str(begin), "--to", str(end)],
+                          capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        faults.append("cause_test: no figures")
+        return None
+    figures = json.loads(done.stdout)
+    faults += [f"cause_test: {fault}" for fault in figures["faults"]]
+    return figures
 
 
 def counter_check(workload, control, summary, faults):
@@ -585,6 +616,8 @@ def command_figures(arguments):
     if without_file:
         result["event_file"] = None
         result["counter_check"] = counter_check(workload, result["control"], summary, faults)
+    if arguments.calculation:
+        result["cause_test"] = cause_test_figures(run_dir, window, arguments.idle_loop, faults)
     if source != "file":
         result["space"] = space_figures(run_dir, window, faults)
     unknown = [entry["stage"] for entry in result["losses"] if entry["count"] == "unknown"]
@@ -609,6 +642,8 @@ def main():
     figures.add_argument("--configuration", required=True, choices=sorted(ROLES))
     figures.add_argument("--compressed-events", action="store_true")
     figures.add_argument("--max-collector-bytes", type=int)
+    figures.add_argument("--calculation", action="store_true")
+    figures.add_argument("--idle-loop", action="store_true")
     figures.set_defaults(run=command_figures)
     arguments = parser.parse_args()
     return arguments.run(arguments)

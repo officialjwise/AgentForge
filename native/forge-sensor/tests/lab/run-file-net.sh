@@ -47,7 +47,10 @@
 #                      loader writes its events to /dev/null: what was captured is known by the counters
 #                      alone, never pooled with I1. That the control stayed apart is then shown by the
 #                      kernel's counters. --max-collector-bytes is the test receiver's limit for its log;
-#                      it and what the receiver refused at it are in the step record
+#                      it and what the receiver refused at it are in the step record. The cause test
+#                      (cause-test.py): --calculation times the same small calculation once a second during
+#                      the load; --idle-loop also keeps every processor awake with a loop that runs only
+#                      when nothing else wants it. Both run outside the workload's cgroup
 #
 # No file content, network payload, argument, environment variable or credential is collected:
 # five random markers (argv, environment, file name, file content, TCP payload) are planted by
@@ -75,6 +78,7 @@ usage: $0 --confirm-host <hostname>
           [--ring-bytes 262144|1048576|4194304] [--format json|pretty]
           [--compress-events | --no-event-file] [--min-free-bytes <bytes>]
           [--max-collector-bytes <bytes>, with --delivery]
+          [--calculation <rounds> [--idle-loop], the cause test]
 USAGE
 }
 
@@ -92,11 +96,14 @@ delivery=0
 compress_events=0
 no_event_file=0
 max_collector_bytes=""
+calculation=0
+idle_loop=0
 min_free_bytes=2147483648
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --confirm-host | --mode | --duration | --expect | --build-dir | --rate | --seconds | \
-      --burst-opens | --ring-bytes | --format | --min-free-bytes | --max-collector-bytes)
+      --burst-opens | --ring-bytes | --format | --min-free-bytes | --max-collector-bytes | \
+      --calculation)
       [[ $# -ge 2 ]] || { usage; exit 2; }
       case "$1" in
         --confirm-host) confirm_host="$2" ;;
@@ -111,12 +118,14 @@ while [[ $# -gt 0 ]]; do
         --format) format="$2" ;;
         --min-free-bytes) min_free_bytes="$2" ;;
         --max-collector-bytes) max_collector_bytes="$2" ;;
+        --calculation) calculation="$2" ;;
       esac
       shift 2
       ;;
     --delivery) delivery=1; shift ;;
     --compress-events) compress_events=1; shift ;;
     --no-event-file) no_event_file=1; shift ;;
+    --idle-loop) idle_loop=1; shift ;;
     -h | --help) usage; exit 0 ;;
     *) usage; exit 2 ;;
   esac
@@ -168,6 +177,11 @@ fi
 if [[ "$compress_events" -eq 1 || "$no_event_file" -eq 1 ]]; then
   [[ "$mode" == file-net-capacity && "$format" == json ]] ||
     refuse "--compress-events and --no-event-file are for file-net-capacity with --format json"
+fi
+[[ "$calculation" =~ ^(0|[1-9][0-9]{0,8})$ ]] || refuse "--calculation must be a number of rounds"
+if [[ "$calculation" -gt 0 || "$idle_loop" -eq 1 ]]; then
+  [[ "$calculation" -gt 0 && "$compress_events" -eq 1 && "$burst_opens" -eq 0 ]] ||
+    refuse "--idle-loop needs --calculation, and that a paced step with --compress-events"
 fi
 if [[ "$no_event_file" -eq 1 ]]; then
   [[ $delivery -eq 0 && "$compress_events" -eq 0 && "$burst_opens" -eq 0 ]] ||
@@ -476,6 +490,32 @@ start_control() {
   log "the control did not start in 5 s; the step's record will say so"
 }
 
+# The two programs of the cause test, from before the first reading until after the last one. They end with
+# this shell, also when it is killed.
+calculation_pid=""
+idle_loop_pid=""
+start_cause_test() {
+  [[ "$calculation" -gt 0 ]] || return 0
+  if [[ "$idle_loop" -eq 1 ]]; then
+    python3 -I "$here/cause-test.py" loop --out "$run_dir/idle-loop.json" </dev/null &
+    idle_loop_pid=$!
+    local _
+    for _ in $(seq 1 50); do
+      [[ -s "$run_dir/idle-loop.json" ]] && break
+      sleep 0.1
+    done
+  fi
+  python3 -I "$here/cause-test.py" calculation --rounds "$calculation" --out "$run_dir/calculation.json" </dev/null &
+  calculation_pid=$!
+}
+stop_cause_test() {
+  local pid
+  for pid in $calculation_pid $idle_loop_pid; do
+    kill -TERM "$pid" 2>/dev/null || true
+    wait "$pid" || log "a program of the cause test failed; the step's record will say so"
+  done
+}
+
 # 4. Watcher: once the loader reports ready, open the gate, wait for the workload, run the same
 #    workload outside the allowlisted cgroup (negative test), then stop the loader.
 watch_and_drive() {
@@ -495,6 +535,7 @@ watch_and_drive() {
   log "loader attached (pid $loader_pid); opening the gate"
   if [[ "$mode" == "file-net-capacity" ]]; then
     start_control
+    start_cause_test
     cpu_reading "$loader_pid" "$run_dir/cpu-start.json"
     thread_cpu "$loader_pid" >"$run_dir/loader-cpu-start.txt"
     memory_sample "$loader_pid" >"$run_dir/loader-mem-start.txt"
@@ -523,6 +564,7 @@ watch_and_drive() {
     cpu_reading "$loader_pid" "$run_dir/cpu-end.json"
     thread_cpu "$loader_pid" >"$run_dir/loader-cpu-end.txt"
     memory_sample "$loader_pid" >"$run_dir/loader-mem-end.txt"
+    stop_cause_test
   elif [[ "$mode" == "file-net-timing" ]]; then
     log "timing the same calls outside the allowlisted cgroup"
     "$workload_bin" --root "$control_root" --time-opens "$time_opens" >"$timing_out_of_scope" ||
@@ -636,6 +678,8 @@ if [[ "$mode" == "file-net-capacity" ]]; then
     measure_args+=(--compressed-events)
     marker_scan="$(jq -c '.lines_with_forbidden_text' "$run_dir/event-scan.json" 2>/dev/null)" || marker_scan=unknown
     step_version=1.7
+    [[ "$calculation" -eq 0 ]] || measure_args+=(--calculation)
+    [[ "$idle_loop" -eq 0 ]] || measure_args+=(--idle-loop)
     [[ -z "$max_collector_bytes" ]] || measure_args+=(--max-collector-bytes "$max_collector_bytes")
   elif [[ "$no_event_file" -eq 1 ]]; then
     step_version=1.7

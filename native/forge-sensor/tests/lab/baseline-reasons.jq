@@ -2,8 +2,9 @@
 # The names are those of baseline-rules.py; the driver adds record_unreadable, clock_guard and host_limited.
 # Arguments: --argjson step <capacity-step.json>, classification (capacity-classify.jq), pacing
 # (capacity-pacing.jq), checks (step-checks.json), exit (the step's exit status), and asked {rate, opens,
-# configuration, seconds, ring_bytes, max_collector_bytes}: rate and seconds are 0 for a burst, opens is 0
-# for a paced run, max_collector_bytes counts for I2 only.
+# configuration, seconds, ring_bytes, max_collector_bytes, calculation, loop}: rate and seconds are 0 for a
+# burst, opens is 0 for a paced run, max_collector_bytes counts for I2 only, calculation is the number of
+# rounds or 0.
 #   disk             the step stopped for lack of space (exit 3)
 #   step_failed      the harness's checks failed, unless the only failures are the delivery checks of a run
 #                    whose receiver refused batches at its limit
@@ -28,7 +29,10 @@ def few: "fewer than 95 % of the planned operations";
      then empty else "receiver_setting" end),
     (if [$step.schema_version, $step.requested_rate_per_second, $step.burst_opens, $step.configuration,
          $step.requested_seconds, $step.ring_bytes]
-        == ["1.7", $asked.rate, $asked.opens, $asked.configuration, $asked.seconds, $asked.ring_bytes] then empty
+        == ["1.7", $asked.rate, $asked.opens, $asked.configuration, $asked.seconds, $asked.ring_bytes]
+        and ($step | has("cause_test")) == ($asked.calculation > 0)
+        and ($step.cause_test.calculation.first_rounds? // $asked.calculation) == $asked.calculation
+        and ($step.cause_test.loop? == true) == $asked.loop then empty
      else "record_mismatch" end),
     (if ($classification.class == "loss_free" or $classification.class == "lossy") then empty
      else "class_invalid" end),

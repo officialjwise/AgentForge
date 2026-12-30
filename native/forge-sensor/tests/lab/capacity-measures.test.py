@@ -26,10 +26,14 @@ ROLES = {"I1": ("forge_sensor_sm", "producer", "consumer"),
 LIMIT = 8589934592
 
 
+SWITCHES = "Name:\tx\nvoluntary_ctxt_switches:\t7\nnonvoluntary_ctxt_switches:\t8\n"
+
+
 def reading(taken, configuration, factor):
     """Thread i has used factor * (i + 1) * 100 ms; the receiver's two threads the same."""
     def process(pid, names):
         threads = [{"tid": pid + i, "name": name, "ns": factor * (i + 1) * 100 * MS, "wait_ns": factor * MS,
+                    "slept": factor * (i + 1), "put_aside": factor,
                     "ticks": factor * (i + 1) * 10} for i, name in enumerate(names)]
         return {"pid": pid, "start_time": 5000 + pid, "ticks": sum(t["ticks"] for t in threads),
                 "threads": threads}
@@ -569,6 +573,8 @@ class Reading(unittest.TestCase):
             for path, text in (("50/stat", stat(50, "odd) name (x", 30, 12)),
                                ("50/task/50/stat", stat(50, "odd) name (x", 10, 2)),
                                ("50/task/50/schedstat", "123456789 5 6\n"),
+                               ("50/task/50/status", SWITCHES),
+                               ("50/task/51/status", SWITCHES),
                                ("50/task/51/stat", stat(51, "producer", 20, 10)),
                                ("50/task/51/schedstat", "300000000 5 6\n")):
                 os.makedirs(os.path.join(proc, os.path.dirname(path)), exist_ok=True)
@@ -578,8 +584,10 @@ class Reading(unittest.TestCase):
             self.assertEqual(status, 0)
             self.assertEqual(value["processes"]["loader"],
                              {"pid": 50, "start_time": 987654, "ticks": 42, "threads": [
-                                 {"tid": 50, "name": "odd) name (x", "ticks": 12, "ns": 123456789, "wait_ns": 5},
-                                 {"tid": 51, "name": "producer", "ticks": 30, "ns": 300000000, "wait_ns": 5}]})
+                                 {"tid": 50, "name": "odd) name (x", "ticks": 12, "ns": 123456789, "wait_ns": 5,
+                                  "slept": 7, "put_aside": 8},
+                                 {"tid": 51, "name": "producer", "ticks": 30, "ns": 300000000, "wait_ns": 5,
+                                  "slept": 7, "put_aside": 8}]})
             self.assertRegex(value["taken"]["utc"], r"^20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{9}Z$")
             self.assertEqual(self.read("--proc", proc, "loader=51"), (2, None))
             self.assertEqual(self.read("--proc", proc, "50"), (2, None))
