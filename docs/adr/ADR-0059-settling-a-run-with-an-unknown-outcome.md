@@ -58,7 +58,7 @@ If a worker comes or goes between its answer and the closing, the question is as
 
 ### 5. If the person was wrong
 
-Each worker that connects with the records of a settled attempt is asked about it. This is repeated until the process is known to have ended.
+Each worker that connects with the records of a settled attempt is asked about it. This is repeated until the process has ended or the worker can no longer say what became of it.
 
 If the process is still there, the broker first stores the finding, the event `run.settlement.contradicted` and a hold on the workspace, in one transaction. Then it ends the process. What the person stated stays as it is.
 
@@ -70,7 +70,7 @@ If the worker gives an error or an answer that cannot be read about one settleme
 
 After a settlement the workspace can be used again. If the person was wrong, two programs could work on the same files. Two things stand against that:
 
-- **The broker waits for the answer.** After a worker has connected, no run starts in the workspace and nobody uses its files until this worker was asked about each settled attempt there of which it has the records. If it has the process, both stay closed until the process has ended, also if somebody releases the hold before that.
+- **The broker waits for the answer.** After a worker has connected, no run starts in the workspace and nobody uses its files until this worker was asked about each settled attempt there of which it has the records. If it has the process, both stay closed until the process has ended or the worker can no longer say what became of it, also if somebody releases the hold before that. In the second case only the look of the worker is left.
 - **The worker looks for itself.** It refuses to start a run in a workspace if it sees that a process still runs there which it cannot follow any more, for example because its supervisor is of another version. Number, start time, session and start of the machine have to match.
 
 **Nothing guards the workspace in these cases, and only the statement stands:**
@@ -78,6 +78,8 @@ After a settlement the workspace can be used again. If the person was wrong, two
 - The worker has lost its records (`other_records`), or none comes back (`away`).
 - The worker has the records and cannot recognize the process with certainty: its number may belong to another program by now, or the system does not say. That blocks nobody, because otherwise such a workspace could never be used again.
 - A process has left its process group, so the look at the group does not find it.
+
+Removing the workspace does not wait for this review. The worker refuses it while it follows an attempt there, but not because of a process that it only recognizes. Such a process then goes on without its files.
 
 A process that the worker cannot follow is also neither reported as a contradiction nor ended. A person has to look for it.
 
