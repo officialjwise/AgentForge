@@ -7,6 +7,7 @@ import type { Question } from "@agentforge/contracts/policy/v1";
 import { asking, prepare, actions } from "@agentforge/policy-engine";
 import { external, internal, uuid } from "../../src/common/ids";
 import { forget } from "../../src/outbox/housekeeping";
+import { endProgram } from "../../src/policy/owner.main";
 import { holdAttempt } from "../../src/policy/requests";
 import { launch } from "./relay-process";
 import { again, early, now, requests, why, type Request } from "./requests";
@@ -512,6 +513,14 @@ test("somebody asks for a step and somebody else agrees", async (t) => {
         for (const choice of ["agree", "refuse", "withdraw"] as const)
           assert.equal((await vote(place, person, r, choice)).status, 404, who + " " + choice);
       }
+      // Nor is it there under the address of another organization, for somebody who could agree to its requests.
+      const theirs = other.org.url + "/approvals",
+        there = { ...r, url: theirs + "/" + r.id },
+        stranger = other.as(other.owner);
+      assert.deepEqual((await stranger("GET", theirs)).json.data, []);
+      assert.equal((await stranger("GET", there.url)).status, 404);
+      for (const choice of ["agree", "refuse", "withdraw"] as const)
+        assert.equal((await vote(other, other.owner, there, choice)).status, 404, choice);
       assert.deepEqual(
         await run("SELECT id FROM policy.votes WHERE tenant_id=$1", [place.org.tenant]),
         [],
@@ -1003,6 +1012,17 @@ test("somebody asks for a step and somebody else agrees", async (t) => {
     assert.equal(await s.over(r.q, { program: another }), "noted");
     assert.equal(await s.look(r.q, r.id), "open");
     assert.equal(await s.told(again(r.q)), "needs_approval");
+    // A program that has ended is not heard any more.
+    await endProgram(f.admin, another.id);
+    const { tenant_id, run_id, attempt_id } = r.q;
+    const messages = {
+      looks: { tenant_id, approval_id: r.id },
+      endings: { tenant_id, run_id, attempt_id },
+    };
+    for (const to of ["looks", "endings"] as const) {
+      const body = text({ schema_version: "1.0", ...messages[to] });
+      assert.equal((await s.post(body, { program: another }, to)).status, 401, to);
+    }
     assert.deepEqual([await s.over(r.q), await s.over(r.q)], ["noted", "noted"]);
     assert.equal(await s.look(r.q, r.id), "approval_withdrawn");
     assert.equal(why(await vote(place, one, r, "agree")), "request_over");
