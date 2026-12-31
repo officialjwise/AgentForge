@@ -38,9 +38,11 @@ The complete suites passed as well:
 
 `crash` and `outages` passed too. No test was skipped or cancelled.
 
-## Runs before this one
+**The web app was not in that run, and it should have been.** Before the pull request, one of its test files had run, `live-people.test.tsx`, because this part changes it. The hosted jobs then found what the others would have shown (see below). Since then the web app has words for the four new reasons, and all its 586 unit tests pass with them. Nothing else in the code changed after the commit above.
 
-They ran on earlier states of this part, on the same morning. None of them counts for the code as it is now, and none was repeated without a change.
+## Other runs
+
+They ran on other states of this part, on the same morning. None of them counts for the code as it is now, and none was repeated without a change.
 
 | Time (UTC) | What ran | What failed, and why |
 |---|---|---|
@@ -51,6 +53,7 @@ They ran on earlier states of this part, on the same morning. None of them count
 | 04:56 | Whole suites | Nothing. The first round of planted mistakes followed |
 | 05:39 | Whole suites, at `111862853e7b1acad6e1831d88715d272ed5c211` | Nothing. The second round followed |
 | 06:02 | Whole suites, at `f3345040223a7450c7cfc4dcff44ac8c5de4a74a` | Nothing. The third round followed, and then two independent reviewers read the code. **One of them found a mistake:** if the list of those who asked had an empty place, the table did not notice a vote by somebody who may not cast it. Nothing writes such a list, and the table refuses the vote now |
+| 06:40 | Hosted jobs of the pull request, for the first time, at `af7f78b8032cb38189d5f0a5e0a0362b4d03e94a` | **One failure was right:** `problems.test.ts` of the web app. A vote can be refused for four reasons that are new in the interface, and the web app had no words for them. It has them now |
 
 ## Mistakes planted in the code
 
