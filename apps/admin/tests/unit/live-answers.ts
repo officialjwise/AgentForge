@@ -133,3 +133,21 @@ export function member(more: Partial<StaffMemberDetail> = {}): StaffMemberDetail
     ...more,
   };
 }
+
+/**
+ * A computer's width, for `onTestFinished`: the answer puts the old window back. The setup's window is
+ * a phone, where the menu is in the closed drawer.
+ */
+export function onAComputer(): () => void {
+  const phone = window.matchMedia;
+  window.matchMedia = (query) =>
+    ({
+      matches: query.includes("min-width"),
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    }) as unknown as MediaQueryList;
+  return () => {
+    window.matchMedia = phone;
+  };
+}

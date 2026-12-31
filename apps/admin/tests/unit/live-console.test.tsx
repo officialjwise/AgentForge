@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { resetSession } from "@/api/session";
 import { LiveAuth } from "@/components/live/LiveAuth";
 import { LiveConsole } from "@/components/live/LiveConsole";
 import { PANELS } from "@/domain/panels";
 import { openPage } from "@/lib/open-page";
-import { json, problem, SESSION, staffMe } from "./live-answers";
+import { json, onAComputer, problem, SESSION, staffMe } from "./live-answers";
 
 const at = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => at.pathname }));
@@ -50,21 +50,6 @@ const answered = () =>
   waitFor(() =>
     expect(screen.getByRole("heading", { level: 1 }).textContent).not.toBe("Checking your sign-in"),
   );
-
-/** A computer's width. The setup's window is a phone, where the menu is in the closed drawer. */
-const phone = window.matchMedia;
-function onAComputer() {
-  window.matchMedia = (query) =>
-    ({
-      matches: query.includes("min-width"),
-      media: query,
-      addEventListener() {},
-      removeEventListener() {},
-    }) as unknown as MediaQueryList;
-}
-afterEach(() => {
-  window.matchMedia = phone;
-});
 
 beforeEach(() => {
   resetSession();
@@ -145,7 +130,7 @@ describe("without a confirmed session", () => {
 
 describe("with a session", () => {
   it("lists the pages of the person's roles, without the preview's walkthroughs", async () => {
-    onAComputer();
+    onTestFinished(onAComputer());
     serve(signedIn("finance_administrator"));
     await open("/finance");
     const nav = screen.getByRole("navigation", { name: "Console" });

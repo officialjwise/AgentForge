@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { resetSession } from "@/api/session";
 import type { StaffMemberDetail } from "@/api/staff";
 import { LiveConsole } from "@/components/live/LiveConsole";
 import { accountWords, authenticatorWords, originWords } from "@/lib/staff-words";
-import { json, member, problem, SESSION, staffMe } from "./live-answers";
+import { json, member, onAComputer, problem, SESSION, staffMe } from "./live-answers";
 
 const at = vi.hoisted(() => ({ pathname: "/staff", search: "", replace: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -205,6 +205,7 @@ describe("who may read it", () => {
     });
 
   it("opens the page for a Security Administrator when the API lists it", async () => {
+    onTestFinished(onAComputer());
     serve(() => page([ONE]), security(["read"]));
     await open();
     expect(screen.getByRole("link", { name: /Second Person/ })).toBeTruthy();
@@ -212,6 +213,7 @@ describe("who may read it", () => {
   });
 
   it("does not open it otherwise, and asks nothing", async () => {
+    onTestFinished(onAComputer());
     serve(() => page([ONE]), security([]));
     await open();
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(
