@@ -122,7 +122,7 @@ A phase with parts is accepted only when all its parts are. [What was accepted, 
 | 4A | Rules for starting, watching and stopping a run. Nothing is isolated yet | Accepted for development | [details](docs/planning/handoffs/2026-12-24-phase-4a-backend-contract.md) |
 | 4B | Commands with a time limit that holds without the worker, live output, and true results after a crash | In progress | [details](docs/adr/ADR-0054-supervised-execution.md) |
 | **5** | ForgeMCP and Git: tools, approvals, connectors, pull requests | In progress | [details](prompts/05-forgemcp-git-infrastructure.md) |
-| 5A.1 | Rules that decide about one tool call. Nothing uses them yet | Built | [details](docs/evidence/phase-5a1/README.md) |
+| 5A.1 | Rules that decide about one tool call. The API can ask them, but no agent does yet | Built | [details](docs/evidence/phase-5a1/README.md) |
 | **6** | ForgeCore: AI models, the first coding agent, command line | Planned | [details](prompts/06-forgecore-ai-agents.md) |
 | **7** | From an idea to a working application, with specialized agents | Planned | [details](prompts/07-software-engineering-lifecycle.md) |
 | **8** | ForgeShield: security checks and investigations | Planned | [details](prompts/08-forgeshield-investigation.md) |
