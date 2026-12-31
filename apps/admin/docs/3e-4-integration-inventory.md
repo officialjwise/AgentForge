@@ -1,12 +1,13 @@
 # 3E-4 integration inventory: what must be connected or restored
 
-**Status:** working record of 3E-4. The first slice connects staff sign-in, the session, the console's frame and sign-out. The second connects the approvals. No other page reads its data yet. The API's real operation names, which win over the names proposed here, are in [the integration guide](../../../docs/api/staff-console-integration.md). `tests/unit/integration-inventory.test.ts` fails if a route, a stand-in export or a preview action is missing from this record.
+**Status:** working record of 3E-4. The first slice connects staff sign-in, the session, the console's frame and sign-out. The second connects the approvals, the third their reviews, and the fourth the reads of the staff. No other page reads its data yet. The API's real operation names, which win over the names proposed here, are in [the integration guide](../../../docs/api/staff-console-integration.md). `tests/unit/integration-inventory.test.ts` fails if a route, a stand-in export or a preview action is missing from this record.
 
 ## What the integrated build is today
 
 The integrated build (`pnpm build`) is **not a working administration console**. It is a temporary integration boundary:
 - **Sign-in and session:** the console asks the administration API who is signed in (`src/api/session.ts`), leads to its sign-in, and signs out through it.
 - **Approvals:** `/approvals` and `/approvals/[id]` read the requests and send a decision (`src/api/approvals.ts`). The buttons come from the answer's `can`.
+- **Staff:** `/staff` and `/staff/[id]` read the members of staff (`src/api/staff.ts`). They change nothing yet.
 - **Routes:** with a session, every other route shows the console's frame and says that its data is not connected or not available yet (`src/domain/panels.ts`, `serviceState`). Without one it asks for a sign-in, and without an answer it says so.
 - **Screens:** `@/screens` is replaced by `src/screens-disabled.ts`, so no screen, shell or walkthrough code is in the bundle.
 - **Preview runtime:** `@/preview/runtime` is replaced by `src/preview/disabled.ts`, so it holds no data, no persona and no simulated decision.
@@ -41,6 +42,7 @@ The operations are proposals; Session 2 owns them in 3C's OpenAPI document. Rows
 | `/approvals` | `ApprovalsScreen` | approvals list (cursor), filters | none (opens detail) | 3C |
 | `/approvals/[id]` | `ApprovalDetail` | approval, change, eligible approvers, audit records | approve, reject, cancel | 3C |
 | `/staff` | `StaffScreen` | staff directory, roles, separation-of-duty conflicts | propose role (rows 7, 8); invite; suspend with impact | 3C |
+| `/staff/[id]` | `StaffScreen`: the preview shows its list, which has no page for one person | one member of staff: roles, former roles, account, authenticators | propose role (7, 8); suspend; end sessions; reset authenticators | 3C |
 | `/access` | `AccessScreen` | consent grants, break-glass requests, rules | request break-glass (row 28) | 3C |
 | `/organizations` | `OrganizationsScreen` | organization directory and detail (metadata only) | suspend (3); propose reinstatement (4) | 3C |
 | `/finance` | `FinanceScreen` | plans (no price), subscriptions, invoices, ledger, adjustments | propose adjustment (33); reconcile | 14C, 9C-5; unavailable until then |

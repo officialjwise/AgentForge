@@ -80,6 +80,7 @@ function SidebarNav({
   roles,
   counts,
   hidden,
+  also,
   pathname,
   collapsed,
   onNavigate,
@@ -87,6 +88,7 @@ function SidebarNav({
   roles: readonly RoleId[];
   counts: Partial<Record<PanelId, number>>;
   hidden: readonly PanelId[];
+  also: readonly PanelId[];
   pathname: string;
   collapsed: boolean;
   onNavigate?: () => void;
@@ -96,7 +98,9 @@ function SidebarNav({
   return (
     <nav className="side-nav" aria-label={messages.nav.label}>
       {NAV_GROUPS.map((g) => {
-        const items = g.items.filter((id) => !hidden.includes(id) && panelVisible(roles, id));
+        const items = g.items.filter(
+          (id) => !hidden.includes(id) && (panelVisible(roles, id) || also.includes(id)),
+        );
         if (!items.length) return null;
         const isClosed = !collapsed && g.label !== null && closed.includes(g.id);
         const shown = isClosed ? items.filter((id) => isCurrent(id, pathname)) : items;
@@ -179,7 +183,7 @@ function crumbs(pathname: string): { label: string; href?: string; mono?: boolea
 /* Frame -------------------------------------------------------------------------------------- */
 
 const NO_COUNTS: Partial<Record<PanelId, number>> = {};
-const NONE_HIDDEN: readonly PanelId[] = [];
+const NO_PANELS: readonly PanelId[] = [];
 
 /**
  * The console's frame: environment band, sidebar, drawer, breadcrumbs and the account button. The
@@ -190,7 +194,8 @@ export function Frame({
   band,
   roles,
   counts = NO_COUNTS,
-  hidden = NONE_HIDDEN,
+  hidden = NO_PANELS,
+  also = NO_PANELS,
   account,
   topbar,
   children,
@@ -202,6 +207,8 @@ export function Frame({
   counts?: Partial<Record<PanelId, number>>;
   /** Panels this console has no page for. */
   hidden?: readonly PanelId[];
+  /** Panels listed although none of the roles is on their rows. */
+  also?: readonly PanelId[];
   account: { name: string; detail: string; menu: (close: () => void) => ReactNode };
   /** Controls in the top bar, before the account button. */
   topbar?: ReactNode;
@@ -325,6 +332,7 @@ export function Frame({
                 roles={roles}
                 counts={counts}
                 hidden={hidden}
+                also={also}
                 pathname={pathname}
                 collapsed={collapsed}
               />
@@ -345,6 +353,7 @@ export function Frame({
               roles={roles}
               counts={counts}
               hidden={hidden}
+              also={also}
               pathname={pathname}
               collapsed={false}
               onNavigate={closeDrawer}

@@ -34,7 +34,7 @@ Everything in the left column was tested with made-up data. Apart from the publi
 - **Organizations:** members, teams, invitations, roles and permissions, projects and environments.
 - **Activity record:** who changed what. The entries are chained, and a check finds entries that were changed or are missing in between.
 - **Cases:** open an investigation, choose who may see it, hand it over, close it.
-- **Staff API:** approvals, suspending an organization, and limited support access. The staff console can sign staff in and out.
+- **Staff API:** approvals, suspending an organization, and limited support access. The staff console signs staff in and out and shows approvals and reviews.
 - **ForgeSensor:** on one Linux test machine (ARM64), it sees programs start and end, files being opened, renamed and deleted, and outgoing connections. It records facts about them, never their content.
 - **Evidence:** signed records, a store for development that keeps a history of each record, and a program that checks exported records without a connection.
 - **Links and timeline:** a library that connects records and puts them in order. It has no page yet.
@@ -45,10 +45,10 @@ Everything in the left column was tested with made-up data. Apart from the publi
 - **No AI model is connected.** There is no coding agent and no chat.
 - **Agents cannot run commands.** The terminal for them does not exist yet.
 - **Nothing is isolated.** A run has the same rights as the person who starts it.
-- **No tools or connectors:** no GitHub, no pull requests, no databases. The rules for tool calls are written, but nothing uses them.
+- **No tools or connectors:** no GitHub, no pull requests, no databases. The rules for tool calls are written, but no program asks for them yet.
 - **No command line product, VS Code extension, editor or download.**
 - **No evidence in Forge Web.** A case shows its people and scope, not its records.
-- **No data in the staff console.** Its pages are previews with invented data.
+- **Little data in the staff console.** It reads approvals and reviews. Its other pages have no real data yet; their previews show invented data.
 - **No plans, prices or payment.**
 - **No test system in the cloud, no production system and no real customer data.**
 - **No live sensor test on Intel or AMD computers.**
@@ -122,7 +122,7 @@ A phase with parts is accepted only when all its parts are. [What was accepted, 
 | 4A | Rules for starting, watching and stopping a run. Nothing is isolated yet | Accepted for development | [details](docs/planning/handoffs/2026-12-24-phase-4a-backend-contract.md) |
 | 4B | Commands with a time limit that holds without the worker, live output, and true results after a crash | In progress | [details](docs/adr/ADR-0054-supervised-execution.md) |
 | **5** | ForgeMCP and Git: tools, approvals, connectors, pull requests | In progress | [details](prompts/05-forgemcp-git-infrastructure.md) |
-| 5A.1 | Rules that decide about one tool call. Nothing uses them yet | Built | [details](docs/evidence/phase-5a1/README.md) |
+| 5A.1 | Rules that decide about one tool call. The API can ask them, but no agent does yet | Built | [details](docs/evidence/phase-5a1/README.md) |
 | **6** | ForgeCore: AI models, the first coding agent, command line | Planned | [details](prompts/06-forgecore-ai-agents.md) |
 | **7** | From an idea to a working application, with specialized agents | Planned | [details](prompts/07-software-engineering-lifecycle.md) |
 | **8** | ForgeShield: security checks and investigations | Planned | [details](prompts/08-forgeshield-investigation.md) |

@@ -77,7 +77,7 @@ export const PANELS: readonly Panel[] = [
     rows: [7, 8],
     service: "Staff realm, platform grants",
     owningPhase: "3C",
-    serviceState: "not_connected",
+    serviceState: "connected",
     test: "e2e/journeys.spec.ts",
   },
   {
