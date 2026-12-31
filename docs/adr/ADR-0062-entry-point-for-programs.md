@@ -67,6 +67,7 @@ One question can also be expensive. An organization can have many rules, and all
 - One more process, one more role and one more password. `pnpm setup:dev` adds the password to an existing `.env`.
 - The migration adds row policies to nine older tables. It gives up after one second if one of them is in use.
 - Everybody shares the counters of one process. With a second one, each would count for itself.
+- The limit on requests in a minute has no shares for organizations. A program that asks for all of them can use it up with many small questions of one. Nothing is allowed by that, but the others wait.
 - The process has to be signed in to before the JSON of a question is looked at, but the framework has parsed the text by then. The size limit applies before that.
 
 ### Shown by tests
@@ -78,14 +79,21 @@ The locks hold, the audit trail verifies with entries of both kinds, and the rig
 - It gives no protection against somebody who controls the program that asks. Such a program can start something without asking. What it says about its own records is believed.
 - A program that ends keeps the permissions that it already has, for 60 seconds at most.
 - The overview of the administration does not show this process yet.
+- A browser session that runs out does not end what the person asked for in it. Signing out does, and so does whoever ends the session. The record is over after 5 minutes in any case.
+- For a step without an attempt, the first "now" keeps the record that the person asked, also if the answer is a no.
+- The command that adds or ends a program and makes rules count writes down when, and not who.
 
 ## Follow-ups
 
 | What | When |
 |---|---|
 | Requests and votes | Next part of Phase 5A.2 |
+| Only a permission takes the record of a step without an attempt | Before anybody can be asked to agree |
+| A record that ends no later than its browser session | When the customer API writes these records |
 | Permissions with an agreement | The part after that |
 | The runtime broker asks this process | Last part of Phase 5A.2, before any real run uses it |
+| Shares of the requests in a minute, here or in the broker | Together with the broker's part |
+| Who added a program or made rules count | Before staging |
 | Rules of an organization, new versions of the platform's rules | Phase 5A.3 |
 | Shared counters, and a sign of life in the overview | Before a second process runs |
 

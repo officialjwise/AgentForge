@@ -46,7 +46,7 @@ One check, one lock, one right or one rule of a table is taken out at a time, an
 
 **All in all, a test noticed 162 of 164.** The other two checks stand there twice, and both stay:
 
-- A step that is about to happen never waits for an agreement. The contract covers this, because such a question always names its attempt.
+- A step that is about to happen never waits for an agreement. Two other conditions cover this: such a question about a run always names its attempt, and for no other step can anybody be asked to agree.
 - A step about a project is about the project that the question names. The policy engine refuses any other call.
 
 With both checks of a pair taken out, a test notices.
@@ -55,5 +55,8 @@ With both checks of a pair taken out, a test notices.
 
 - **The runtime broker.** It does not ask this process yet.
 - **An agreement.** Nobody can be asked for one, so a step that needs one is refused.
+- **Asking again for a step without an attempt after a no.** The record that the person asked stays with the first question. The contract says so in section 3, and no test shows it.
+- **A question with bytes that are no UTF-8.** The process reads them as a replacement character instead of refusing the text. The signature covers the bytes as they came. The next part refuses them, with a test.
+- **A browser session that runs out** while something that the person asked for in it is still good.
 - **More than one process.** The turns and shares are counted in one.
 - **How long an answer takes.** That needs a quiet computer on its charger.

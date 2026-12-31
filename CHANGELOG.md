@@ -12,7 +12,8 @@ releasable artifacts exist; until then entries are grouped by phase.
 - A process of its own with a database role of its own. It answers programs of the platform and nobody else. Each program
   signs every question with its key.
 - It finds out by itself who asked, in which session, with which role and for which environment. The question only names
-  the record that a person asked, and that record is good for five minutes, for one step, and ends with the session.
+  the record that a person asked. That record is good for five minutes and for one step, and it is over when the person
+  signs out or somebody ends the session.
 - A permission is good for one step, once, for 60 seconds at most. Whoever takes a role away or ends a session at the same
   moment waits until the answer is on record, or the answer already counts the change.
 - Settling a run or opening a folder always needs a second factor of whoever asks, also when a rule wants somebody else to
