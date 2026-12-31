@@ -8,7 +8,7 @@ Every table has a data class from [section 12.1 of the SRS](../../../docs/srs/SR
 
 A header should name the locks of its file. Many do not name all of them, and some are wrong, so this table does. `pnpm db:migrate` runs all files that are still missing in one transaction, so each lock lasts until the last of them has finished. An empty database has nobody who waits.
 
-**A new migration names in its header every older table on which somebody waits, and its author compares that with `pg_locks` in the open transaction before the merge.** Only `0030` has a test for it, which has not run yet.
+**A new migration names in its header every older table on which somebody waits, and its author compares that with `pg_locks` in the open transaction before the merge.** Only `0030` has a test for it.
 
 - **Everybody waits** who reads or writes a table while a column, a constraint or a row-level security policy is added, changed or removed, or an index is removed (`ACCESS EXCLUSIVE`). The same holds when a foreign key **to** the table is removed, also when it goes with a column of the other table.
 - **Writers wait** and readers go on while an index is built (`SHARE`), or a trigger or a foreign key to the table is added (`SHARE ROW EXCLUSIVE`).
@@ -44,4 +44,4 @@ A header should name the locks of its file. Many do not name all of them, and so
 
 Tables without a schema are in `control`. `0001`, `0002`, `0004` and `0014` lock no older table in this way.
 
-The table was compared with the database on 28 December 2026, at `84d45dfc`: each file ran in a transaction of its own on an empty PostgreSQL 17 database, and `pg_locks` was read before the commit. `0030` came later. Its test has not run yet, so its row is what its author read out of the file. The comparison corrected one row, `0028`. It removes the column `revision` of `vault_case_answers`, and with it a foreign key to `case_scopes`, so everybody waits for `case_scopes` and not only writers. `pg_locks` shows which locks are taken, and not how long anybody waits on a full table. All of these files have run on development machines and in CI only, with small tables.
+The table was compared with the database on 28 December 2026, at `84d45dfc`: each file ran in a transaction of its own on an empty PostgreSQL 17 database, and `pg_locks` was read before the commit. `0030` came later and has a test that makes the same comparison. The comparison corrected one row, `0028`. It removes the column `revision` of `vault_case_answers`, and with it a foreign key to `case_scopes`, so everybody waits for `case_scopes` and not only writers. `pg_locks` shows which locks are taken, and not how long anybody waits on a full table. All of these files have run on development machines and in CI only, with small tables.

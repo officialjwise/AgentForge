@@ -403,7 +403,7 @@ The page about [restoring](control-plane-restore.md#after-restoring-an-older-sta
 - What the console says about the evidence vault in each state, and that nothing is read for an organization that it refuses, with a made-up vault (`test/integration/vault.test.ts`, `test/administration/overview.test.ts`).
 - An event that is set aside while the event stream is stopped, and released with the statement above (`test/integration/failure.ts`).
 - Every kind of disagreement with a made-up evidence vault, and going on after it, and a source that is missing or was lost (`test/integration/scopes.test.ts`).
-- Whether a step may happen: who asks, for what, once, and what happens when a role is taken away or a session ends meanwhile (`test/integration/steps.test.ts`). **Written and not run yet.**
+- Whether a step may happen: who asks, for what, once, and what happens when a role is taken away or a session ends meanwhile (`test/integration/steps.test.ts`).
 - Reading evidence and registering scopes with the real vault process, in a suite that somebody has to start by name, with a vault made for it (`test/joint`).
 
 Not tested: more than one machine, a file for the anchors on another system, and a recovery by real people with a real key.
