@@ -10,7 +10,7 @@ This page is about the first part: contracts, their fixed cases, and the pure fu
 |---|---|---|
 | First | Contracts, fingerprints, limits for the work of one decision | Merged ([PR #127](https://github.com/officialjwise/AgentForge/pull/127)), not accepted. This page |
 | Second | The database, the entry point for programs, decisions, a permission where nobody has to agree | Merged ([PR #133](https://github.com/officialjwise/AgentForge/pull/133)), not accepted ([page](second-part.md)) |
-| Third | Requests for an approval, votes, and how a request ends | Built, under test. Not reviewed and not merged ([page](third-part.md)) |
+| Third | Requests for an approval, votes, and how a request ends | Tested. The pull request says who reviewed it and when it was merged ([page](third-part.md)) |
 | Fourth | A permission with an agreement, which is used up once | Not begun |
 | Fifth | The runtime broker asks this service | Not begun. It waits for the rest of Phase 4B |
 
