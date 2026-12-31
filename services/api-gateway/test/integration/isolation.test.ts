@@ -41,14 +41,15 @@ async function hidden(op: Operation, w: World, real: Answer, absent: Answer) {
 // Every row that belongs to a tenant, as one digest per table.
 async function rows(f: Setup, w: World) {
   const { rows: tables } = await f.admin.query<{ name: string }>(
-    `SELECT c.relname AS name FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
- WHERE c.relnamespace='control'::regnamespace AND c.relkind='r' AND a.attname='tenant_id' ORDER BY 1`,
+    `SELECT n.nspname||'.'||c.relname AS name FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid
+ JOIN pg_namespace n ON n.oid=c.relnamespace
+ WHERE n.nspname IN ('control','policy') AND c.relkind='r' AND a.attname='tenant_id' ORDER BY 1`,
   );
   const out: Record<string, unknown> = {};
   // Read past every policy and grant, so that a change shows wherever it is.
   for (const { name } of tables)
     [out[name]] = await f.beyond(
-      "SELECT count(*)::int AS n,md5(string_agg(t::text,'|' ORDER BY t::text)) AS digest FROM control." +
+      "SELECT count(*)::int AS n,md5(string_agg(t::text,'|' ORDER BY t::text)) AS digest FROM " +
         name +
         " t WHERE tenant_id=$1",
       [w.tenant],

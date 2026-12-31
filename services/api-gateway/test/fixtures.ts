@@ -16,6 +16,7 @@ export const fixture = {
   CURSOR_SECRET: secret(),
   SESSION_SECRET: secret(),
   MAIL_SECRET: secret(),
+  APPROVAL_SECRET: secret(),
   OIDC_CLIENT_KEY: key(),
   OIDC_API_KEY: key(),
   OIDC_REGISTRAR_KEY: key(),

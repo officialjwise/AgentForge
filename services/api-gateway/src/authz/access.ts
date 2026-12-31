@@ -87,6 +87,54 @@ interface Found extends Case {
   readonly sealed: boolean;
   readonly handed_over: boolean;
 }
+// A request to agree to a step.
+export interface Approval {
+  readonly id: string;
+  readonly tenant_id: string;
+  readonly project_id: string | null;
+  readonly action: string;
+  readonly run_id: string | null;
+  readonly attempt_id: string | null;
+  readonly call_hash: string;
+  readonly shown_hash: string;
+  // The canonical text that is agreed to, and its fingerprint. The other members repeat it.
+  readonly request: string;
+  readonly hash: string;
+  readonly asked_by: readonly string[];
+  readonly approver_role: readonly string[];
+  readonly approver_count: number;
+  readonly require_mfa_fresh: boolean;
+  readonly opened_at: Date;
+  readonly expires_at: Date;
+  readonly status: Standing;
+}
+export const standings = [
+  "open",
+  "agreed",
+  "refused",
+  "withdrawn",
+  "ended",
+  "run_ended",
+  "outdated",
+  "used",
+] as const;
+export type Standing = (typeof standings)[number];
+// Requests of the organization $1, as they stand when this statement begins. The table knows only the tenant, and
+// a project says more.
+export const approvals = `SELECT * FROM (SELECT a.id,a.tenant_id,a.project_id,a.action,a.run_id,a.attempt_id,
+ a.call_hash,a.shown_hash,a.request,a.hash,a.asked_by,a.approver_role,a.approver_count,a.require_mfa_fresh,
+ a.opened_at,a.expires_at,policy.state_of(a.id,statement_timestamp()) AS status FROM policy.approvals a
+ WHERE a.project_id IS NULL OR EXISTS (SELECT 1 FROM control.projects p
+  WHERE p.id=a.project_id AND p.organization_id=$1)) a`;
+// What an entry in the trail says about a request: enough to find out later what it was about.
+export const about = (a: Approval) => ({
+  step: a.action,
+  ...(a.project_id === null ? {} : { project_id: external("prj", a.project_id) }),
+  ...(a.run_id === null ? {} : { run_id: a.run_id, attempt_id: a.attempt_id }),
+  request_hash: a.hash,
+  call_hash: a.call_hash,
+  shown_hash: a.shown_hash,
+});
 interface GrantRow {
   readonly tenant_id: string;
   readonly role: string;
@@ -126,9 +174,13 @@ const refusals: Readonly<Record<Exclude<Reason, "allowed">, () => Problem>> = {
 // it named, or else the operation itself. An ID that belongs to nothing here is not repeated: the
 // trail of an organization names only its own things.
 function addressed(s: Scope) {
-  const found: Partial<Pick<Scope, "case" | "project">> = s,
+  const found: Partial<Pick<Scope, "approval" | "case" | "project">> = s,
     { id: operation } = s.call.op,
     details = { operation };
+  if (found.approval) {
+    const id = external("apr", found.approval.id);
+    return { type: "approval", id, details: { ...details, ...about(found.approval) } };
+  }
   if (found.case) return { type: "case", id: external("case", found.case.id), details };
   if (found.project) return { type: "project", id: external("prj", found.project.id), details };
   return { type: "operation", id: operation, details: {} };
@@ -153,6 +205,7 @@ export class Scope {
   actions: readonly string[] | undefined;
   project!: Project;
   case!: Case;
+  approval!: Approval;
   written = 0;
   constructor(
     // Another transaction may finish what this one begins.
@@ -418,6 +471,13 @@ export class Access {
         await lockOrganization(tx, organization!);
         // Someone may have changed or ended the caller's part while this request waited.
         found = await this.part(tx, principal, organization!);
+      } else if (call.op.votes) {
+        const { approval_id = "" } = call.params as Record<string, string>,
+          request = internal("apr", approval_id);
+        if (request) await tx.query("SELECT policy.hold_request($1)", [request]);
+        await this.share(tx, organization!);
+        if (!(await this.present(tx, principal))) throw new Problem("auth.session_revoked");
+        found = await this.part(tx, principal, organization!);
       }
     }
     if (!found) {
@@ -437,8 +497,8 @@ export class Access {
       return;
     }
     const { grants, actions } = found;
-    const { now, ...about } = await this.organization(tx, organization!);
-    const s = new Scope(tx, call, about, action);
+    const { now, ...current } = await this.organization(tx, organization!);
+    const s = new Scope(tx, call, current, action);
     s.actions = actions;
     s.inCases = grants.some(
       (g) => g.scope_type === "case" && (!g.valid_until || now < g.valid_until),
@@ -446,8 +506,8 @@ export class Access {
     const facts: Facts = {
       now: seconds(now),
       principal: { type: principal.type, id: principal.id },
-      tenant_active: active(about),
-      governance: governance(about),
+      tenant_active: active(current),
+      governance: governance(current),
       grants: grants.filter((g) => g.scope_type === "organization").map(plain),
       mfa_at: principal.mfaAt,
       mfa_required: s.setting("auth.mfa.requirement"),
@@ -473,6 +533,19 @@ export class Access {
     );
     return rows[0]!;
   }
+  // Nobody can change the organization or a role in it until this transaction ends.
+  private share(tx: PoolClient, organization: string) {
+    return tx.query("SELECT 1 FROM control.organizations WHERE id=$1 FOR SHARE", [organization]);
+  }
+  // Whether the account still works and nobody has ended the session meanwhile.
+  private async present(tx: PoolClient, { id, session }: Call["principal"]) {
+    const { rowCount } = await tx.query(
+      `SELECT 1 FROM control.users WHERE id=$1 AND status='active' AND NOT EXISTS (
+ SELECT 1 FROM control.auth_sessions a WHERE a.id=$2 AND a.revoked_at IS NOT NULL)`,
+      [id, session ?? null],
+    );
+    return !!rowCount;
+  }
   private async inquiry(
     tx: PoolClient,
     organization: string,
@@ -494,18 +567,13 @@ export class Access {
   // scope or governance comes before this answer or after it, never in between. How recent the
   // second factor has to be was judged when the request arrived. Returns the case as it is now.
   async still(s: Scope): Promise<Case | undefined> {
-    const { tx, call, organization } = s,
-      { id, session = null } = call.principal;
-    await tx.query("SELECT 1 FROM control.organizations WHERE id=$1 FOR SHARE", [organization.id]);
-    const { rowCount: known } = await tx.query(
-      `SELECT 1 FROM control.users WHERE id=$1 AND status='active' AND NOT EXISTS (
- SELECT 1 FROM control.auth_sessions a WHERE a.id=$2 AND a.revoked_at IS NOT NULL)`,
-      [id, session],
-    );
+    const { tx, call, organization } = s;
+    await this.share(tx, organization.id);
+    const known = await this.present(tx, call.principal);
     const part = known ? await this.part(tx, call.principal, organization.id) : undefined;
     const found = part && (await this.inquiry(tx, organization.id, s.case.id, " FOR SHARE"));
     if (!found || found.sealed) return;
-    const { now, ...about } = await this.organization(tx, organization.id);
+    const { now, ...current } = await this.organization(tx, organization.id);
     // A role that was given while the request ran counts from now on, not from its beginning.
     const grants = part.grants
       .filter((g) => g.valid_from <= now)
@@ -514,8 +582,8 @@ export class Access {
       .map(({ role }) => ({ role, valid_from: 0, valid_until: null }));
     const { effect } = authorize(matrix, s.action, {
       ...s.facts,
-      tenant_active: active(about),
-      governance: governance(about),
+      tenant_active: active(current),
+      governance: governance(current),
       grants,
     });
     return effect === "allow" ? found : undefined;
@@ -531,7 +599,7 @@ export class Access {
     const { historical = false, anyCase } = s.call.op;
     let facts = base,
       missing = false,
-      container: "project.read" | "case.read" | "case.handover.read" | undefined;
+      container: "project.read" | "case.read" | "case.handover.read" | "approval.read" | undefined;
     if (historical) facts = { ...facts, personal_owner: await this.formerly(s) };
     if (params.project_id !== undefined) {
       container = "project.read";
@@ -556,6 +624,21 @@ export class Access {
         s.case = found;
         facts = { ...facts, grants: [...facts.grants, ...within("case", found.id)] };
       } else missing = true;
+    } else if (params.approval_id !== undefined) {
+      container = "approval.read";
+      const { rows } = await s.tx.query<Approval>(approvals + " WHERE a.id=$2", [
+        s.organization.id,
+        internal("apr", params.approval_id),
+      ]);
+      const [found] = rows;
+      if (found) {
+        s.approval = found;
+        const { project_id: project, asked_by, approver_role, require_mfa_fresh: mfa } = found;
+        // A role in a project counts for the requests of this project and for no other one.
+        const there = project === null ? [] : within("project", project);
+        const approval = { asked_by, approver_role, mfa };
+        facts = { ...facts, approval, grants: [...facts.grants, ...there] };
+      } else missing = true;
     } else if (anyCase) {
       const everywhere = grants.filter((g) => g.scope_type === "case").map(plain);
       // The owner of a personal workspace can ask for its cases before there is one.
@@ -575,12 +658,12 @@ export class Access {
     s.decision = authorize(matrix, s.action, s.facts);
     const { reason_code } = s.decision;
     if (reason_code === "allowed") return missing ? new Problem("resource.not_found") : undefined;
-    const about = addressed(s);
-    await s.write("access.denied", "denied", about.type, about.id, {
+    const target = addressed(s);
+    await s.write("access.denied", "denied", target.type, target.id, {
       action: s.action,
-      ...about.details,
+      ...target.details,
     });
-    // A project or case the caller may not even see is reported as missing. The owner of a personal
+    // A project, a case or a request the caller may not even see is reported as missing. The owner of a personal
     // workspace sees everything there is in it.
     const open = ["mfa_required", "personal_workspace", "tenant_suspended"].includes(reason_code);
     if (container && !open)

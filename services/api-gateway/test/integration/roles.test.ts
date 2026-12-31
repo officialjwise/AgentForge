@@ -5,11 +5,12 @@ import test from "node:test";
 import type { Operation } from "../../src/api/operation";
 import { operations } from "../../src/app.module";
 import { matrix, roleNames } from "../../src/authz/engine";
+import { internal } from "../../src/common/ids";
 import { authority, conditional, consequential, personal, privileged } from "../authority";
 import { issuer } from "../issuer";
 import { parties, setup, type Person } from "./setup";
 import { syntheticStore } from "./synthetic-evidence";
-import { assigned, bodyOf, send, wanted, world, type World } from "./world";
+import { assigned, bodyOf, requested, send, wanted, world, type World } from "./world";
 const inside = (operations as readonly Operation[]).filter((op) => op.action);
 const inCases = inside.filter((op) => op.path.includes("/cases"));
 const isCaseRole = (role: string) => (roleNames.case as readonly string[]).includes(role);
@@ -30,7 +31,7 @@ test("roles over HTTP", async (t) => {
   let cases = 0;
   // Somebody with exactly one role: in the organization, or in the case and otherwise a member.
   async function enter(w: World, role: string) {
-    const who = await f.person();
+    const who = await f.signedIn(await f.person());
     await f.join(w, who, isCaseRole(role) ? "member" : role);
     if (isCaseRole(role)) await assigned(f, w, who, role);
     return who;
@@ -44,9 +45,13 @@ test("roles over HTTP", async (t) => {
     });
   async function attempt(op: Operation, w: World, who: Person, as = who.as) {
     cases++;
-    // Only one's own request can be taken back.
+    // Only one's own request can be taken back, and whoever asked for a step can look at the request about it.
     const ids =
-      op.id === "cancelExport" ? { ...w.ids, export_id: await wanted(f, w, who) } : w.at(op);
+      op.id === "cancelExport"
+        ? { ...w.ids, export_id: await wanted(f, w, who) }
+        : op.id === "getStepApproval" || op.id === "withdrawApproval"
+          ? { ...w.ids, approval_id: (await requested(f, { ...w, project: projectOf(w) }, who)).id }
+          : w.at(op);
     // And only one's own former workspace can be handed over.
     if (op.id === "requestCaseHandover") await formerly(w, who);
     return send(op, as, ids, wellFormed(op, w));
@@ -59,10 +64,13 @@ test("roles over HTTP", async (t) => {
   // The lead of a case has to be somebody who is there.
   const wellFormed = (op: Operation, w: World) => {
     const body = bodyOf(op);
-    return body && typeof body === "object" && "lead_id" in body
-      ? { ...body, lead_id: w.member.wire }
-      : body;
+    if (!body || typeof body !== "object") return body;
+    if ("lead_id" in body) return { ...body, lead_id: w.member.wire };
+    // A vote names what the voter was shown.
+    if (op.path.includes("{approval_id}")) return { ...body, request_hash: w.request_hash };
+    return body;
   };
+  const projectOf = (w: World) => internal("prj", w.ids.project_id!)!;
   // A second case or project of the same organization.
   async function another(w: World, place: "case" | "project", historical = false) {
     const scope = {
@@ -87,7 +95,9 @@ test("roles over HTTP", async (t) => {
         const at = `${op.id} as ${role}: ${a.status} ${a.code ?? ""}`;
         // Someone who may not see a case is not told that it exists.
         const seeing = op.historical ? guardian(role) : authority[role]!.has("case.read");
-        const hidden = op.path.includes("{case_id}") && !seeing;
+        // Nor is somebody who neither asked for a step nor could agree to it told of the request.
+        const hidden =
+          op.path.includes("{approval_id}") || (op.path.includes("{case_id}") && !seeing);
         if (may(role, op)) {
           assert.equal(a.status, op.status, at);
           continue;
@@ -96,15 +106,20 @@ test("roles over HTTP", async (t) => {
         else assert.deepEqual([a.status, a.code], [403, "auth.forbidden"], at);
         // The trail knows better: what was refused, and about which case or project.
         const [entry, ...more] = await f.trail(w);
-        const place = /\{(case|project)_id\}/.exec(op.path)?.[1];
+        const place = /\{(case|project|approval)_id\}/.exec(op.path)?.[1];
+        // An entry about a request also says which step it is about, by its fingerprints.
+        const { action, operation, ...rest } = entry.details;
+        assert.equal(rest.request_hash, place === "approval" ? w.request_hash : undefined, at);
+        if (place !== "approval") assert.deepEqual(rest, {}, at);
         assert.deepEqual(
-          [entry.action, entry.outcome, entry.target_type, entry.target, entry.details, more],
+          [entry.action, entry.outcome, entry.target_type, entry.target, action, operation, more],
           [
             "access.denied",
             "denied",
             place ?? "operation",
             place ? w.at(op)[place + "_id"] : op.id,
-            { action: op.action, ...(place ? { operation: op.id } : {}) },
+            op.action,
+            place ? op.id : undefined,
             [],
           ],
           at,

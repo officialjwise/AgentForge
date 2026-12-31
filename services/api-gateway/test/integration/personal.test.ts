@@ -36,6 +36,8 @@ const conflict = (reason: string) => [409, "resource.conflict", reason];
 const scope = { purpose: "exercise", source_ids: [source] };
 const together = conditional["managed organization"]!;
 const isHandover = (action: string) => action.startsWith("case.handover.");
+// Nobody else is there who could agree to a step, so nobody is ever asked to.
+const isApproval = (action: string) => action.startsWith("approval.");
 const all: readonly Operation[] = operations;
 const named = (id: string) => all.find((op) => op.id === id)!;
 const ok = (a: Answer, status = 200) => {
@@ -184,7 +186,9 @@ test("a personal workspace", async (t) => {
       revision: 1,
     });
     // An owner's rights without those that take other people, and with a way to their own cases.
-    const own = [...authority.org_owner!].filter((a) => !together.includes(a) && !isHandover(a));
+    const own = [...authority.org_owner!].filter(
+      (a) => !together.includes(a) && !isHandover(a) && !isApproval(a),
+    );
     assert.deepEqual(permissions, [...own, "case.read"].sort());
     assert.deepEqual(ok(await ama.as("GET", org.url)), made);
     const { data } = ok(await ama.as("GET", MINE));

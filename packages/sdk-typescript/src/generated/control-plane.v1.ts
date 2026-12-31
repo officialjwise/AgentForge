@@ -1637,6 +1637,143 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/orgs/{org_id}/projects/{project_id}/asked-steps": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ask for one step of the runtime in a project
+     * @description The record is good for exactly this step, once, for 5 minutes at most and never longer than the browser session. It says who asked. It does not say that the step is allowed: the rules decide about that when the program asks, and somebody else may have to agree. Settling a run needs a second factor from the last minutes. starts belongs to a run that begins or goes on, run_id to one that exists already, and attempt_id to a run that is settled.
+     */
+    post: operations["askForStep"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/orgs/{org_id}/asked-steps": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Ask to open a folder of a computer to the organization
+     * @description The record is good for exactly this step, once, for 5 minutes at most and never longer than the browser session. It says who asked. It does not say that the step is allowed: the rules decide about that when the program asks, and somebody else may have to agree. It needs a second factor from the last minutes.
+     */
+    post: operations["askForFolder"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/orgs/{org_id}/approvals": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the requests that the caller asked for or can agree to
+     * @description open: it still needs votes. agreed: enough people agreed. refused: one of them said no. withdrawn: whoever asked took it back. ended: its time is over. run_ended: its run is over. outdated: the step or the rules have changed, so the person has to ask again. used: a program got its permission with it. Only the first two can still change. A role in a project counts for the requests of that project. What a request is about is not in this list.
+     */
+    get: operations["listStepApprovals"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/orgs/{org_id}/approvals/{approval_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Show what somebody is asked to agree to
+     * @description open: it still needs votes. agreed: enough people agreed. refused: one of them said no. withdrawn: whoever asked took it back. ended: its time is over. run_ended: its run is over. outdated: the step or the rules have changed, so the person has to ask again. used: a program got its permission with it. Only the first two can still change. Whoever neither asked nor can agree gets the same answer as for a request that does not exist. The content can hold a secret that nobody recognized: show the names of the variables, and a value only when somebody wants to see it. It is deleted when the request ends.
+     */
+    get: operations["getStepApproval"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/orgs/{org_id}/approvals/{approval_id}/agree": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Agree to a step that somebody else asked for
+     * @description request_hash is the fingerprint of what the caller was shown. If the request says so, it needs a second factor from the last minutes. The answer does not repeat the content.
+     */
+    post: operations["agreeToStep"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/orgs/{org_id}/approvals/{approval_id}/refuse": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Refuse a step that somebody else asked for
+     * @description One refusal ends the request, whoever has agreed before. Somebody who agreed can still refuse until a program gets its permission with it.
+     */
+    post: operations["refuseStep"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/orgs/{org_id}/approvals/{approval_id}/withdraw": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Take back a request of one's own */
+    post: operations["withdrawApproval"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1691,8 +1828,10 @@ export interface components {
         | "already_decided"
         | "already_invited"
         | "already_member"
+        | "already_voted"
         | "archived"
         | "case_closed"
+        | "content_unavailable"
         | "current_session"
         | "email_unverified"
         | "exceeds_restriction"
@@ -1706,7 +1845,9 @@ export interface components {
         | "personal_owner_present"
         | "personal_workspace"
         | "personal_workspace_exists"
+        | "request_changed"
         | "request_expired"
+        | "request_over"
         | "requester_left"
         | "scope_changed"
         | "scope_not_permitted"
@@ -2849,6 +2990,122 @@ export interface components {
       reason: string;
     };
     RejectCaseHandover: {
+      reason: string;
+    };
+    AskForStep: {
+      /** @enum {string} */
+      action: "run.create" | "run.resume" | "run.settle" | "workspace.create";
+      resource: {
+        /** @enum {string} */
+        type: "workspace" | "project" | "backend";
+        id: string;
+      };
+      request_hash: string;
+      content: {
+        [key: string]: unknown;
+      };
+      environment_id: string | null;
+      /** @enum {string} */
+      starts?: "program" | "shell" | "terminal";
+      run_id?: string;
+      attempt_id?: string;
+      previous_attempt_id?: string;
+    };
+    AskedStep: {
+      id: string;
+      /** @enum {string} */
+      action: "run.create" | "run.resume" | "run.settle" | "workspace.create" | "folder.open";
+      environment_id: string | null;
+      asked_hash: string;
+      mfa_fresh: boolean;
+      /** Format: date-time */
+      asked_at: string;
+      /** Format: date-time */
+      expires_at: string;
+    };
+    AskForFolder: {
+      resource: {
+        /** @enum {string} */
+        type: "workspace" | "project" | "backend";
+        id: string;
+      };
+      request_hash: string;
+      content: {
+        [key: string]: unknown;
+      };
+    };
+    StepApprovalPage: {
+      data: components["schemas"]["StepApproval"][];
+      page: {
+        next_cursor: string | null;
+        has_more: boolean;
+      };
+    };
+    StepApproval: {
+      id: string;
+      /** @enum {string} */
+      status:
+        "open" | "agreed" | "refused" | "withdrawn" | "ended" | "run_ended" | "outdated" | "used";
+      action: string;
+      project_id: string | null;
+      asked_by: {
+        user_id: string;
+        name: string | null;
+      }[];
+      expires_at: string | null;
+    };
+    StepApprovalDetails: {
+      id: string;
+      /** @enum {string} */
+      status:
+        "open" | "agreed" | "refused" | "withdrawn" | "ended" | "run_ended" | "outdated" | "used";
+      action: string;
+      project_id: string | null;
+      asked_by: {
+        user_id: string;
+        name: string | null;
+      }[];
+      expires_at: string | null;
+      run_id: string | null;
+      attempt_id: string | null;
+      request_hash: string;
+      opened_at: string | null;
+      terms: {
+        approver_role: string[];
+        approver_count: number;
+        require_mfa_fresh: boolean;
+      } | null;
+      /** @enum {string} */
+      content_status: "available" | "deleted" | "unreadable";
+      call: {
+        [key: string]: unknown;
+      } | null;
+      content: {
+        [key: string]: unknown;
+      } | null;
+      reasons: {
+        code: string;
+        reason: string;
+      }[];
+      notes: ("input_not_shown" | "program_not_recognized")[];
+      votes: {
+        by: {
+          user_id: string;
+          name: string | null;
+        };
+        /** @enum {string} */
+        choice: "agree" | "refuse" | "withdraw";
+        reason: string | null;
+        /** Format: date-time */
+        voted_at: string;
+      }[];
+      you_can: ("agree" | "refuse" | "withdraw")[];
+    };
+    AgreeToStep: {
+      request_hash: string;
+    };
+    RefuseStep: {
+      request_hash: string;
       reason: string;
     };
   };
@@ -18695,6 +18952,1171 @@ export interface operations {
       };
       /** @description service.unavailable */
       503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  askForStep: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        org_id: string;
+        project_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AskForStep"];
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Idempotent-Replayed"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AskedStep"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.step_up_required, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.csrf_invalid, auth.forbidden, tenant.suspended */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description resource.not_found */
+      404: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.in_progress, resource.conflict */
+      409: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.too_large */
+      413: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.unsupported_media_type */
+      415: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.key_reused, request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description precondition.required */
+      428: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description quota.exceeded, rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  askForFolder: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        org_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AskForFolder"];
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Idempotent-Replayed"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AskedStep"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.step_up_required, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.csrf_invalid, auth.forbidden, tenant.suspended */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description resource.not_found */
+      404: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.in_progress */
+      409: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.too_large */
+      413: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.unsupported_media_type */
+      415: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.key_reused, request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description precondition.required */
+      428: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description quota.exceeded, rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  listStepApprovals: {
+    parameters: {
+      query?: {
+        status?:
+          "open" | "agreed" | "refused" | "withdrawn" | "ended" | "run_ended" | "outdated" | "used";
+        limit?: number;
+        cursor?: string;
+      };
+      header?: never;
+      path: {
+        org_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StepApprovalPage"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.step_up_required, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.forbidden, tenant.suspended */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description resource.not_found */
+      404: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  getStepApproval: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        org_id: string;
+        approval_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StepApprovalDetails"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.step_up_required, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.forbidden, tenant.suspended */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description resource.not_found */
+      404: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  agreeToStep: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        org_id: string;
+        approval_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AgreeToStep"];
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Idempotent-Replayed"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StepApproval"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.step_up_required, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.csrf_invalid, auth.forbidden, policy.separation_of_duties, tenant.suspended */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description resource.not_found */
+      404: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.in_progress, resource.conflict */
+      409: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.too_large */
+      413: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.unsupported_media_type */
+      415: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.key_reused, request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description precondition.required */
+      428: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description service.unavailable */
+      503: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  refuseStep: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        org_id: string;
+        approval_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["RefuseStep"];
+      };
+    };
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Idempotent-Replayed"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StepApproval"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.step_up_required, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.csrf_invalid, auth.forbidden, policy.separation_of_duties, tenant.suspended */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description resource.not_found */
+      404: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.in_progress, resource.conflict */
+      409: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.too_large */
+      413: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.unsupported_media_type */
+      415: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.key_reused, request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description precondition.required */
+      428: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Typed failure */
+      default: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  withdrawApproval: {
+    parameters: {
+      query?: never;
+      header: {
+        "Idempotency-Key": string;
+      };
+      path: {
+        org_id: string;
+        approval_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Success */
+      200: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Idempotent-Replayed"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["StepApproval"];
+        };
+      };
+      /** @description request.malformed */
+      400: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.session_revoked, auth.step_up_required, auth.unauthenticated */
+      401: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "WWW-Authenticate"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description auth.csrf_invalid, auth.forbidden, tenant.suspended */
+      403: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description resource.not_found */
+      404: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.in_progress, resource.conflict */
+      409: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description request.too_large */
+      413: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description idempotency.key_reused, request.validation_failed */
+      422: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description precondition.required */
+      428: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description rate_limit.exceeded */
+      429: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          "Retry-After"?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description internal.error */
+      500: {
+        headers: {
+          "X-Request-Id"?: string;
+          traceparent?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description dependency.unavailable */
+      502: {
         headers: {
           "X-Request-Id"?: string;
           traceparent?: string;

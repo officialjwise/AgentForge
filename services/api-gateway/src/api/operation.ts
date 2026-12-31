@@ -34,6 +34,10 @@ export interface Operation {
   // Changes who belongs to an organization or what they may do. Such requests run one at a time
   // per organization, and the caller's roles are read once their turn has come.
   readonly exclusive?: boolean;
+  // Says something about the request to agree to a step that the path names. The request is held first and
+  // the organization after it, and the caller's session, roles and second factor are judged once their turn
+  // has come. So two votes come one after the other, and a role that is taken away counts before the vote.
+  readonly votes?: boolean;
   // Sets or clears a cookie.
   readonly cookies?: boolean;
   // A public operation that also recognizes a signed-in visitor.
@@ -143,6 +147,8 @@ export function check(operations: readonly Operation[]) {
     if (o.access === "public" && o.action) throw Error(at + "a public operation has no action");
     if (o.method === "GET" && (o.idempotent || o.body)) throw Error(at + "GET has no effects");
     if (o.exclusive && !o.path.includes("{org_id}")) throw Error(at + "exclusive in what");
+    if (o.votes && (o.exclusive || !o.path.includes("{approval_id}")))
+      throw Error(at + "a vote is about one request");
     if (o.anyCase && (!o.path.includes("{org_id}") || o.path.includes("{case_id}")))
       throw Error(at + "any case of what");
     if (o.historical !== (o.path.includes("/historical-cases") || undefined))

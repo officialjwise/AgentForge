@@ -1,10 +1,13 @@
 // Who may do what, written by hand from the requirements and grouped by role. The permission
 // matrix lists the same facts by action. Neither is derived from the other, so a change to one of
 // them stops the tests until someone has made it twice.
-const everyone = `case.handover.read case.handover.request environment.read member.leave member.read
- organization.read project.read setting.read team.read`;
+const everyone = `approval.list approval.read approval.withdraw case.handover.read case.handover.request
+ environment.read member.leave member.read organization.read project.read setting.read team.read`;
+// Votes about requests that name the role. Whoever asked never has one.
+const voting = "approval.agree approval.refuse";
+const starting = "step.ask step.settle";
 const builder = "project.create project.member.read";
-const running = `${everyone} ${builder} audit.read entitlement.read environment.manage
+const running = `${everyone} ${builder} ${voting} ${starting} step.folder audit.read entitlement.read environment.manage
  invitation.manage invitation.read member.manage organization.update project.archive
  project.member.manage project.update service_identity.disable service_identity.manage
  service_identity.read setting.write.general team.manage`;
@@ -14,7 +17,7 @@ const table: Record<string, string> = {
   org_owner: `${running} case.create case.handover.recover organization.convert
  setting.write.security support_access.decide support_access.read`,
   org_admin: `${running} support_access.read`,
-  security_admin: `${everyone} ${seeingCase} audit.read case.create case.handover.decide
+  security_admin: `${everyone} ${seeingCase} ${voting} audit.read case.create case.handover.decide
  case.member.manage case.scope.update case.update evidence.export.approve invitation.read project.member.read
  service_identity.disable service_identity.read setting.write.security support_access.decide
  support_access.read`,
@@ -22,9 +25,9 @@ const table: Record<string, string> = {
   auditor: `${everyone} audit.read invitation.read project.member.read service_identity.read
  support_access.read`,
   member: `${everyone} ${builder}`,
-  project_admin: `${reading} environment.manage project.archive project.member.manage project.update`,
-  project_maintainer: `${reading} environment.manage project.update`,
-  project_developer: reading,
+  project_admin: `${reading} ${voting} ${starting} environment.manage project.archive project.member.manage project.update`,
+  project_maintainer: `${reading} ${voting} ${starting} environment.manage project.update`,
+  project_developer: `${reading} step.ask`,
   project_viewer: reading,
   // Reading evidence is always tied to a role in that one case. No organization role implies it.
   case_lead: `${seeingCase} case.member.manage case.scope.update case.update
@@ -53,8 +56,14 @@ export const conditional: Readonly<Record<string, readonly string[]>> = {
     "organization.convert",
     "service_identity.manage",
     "setting.write.security",
+    "step.folder",
+    "step.settle",
     "support_access.decide",
   ],
+  "recent second factor if the request wants one": ["approval.agree"],
+  "one of the roles that the request names": ["approval.agree", "approval.refuse"],
+  "whoever asked for the step": ["approval.withdraw"],
+  "whoever asked for the step or can agree to it": ["approval.read"],
   "recent second factor for a privileged role": ["invitation.manage", "member.manage"],
   "nobody changes their own role or gives more than they may": [
     "case.handover.decide",
@@ -63,7 +72,12 @@ export const conditional: Readonly<Record<string, readonly string[]>> = {
     "member.manage",
     "project.member.manage",
   ],
-  "someone else asked": ["case.handover.decide", "evidence.export.approve"],
+  "someone else asked": [
+    "approval.agree",
+    "approval.refuse",
+    "case.handover.decide",
+    "evidence.export.approve",
+  ],
   // Working together needs an organization that is governed together.
   "managed organization": [
     "case.member.manage",
@@ -84,6 +98,8 @@ export const conditional: Readonly<Record<string, readonly string[]>> = {
     "project.member.read",
     "project.read",
     "project.update",
+    "step.ask",
+    "step.settle",
   ],
   "role in the case": [
     "evidence.export.request",
@@ -94,10 +110,11 @@ export const conditional: Readonly<Record<string, readonly string[]>> = {
 };
 // Every look at a case, at evidence or at the audit trail is recorded. Holders of a privileged role
 // need a second factor for those, as they do before they change anything.
-const recorded = `audit.read case.handover.read case.member.read case.read evidence.export.read
+const recorded =
+  `approval.read audit.read case.handover.read case.member.read case.read evidence.export.read
  evidence.read_metadata`.split(/\s+/);
 export const consequential = (action: string) =>
-  !/\.(read|read_metadata)$/.test(action) || recorded.includes(action);
+  !/\.(read|read_metadata|list)$/.test(action) || recorded.includes(action);
 // Which roles somebody in a role may give to others, or take away from them.
 const inProjects = "project_admin project_maintainer project_developer project_viewer";
 const inCases = "case_lead case_investigator case_viewer";

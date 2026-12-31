@@ -108,6 +108,24 @@ export class Turns {
     if (person !== undefined) this.persons.hit(person, milliseconds);
   }
 }
+// How often the same thing can be asked about. If there are too many, it forgets the one from longest ago.
+export class Pace {
+  private readonly last = new Map<string, number>();
+  constructor(
+    private readonly milliseconds: number,
+    private readonly now: () => number,
+    private readonly most = 10000,
+  ) {}
+  early(key: string) {
+    const now = this.now(),
+      before = this.last.get(key);
+    if (before !== undefined && now >= before && now - before < this.milliseconds) return true;
+    this.last.delete(key);
+    this.last.set(key, now);
+    if (this.last.size > this.most) this.last.delete(this.last.keys().next().value!);
+    return false;
+  }
+}
 // What one question has cost so far.
 export class Bill {
   milliseconds = 0;

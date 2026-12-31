@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { PoolClient } from "pg";
 import { active, document } from "@agentforge/email";
@@ -127,12 +127,18 @@ export async function setup(options: Options = {}) {
         [principal.id, randomUUID(), email, verified, name],
       ),
     );
+    return caller(
+      { id: principal.id, wire: external("usr", principal.id), email, name },
+      principal,
+    );
+  }
+  function caller(
+    who: Pick<Person, "id" | "wire" | "email" | "name">,
+    principal: Principal,
+  ): Person {
     known.set(principal.id, principal);
     return {
-      id: principal.id,
-      wire: external("usr", principal.id),
-      email,
-      name,
+      ...who,
       principal,
       as: (method: string, url: string, a?: Ask) => ask(principal.id, method, url, a),
       // The same person in another session, for example without a second factor.
@@ -145,6 +151,16 @@ export async function setup(options: Options = {}) {
         return (method: string, url: string, a?: Ask) => ask(token, method, url, a);
       },
     };
+  }
+  // The same person in a session that is on record, as whoever signs in for real has one.
+  async function signedIn({ id, wire, email, name, principal }: Person): Promise<Person> {
+    const session = uuid();
+    await beyond(
+      `INSERT INTO control.auth_sessions (id,user_id,issuer,sid_hash,client_id)
+ VALUES ($1,$2,'https://issuer.test/realm',$3,'forge-web')`,
+      [session, id, randomBytes(32)],
+    );
+    return caller({ id, wire, email, name }, { ...principal, session });
   }
   async function organization(by: Person, name = "Northwind Labs") {
     const slug = "org-" + randomUUID();
@@ -324,6 +340,7 @@ export async function setup(options: Options = {}) {
     monitor,
     ask,
     person,
+    signedIn,
     organization,
     seeded,
     join,

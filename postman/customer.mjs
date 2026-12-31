@@ -225,6 +225,19 @@ export const folders = {
       "disableServiceIdentity",
     ],
   },
+  "Steps and approvals": {
+    about:
+      "Somebody asks for one step of the runtime, and the rules can want somebody else to agree. A request opens only when a program asks whether the step may be, and no program does that yet. So the list is empty for now, and the requests about one approval answer 404. The examples show what they will say.",
+    operations: [
+      "askForStep",
+      "askForFolder",
+      "listStepApprovals",
+      "getStepApproval",
+      "agreeToStep",
+      "refuseStep",
+      "withdrawApproval",
+    ],
+  },
   Settings: { operations: ["listSettings", "changeSetting", "listSettingChanges"] },
   Entitlements: { operations: ["getEntitlements"] },
   "Support access": {
@@ -317,6 +330,8 @@ export const folders = {
   },
 };
 
+// What a vote names. The answer to "Show what somebody is asked to agree to" has the real one.
+const fingerprint = "sha256:" + "0".repeat(64);
 export const bodies = {
   createTenant: { slug: "acme-robotics", display_name: "Acme Robotics" },
   receiveLogout: { logout_token: "a signed notice of the identity provider" },
@@ -341,6 +356,22 @@ export const bodies = {
   },
   updateServiceIdentity: { allowed_actions: ["project.read", "environment.read"] },
   rotateServiceIdentity: {},
+  askForStep: {
+    action: "run.create",
+    resource: { type: "workspace", id: "wsp_01k4z6m8n0p2q4r6s8t0v2w4y6" },
+    // The hash of the runtime over the content below. Another content needs another hash.
+    request_hash: "sha256:09dc4d99ae9da799a906f139d392caa89f3ac4ec96986bde34366f9032378c54",
+    content: { command: { argv: ["make", "test"] } },
+    environment_id: null,
+    starts: "program",
+  },
+  askForFolder: {
+    resource: { type: "backend", id: "bke_01k4z6m8n0p2q4r6s8t0v2w4y6" },
+    request_hash: "sha256:352587e612c462956280f20ea52986e211d0c0b9590683a2ce5fb76b188fc7b1",
+    content: { path: "/work/storefront" },
+  },
+  agreeToStep: { request_hash: fingerprint },
+  refuseStep: { request_hash: fingerprint, reason: "Not on a Friday." },
   changeSetting: { value: 8, reason: "Shorter sessions for everybody." },
   createCase: { title: "Unexpected sign-ins on the build server", scope },
   updateCase: { title: "Unexpected sign-ins on the build server, week 51" },
@@ -377,6 +408,20 @@ export const answers = {
   createCase: { status: "open", closed_at: null, awaiting_handover: false, scope_confirmed: false },
   verifyAuditEvents: { valid: true, first_invalid_sequence: null, complete: true },
   requestVerification: { status: "completed", verdict: "incomplete", evidence_ids: null },
+  askForStep: { action: "run.create", environment_id: null },
+  askForFolder: { action: "folder.open", environment_id: null },
+  getStepApproval: {
+    status: "open",
+    action: "run.create",
+    content_status: "available",
+    content: { command: { argv: ["make", "test"] } },
+    notes: ["program_not_recognized"],
+    votes: [],
+    you_can: ["agree", "refuse"],
+  },
+  agreeToStep: { status: "agreed", action: "run.create" },
+  refuseStep: { status: "refused", action: "run.create" },
+  withdrawApproval: { status: "withdrawn", action: "run.create" },
 };
 export const notes = {
   receiveLogout:
@@ -386,6 +431,8 @@ export const notes = {
   getRawEvidence:
     "The second factor has to be from the last 15 minutes. The answer is a reference and never the object.",
   createTenant: "People create organizations instead.",
+  askForStep:
+    "`request_hash` is the hash that the runtime makes over the content (`agentforge-jcs-1`, with the tag of the action). Whoever changes the content has to make it again, or the answer is 422 `request.validation_failed` with `content_differs`.",
 };
 
 const refuse = (code, detail = {}) => ({ code, ...detail });

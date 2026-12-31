@@ -4,11 +4,11 @@ Written by `pnpm postman:build`. It compares the published contracts with the co
 
 | Contract | Operations | In the reference | Missing | Twice | Not in the contract | Other uses of an operation | Workflow steps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Customer API | 105 | 105 | 0 | 0 | 0 | 14 | 255 |
+| Customer API | 112 | 112 | 0 | 0 | 0 | 14 | 255 |
 | Administration API | 74 | 74 | 0 | 0 | 0 | 11 | 198 |
 | Support access | 5 | 5 | 0 | 0 | 0 | 0 | 12 |
 
-Together 184 of 184 operations. They have 181 different combinations of method and path, because each program has health checks of its own.
+Together 191 of 191 operations. They have 188 different combinations of method and path, because each program has health checks of its own.
 
 ## AgentForge customer API
 
@@ -30,6 +30,7 @@ Together 184 of 184 operations. They have 181 different combinations of method a
 | Projects | 8 | 0 |
 | Project environments | 4 | 0 |
 | Service identities | 6 | 0 |
+| Steps and approvals | 7 | 0 |
 | Settings | 3 | 0 |
 | Entitlements | 1 | 0 |
 | Support access | 4 | 1 |
