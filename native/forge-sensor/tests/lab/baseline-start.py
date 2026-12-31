@@ -146,22 +146,24 @@ class Answers(start.Answers):
         return {**asked, "host": self.host(number, window, asked)}
 
     def host(self, number, window, asked):
-        """By the pilot's own code. The window is in the guest's time."""
+        """By the pilot's own code. The window is in the lab's time; the Mac's samples are converted to it."""
         first, _, last = window.partition(",")
         row = {"window": {"cpu_start": {"utc": first}, "drain_end": {"utc": last}, "cpu_end": {"utc": last}},
                "clock_guard": {"before": self.given.get((number, "before")), "after": asked}}
         end = final.seconds(last)
+        offsets = final.clock_offsets(self.directory, number)
+        least = min((offset for offset in offsets if offset is not None), default=0)
         mac = lab = []
         give_up = time.monotonic() + SAMPLES_WAIT_S
         while end is not None:
             mac = final.timed(final.lines(self.out / "host-mac.ndjson")[0])
             lab = final.timed(self.lab_samples())
-            if mac and lab and mac[-1][0] > end and lab[-1][0] > end:
+            if mac and lab and mac[-1][0] + least > end and lab[-1][0] > end:
                 break
             if time.monotonic() >= give_up:
                 raise ValueError(f"run {number}: a host has no sample after the end of the window")
             time.sleep(1)
-        limited, reasons, figures = final.host_figures(row, mac, lab)
+        limited, reasons, figures = final.host_figures(row, mac, lab, offsets)
         start.say(f"run {number}: the hosts {'disturbed it: ' + json.dumps(reasons) if limited else 'were quiet'}")
         return {"limited": limited, "reasons": reasons, "figures": figures}
 

@@ -67,6 +67,11 @@ class Bench(bench.Bench):
         for name in ("baseline-start.py", "baseline-final.py", "baseline-rules.py", "event-file.py"):
             shutil.copy(HERE / name, self.mac / "tools")
         (tools / "step.py").write_text(driver.STEP)
+        # The clock of the lab, which a test may set ahead of the Mac's or behind it.
+        ahead = 'int(os.environ.get("SHIM_LAB_AHEAD_NS", 0))'
+        self.change(tools / "step.py", "datetime.datetime.now(datetime.timezone.utc)",
+                    f"(datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(microseconds={ahead} // 1000))")
+        self.change(tools / "pilot-records.py", "time.time_ns()", f"time.time_ns() + {ahead}")
         (tools / "run-file-net.sh").write_text('exec python3 -I "$(dirname -- "$0")/step.py" "$@"\n')
         self.change(tools / "run-baseline.py", "class End(Exception):",
                     f'SERIES["baseline"] = {driver.SMALL!r}\n\n\nclass End(Exception):')
@@ -196,14 +201,25 @@ class Trials(Bench):
     def test_bursts_get_a_sample_of_their_own(self):
         self.environment["SHIM_STEP_S"] = "1.2"
         self.change(self.lab / "home" / "src" / start.start.LAB_PATH / "pilot-records.py", "default=0.3)", "default=8)")
+        # Further ahead than a sample comes after the beginning of a burst: without the difference none is inside.
+        self.environment["SHIM_LAB_AHEAD_NS"] = str(900_000_000)
         with self.patched("0.3, 20, 5", "6, 40, 5"):
             self.go("short")
         lines = [json.loads(line) for line in (self.out() / "host-mac.ndjson").read_text().splitlines()]
-        for row in self.rows()[3:]:
-            window = row["window"]
-            inside = [line for line in lines if window["cpu_start"]["utc"] < line["utc"] < window["cpu_end"]["utc"]]
+        bursts = [row for row in self.rows() if row["opens"]]
+        self.assertEqual(len(bursts), 2)
+        for row in bursts:
+            begin, end = (final.pilot.seconds(row["window"][name]["utc"]) for name in ("cpu_start", "drain_end"))
+            times = [(final.pilot.seconds(line["utc"]), line) for line in lines]
+            inside = [line for at, line in times if begin < at + 0.9 < end]
             self.assertTrue(inside, row["number"])
             self.assertIsNotNone(inside[0]["cpu_others_percent"])
+            self.assertNotIn("host_limited", row["reasons"], row["host_judgement"])
+        looks = {run["number"]: run["second_judgement"] for run in self.read("baseline-final.json")["runs"]}
+        for row in bursts:
+            self.assertEqual(looks[row["number"]]["host_reasons"], [])
+            for ahead in looks[row["number"]]["host_figures"]["lab_ahead_s"]:
+                self.assertAlmostEqual(ahead, 0.9, places=6)
         # The lab keeps these event files; the Mac gets only the compressed ones, and its copy is checked.
         with_file = [row for row in self.rows() if row["configuration"] != "I1-null"]
         self.assertTrue(with_file)
@@ -327,12 +343,15 @@ class Answer(unittest.TestCase):
         start.start.sha256 = lambda _: "0" * 64
         self.answers = start.Answers(pathlib.Path("/nowhere"), {}, {"series": "/x"})
         self.lines, start.final.lines = start.final.lines, lambda _: (self.mac, 0)
+        self.offsets, self.ahead = start.final.clock_offsets, [0.0, 0.0]
+        start.final.clock_offsets = lambda directory, number: {("/nowhere/clock", "1"): self.ahead}[str(directory), number]
         self.answers.lab_samples = lambda: self.guest
 
     def tearDown(self):
         for name, value in self.saved.items():
             setattr(start.start, name, value)
         start.final.lines, start.SAMPLES_WAIT_S = self.lines, self.wait
+        start.final.clock_offsets = self.offsets
 
     def moments(self, *seconds):
         self.mac = [{"utc": f"2026-12-30T20:00:{second:02d}Z", "power": "AC", "low_power_mode": 0, "sleep_time": 1,
@@ -452,6 +471,28 @@ class Answer(unittest.TestCase):
             self.assertIs(self.sent[-1]["host"]["limited"], False)
         finally:
             start.start.now = now
+
+    def test_after_waits_in_the_time_of_the_lab(self):
+        """The Mac's last sample, at 31 s on its own clock, against the end of the window at 30 s in the lab's time."""
+        window = "2026-12-30T20:00:10Z,2026-12-30T20:00:30Z"
+        self.moments(5, 15, 25, 31)
+        mac = self.mac
+        self.moments(5, 15, 25, 35)
+        self.mac = mac
+        self.answers.given["1", "before"] = {"utc": "2026-12-30T20:00:02Z"}
+        with mock.patch.object(start.start, "now", lambda: "2026-12-30T20:00:38Z"):
+            for self.ahead in ([-2.0, -2.0], [0.0, -2.0], [-2.0, 0.0]):
+                with self.assertRaises(ValueError):
+                    self.ask("after", window)
+            for ahead in (0.0, 2.0, -0.5):
+                self.answers.given.pop(("1", "after"), None)
+                self.ahead = [ahead, ahead]
+                self.assertEqual(self.ask("after", window)["host"]["reasons"], [])
+            # With no difference there is an answer, and it says so: waiting longer would not help.
+            self.answers.given.pop(("1", "after"), None)
+            self.ahead = [0.0, None]
+            self.assertEqual([reason["what"] for reason in self.ask("after", window)["host"]["reasons"]],
+                             ["difference between the clocks"])
 
     def test_after_without_a_window(self):
         self.moments(5)
