@@ -4,13 +4,13 @@ What was checked for decisions, approvals and permissions, with which result, an
 
 **State on 2026-12-31: two of five parts are merged. The owner has accepted neither.** No program asks the service yet, so it stops nobody. All organizations, people and programs in the tests are made up.
 
-This page is about the first part: contracts, their fixed cases, and the pure functions of the [policy engine](../../../packages/policy-engine/README.md). There is no database, no service and no vote in it. The second part uses it and has a [page of its own](second-part.md).
+This page is about the first part: contracts, their fixed cases, and the pure functions of the [policy engine](../../../packages/policy-engine/README.md). There is no database, no service and no vote in it. The [second](second-part.md) and the [third part](third-part.md) use it and have pages of their own.
 
 | Part | What it brings | State |
 |---|---|---|
 | First | Contracts, fingerprints, limits for the work of one decision | Merged ([PR #127](https://github.com/officialjwise/AgentForge/pull/127)), not accepted. This page |
 | Second | The database, the entry point for programs, decisions, a permission where nobody has to agree | Merged ([PR #133](https://github.com/officialjwise/AgentForge/pull/133)), not accepted ([page](second-part.md)) |
-| Third | Requests for an approval, votes, and how a request ends | Not begun |
+| Third | Requests for an approval, votes, and how a request ends | Built, under test. Not reviewed and not merged ([page](third-part.md)) |
 | Fourth | A permission with an agreement, which is used up once | Not begun |
 | Fifth | The runtime broker asks this service | Not begun. It waits for the rest of Phase 4B |
 

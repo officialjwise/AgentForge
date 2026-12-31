@@ -6,6 +6,27 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 5A.2, third part: asking somebody else, and votes
+
+- **Nobody is asked yet.** No program uses it, and outside of tests every step that needs an agreement is still refused.
+  An agreement gives no permission either: that is the next part.
+- A person asks for a step in the customer API. The record of that is good for five minutes at most, and never longer than
+  their browser session.
+- If the rules want an agreement, the process that answers programs opens a request. People agree, refuse with a reason or
+  take it back in the customer API. Whoever asked can never agree. One person counts once, and one refusal ends the request.
+- An approver sees the whole step and its content. Both are held against the fingerprints first. If something differs,
+  nobody can agree.
+- The content is stored encrypted and deleted when the request is over. The request, the votes and the reasons stay.
+- Only those who asked and those who can agree see a request.
+- A run that is over takes its open request along. A program can ask how its request stands, every five seconds at most.
+- A no to a step without an attempt no longer uses up the record that the person asked. A question with bytes that are no
+  UTF-8 is refused.
+- Seven new operations in the customer API and eight new permissions (matrix version `authz-2026.4`). Auditors can read
+  the list, but only requests that concern them.
+- **Run `pnpm setup:dev` once after an update.** It adds `APPROVAL_SECRET` to an existing `.env`. The customer API and the
+  process for decisions do not start without it. Database migration `0031_requests_and_votes.sql`. Decision record:
+  ADR-0063, Proposed.
+
 ### Phase 5A.2, second part: a process that answers whether a step may happen
 
 - **Nothing asks it yet.** The runtime goes on with the decisions that it has, until its own part follows.

@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Status | Proposed |
-| Date | 2026-12-30 |
+| Date | 2026-12-30; decisions 2, 4, 5, 6 and 12, the open points and the follow-ups changed on 2026-12-31 with [ADR-0063](ADR-0063-requests-and-votes.md) |
 | Deciders | Daniel Amoako Kodua (product owner, J-Wise Tech Solutions); proposed by the Phase 5A.2 Claude Code session |
 | Finalize in | Phase 5A gate review |
-| Related | [ADR-0016](ADR-0016-administration-surface-and-api-boundary.md) (one codebase, two entry points; this record adds a third); [ADR-0061](ADR-0061-decisions-approvals-and-permissions.md) (decisions and permissions); [ADR-0049](ADR-0049-policy-rules-and-evaluation.md) (rules); [ADR-0051](ADR-0051-runtime-rpc-and-module-layout.md) (runtime); [exchange-v1.md](../../packages/contracts/policy/exchange-v1.md); [prompt 05a](../../prompts/05a-policy-approval-mcp-gateway.md); FR-POL-001 to FR-POL-005, NFR-POL-001 |
+| Related | [ADR-0016](ADR-0016-administration-surface-and-api-boundary.md) (one codebase, two entry points; this record adds a third); [ADR-0061](ADR-0061-decisions-approvals-and-permissions.md) (decisions and permissions); [ADR-0063](ADR-0063-requests-and-votes.md) (requests and votes); [ADR-0049](ADR-0049-policy-rules-and-evaluation.md) (rules); [ADR-0051](ADR-0051-runtime-rpc-and-module-layout.md) (runtime); [exchange-v1.md](../../packages/contracts/policy/exchange-v1.md); [prompt 05a](../../prompts/05a-policy-approval-mcp-gateway.md); FR-POL-001 to FR-POL-005, NFR-POL-001 |
 
 ## Context
 
@@ -20,15 +20,15 @@ One question can also be expensive. An organization can have many rules, and all
 
 1. **A third entry point of the control plane.** The process "policy" is the same codebase as the customer API and the administration API, with a port, a database role, a password and a way of signing in of its own. It listens on this machine only. No session, no cookie and no token of a person opens it. This amends decisions 3 and 4 of ADR-0016, which know two entry points.
 
-2. **It holds no secret but its database password.** It cannot open a session, seal a cursor, send an email or publish an event. It does not start without this password, and the other processes start without knowing it.
+2. **It holds two secrets: its database password, and `APPROVAL_SECRET`.** With the second one it seals what an approver is shown, and the customer API opens it (ADR-0063). It cannot open a session, seal a cursor, send an email or publish an event. It does not start without both, and the other processes start without knowing the password.
 
 3. **A program signs each question with a key of its own.** The list of programs has the public half (Ed25519), the actions about which the program can ask, and whether it may also act for nobody. A token is good for one text and for 60 seconds. There is no shared secret and no token to steal from the database. Only somebody with access to the deployment changes the list.
 
-4. **The contract is a document with JSON schemas, not an OpenAPI file.** There is one operation, its readers are programs in several languages, and the text of the question has one spelling. An OpenAPI file could not say that. The two public OpenAPI files stay as they are.
+4. **The contract is a document with JSON schemas, not an OpenAPI file.** There are three operations: the question, how a request stands, and that an attempt is over. Their readers are programs in several languages, and each text has one spelling. An OpenAPI file could not say that. The two public OpenAPI files stay as they are.
 
-5. **Its database role reads what a decision depends on and changes none of it.** Column grants leave out every address, name, token and digest. Row policies show one organization and one person at a time. The role adds questions, decisions, permissions and its own entries of the audit trail, and can change or delete none of them. The one thing that it changes is the record that a person asked, once, to use it up.
+5. **Its database role reads what a decision depends on and changes none of it.** Column grants leave out every address, name, token and digest. Row policies show one organization and one person at a time. The role adds questions, decisions, permissions, requests, ended attempts and its own entries of the audit trail. It changes two things, each of them once: it uses up the record that a person asked, and it writes the end of a request. It deletes one thing: what an approver was shown, and only when the request is over. It can read votes and add none.
 
-6. **A function takes the locks, with a role of its own.** PostgreSQL lets nobody lock a row who could not change it. So `policy.hold` belongs to `af_policy_hold`. Nobody signs in as that role, and it belongs to no other. It sees only the columns that the locks need, of one organization and one person, and its policies refuse every new version of a row. So the function could not change one even by mistake. It takes the locks in the order of the contract and does nothing else, and only `af_policy` may call it. The owner of the tables can hand functions to this role, because a migration has to, and gets none of its rights by that.
+6. **A function takes the locks, with a role of its own.** PostgreSQL lets nobody lock a row who could not change it. So `policy.hold` belongs to `af_policy_hold`. Nobody signs in as that role, and it belongs to no other. It sees only the columns that the locks need, of one organization and one person, and its policies refuse every new version of a row. So the function could not change one even by mistake. It takes the locks in the order of the contract and does nothing else, and only `af_policy` may call it. The same role has two more functions (ADR-0063). `policy.hold_request` locks one request for the customer API, which cannot change one either. `policy.state_of` says how a request stands. For that the role also reads the votes, so it no longer only locks: of each vote it sees the organization, the request and the choice, and not who cast it. The owner of the tables can hand functions to this role, because a migration has to, and gets none of its rights by that.
 
 7. **One transaction, one moment.** After the locks, one statement reads every fact together with the time of the database. The answer leaves only when everything is committed. A permission is counted from the time before that statement.
 
@@ -40,7 +40,7 @@ One question can also be expensive. An organization can have many rules, and all
 
 11. **Rules become active through a command.** `pnpm setup:dev` and `pnpm db:migrate` make the reviewed rules of the release count. A version never changes its content, and nothing goes back to an older one. Changing rules through the administration, with a second person, comes with Phase 5A.3.
 
-12. **Whether something can be written as evidence is answered with no.** The owner has not decided what counts as written. There is no setting for it. Only a test can put another answer there. So today a step that puts much at stake is refused, also one to which somebody would have to agree.
+12. **Whether something can be written as evidence is answered with no.** The owner has not decided what counts as written. There is no setting for it. Only a test can put another answer there. So today a step that puts much at stake is refused, also one to which somebody would have to agree. Outside of tests nobody is asked for that reason.
 
 ## Alternatives considered
 
@@ -64,7 +64,7 @@ One question can also be expensive. An organization can have many rules, and all
 
 ### Negative
 
-- One more process, one more role and one more password. `pnpm setup:dev` adds the password to an existing `.env`.
+- One more process, one more role and two more secrets. `pnpm setup:dev` adds them to an existing `.env`.
 - The migration adds row policies to nine older tables. It gives up after one second if one of them is in use.
 - Everybody shares the counters of one process. With a second one, each would count for itself.
 - The limit on requests in a minute has no shares for organizations. A program that asks for all of them can use it up with many small questions of one. Nothing is allowed by that, but the others wait.
@@ -79,18 +79,16 @@ The locks hold, the audit trail verifies with entries of both kinds, and the rig
 - It gives no protection against somebody who controls the program that asks. Such a program can start something without asking. What it says about its own records is believed.
 - A program that ends keeps the permissions that it already has, for 60 seconds at most.
 - The overview of the administration does not show this process yet.
-- A browser session that runs out does not end what the person asked for in it. Signing out does, and so does whoever ends the session. The record is over after 5 minutes in any case.
-- For a step without an attempt, the first "now" keeps the record that the person asked, also if the answer is a no.
 - The command that adds or ends a program and makes rules count writes down when, and not who.
 
 ## Follow-ups
 
 | What | When |
 |---|---|
-| Requests and votes | Next part of Phase 5A.2 |
-| Only a permission takes the record of a step without an attempt | Before anybody can be asked to agree |
-| A record that ends no later than its browser session | When the customer API writes these records |
-| Permissions with an agreement | The part after that |
+| Requests and votes | Built with [ADR-0063](ADR-0063-requests-and-votes.md) |
+| Only a permission takes the record of a step without an attempt | Built with ADR-0063 |
+| A record that ends no later than its browser session | Built with ADR-0063 |
+| Permissions with an agreement | Next part of Phase 5A.2 |
 | The runtime broker asks this process | Last part of Phase 5A.2, before any real run uses it |
 | Shares of the requests in a minute, here or in the broker | Together with the broker's part |
 | Who added a program or made rules count | Before staging |
