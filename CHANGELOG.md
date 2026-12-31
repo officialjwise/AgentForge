@@ -12,6 +12,8 @@ releasable artifacts exist; until then entries are grouped by phase.
   `/staff/{id}` shows the roles and until when they count, former roles, the account and the ways to
   confirm. Nothing can be changed there yet.
 - A Security Administrator can open these pages, because the API lets them read the staff.
+- On small screens the entries of the menu start at the left again, and its close button is beside the
+  name. The rules of the narrow icon bar no longer reach the menu.
 
 ### Phase 3E-4, third slice: reviews in the staff console
 
