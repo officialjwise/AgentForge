@@ -237,6 +237,7 @@ html[data-links="underline"] a {
   padding: var(--af-space-2);
   border-top: 1px solid var(--af-color-border);
 }
+/* The icon rail only. The menu on small screens lies in the same shell and keeps its rows. */
 .app-shell[data-collapsed="true"] .app-sidebar .nav-label {
   position: absolute;
   width: 1px;
@@ -245,7 +246,7 @@ html[data-links="underline"] a {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.app-shell[data-collapsed="true"] .side-head {
+.app-shell[data-collapsed="true"] .app-sidebar .side-head {
   flex-direction: column;
   justify-content: center;
   gap: 0;
@@ -253,14 +254,14 @@ html[data-links="underline"] a {
   min-height: var(--top-h);
   padding: var(--af-space-2) 0;
 }
-.app-shell[data-collapsed="true"] .side-head .brand-link {
+.app-shell[data-collapsed="true"] .app-sidebar .side-head .brand-link {
   padding: 0.25rem;
 }
-.app-shell[data-collapsed="true"] .nav-link {
+.app-shell[data-collapsed="true"] .app-sidebar .nav-link {
   justify-content: center;
   padding: 0;
 }
-.app-shell[data-collapsed="true"] .nav-count {
+.app-shell[data-collapsed="true"] .app-sidebar .nav-count {
   position: absolute;
   top: 0.125rem;
   right: 0.125rem;
@@ -1564,6 +1565,17 @@ a.row-link:hover {
 .live-dialog {
   gap: var(--af-space-4);
 }
+.live-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--af-space-3);
+}
+.live-search > .af-field {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+
 /* A badge beside a button keeps its own height, so it does not look like a second button. */
 .live-actions {
   align-items: center;

@@ -81,6 +81,16 @@ test("the navigation drawer opens and closes on small screens", async ({ page, i
   await page.getByRole("button", { name: "Open navigation" }).click();
   const nav = page.getByRole("navigation", { name: "Console" });
   await expect(nav).toBeVisible();
+  // The rows start at one line, as in the sidebar, and the close button stays beside the brand.
+  const left = await nav
+    .locator(".nav-link svg")
+    .evaluateAll((icons) => icons.map((icon) => Math.round(icon.getBoundingClientRect().left)));
+  expect(left.length).toBeGreaterThan(1);
+  expect(new Set(left).size).toBe(1);
+  const drawer = page.getByRole("dialog", { name: "Navigation" });
+  const close = (await drawer.getByRole("button", { name: "Close navigation" }).boundingBox())!;
+  const brand = (await drawer.getByRole("link", { name: /AgentForge/ }).boundingBox())!;
+  expect(close.x).toBeGreaterThanOrEqual(brand.x + brand.width);
   await nav.getByRole("link", { name: /Audit trail/ }).click();
   await expect(page).toHaveURL(/\/audit/);
 });

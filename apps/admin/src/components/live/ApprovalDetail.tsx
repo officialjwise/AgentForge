@@ -13,19 +13,15 @@ import {
   buttonProps,
 } from "@agentforge/ui/react";
 import { APPROVAL_ID, getApproval, type Approval, type Verdict } from "@/api/approvals";
-import { CONSOLE_ROLE, type StaffRole } from "@/api/roles";
 import type { StaffSession } from "@/api/session";
 import { CLASS_LABEL } from "@/domain/matrix";
-import { ROLES } from "@/domain/roles";
 import { closedBecause, isOpen, outcome, stateWords } from "@/lib/approval-words";
 import { formatUtc } from "@/lib/format";
+import { roleName } from "@/lib/staff-words";
 import { ApprovalBadges, personName } from "./Approvals";
 import { DecisionDialog, VERDICT } from "./DecisionDialog";
 import { Loading, PageTitle, ReadProblem, useRead } from "./reading";
 import { Answered } from "./SendDialog";
-
-const roleName = (role: StaffRole) =>
-  Object.hasOwn(CONSOLE_ROLE, role) ? ROLES[CONSOLE_ROLE[role]].label : role;
 
 function NoSuchRequest() {
   return (

@@ -6,6 +6,15 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 3E-4, fourth slice: the staff in the staff console, reads only
+
+- `/staff` lists the members of staff with their roles and searches by name or address when asked.
+  `/staff/{id}` shows the roles and until when they count, former roles, the account and the ways to
+  confirm. Nothing can be changed there yet.
+- A Security Administrator can open these pages, because the API lets them read the staff.
+- On small screens the entries of the menu start at the left again, and its close button is beside the
+  name. The rules of the narrow icon bar no longer reach the menu.
+
 ### Status after the third slice of Phase 4B and the second part of Phase 5A.2
 
 - Two open points of the runtime are registered: DC-RUN-004, core dumps of commands are not prevented, and
