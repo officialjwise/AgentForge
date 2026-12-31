@@ -240,6 +240,43 @@ func (s *stack) launch(workspace string, c domain.Command) (run, decision string
 	return r.RunId, decision
 }
 
+// digests looks at the events and the artifacts of a run. Everybody who may see the run sees that there is
+// output and how much, but the digest of it is only for those who may read it.
+func (s *stack) digests(run string) {
+	s.Helper()
+	for client, want := range map[string]bool{"orchestrator": true, "viewer": false} {
+		c, token := s.as(client)
+		list, err := c.ListArtifacts(s.Context(), with(token, &runtimev1.ListArtifactsRequest{RunId: run}))
+		if err != nil {
+			s.Fatal(err)
+		}
+		all := list.Msg.Artifacts
+		listed := len(all)
+		stream, err := c.StreamRunEvents(s.Context(), with(token, &runtimev1.StreamRunEventsRequest{RunId: run, NoFollow: true}))
+		if err != nil {
+			s.Fatal(err)
+		}
+		for stream.Receive() {
+			for _, a := range []*runtimev1.ArtifactRef{stream.Msg().GetOutputRecorded().GetArtifact(), stream.Msg().GetArtifactCreated().GetArtifact()} {
+				if a != nil {
+					all = append(all, a)
+				}
+			}
+		}
+		if err := errors.Join(stream.Err(), stream.Close()); err != nil {
+			s.Error(err)
+		}
+		if listed == 0 || len(all) == listed {
+			s.Errorf("%s: %d artifacts and %d in events, so this shows nothing", client, listed, len(all)-listed)
+		}
+		for _, a := range all {
+			if a.ArtifactId == "" || a.SizeBytes == 0 || (a.Sha256 != "") != want {
+				s.Errorf("%s sees %v", client, a)
+			}
+		}
+	}
+}
+
 func TestEverything(t *testing.T) {
 	s := newStack(t)
 	id, w := s.begin()
@@ -275,6 +312,7 @@ func TestEverything(t *testing.T) {
 			t.Errorf("%s reads the output: %q, %v instead of %s", client, out, err, want)
 		}
 	}
+	s.digests(r.RunId)
 	if out := s.must("runs", "cancel", "-run", r.RunId); !strings.Contains(out, "RUN_STATE_CLOSED") {
 		t.Errorf("cancelling what has ended: %s", out)
 	}

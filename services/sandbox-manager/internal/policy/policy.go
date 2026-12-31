@@ -47,6 +47,17 @@ type Grant struct {
 	// AskedByPerson means that the principal asked for exactly this step, and not an agent for them. Only
 	// whoever writes the decision can say so. Nothing that a calling service sends counts.
 	AskedByPerson bool
+	// Shell means that the decision allows a shell, and not only the program of the run (4B-F02).
+	Shell bool
+}
+
+// ForCommand refuses a shell unless the decision says that one may run. The hash alone would not do: whoever
+// decides sees that a script goes to a shell only if the decision has to say so.
+func (g Grant) ForCommand(c domain.Command) error {
+	if c.Mode == domain.ByShell && !g.Shell {
+		return domain.Errorf(domain.PolicyDenied, "the decision does not allow a shell")
+	}
+	return nil
 }
 
 // OfPerson refuses a grant for a step that only a person may ask for, unless a person did.
@@ -119,6 +130,8 @@ type Document struct {
 		Expires   time.Time  `json:"expires_at"`
 		// AskedByPerson is the mark that the principal asked for this step in person.
 		AskedByPerson bool `json:"asked_by_person,omitempty"`
+		// Shell is the mark that a shell may run.
+		Shell bool `json:"shell_allowed,omitempty"`
 	} `json:"binding"`
 }
 
@@ -197,5 +210,6 @@ func (v *StaticDevVerifier) Verify(_ context.Context, r Request) (Grant, error) 
 	}
 	return Grant{
 		Tenant: r.Tenant, Project: b.Project, Principal: b.Principal, Mode: b.Mode, ID: b.Grant, Until: &until, AskedByPerson: b.AskedByPerson,
+		Shell: b.Shell,
 	}, nil
 }

@@ -17,6 +17,9 @@ func BootID() string {
 	return strings.TrimSpace(string(content))
 }
 
+// rssUnit is what the system counts the largest memory of a process in.
+const rssUnit = 1 << 10
+
 // stat is what /proc says about a process.
 type stat struct {
 	state                       string

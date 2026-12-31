@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/durationpb"
 
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/auth"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/backend"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/events"
@@ -259,6 +260,7 @@ func (s *callers) CreateRun(ctx context.Context, q *connect.Request[runtimev1.Cr
 	}
 	r, err := s.b.CreateRun(ctx, from(ctx).Tenant, RunRequest{
 		Origin: origin(ctx, q.Msg.TraceContext), Key: q.Msg.IdempotencyKey, Decision: q.Msg.DecisionRef, Spec: spec,
+		Input: q.Msg.Input,
 	})
 	return s.run(ctx, r.ID, err)
 }
@@ -294,11 +296,20 @@ func (s *callers) ListArtifacts(ctx context.Context, q *connect.Request[runtimev
 				out.NextPageToken = pageToken(all[i-1].ID)
 				break
 			}
-			out.Artifacts = append(out.Artifacts, wire.Artifact(&all[i]))
+			out.Artifacts = append(out.Artifacts, shown(ctx, wire.Artifact(&all[i])))
 		}
 		return err
 	})
 	return answer(out, err)
+}
+
+// shown takes the digest away from a caller who may not read the output. A part of an output can be a few
+// bytes long, and whoever knows its digest and its length can find out by trying what it says.
+func shown(ctx context.Context, a *runtimev1.ArtifactRef) *runtimev1.ArtifactRef {
+	if a != nil && !from(ctx).May(auth.ReadOutput) {
+		a.Sha256 = ""
+	}
+	return a
 }
 
 func (s *callers) GetCleanupReport(ctx context.Context, q *connect.Request[runtimev1.GetCleanupReportRequest]) (*connect.Response[runtimev1.CleanupReport], error) {
@@ -326,6 +337,8 @@ func (s *callers) StreamRunEvents(ctx context.Context, q *connect.Request[runtim
 			if err != nil {
 				return err
 			}
+			shown(ctx, m.GetOutputRecorded().GetArtifact())
+			shown(ctx, m.GetArtifactCreated().GetArtifact())
 			if err := stream.Send(m); err != nil {
 				return err
 			}
@@ -380,7 +393,7 @@ func toEvent(r store.Run, e store.Event) (*runtimev1.RunEvent, error) {
 		var d events.Started
 		read(&d)
 		out.Payload = &runtimev1.RunEvent_ProcessStarted{ProcessStarted: wire.Started(domain.AttemptEvent{
-			Process: d.Process, PID: d.PID, BootID: text(d.BootID),
+			Process: d.Process, PID: d.PID, BootID: text(d.BootID), Program: d.Program,
 		})}
 	case events.OutputRecorded:
 		var d events.Output

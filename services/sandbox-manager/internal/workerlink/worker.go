@@ -280,7 +280,7 @@ func (w *worker) dispatch(command *runtimev1.BrokerCommand, r *runtimev1.Command
 		}
 		req := domain.StartRequest{
 			Tenant: s.TenantId, Run: s.RunId, Attempt: s.AttemptId, Previous: s.PreviousAttemptId, Token: s.FencingToken,
-			Spec: spec, SpecHash: s.SpecHash,
+			Spec: spec, SpecHash: s.SpecHash, Input: s.Input,
 		}
 		start := w.adapter.StartRun
 		if req.Previous != "" {

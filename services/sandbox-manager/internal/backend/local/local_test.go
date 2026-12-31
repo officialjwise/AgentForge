@@ -56,6 +56,13 @@ func workspace(t *testing.T, a *Adapter) domain.WorkspaceSpec {
 	return spec
 }
 
+// inShell makes the command of a spec a script.
+func inShell(script string) func(*domain.RunSpec) {
+	return func(s *domain.RunSpec) {
+		s.Command.Mode, s.Command.Shell, s.Command.Script, s.Command.Argv = domain.ByShell, "/bin/sh", script, nil
+	}
+}
+
 func start(t *testing.T, a *Adapter, w domain.WorkspaceSpec, change func(*domain.RunSpec), argv ...string) domain.StartRequest {
 	t.Helper()
 	spec := domain.RunSpec{
@@ -105,7 +112,7 @@ func events(t *testing.T, a *Adapter, req domain.StartRequest) (all []domain.Att
 	return all, output
 }
 
-// Output is not redacted, so nothing runs where real secrets could be.
+// Redaction does not find every secret, so nothing runs where there could be real ones.
 func TestStage(t *testing.T) {
 	for _, stage := range []devfile.Stage{"", "prod", "production", "staging", "Test"} {
 		if _, err := New(Config{Stage: stage, State: t.TempDir(), Roots: []string{directory(t)}}); !domain.Is(err, domain.PolicyDenied) {
@@ -207,6 +214,74 @@ func TestEnvironment(t *testing.T) {
 	}
 }
 
+// A shell is one whatever it is called, and without the mode shell it does not run.
+func TestShellNeedsItsMode(t *testing.T) {
+	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}})
+	w := workspace(t, a)
+	dir := filepath.Join(w.LocalRoot, w.ID)
+	ends := func(change func(*domain.RunSpec), argv ...string) (domain.AttemptEvent, string) {
+		t.Helper()
+		all, output := events(t, a, start(t, a, w, change, argv...))
+		return all[len(all)-1], output
+	}
+	refuses := func(name string, last domain.AttemptEvent, want domain.Code) {
+		t.Helper()
+		if last.Kind != domain.NotStarted || last.ReasonCode != want {
+			t.Errorf("%s: %+v", name, last)
+		}
+	}
+	found := 0
+	for _, folder := range a.config.Path {
+		for _, name := range shellNames {
+			path := filepath.Join(folder, name)
+			if info, err := os.Stat(path); err != nil || info.Mode()&0o111 == 0 {
+				continue
+			}
+			found++
+			for _, argv0 := range []string{name, path} {
+				last, _ := ends(nil, argv0, "-c", "true")
+				refuses(argv0, last, domain.PolicyDenied)
+			}
+		}
+	}
+	if found == 0 {
+		t.Fatal("this machine has no shell to try")
+	}
+	// Under another name, by a link in one of the folders for programs.
+	folder := directory(t)
+	if err := os.Symlink("/bin/sh", filepath.Join(folder, "innocent")); err != nil {
+		t.Fatal(err)
+	}
+	other := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}, Path: []string{folder, "/bin", "/usr/bin"}})
+	space := workspace(t, other)
+	all, _ := events(t, other, start(t, other, space, nil, "innocent", "-c", "true"))
+	refuses("a link to a shell", all[len(all)-1], domain.PolicyDenied)
+
+	// One that this backend offers counts wherever it lies and whatever it is called.
+	strange := filepath.Join(directory(t), "strange")
+	if err := os.WriteFile(strange, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	other = adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}, Path: []string{filepath.Dir(strange)}, Shells: []string{strange}})
+	all, _ = events(t, other, start(t, other, workspace(t, other), nil, "strange"))
+	refuses("an offered shell with a name of its own", all[len(all)-1], domain.PolicyDenied)
+
+	// In the mode shell the script is one argument, whatever it looks like.
+	last, output := ends(inShell("printf '%s|' \"$#\" 'a  b' \"$NAME\"; pwd"))
+	if last.Kind != domain.ProcessExited || last.Exit.Code != 0 || output != "0|a  b||"+dir+"\n" {
+		t.Errorf("%+v, %q", last, output)
+	}
+	// As an option, "-e; echo right" would be refused by the shell. As a script, its first command is not found.
+	if last, output := ends(inShell("-e; echo right")); last.Kind != domain.ProcessExited || last.Exit.Code != 0 || !strings.Contains(output, "right\n") {
+		t.Errorf("a script that looks like options: %+v, %q", last, output)
+	}
+	last, _ = ends(func(s *domain.RunSpec) { inShell("true")(s); s.Command.Shell = "/bin/zsh" })
+	refuses("a shell that is not offered", last, domain.PolicyDenied)
+	few := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}, Shells: []string{"/bin/agentforge-no-such-shell"}})
+	all, _ = events(t, few, start(t, few, workspace(t, few), func(s *domain.RunSpec) { inShell("true")(s); s.Command.Shell = "/bin/agentforge-no-such-shell" }))
+	refuses("a shell that is not there", all[len(all)-1], domain.NotFound)
+}
+
 func TestPrograms(t *testing.T) {
 	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}})
 	w := workspace(t, a)
@@ -302,7 +377,7 @@ func TestOutputLimitAndArtifacts(t *testing.T) {
 	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}})
 	w := workspace(t, a)
 	req := start(t, a, w, func(s *domain.RunSpec) { s.Limits.OutputBytes = &domain.Limit{Value: 100000, Required: true} },
-		"sh", "-c", "head -c 150000 /dev/zero")
+		"head", "-c", "150000", "/dev/zero")
 	all, output := events(t, a, req)
 	exit := all[len(all)-1].Exit
 	whole := all[len(all)-2]
@@ -418,7 +493,7 @@ func TestLostProgram(t *testing.T) {
 // The home and the temporary folder of a run are its own and go with it.
 func TestHomeGoesWithTheRun(t *testing.T) {
 	a := adapter(t, Config{Stage: "test", State: t.TempDir(), Roots: []string{directory(t)}})
-	req := start(t, a, workspace(t, a), nil, "sh", "-c", `echo x >"$HOME/file" && echo x >"$TMPDIR/file" && echo "$HOME" && echo "$TMPDIR"`)
+	req := start(t, a, workspace(t, a), inShell(`echo x >"$HOME/file" && echo x >"$TMPDIR/file" && echo "$HOME" && echo "$TMPDIR"`))
 	all, output := events(t, a, req)
 	if e := all[len(all)-1].Exit; e == nil || e.Code != 0 {
 		t.Fatalf("%+v", all[len(all)-1])
@@ -508,7 +583,7 @@ func crash(t *testing.T, config Config, script string) (a *Adapter, w domain.Wor
 	}
 	t.Cleanup(func() { a.Close() })
 	w = workspace(t, a)
-	req = start(t, a, w, nil, "sh", "-c", script)
+	req = start(t, a, w, inShell(script))
 	stream, err := a.Events(t.Context(), req.Run, req.Attempt, 1)
 	if err != nil {
 		t.Fatal(err)

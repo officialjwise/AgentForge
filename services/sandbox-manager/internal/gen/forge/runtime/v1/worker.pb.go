@@ -1457,6 +1457,7 @@ type StartAttempt struct {
 	PreviousAttemptId string `protobuf:"bytes,6,opt,name=previous_attempt_id,json=previousAttemptId,proto3" json:"previous_attempt_id,omitempty"`
 	// The worker refuses if the workspace was prepared for another tenant.
 	TenantId      string `protobuf:"bytes,7,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
+	Input         []byte `protobuf:"bytes,8,opt,name=input,proto3" json:"input,omitempty"` // what spec.command.input names; the worker compares the two and refuses a mismatch
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1538,6 +1539,13 @@ func (x *StartAttempt) GetTenantId() string {
 		return x.TenantId
 	}
 	return ""
+}
+
+func (x *StartAttempt) GetInput() []byte {
+	if x != nil {
+		return x.Input
+	}
+	return nil
 }
 
 type CancelAttempt struct {
@@ -2083,7 +2091,7 @@ const file_forge_runtime_v1_worker_proto_rawDesc = "" +
 	"\n" +
 	"local_root\x18\x04 \x01(\tR\tlocalRoot\"<\n" +
 	"\x17DestroyWorkspaceCommand\x12!\n" +
-	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\"\x82\x02\n" +
+	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\"\x98\x02\n" +
 	"\fStartAttempt\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1d\n" +
 	"\n" +
@@ -2092,7 +2100,8 @@ const file_forge_runtime_v1_worker_proto_rawDesc = "" +
 	"\x04spec\x18\x04 \x01(\v2\x19.forge.runtime.v1.RunSpecR\x04spec\x12\x1b\n" +
 	"\tspec_hash\x18\x05 \x01(\tR\bspecHash\x12.\n" +
 	"\x13previous_attempt_id\x18\x06 \x01(\tR\x11previousAttemptId\x12\x1b\n" +
-	"\ttenant_id\x18\a \x01(\tR\btenantId\"\x9c\x01\n" +
+	"\ttenant_id\x18\a \x01(\tR\btenantId\x12\x14\n" +
+	"\x05input\x18\b \x01(\fR\x05input\"\x9c\x01\n" +
 	"\rCancelAttempt\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\x1d\n" +
 	"\n" +

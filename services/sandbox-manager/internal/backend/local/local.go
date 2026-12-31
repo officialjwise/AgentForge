@@ -40,15 +40,17 @@ const (
 
 // Config starts a local backend.
 type Config struct {
-	// Stage is dev or test. What programs write is kept as it is, with any secret in it, so this backend
-	// does not start anywhere else before output is redacted.
+	// Stage is dev or test. Nothing is isolated here, and what programs write can hold a secret that no
+	// redaction finds, so this backend does not start anywhere else.
 	Stage devfile.Stage
 	// State is a folder of its own, for the journal, the artifacts and the homes of processes.
 	State string
 	// Roots are the directories in which workspaces may be made. There is no default.
 	Roots []string
 	// Path lists the directories in which programs are looked up.
-	Path     []string
+	Path []string
+	// Shells are the ones that the mode shell offers, by full path. By default these are sh and bash.
+	Shells   []string
 	MaxRuns  int
 	Build    string
 	Grace    time.Duration
@@ -69,6 +71,7 @@ type Adapter struct {
 	changing sync.Mutex
 	files    map[string]*workspacefs.FS
 	openRoot func(string) (*os.Root, error) // os.OpenRoot, unless a test comes in between.
+	digests  digests
 
 	mu   sync.Mutex
 	live map[string]*attempt
@@ -96,7 +99,7 @@ var _ backend.Adapter = (*Adapter)(nil)
 // New opens the state folder. It must not lie in a workspace root, or a run could be given it.
 func New(config Config) (*Adapter, error) {
 	if err := devfile.Allowed(config.Stage); err != nil {
-		return nil, domain.Errorf(domain.PolicyDenied, "the output of programs is not redacted yet: this backend runs in dev and test only")
+		return nil, domain.Errorf(domain.PolicyDenied, "nothing is isolated here and no redaction finds every secret: this backend runs in dev and test only")
 	}
 	if len(config.Roots) == 0 {
 		return nil, domain.Errorf(domain.LocalRootNotAuthorized, "name at least one workspace root; there is no default")
@@ -126,6 +129,9 @@ func New(config Config) (*Adapter, error) {
 		if !filepath.IsAbs(dir) || strings.Contains(dir, ":") {
 			return nil, domain.Errorf(domain.Invalid, "every directory for programs is an absolute path")
 		}
+	}
+	if len(config.Shells) == 0 {
+		config.Shells = []string{"/bin/sh", "/bin/bash"}
 	}
 	if config.MaxRuns <= 0 {
 		config.MaxRuns = 4
@@ -366,6 +372,9 @@ func (a *Adapter) StartRun(ctx context.Context, req domain.StartRequest) (domain
 	if hash, err := spec.Hash(); err != nil || hash != req.SpecHash {
 		return none, domain.Errorf(domain.Invalid, "the run spec does not match its hash")
 	}
+	if err := errors.Join(spec.Command.CheckInput(req.Input), spec.Command.Startable()); err != nil {
+		return none, err
+	}
 	report, _ := a.Capabilities(ctx)
 	if err := report.Satisfies(spec); err != nil {
 		return none, err
@@ -458,9 +467,36 @@ func (a *Adapter) program(name string, files *workspacefs.FS, dir string) (strin
 		if info.Mode()&(os.ModeSetuid|os.ModeSetgid) != 0 {
 			return "", domain.Errorf(domain.PolicyDenied, "a program that runs with the rights of another user is not started")
 		}
+		if knownShell(info, a.config.Path, a.config.Shells) {
+			return "", domain.Errorf(domain.PolicyDenied, "a shell runs only in the mode shell, with a decision that allows it")
+		}
 		return found, nil
 	}
 	return "", missing
+}
+
+// command finds what is started, its arguments, and what the start event says about it.
+func (a *Adapter) command(c domain.Command, files *workspacefs.FS, dir string) (path string, argv []string, p *domain.Program, err error) {
+	if c.Mode != domain.ByShell {
+		if path, err = a.program(c.Argv[0], files, dir); err != nil {
+			return "", nil, nil, err
+		}
+		p = &domain.Program{Path: path, SHA256: a.digests.of(path)}
+		if name := c.Argv[0]; !filepath.IsAbs(name) && strings.Contains(name, "/") {
+			p.Path = strings.TrimPrefix(name, "./") // Where the workspace lies is nobody's business.
+		}
+		return path, c.Argv, p, nil
+	}
+	if !slices.Contains(a.config.Shells, c.Shell) {
+		return "", nil, nil, domain.Errorf(domain.PolicyDenied, "this backend does not offer that shell")
+	}
+	info, err := os.Stat(c.Shell)
+	if err != nil || !info.Mode().IsRegular() || info.Mode()&0o111 == 0 || info.Mode()&(os.ModeSetuid|os.ModeSetgid) != 0 {
+		return "", nil, nil, domain.Errorf(domain.NotFound, "the shell is not on this machine")
+	}
+	// The script is one argument, and "--" keeps it from being read as an option.
+	script := domain.Digest([]byte(c.Script))
+	return c.Shell, []string{c.Shell, "-c", "--", c.Script}, &domain.Program{Path: c.Shell, SHA256: a.digests.of(c.Shell), Script: &script}, nil
 }
 
 // run takes an attempt from its acceptance to its last event.
@@ -474,7 +510,7 @@ func (a *Adapter) run(at *attempt, req domain.StartRequest, spec domain.RunSpec,
 	if !add(domain.AttemptEvent{Kind: domain.Prepared}) {
 		return
 	}
-	program, err := a.program(spec.Command.Argv[0], files, dir)
+	path, argv, program, err := a.command(spec.Command, files, dir)
 	if err != nil {
 		refuse(domain.CodeOf(err))
 		return
@@ -495,7 +531,7 @@ func (a *Adapter) run(at *attempt, req domain.StartRequest, spec domain.RunSpec,
 	o := &observer{a: a, at: at, attempt: id, add: add, tenant: req.Tenant, process: domain.NewID(domain.Process), ready: make(chan struct{})}
 	process := exec.Spec{
 		Run: req.Run, Attempt: id, Folder: folder,
-		Program: program, Argv: spec.Command.Argv, Dir: filepath.Join(dir, spec.Command.WorkingDirectory),
+		Program: path, Argv: argv, Input: req.Input, Dir: filepath.Join(dir, spec.Command.WorkingDirectory),
 		Env:     environment(a.config.Path, home, temporary, spec.Command.Environment),
 		Timeout: defaultTimeout, Grace: a.config.Grace, OutputLimit: maxOutput, StreamLimit: streamOutput,
 	}
@@ -536,7 +572,7 @@ func (a *Adapter) run(at *attempt, req domain.StartRequest, spec domain.RunSpec,
 		return
 	}
 	recorded := add(domain.AttemptEvent{
-		Kind: domain.ProcessStarted, Process: o.process, PID: int64(running.Child().PID), BootID: running.Child().Boot,
+		Kind: domain.ProcessStarted, Process: o.process, PID: int64(running.Child().PID), BootID: running.Child().Boot, Program: program,
 	})
 	close(o.ready)
 	if !recorded {
@@ -652,8 +688,8 @@ func (a *Adapter) folder(attempt string) string {
 	return filepath.Join(a.private(attempt), "supervisor")
 }
 
-// environment is all that a process gets: nothing of the worker's own (4A-F16). A run may replace
-// every variable by its own.
+// environment is all that a process gets: nothing of the worker's own (4A-F16). A run may replace PATH, LANG
+// and TMPDIR by its own. HOME is refused before it comes here (4B-F03).
 func environment(path []string, home, temporary string, wanted map[string]string) []string {
 	all := map[string]string{"PATH": strings.Join(path, ":"), "HOME": home, "TMPDIR": temporary, "LANG": "C.UTF-8"}
 	for name, value := range wanted {
@@ -794,7 +830,7 @@ func (a *Adapter) Cleanup(_ context.Context, run string) (domain.CleanupReport, 
 			forget = false
 			continue
 		}
-		if process == "" && !supervisor.SeesAll {
+		if process == "" && mayBeLeft(at) {
 			process = ran(at)
 		}
 		if process != "" {
@@ -831,6 +867,19 @@ func ran(at attemptlog.Attempt) string {
 		}
 	}
 	return ""
+}
+
+// mayBeLeft says whether something that an attempt started may still be there although the attempt has ended.
+func mayBeLeft(at attemptlog.Attempt) bool {
+	for _, e := range at.Events {
+		if e.Kind == domain.ProcessExited && e.Exit != nil {
+			// Where nobody sees such a process, no record can say that there is none: the program could have written it.
+			// Without details, or with some that cannot be, nobody knows.
+			d := e.Exit.Details
+			return !supervisor.SeesAll || d == nil || d.Unseen || d.OutputHeld
+		}
+	}
+	return !supervisor.SeesAll
 }
 
 // ended returns the attempts of a run, or refuses if one of them has not ended.

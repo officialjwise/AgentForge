@@ -2,6 +2,7 @@ package broker
 
 import (
 	"context"
+	"errors"
 
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/policy"
@@ -14,6 +15,7 @@ type RunRequest struct {
 	Origin
 	Key, Decision string
 	Spec          domain.RunSpec
+	Input         []byte // What Spec names.
 }
 
 // CreateRun accepts a run, or returns the one that this key made (4A-F04, 4A-F05). It does not wait
@@ -24,6 +26,9 @@ func (b *Broker) CreateRun(ctx context.Context, tenant string, q RunRequest) (r 
 	}
 	spec, err := q.Spec.Normalize()
 	if err != nil {
+		return r, err
+	}
+	if err := spec.Command.CheckInput(q.Input); err != nil {
 		return r, err
 	}
 	hash, err := spec.Hash()
@@ -37,6 +42,9 @@ func (b *Broker) CreateRun(ctx context.Context, tenant string, q RunRequest) (r 
 		Ref: q.Decision, Tenant: tenant, Action: policy.StartRun, Resource: spec.WorkspaceID, Hash: hash,
 	})
 	if err != nil {
+		return r, err
+	}
+	if err := errors.Join(spec.Command.Startable(), grant.ForCommand(spec.Command)); err != nil {
 		return r, err
 	}
 	mine := false
@@ -71,7 +79,7 @@ func (b *Broker) CreateRun(ctx context.Context, tenant string, q RunRequest) (r 
 				ID: domain.NewID(domain.Attempt), Backend: w.Backend, No: 1, Token: 1, Decision: q.Decision, Grant: grant.ID, Until: grant.Until,
 			},
 		}
-		mine, err = tx.AddRun(ctx, &r)
+		mine, err = tx.AddRun(ctx, &r, q.Input)
 		return err
 	})
 	if err != nil {
@@ -188,6 +196,10 @@ func (b *Broker) ResumeRun(ctx context.Context, tenant, id, previous, decision s
 	}
 	if grant.Project != r.Project || grant.Principal != r.Principal || grant.Mode != r.Mode {
 		return store.Run{}, domain.Errorf(domain.DecisionRequired, "the decision is for another project, principal or mode")
+	}
+	// Its first attempt can be from a time before these rules.
+	if err := errors.Join(r.Spec.Command.Startable(), grant.ForCommand(r.Spec.Command)); err != nil {
+		return store.Run{}, err
 	}
 	err = b.Store.In(ctx, tenant, func(tx *store.Tx) error {
 		if r, err = tx.Run(ctx, id, true); err != nil || repeated(r) {

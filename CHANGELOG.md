@@ -35,6 +35,20 @@ releasable artifacts exist; until then entries are grouped by phase.
   stopped at 8.23.0. `pnpm audit --audit-level high` finds nothing.
 - No video was rendered again with the new version.
 
+### What a command may see and leave behind (Phase 4B, third slice)
+
+- A run can hand a script to a shell. Its decision needs a mark of its own for that, and a known shell is refused as a plain
+  program, also through a link. A copy of a shell under another name is not recognized.
+- A run can be given up to 1 MiB of input. Script, shell and the hash of the input belong to what is approved. The input is
+  deleted when no attempt can need it any more. It is no place for secrets.
+- Refused are `HOME`, `XDG_CONFIG_HOME`, and the variables that Git, shells and the loaders of the system read. Variables of
+  other programs, such as `NODE_OPTIONS`, are not refused. They belong to what is approved.
+- Registered values, private keys and the formats of keys that ADR-0060 lists are replaced by `[redacted]` before output is
+  stored. This does not find every secret, so output is still shown in `dev` and `test` only.
+- The end of a run also has processor time, memory and byte counts. The start names the program and its hash.
+  `run.process.started` is now version 1.1 with the class C3, and `run.process.exited` version 1.2.
+- Database migration `0006_run_inputs.sql`. Decision record: ADR-0060, Proposed.
+
 ### Phase 3E-4, third slice: reviews in the staff console
 
 - `/approvals/reviews` lists what was done at once or by one person alone, for somebody else to look at
