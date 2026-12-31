@@ -255,6 +255,11 @@ test("whether a step may happen", async (t) => {
         void (await f.beyond("DELETE FROM control.auth_sessions WHERE user_id=$1", [p.person.id])),
     ],
     "a record that is too old": ["asked_ended", async (_, q) => void (await s.older(q, 300))],
+    "a record that is too old, a while before the step": [
+      "asked_ended",
+      async (_, q) => void (await s.older(q, 300)),
+      { ask: "may_this_be" },
+    ],
     "a record with less than a second left": [
       "asked_ended",
       async (_, q) => void (await s.older(q, 299.3)),
@@ -334,8 +339,14 @@ test("whether a step may happen", async (t) => {
         ]);
         const expected =
           code === "denied" ? { outcome: "denied", code: null } : { outcome: "refused", code };
-        assert.deepEqual(kept, changed.tenant_id === q.tenant_id ? [expected] : []);
-        await f.trail(place.org);
+        const known = changed.tenant_id === q.tenant_id;
+        assert.deepEqual(kept, known ? [expected] : []);
+        // In the trail of the organization a no is a no, with its reason.
+        const lines = (await f.trail(place.org))
+          .filter((e) => (e.action as string).startsWith("policy."))
+          .map((e) => [e.action, e.outcome, code === "denied" ? !!e.reason_code : e.reason_code]);
+        const line = ["policy." + expected.outcome, "denied", code === "denied" ? true : code];
+        assert.deepEqual(lines, known ? [line] : []);
       });
   });
 
@@ -405,6 +416,9 @@ test("whether a step may happen", async (t) => {
       // Once the attempt has a name there has to be a request, and there are none.
       const names = { run_id: thing("run"), attempt_id: thing("att"), question_id: thing("qst") };
       assert.equal(await s.told({ ...q, ...names }), "approval_missing");
+      // Right before the step it always has one.
+      const { attempt_id: ___, ...nameless } = await at();
+      assert.equal(await s.told(nameless as Question), "question_invalid");
       // Nobody else is there who could agree.
       await f.beyond(
         `INSERT INTO control.personal_workspaces (organization_id,tenant_id,owner_id,address_hash)
@@ -480,6 +494,30 @@ test("whether a step may happen", async (t) => {
         member,
       );
     }
+    // Not in another project of the same organization either.
+    const other = uuid(),
+      { owner: who, org } = one;
+    await f.beyond(
+      `INSERT INTO control.projects (id,tenant_id,organization_id,slug,name,created_by)
+ VALUES ($1,$2,$3,$4,'Another',$5)`,
+      [other, org.tenant, org.uuid, "p-" + other, who.id],
+    );
+    const there = (change: Change = {}) => {
+      const q = one.question({
+        project_id: external("prj", other),
+        principal_id: who.wire,
+        resource: { type: "workspace", id: thing("wsp") },
+        ...change,
+      });
+      return one.asked(q, { who, environment: null });
+    };
+    await s.permitted(await there());
+    for (const member of ["run_id", "resource"] as const)
+      assert.equal(await s.told(await there({ [member]: named[member] })), "not_found", member);
+    // A step about a project is about the one that the question names.
+    const about = { type: "project", id: external("prj", other) } as const,
+      own = await one.asked(one.question({ action: "workspace.create" }));
+    assert.equal(await s.told({ ...own, resource: about }), "question_invalid");
     // An attempt belongs to one run.
     const moved = await one.asked(one.question({ attempt_id: first.attempt_id }));
     assert.equal(await s.told(moved), "not_found");
@@ -870,6 +908,8 @@ test("one organization's slow rules cost nobody else", async (t) => {
       while (!stop && theirs.length < 2000) theirs.push((await ask(slow)).told);
     }),
   );
+  // If something goes wrong there, it is said where the test waits for it.
+  storm.catch(() => {});
   for (let i = 0; i < 25; i++) {
     const { told, ms } = await ask(other);
     assert.equal(told, "permission", "question " + i);
@@ -892,6 +932,20 @@ test("one organization's slow rules cost nobody else", async (t) => {
   t.diagnostic(
     `${theirs.length} questions of the slow one, the other one waited ${mine[12]!.toFixed(0)} ms, at most ${mine.at(-1)!.toFixed(0)} ms`,
   );
+});
+test("each part of the work on the one thread is counted", async (t) => {
+  // This clock goes on by one whenever somebody looks at it. So each part that is timed costs exactly one.
+  let looked = 0;
+  t.mock.method(performance, "now", () => ++looked);
+  const s = await steps({ shares: { organization: 12, person: 100_000, everybody: 100_000 } });
+  t.after(() => s.close());
+  const place = await s.scene();
+  // Reading a question, preparing the call and judging it are three, and the first question reads the rules.
+  // So four questions cost 13.
+  const all: string[] = [];
+  for (let i = 0; i < 6; i++) all.push(await s.told(await place.asked(place.question())));
+  const [yes, no] = ["permission", "too_many_questions"];
+  assert.deepEqual(all, [yes, yes, yes, yes, no, no]);
 });
 test("a person with many organizations has one share", async (t) => {
   const s = await steps({ shares: { organization: 100_000, person: 25, everybody: 100_000 } });
@@ -980,14 +1034,16 @@ test("the database refuses what the process must not do", async (t) => {
       permissions: 1,
     });
     // What has been used up stays that way, and what was taken stays with whoever took it.
-    const change = (sql: string) =>
-      scoped(policy, cfg, { tenant }, (tx) => tx.query(sql, [internal("ask", q.asked_id!)]));
-    for (const set of ["used_at=NULL", "used_at=now()", "taken_by=NULL", "taken_by='x'"])
-      await assert.rejects(
-        change(`UPDATE policy.asked SET ${set} WHERE id=$1`),
-        { code: "AF006" },
-        set,
+    const change = (set: string, { asked_id }: Question) =>
+      scoped(policy, cfg, { tenant }, (tx) =>
+        tx.query(`UPDATE policy.asked SET ${set} WHERE id=$1`, [internal("ask", asked_id!)]),
       );
+    for (const set of ["used_at=NULL", "used_at=now()", "taken_by=NULL", "taken_by='x'"])
+      await assert.rejects(change(set, q), { code: "AF006" }, set);
+    const taken = await place.asked(place.question({ ask: "may_this_be" }));
+    assert.equal(await s.told(taken), "allowed");
+    for (const set of ["taken_by=NULL", "taken_by='x'"])
+      await assert.rejects(change(set, taken), { code: "AF006" }, set + ", not used yet");
   });
   await t.test("a second permission, a longer one and one after a no", async () => {
     // Written past the service, by its own role: the tables hold these rules as well.

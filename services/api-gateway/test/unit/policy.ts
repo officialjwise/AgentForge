@@ -264,6 +264,8 @@ test("a line has an end, and so has the patience of whoever stands in it", async
   first();
   const second = await all.take("a");
   await assert.rejects(all.take("a"), Full);
+  // That one is held back by its own share already. Another organization would get the second place.
+  await assert.rejects(all.take("b"), Full);
   second();
   (await all.take("b"))();
 });
