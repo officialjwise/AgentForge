@@ -6,7 +6,7 @@ What was checked for requests and votes, with which result, and what was not che
 
 ## Results
 
-Everything ran on 31 December 2026 at commit `f3345040223a7450c7cfc4dcff44ac8c5de4a74a`, on one MacBook (Apple M2, 8 GB), with Node 22.23.5 and PostgreSQL 17 and NATS in Docker.
+Everything ran on 31 December 2026 at commit `6e6b66c8035d2a41583b9defab69950ec3969bba`, on one MacBook (Apple M2, 8 GB), with Node 22.23.5 and PostgreSQL 17 and NATS in Docker.
 
 | What has to be shown | Where | Result |
 |---|---|---|
@@ -22,14 +22,14 @@ Everything ran on 31 December 2026 at commit `f3345040223a7450c7cfc4dcff44ac8c5d
 | The rights in the older tables are the same before and after migration 0031. It gives up when a table is in use, and can be run again | `integration/migrations.test.ts` | Passed |
 | What each database role can see and change, column by column | `administration/boundary.test.ts` | Passed |
 | During a pause of the platform people can refuse and take back, and nothing else | `administration/effects.test.ts` | Passed |
-| A backup with a request and a vote can be restored (80 tables, 74,613 rows, both compared) | `integration/restore.ts` | Passed |
+| A backup with a request and a vote can be restored (80 tables, 74,494 rows, both compared) | `integration/restore.ts` | Passed |
 
 The complete suites passed as well:
 
 | Suite | Tests |
 |---|---|
 | Gateway, without a database | 194 |
-| Gateway, `integration` | 543 |
+| Gateway, `integration` | 544 |
 | Gateway, `administration` | 194 |
 | Local environment | 43 |
 | Contracts | 915 |
@@ -40,7 +40,7 @@ The complete suites passed as well:
 
 ## Runs before this one
 
-They ran on earlier states of this part, on the same morning. None of them counts, and none was repeated without a change.
+They ran on earlier states of this part, on the same morning. None of them counts for the code as it is now, and none was repeated without a change.
 
 | Time (UTC) | What ran | What failed, and why |
 |---|---|---|
@@ -50,6 +50,7 @@ They ran on earlier states of this part, on the same morning. None of them count
 | 04:38 | Whole suites | `restore`: its approver was invented, and people sign in for real there |
 | 04:56 | Whole suites | Nothing. The first round of planted mistakes followed |
 | 05:39 | Whole suites, at `111862853e7b1acad6e1831d88715d272ed5c211` | Nothing. The second round followed |
+| 06:02 | Whole suites, at `f3345040223a7450c7cfc4dcff44ac8c5de4a74a` | Nothing. The third round followed, and then two independent reviewers read the code. **One of them found a mistake:** if the list of those who asked had an empty place, the table did not notice a vote by somebody who may not cast it. Nothing writes such a list, and the table refuses the vote now |
 
 ## Mistakes planted in the code
 
@@ -57,9 +58,10 @@ One check, one lock, one right or one rule of a table is taken out at a time, an
 
 - **First round, 178 mistakes:** 146 noticed, 32 not. The code and the migration were right in all 32. For 21 of them there was no test, or one that could not notice. One of these tests had passed for the wrong reason: PostgreSQL gives the same error code when an isolation level is set too late. One mistake was planted without the test that covers it. Ten were not noticed because another check covers them.
 - **Second round**, with the new tests: all 22 noticed, and three pairs of checks that cover each other, each pair taken out together.
-- **Third round**, at the commit above: the other five pairs. All five noticed. The pair of the relay was in the first round.
+- **Third round**, at `f3345040223a7450c7cfc4dcff44ac8c5de4a74a`: the other five pairs. All five noticed. The pair of the relay was in the first round.
+- **Fourth round**, at the commit in the results: the old comparison, which let a vote pass if the list had an empty place, and the checks around it. All noticed, apart from the one for a request that is not there, which others cover.
 
-**All in all, tests noticed 168 of 178.** The other ten are checks that stand there twice, and both stay:
+**All in all, tests noticed 169 of 179.** The other ten are checks that stand there twice, and both stay:
 
 - The browser session in which somebody asks belongs to them: in the statement and in the row policy of the table.
 - The same for the session in which somebody votes: in the row policy for votes and in the one for sessions.
@@ -69,9 +71,9 @@ One check, one lock, one right or one rule of a table is taken out at a time, an
 - A program that has ended is not heard: when its signature is checked, and once more in the transaction.
 - The relay deletes only content whose time is over: in its statement and in its row policy. These are two of the ten.
 - A request is held only in its own organization: in the function and in the row policy.
-- A vote for a request that is not there is refused: because there is no row, and because its state is unknown.
+- A vote for a request that is not there is refused: because there is no row, and because its state is unknown. Since the comparison was corrected there is a third reason: nobody stands in a list that is not there.
 
-With both checks of a pair taken out, a test notices, for each of them. For three pairs that says less than it seems, because the test meets the loss of the second check at another place first: a vote after the end (the list), the role that holds a request (holding), and a list that ends with an error, because nobody can tell the state of a foreign request (the project).
+With both checks of a pair taken out, or all three, a test notices, for each of them. For three pairs that says less than it seems, because the test meets the loss of the second check at another place first: a vote after the end (the list), the role that holds a request (holding), and a list that ends with an error, because nobody can tell the state of a foreign request (the project).
 
 ## Not checked
 
