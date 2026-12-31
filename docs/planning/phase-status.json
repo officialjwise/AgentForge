@@ -148,7 +148,7 @@
     },
     {
       "id": "5A.1",
-      "line": "Rules that decide about one tool call. Nothing uses them yet",
+      "line": "Rules that decide about one tool call. The API can ask them, but no agent does yet",
       "status": "Built",
       "details": "docs/evidence/phase-5a1/README.md"
     },
