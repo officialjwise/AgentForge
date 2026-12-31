@@ -57,6 +57,8 @@ export interface Call<O extends Operation = Operation> {
 declare module "fastify" {
   interface FastifyRequest {
     call?: Call;
+    // Only in a process that has an operation with "raw".
+    rawBody?: Buffer;
   }
 }
 export interface Meta {
@@ -154,6 +156,10 @@ function query(op: Operation, raw: Record<string, unknown>) {
 }
 function body(op: Operation, req: FastifyRequest) {
   const type = req.headers["content-type"]?.split(";")[0]?.trim().toLowerCase();
+  if (op.raw) {
+    if (type !== "application/json") throw new Problem("request.unsupported_media_type");
+    return;
+  }
   if (!op.body) {
     const extra = req.body;
     if (extra && (typeof extra !== "object" || Object.keys(extra).length)) throw invalidField("");

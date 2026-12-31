@@ -12,15 +12,16 @@ The backend of AgentForge: one code base with an API for customers and another o
 
 To run it, follow [Local development](../../docs/setup/local-development.md). What the customers' operations do is in the [API guide](../../docs/api/customer-api.md), how the administration decides is in the [administration record](../../docs/security/platform-administration.md), and the rules all of them share are in the [conventions](../../docs/api/conventions.md).
 
-## Three processes
+## Four processes
 
 | Process | Starts with | Does |
 |---|---|---|
 | Customer API | `dist/main.js` | Answers customers, and support with a ticket |
 | Administration API | `dist/admin/main.js` | Answers staff |
 | Relay | `dist/outbox/relay.main.js` | Everything that can wait: events, emails, copies into the customers' audit trails, anchors, comparisons, work at the identity provider, telling the evidence vault what each case may look at, removing old records |
+| Decisions | `dist/policy/main.js` | Tells programs of the platform whether a step may happen. Nothing asks it yet |
 
-`pnpm backend:dev` runs all three. Each has its own database user and its own secrets, and none can do another's work. The commands for migrations, the first owner and a recovery run by hand, as the owner of the database. [Running the control plane](../../docs/operations/control-plane-operations.md) is about operating them.
+`pnpm backend:dev` runs the first three. Each of the four has its own database user and its own secrets, and none can do another's work. The commands for migrations, the first owner and a recovery run by hand, as the owner of the database. [Running the control plane](../../docs/operations/control-plane-operations.md) is about operating them.
 
 ## Where things are
 
@@ -38,6 +39,7 @@ src/
   identity/      tokens, sessions, sign-in at the identity provider
   mail/          the queue and the delivery of emails
   outbox/        the queue and the delivery of events, clean-up
+  policy/        whether a step may happen: programs, questions, permissions, the active rules
   settings/      the platform's settings and switches, for both APIs
   common/        errors, encryption, IDs, limits, logging
   config/        settings, checked before anything starts

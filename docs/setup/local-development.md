@@ -34,7 +34,7 @@ The first run downloads the container images, so it takes a few minutes. You can
 | `pnpm services:stop` | Stops them and keeps all data |
 | `pnpm services:status` | Shows their state and memory use |
 | `pnpm backend:dev` | Builds and runs both APIs and the relay. Start it again after changing code |
-| `pnpm db:migrate` | Applies new database migrations |
+| `pnpm db:migrate` | Applies new database migrations and activates the rules of the platform |
 | `pnpm db:seed` | Adds the example organizations. Existing data stays |
 | `pnpm db:seed staff` | Gives the example staff their roles, see [The administration API](#the-administration-api) |
 | `pnpm evidence:vault` | Shows, makes, starts, stops or removes [an evidence vault](#an-evidence-vault) for your machine |

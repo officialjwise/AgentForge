@@ -6,6 +6,25 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Phase 5A.2, second part: a process that answers whether a step may happen
+
+- **Nothing asks it yet.** The runtime goes on with the decisions that it has, until its own part follows.
+- A process of its own with a database role of its own. It answers programs of the platform and nobody else. Each program
+  signs every question with its key.
+- It finds out by itself who asked, in which session, with which role and for which environment. The question only names
+  the record that a person asked. That record is good for five minutes and for one step, and it is over when the person
+  signs out or somebody ends the session.
+- A permission is good for one step, once, for 60 seconds at most. Whoever takes a role away or ends a session at the same
+  moment waits until the answer is on record, or the answer already counts the change.
+- Settling a run or opening a folder always needs a second factor of whoever asks, also when a rule wants somebody else to
+  agree.
+- Where somebody would have to agree, the answer is no for now: requests come with the next part. So is every step that puts
+  much at stake, because nobody has decided yet what counts as written evidence.
+- Organizations take turns, and each organization and each person has a share of the time for decisions.
+- The rules of a release become active with a command. `pnpm setup:dev` and `pnpm db:migrate` run it.
+- `pnpm setup:dev` adds the password `PG_POLICY_PASSWORD` to an existing `.env`. Database migration
+  `0030_decisions_about_steps.sql`. Decision record: ADR-0062, Proposed.
+
 ### ws 8.23.4 for rendering the explainer videos
 
 - `ws` 8.23.1 becomes 8.23.4. Version 8.23.2 is the first that fixes GHSA-rx28-c24h-x234 (memory that is

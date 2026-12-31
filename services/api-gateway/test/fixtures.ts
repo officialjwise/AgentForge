@@ -28,6 +28,7 @@ export const fixture = {
   STAFF_OIDC_OPERATOR_KEY: key(),
   PG_ADMIN_PASSWORD: secret(),
   PG_APP_PASSWORD: secret(),
+  PG_POLICY_PASSWORD: secret(),
   NATS_APP_PASSWORD: secret(),
   PG_PORT: "1",
   NATS_PORT: "1",

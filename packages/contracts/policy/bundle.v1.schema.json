@@ -183,7 +183,7 @@
           "enum": ["none", "declared"]
         },
         "require_mfa_fresh": {
-          "description": "Whoever agrees has just used their second factor. Where nobody has to agree, this is about the person for whom it is done.",
+          "description": "Whoever agrees has just used their second factor. Where nobody has to agree, this is about the person for whom it is done. For a step that only a person can ask for (person_only in actions.v1.json) it is always about both: whoever asks and whoever agrees. No rule can change that.",
           "const": true
         },
         "approver_role": {

@@ -183,13 +183,20 @@ export function stageOf(env: Environment): Stage {
   if (deployed(stage) !== (mode === "production")) invalid("AF_STAGE");
   return stage;
 }
-const services = { app: "api", relay: "relay", owner: "migrate", admin: "admin" } as const;
+const services = {
+  app: "api",
+  relay: "relay",
+  owner: "migrate",
+  admin: "admin",
+  policy: "policy",
+} as const;
 export type Role = keyof typeof services;
 const databasePasswords = {
   app: "PG_APP_PASSWORD",
   relay: "PG_RELAY_PASSWORD",
   owner: "PG_OWNER_PASSWORD",
   admin: "PG_ADMIN_PASSWORD",
+  policy: "PG_POLICY_PASSWORD",
 } as const;
 const brokerPasswords = {
   app: "NATS_APP_PASSWORD",
@@ -241,7 +248,7 @@ function common(env: Environment, role: Role) {
   };
 }
 const some = (...values: (string | undefined)[]) => values.filter((v) => v !== undefined);
-export function configuration(env: Environment, role: Exclude<Role, "admin"> = "app") {
+export function configuration(env: Environment, role: Exclude<Role, "admin" | "policy"> = "app") {
   const shared = common(env, role);
   const { stage, timeout } = shared;
   const get = reader(env, stage, services[role]);
@@ -497,3 +504,11 @@ export function ceremonies(env: Environment) {
 export type Ceremonies = ReturnType<typeof ceremonies>;
 export const administration = (env: Environment) => common(env, "admin");
 export type Shared = ReturnType<typeof administration>;
+// What the process needs that programs ask whether a step may happen. The content of a step has at most
+// 256 KiB. There is room for more, so that a larger one gets an answer that says so.
+export function judging(env: Environment) {
+  const shared = common(env, "policy");
+  const get = reader(env, shared.stage, "policy");
+  return { ...shared, body: 512 * 1024, port: get("POLICY_PORT") };
+}
+export type Judging = ReturnType<typeof judging>;
