@@ -34,7 +34,7 @@ Everything in the left column was tested with made-up data. Apart from the publi
 - **Organizations:** members, teams, invitations, roles and permissions, projects and environments.
 - **Activity record:** who changed what. The entries are chained, and a check finds entries that were changed or are missing in between.
 - **Cases:** open an investigation, choose who may see it, hand it over, close it.
-- **Staff API:** approvals, suspending an organization, and limited support access. The staff console signs staff in and out and shows approvals and reviews.
+- **Staff API:** approvals, suspending an organization, and limited support access. The staff console signs staff in and out. It shows approvals, reviews and the members of staff, and cannot change the staff yet.
 - **ForgeSensor:** on one Linux test machine (ARM64), it sees programs start and end, files being opened, renamed and deleted, and outgoing connections. It records facts about them, never their content.
 - **Evidence:** signed records, a store for development that keeps a history of each record, and a program that checks exported records without a connection.
 - **Links and timeline:** a library that connects records and puts them in order. It has no page yet.
@@ -48,7 +48,7 @@ Everything in the left column was tested with made-up data. Apart from the publi
 - **No tools or connectors:** no GitHub, no pull requests, no databases. The rules for tool calls are written, but no program asks for them yet.
 - **No command line product, VS Code extension, editor or download.**
 - **No evidence in Forge Web.** A case shows its people and scope, not its records.
-- **Little data in the staff console.** It reads approvals and reviews. Its other pages have no real data yet; their previews show invented data.
+- **Little data in the staff console.** It reads approvals, reviews and the members of staff. Its other pages have no real data yet; their previews show invented data.
 - **No plans, prices or payment.**
 - **No test system in the cloud, no production system and no real customer data.**
 - **No live sensor test on Intel or AMD computers.**
