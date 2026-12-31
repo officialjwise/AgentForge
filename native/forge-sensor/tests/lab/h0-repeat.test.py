@@ -113,9 +113,7 @@ def setUpModule():
     for name in HERE.glob("*.py"):
         if not name.name.endswith(".test.py"):
             shutil.copy(name, LAB)
-    change(LAB / "h0-repeat.py", "OWNER_DECISION = None", 'OWNER_DECISION = "a test"')
     change(LAB / "h0-repeat.py", "PAUSE_S = 20", "PAUSE_S = 0.05")
-    change(LAB / "event-file.py", 'REMOVAL_PURPOSES = ("baseline",', 'REMOVAL_PURPOSES = ("h0-repeat", "baseline",')
     shims = {"uname": '#!/bin/sh\n[ "$1" = -s ] && echo Linux || echo test\n', "git": GIT, "cmake": CMAKE,
              "objcopy": OBJCOPY, "df": '#!/bin/sh\necho Avail\necho "${SHIM_FREE:-12884901888}"\n', "jq": "#!/bin/sh\n"}
     for name, text in shims.items():
@@ -204,7 +202,7 @@ class Order(unittest.TestCase):
             "pairs": [["debug", order] for order in ("AB", "BA", "BA", "AB", "AB", "BA")]
             + [["release", order] for order in ("AB", "BA", "AB")],
             "rate": 20000, "seconds": 30, "ring_bytes": 4194304, "pause_s": 20, "tolerance_ppm": 1000,
-            "repeated_pairs_at_most": 2, "limit": 0.05, "nearly_all": 0.95, "owner_decision": repeat.OWNER_DECISION,
+            "repeated_pairs_at_most": 2, "limit": 0.05, "nearly_all": 0.95, "owner_decision": "DEC-1D-329, DEC-1D-333",
             "code": {"A": "60fb75ad69f71c920d98cf41b1d8c6edaf8db72f", "B": "ca951cc01a7fc75ded3668a8513d2840ec71c213"}})
 
 
@@ -544,7 +542,7 @@ class Series(unittest.TestCase):
     def test_nothing_without_the_owners_decision(self):
         place = pathlib.Path(tempfile.mkdtemp(dir=WORK)) / "lab"
         shutil.copytree(LAB, place)
-        change(place / "h0-repeat.py", 'OWNER_DECISION = "a test"', "OWNER_DECISION = None")
+        change(place / "h0-repeat.py", 'OWNER_DECISION = "DEC-1D-329, DEC-1D-333"', "OWNER_DECISION = None")
         lab = Lab(lab=place)
         self.assertEqual((lab.code, lab.dir, lab.calls), (2, None, []))
         self.assertIn("the owner has not decided", lab.log)
@@ -648,7 +646,7 @@ class Build(unittest.TestCase):
         entries.write_text(whole)
         place = pathlib.Path(tempfile.mkdtemp(dir=WORK)) / "lab"
         shutil.copytree(LAB, place)
-        change(place / "h0-repeat.py", 'OWNER_DECISION = "a test"', "OWNER_DECISION = None")
+        change(place / "h0-repeat.py", 'OWNER_DECISION = "DEC-1D-329, DEC-1D-333"', "OWNER_DECISION = None")
         self.assertEqual(self.clean(lab=place), 1)
         self.assertIn("the owner has not decided", self.said)
         self.assertEqual(self.files(), files)
@@ -657,7 +655,7 @@ class Build(unittest.TestCase):
     def test_nothing_without_the_owners_decision(self):
         place = pathlib.Path(tempfile.mkdtemp(dir=WORK)) / "lab"
         shutil.copytree(LAB, place)
-        change(place / "h0-repeat.py", 'OWNER_DECISION = "a test"', "OWNER_DECISION = None")
+        change(place / "h0-repeat.py", 'OWNER_DECISION = "DEC-1D-329, DEC-1D-333"', "OWNER_DECISION = None")
         self.assertEqual(self.call("sources", "--from", str(self.work / "origin"), lab=place), 1)
         self.assertIn("the owner has not decided", self.said)
         self.assertFalse((self.home / "src").exists())

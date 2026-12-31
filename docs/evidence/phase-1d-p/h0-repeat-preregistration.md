@@ -23,6 +23,8 @@ Each is built in Debug (preset `linux-integration`, as on 8 December) and in Rel
 
 Compiler, linker and libraries of the lab have had updates since 8 December. A against B is not touched by that, because both use today's versions. Before any run the machine code (`.text`) of A's new Debug loader and load program is compared with the two programs of 8 December, which are kept in the lab. If it differs, nothing runs.
 
+**Shared libraries on 8 December 2026 and today.** H-0's own record does not name them: "not recorded" stays true for it. The lab's package log (`dpkg.log`, read on 30 December 2026) shows: libc6 was 2.39-0ubuntu8.12 on 8 December and has been 2.39-0ubuntu8.13 since 9 December; libstdc++6 and libgcc-s1 were 14.2.0-4ubuntu2~24.04.1 and have been 14.2.0-4ubuntu2~24.04.2 since 19 December. A and B both run with today's libraries, so the comparison of A with B is not touched. It is one more reason why H-0 stands on its own line and is not compared. The comparison of the machine code with the programs of 8 December covers `.text` of the programs, not the shared libraries that they load.
+
 ## 3. Runs and order
 
 18 runs with the load of section 1: **Debug, 6 pairs** (AB BA BA AB AB BA), which give the answer, then **Release, 3 pairs** (AB BA AB), a reference without a verdict. Before every run the lab's disk is synced, followed by a pause of 20 s, the same for all runs.

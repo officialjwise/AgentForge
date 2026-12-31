@@ -66,7 +66,8 @@ BYTES_PER_EVENT, COMPRESSION = 1250, 20
 # The collector's spool (64 MiB) and the small files of a run.
 OTHER_BYTES = 128 << 20
 # DEC-1D-311: the baseline. DEC-1D-312: also the trials and the cause test, under the same rules.
-REMOVAL_PURPOSES = ("baseline", "trial", "cause-test")
+# DEC-1D-329: also the load of 8 December again (1D-P.1).
+REMOVAL_PURPOSES = ("baseline", "trial", "cause-test", "h0-repeat")
 RUN_NAME = re.compile(r"[0-9]{8}T[0-9]{6}Z-file-net-capacity(-delivery)?\Z")
 
 

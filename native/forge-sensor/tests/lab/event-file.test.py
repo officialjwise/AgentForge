@@ -375,6 +375,9 @@ class Remove(Case):
     def test_good_in_the_cause_test(self):
         self.good("cause-test")
 
+    def test_good_in_the_repeated_measurement(self):
+        self.good("h0-repeat")
+
     def test_export_has_no_original(self):
         record = self.read("event-file.json")
         (self.run_dir / "events.ndjson").unlink()
@@ -424,7 +427,7 @@ class Remove(Case):
         self.refused(self.call("remove", "--series", self.series, "--number", 7), "no readable answer")
 
     def test_other_series(self):
-        """Only a finished run of a baseline, of the trials or of the cause test."""
+        """Only a finished run of a baseline, the trials, the cause test or the repeated measurement."""
         for purpose in ("pilot", "rehearsal", "space", "short", None, ["baseline"], ""):
             self.header(purpose)
             self.refused(self.remove(self.answer()), "nothing is removed for a series of this purpose")

@@ -55,7 +55,7 @@ def module(name):
 baseline = module("run-baseline")
 End, say, load = baseline.End, baseline.say, baseline.load
 
-OWNER_DECISION = None  # the number of the owner's decision on the two removals of this series
+OWNER_DECISION = "DEC-1D-329, DEC-1D-333"  # the owner's decisions on the two removals of this series
 PURPOSE = "h0-repeat"
 baseline.REMOVING = (PURPOSE,)  # in this program's own copy of run-baseline.py; event-file.py decides by itself
 RATE, SECONDS, RING_BYTES = 20000, 30, 4194304
