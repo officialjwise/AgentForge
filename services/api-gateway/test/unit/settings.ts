@@ -75,7 +75,15 @@ test("a server needs its own settings, and says at once which ones are missing",
     ...staff,
     "STAFF_MAIL_SECRET",
   ]);
-  for (const service of ["api", "admin", "relay", "migrate"] as const) verify(live, service);
+  // Only its own password, and nobody else needs to know that one.
+  assert.deepEqual(problems(bare, "policy"), ["PG_POLICY_PASSWORD"]);
+  const { PG_POLICY_PASSWORD: _, ...without } = live;
+  for (const service of ["api", "admin", "relay", "migrate"] as const) {
+    verify(live, service);
+    verify(without, service);
+  }
+  verify(live, "policy");
+  assert.throws(() => verify(without, "policy"), /PG_POLICY_PASSWORD/);
 });
 // A transaction may wait for three calls, and each of them for as long as TIMEOUT_MS allows.
 test("the database does not end a transaction while a call that it waits for may still answer", () => {

@@ -25,7 +25,7 @@ const cli = (args, env = {}) =>
     // Not this process's own settings: the suites run with TEST_AUTH.
     env: { PATH: process.env.PATH, HOME: process.env.HOME, AGENTFORGE_DEV_HOME: folder, ...env },
   });
-const processes = ["api", "admin", "relay", "migrate"];
+const processes = ["api", "admin", "relay", "policy", "migrate"];
 const template = (name) => root + `.env${name}.example`;
 
 test("templates and guide are up to date, and every variable in the code is described", () => {
@@ -68,6 +68,20 @@ test("a template that was copied by hand gets its empty values", () => {
   for (const process of processes) assert.deepEqual(problems(env, process), []);
   // Filled in where they were, not added at the end.
   assert.equal(readFileSync(file, "utf8").split("\n").length, copy.split("\n").length + 1);
+});
+test("a file from before a password was added says how to get it, and gets it", () => {
+  // Compose refuses to start or stop anything without them, and its message is all that somebody sees.
+  const compose = readFileSync(root + "infrastructure/docker/compose.dev.yaml", "utf8");
+  for (const name of ["PG_ADMIN_PASSWORD", "PG_POLICY_PASSWORD"]) {
+    assert.match(compose, new RegExp("\\$\\{" + name + ":\\?[^}]*pnpm setup:dev\\}"));
+    const file = join(folder, "before-" + name);
+    complete(file, template(""));
+    writeFileSync(file, readFileSync(file, "utf8").replace(new RegExp(`^${name}=.*\n`, "m"), ""));
+    assert.ok(!(name in read(file)));
+    const { created, missing } = complete(file, template(""));
+    assert.deepEqual([created, missing], [false, [name]]);
+    assert.ok(read(file)[name].length >= 32);
+  }
 });
 test("the owner's values for development come from a private file, and each database has its anchors", () => {
   const [file, decisions] = [join(folder, "decided"), join(folder, "decisions.env")];

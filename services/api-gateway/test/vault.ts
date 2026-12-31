@@ -1,5 +1,6 @@
 // A made-up vault for one test: a directory with what it holds, and a program that is started like the
 // client of the real one (fake-vault.mjs). Its keys are made for the test and thrown away.
+import { spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -70,6 +71,21 @@ export interface Received {
   };
   readonly signature: { readonly value: string };
 }
+// One file for all vaults of this process, because each finds what it holds by its socket. macOS examines a new
+// program at its first start, and that can take seconds. So it is started once before a test measures time.
+let program: string | undefined;
+function client() {
+  if (program) return program;
+  const folder = mkdtempSync(join(tmpdir(), "fake-vault-client-"));
+  process.once("exit", () => rmSync(folder, { recursive: true, force: true }));
+  program = join(folder, "client");
+  // The environment of the program is empty, so its first line has to name the interpreter.
+  writeFileSync(program, `#!${process.execPath}\nimport(${JSON.stringify(fake)});\n`, {
+    mode: 0o700,
+  });
+  spawnSync(program, ["status", "--socket", join(folder, "none.sock")], { cwd: "/", env: {} });
+  return program;
+}
 export type FakeVault = ReturnType<typeof fakeVault>;
 export function fakeVault() {
   const home = mkdtempSync(join(tmpdir(), "fake-vault-"));
@@ -83,10 +99,6 @@ export function fakeVault() {
           .filter(Boolean)
           .map((line) => JSON.parse(line) as T)
       : [];
-  // The environment of the program is empty, so its first line has to name the interpreter.
-  writeFileSync(at("client"), `#!${process.execPath}\nimport(${JSON.stringify(fake)});\n`, {
-    mode: 0o700,
-  });
   // The customer API and the relay are two services with a key each.
   const speakers = [1, 2].map(() => {
     const { privateKey } = generateKeyPairSync("ed25519");
@@ -112,7 +124,7 @@ export function fakeVault() {
   change({});
   const evidence: Record<string, Json[]> = {};
   const connection: Connection = {
-    program: at("client"),
+    program: client(),
     socket: at("vault.sock"),
     vault: name,
     signer: api,

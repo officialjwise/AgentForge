@@ -11,7 +11,7 @@ This folder holds AgentForge's architecture decision records (ADRs): short, numb
 
 ## Next free number
 
-**ADR-0063** onward. ADR-0058 and ADR-0062 are used by workstreams whose branches have not merged here yet. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0037, ADR-0038 and ADR-0056 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
+**ADR-0063** onward. ADR-0058 is used by a workstream whose branch has not merged here yet. ADR-0033 and ADR-0041 are kept for the coordinating session; ADR-0037, ADR-0038 and ADR-0056 are reserved for workstreams whose branches have not merged (recorded in coordination records not yet published). A reserved number is never reused for something else.
 
 Prompts tell future sessions to take the next free number from this line (for example [prompt 03a](../../prompts/03a-api-foundation-persistence.md), [prompt 07a](../../prompts/07a-forgeartifacts.md), [prompt 10a](../../prompts/10a-observability.md) and [prompt 11a](../../prompts/11a-design-system-forge-web.md)). Keep it accurate:
 
@@ -82,6 +82,7 @@ Titles, statuses and dates are read from each file's heading and metadata table.
 | [ADR-0059](ADR-0059-settling-a-run-with-an-unknown-outcome.md) | A person settles a run whose outcome nobody can determine | Proposed (Phase 4B) | 2026-12-30 | Review of the second slice of Phase 4B |
 | [ADR-0060](ADR-0060-what-a-command-may-see-and-leave-behind.md) | What a command may see and leave behind | Proposed (Phase 4B) | 2026-12-30 | Review of the third slice of Phase 4B |
 | [ADR-0061](ADR-0061-decisions-approvals-and-permissions.md) | Decisions, approvals and permissions | Proposed | 2026-12-30 | Phase 5A gate review |
+| [ADR-0062](ADR-0062-entry-point-for-programs.md) | An entry point for programs that ask whether a step may happen | Proposed | 2026-12-30 | Phase 5A gate review |
 
 ADR-0003 and ADR-0034 are superseded in part, by ADR-0013 and ADR-0035. No ADR is Deprecated or Rejected.
 

@@ -5,7 +5,11 @@ import ts from "typescript";
 // nothing that decides about customers. Only the relay process runs its worker.
 const shared =
   /^(admin|api|common|config|db|health|identity|settings)\/|^(mail\/queue|outbox\/(events|writer)|serve)$/;
+// So is the process that programs ask whether a step may happen.
+const judging = /^(policy|api|common|config|db|health)\/|^serve$/;
 const allowed = (file, target) => {
+  if (file.startsWith("policy/")) return judging.test(target);
+  if (target.startsWith("policy/")) return false;
   if (!file.startsWith("admin/"))
     return (
       !target.startsWith("admin/") ||
@@ -17,7 +21,7 @@ const allowed = (file, target) => {
 };
 // What decides who may do something never depends on a switch (FR-ADM-016).
 const deciding =
-  /^(authz|identity|admin\/(authz|session)|common)\/|^admin\/(governance|audit)\.ts$/;
+  /^(authz|identity|admin\/(authz|session)|common|policy)\/|^admin\/(governance|audit)\.ts$/;
 for (const file of readdirSync("src", { recursive: true }).filter((f) => f.endsWith(".ts"))) {
   const source = readFileSync("src/" + file, "utf8");
   const module = file.split("/")[1];

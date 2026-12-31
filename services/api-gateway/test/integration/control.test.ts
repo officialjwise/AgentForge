@@ -147,7 +147,7 @@ test("control plane with disposable dependencies", async (t) => {
     // Every table, including ones added later, is closed to its own owner as well.
     const { rows: open } = await f.admin.query(
       `SELECT relnamespace::regnamespace||'.'||relname AS name FROM pg_class
- WHERE relnamespace=ANY('{control,platform}'::regnamespace[]) AND relkind IN ('r','p')
+ WHERE relnamespace=ANY('{control,platform,policy}'::regnamespace[]) AND relkind IN ('r','p')
   AND NOT (relrowsecurity AND relforcerowsecurity) ORDER BY 1`,
     );
     // Two hold what every customer may know: announcements, and the limits and switches of the platform.

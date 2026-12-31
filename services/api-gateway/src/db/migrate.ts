@@ -58,7 +58,9 @@ async function run() {
         process.env.CONFIRM_RESET !== "disposable-agentforge"
       )
         throw Error("Reset refused");
-      await db.query("DROP SCHEMA control CASCADE; DROP SCHEMA IF EXISTS platform CASCADE");
+      await db.query(
+        "DROP SCHEMA control CASCADE; DROP SCHEMA IF EXISTS platform CASCADE; DROP SCHEMA IF EXISTS policy CASCADE",
+      );
     }
     if (cmd === "up" || cmd === "reset") await migrate(db);
     if (!(await current(db))) throw Error("Migrations pending");
@@ -81,6 +83,9 @@ if (require.main === module)
       // undefined_object
       "42704":
         "A database role is missing. Start the services with `pnpm services:start`, which creates it, and migrate again.",
+      // lock_not_available
+      "55P03":
+        "Somebody uses a table that this step has to change, so nothing was changed. Wait a moment, or stop the backend, and run this command again.",
       // query_canceled
       "57014":
         "A step took longer than TIMEOUT_MS allows, so nothing was changed. Run this command again with a larger value.",

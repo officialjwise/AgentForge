@@ -1,7 +1,7 @@
 // A database that already holds data moves to the newest version and keeps everything, and a
 // migration that fails leaves it as it was. Each test has a database of its own on the same server.
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import test, { type TestContext } from "node:test";
 import type { Pool } from "pg";
@@ -38,7 +38,7 @@ async function scratch(t: TestContext) {
 // Every table, column, right, rule and function, as the server lists them.
 async function shape(db: Pool) {
   const { rows } = await db.query<{ line: string }>(
-    `WITH ours AS (SELECT oid FROM pg_namespace WHERE nspname IN ('control','platform'))
+    `WITH ours AS (SELECT oid FROM pg_namespace WHERE nspname IN ('control','platform','policy'))
  SELECT concat_ws(' ',nspname,nspacl) AS line FROM pg_namespace WHERE oid IN (SELECT oid FROM ours)
  UNION ALL SELECT concat_ws(' ',relkind,oid::regclass,relacl,relrowsecurity,relforcerowsecurity)
  FROM pg_class WHERE relnamespace IN (SELECT oid FROM ours)
@@ -48,8 +48,8 @@ async function shape(db: Pool) {
  UNION ALL SELECT concat_ws(' ',conrelid::regclass,conname,pg_get_constraintdef(oid))
  FROM pg_constraint WHERE connamespace IN (SELECT oid FROM ours)
  UNION ALL SELECT concat_ws(' ',schemaname,tablename,policyname,roles,cmd,qual,with_check)
- FROM pg_policies WHERE schemaname IN ('control','platform')
- UNION ALL SELECT concat_ws(' ',oid::regprocedure,proacl,prosrc)
+ FROM pg_policies WHERE schemaname IN ('control','platform','policy')
+ UNION ALL SELECT concat_ws(' ',oid::regprocedure,proowner::regrole,prosecdef,proconfig,proacl,prosrc)
  FROM pg_proc WHERE pronamespace IN (SELECT oid FROM ours)
  UNION ALL SELECT pg_get_triggerdef(oid) FROM pg_trigger
  WHERE NOT tgisinternal AND tgrelid IN (SELECT oid FROM pg_class WHERE relnamespace IN (SELECT oid FROM ours))
@@ -294,6 +294,199 @@ test("what the evidence store was asked before is still on record", async (t) =>
     ],
     before,
   );
+});
+
+// Who may do what with the older tables, columns, functions and schemas, and which rows they are shown.
+// Nothing of it may change for a role that was there before the process that decides about steps.
+async function rights(db: Pool) {
+  const { rows } = await db.query<{ role: string; line: string }>(
+    `WITH ours AS (SELECT oid,nspname,nspowner,nspacl FROM pg_namespace
+  WHERE nspname IN ('control','platform','public')),
+ tables AS (SELECT * FROM pg_class WHERE relnamespace IN (SELECT oid FROM ours) AND relkind IN ('r','p','S','v')),
+ given AS (
+  SELECT 'schema '||nspname AS name,a.* FROM ours,
+   aclexplode(coalesce(nspacl,acldefault('n',nspowner))) a
+  UNION ALL SELECT 'table '||t.oid::regclass,a.* FROM tables t,
+   aclexplode(coalesce(relacl,acldefault('r',relowner))) a
+  UNION ALL SELECT 'column '||t.oid::regclass||'.'||attname,a.* FROM tables t
+   JOIN pg_attribute c ON c.attrelid=t.oid AND NOT attisdropped,aclexplode(attacl) a
+  UNION ALL SELECT 'function '||p.oid::regprocedure,a.* FROM pg_proc p,
+   aclexplode(coalesce(proacl,acldefault('f',proowner))) a WHERE pronamespace IN (SELECT oid FROM ours))
+ SELECT grantee::regrole::text AS role,concat_ws(' ',name,privilege_type,is_grantable,'by',
+  grantor::regrole) AS line FROM given
+ UNION ALL SELECT who::regrole::text,concat_ws(' ','policy',t.oid::regclass,polname,polcmd,polpermissive,
+  pg_get_expr(polqual,polrelid),'|',pg_get_expr(polwithcheck,polrelid))
+  FROM pg_policy JOIN tables t ON t.oid=polrelid,unnest(polroles) who
+ UNION ALL SELECT relowner::regrole::text,concat_ws(' ','owns',oid::regclass,relrowsecurity,
+  relforcerowsecurity) FROM tables
+ UNION ALL SELECT proowner::regrole::text,concat_ws(' ','owns',oid::regprocedure,prosecdef,proconfig,
+  md5(prosrc)) FROM pg_proc WHERE pronamespace IN (SELECT oid FROM ours)
+ ORDER BY 1,2`,
+  );
+  return rows;
+}
+// What the owner of the tables is really shown while an organization and a person are set, and what it could
+// lock. A policy that was meant for one function would show here.
+async function shown(admin: Pool, tenant: string, actor: string) {
+  const all: Record<string, readonly number[]> = {};
+  for (const table of [
+    "tenants",
+    "organizations",
+    "projects",
+    "project_environments",
+    "role_grants",
+    "users",
+    "auth_sessions",
+    "personal_workspaces",
+    "audit_events",
+  ])
+    all[table] = await scoped(admin, cfg, { tenant, actor }, async (tx) => {
+      const from = "SELECT 1 FROM control." + table;
+      return [(await tx.query(from)).rowCount!, (await tx.query(from + " FOR SHARE")).rowCount!];
+    });
+  return all;
+}
+// Somebody with a role, a session, a project and its environment, as the API stores them.
+async function filled(root: Pool, slug: string) {
+  const { id: tenant } = await stored(root, slug),
+    [person, organization, project] = [uuid(), uuid(), uuid()] as const;
+  for (const [text, values] of [
+    [
+      `INSERT INTO control.users (id,issuer,subject,email,email_verified,name)
+ VALUES ($1,'https://issuer.test',$2,$2||'@example.test',true,'Ama')`,
+      [person, slug],
+    ],
+    [
+      `INSERT INTO control.auth_sessions (id,user_id,issuer,sid_hash,client_id,auth_time)
+ VALUES ($1,$2,'https://issuer.test',$3,'forge-web',now())`,
+      [uuid(), person, sha256(slug)],
+    ],
+    [
+      "INSERT INTO control.organizations (id,tenant_id,slug,name) VALUES ($1,$2,$3,'A')",
+      [organization, tenant, slug],
+    ],
+    [
+      `INSERT INTO control.projects (id,tenant_id,organization_id,slug,name,created_by)
+ VALUES ($1,$2,$3,$4,'Atlas',$5)`,
+      [project, tenant, organization, slug, person],
+    ],
+    [
+      `INSERT INTO control.project_environments (id,tenant_id,project_id,name,class)
+ VALUES ($1,$2,$3,'development','development')`,
+      [uuid(), tenant, project],
+    ],
+    [
+      `INSERT INTO control.role_grants
+ (id,tenant_id,organization_id,principal_id,role,scope_type,scope_id,granted_by)
+ VALUES ($1,$2,$3,$4,'org_owner','organization',$3,$4)`,
+      [uuid(), tenant, organization, person],
+    ],
+  ] as const)
+    await root.query(text, [...values]);
+  return { tenant, person };
+}
+const deciding = files.indexOf("0030_decisions_about_steps.sql");
+test("the process that decides about steps changes nobody else's rights", async (t) => {
+  const { admin, root } = await scratch(t);
+  await migrate(admin, deciding);
+  const { tenant, person } = await filled(root, "alpha");
+  const before = await rights(root),
+    owner = await shown(admin, tenant, person);
+  await migrate(admin, deciding + 1);
+  const after = await rights(root);
+  const lines = (all: typeof before) => all.map((r) => r.role + ": " + r.line);
+  const [old, now] = [new Set(lines(before)), new Set(lines(after))];
+  assert.ok(old.size > 500);
+  for (const role of ["af_app", "af_admin", "af_relay", "af_owner"])
+    assert.ok(
+      before.some((r) => r.role === role),
+      role,
+    );
+  assert.deepEqual(
+    [...old].filter((line) => !now.has(line)),
+    [],
+    "Nothing is taken away or changed",
+  );
+  const added = after.filter((r) => !old.has(r.role + ": " + r.line));
+  assert.deepEqual([...new Set(added.map((r) => r.role))].sort(), ["af_policy", "af_policy_hold"]);
+  assert.deepEqual(await shown(admin, tenant, person), owner);
+});
+test("the header of that file names every older table on which somebody waits", async (t) => {
+  const { admin, root } = await scratch(t);
+  await migrate(admin, deciding);
+  const sql = readFileSync("migrations/" + files[deciding], "utf8");
+  const tx = await admin.connect();
+  try {
+    await tx.query("BEGIN");
+    await tx.query(sql);
+    const { rows } = await root.query<{ name: string; mode: string }>(
+      `SELECT DISTINCT c.relname AS name,mode FROM pg_locks l JOIN pg_class c ON c.oid=l.relation
+ WHERE l.database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND c.relkind='r'
+  AND c.relnamespace=ANY('{control,platform}'::regnamespace[])
+  AND mode=ANY('{ShareLock,ShareRowExclusiveLock,ExclusiveLock,AccessExclusiveLock}') ORDER BY 1`,
+    );
+    const everybody = rows.filter((r) => r.mode === "AccessExclusiveLock").map((r) => r.name),
+      others = rows.map((r) => r.name).filter((name) => !everybody.includes(name));
+    const header = sql.slice(0, sql.indexOf("SET LOCAL"));
+    const [, named = ""] = /everybody waits for them meanwhile: ([\s\S]+?)\./.exec(header) ?? [];
+    assert.deepEqual(named.match(/[a-z_]{4,}/g)?.sort(), everybody.sort());
+    assert.deepEqual(others, []);
+  } finally {
+    await tx.query("ROLLBACK");
+    tx.release();
+  }
+});
+test("that file gives up if somebody uses one of the tables, and can be run again", async (t) => {
+  const { admin, root } = await scratch(t);
+  await migrate(admin, deciding);
+  await filled(root, "alpha");
+  const all = async () => [await shape(root), await rights(root), await content(root)];
+  const before = await all();
+  // Once somebody holds each of the tables for longer than the file waits.
+  for (const table of ["tenants", "users", "auth_sessions", "role_grants", "audit_events"]) {
+    const reader = await root.connect();
+    try {
+      await reader.query("BEGIN");
+      await reader.query("SELECT 1 FROM control." + table);
+      const from = performance.now();
+      await assert.rejects(migrate(admin), { code: "55P03", migration: files[deciding] }, table);
+      const waited = performance.now() - from;
+      assert.ok(waited > 900 && waited < 5000, `${table}: ${waited} ms`);
+    } finally {
+      await reader.query("ROLLBACK");
+      reader.release();
+    }
+    assert.deepEqual(await all(), before, table);
+    assert.equal(await current(admin), false);
+  }
+  // Once its connection is cut off while it waits.
+  const reader = await root.connect();
+  try {
+    await reader.query("BEGIN");
+    await reader.query("SELECT 1 FROM control.audit_events");
+    const cut = assert.rejects(migrate(admin), { code: "57P01", migration: files[deciding] });
+    let ended = 0;
+    for (const until = performance.now() + 900; !ended && performance.now() < until;)
+      ended = (
+        await root.query(
+          `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=current_database()
+ AND usename='af_owner' AND wait_event_type='Lock'`,
+        )
+      ).rowCount!;
+    assert.equal(ended, 1, "It was waiting");
+    await cut;
+  } finally {
+    await reader.query("ROLLBACK");
+    reader.release();
+  }
+  assert.deepEqual(await all(), before);
+  await migrate(admin);
+  assert.equal(await current(admin), true);
+  assert.deepEqual(await content(root), before[2]);
+  // A second time it has nothing to do.
+  const done = await all();
+  await migrate(admin);
+  assert.deepEqual(await all(), done);
 });
 
 // Whoever installs the platform gets no account and no role by doing so (FR-ADM-001).
