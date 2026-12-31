@@ -3,7 +3,7 @@
 import { Inbox } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Badge, Button, EmptyState, Panel } from "@agentforge/ui/react";
+import { Badge, Button, buttonProps, EmptyState, Panel } from "@agentforge/ui/react";
 import { APPROVAL_VIEWS, listApprovals, type Approval, type ApprovalView } from "@/api/approvals";
 import { CLASS_LABEL } from "@/domain/matrix";
 import { stateWords } from "@/lib/approval-words";
@@ -84,8 +84,11 @@ function ApprovalList({ view }: { view: ApprovalView }) {
   );
 }
 
-/** The requests that somebody has to decide about, as far as the API shows them to this person. */
-export function Approvals() {
+/**
+ * The requests that somebody has to decide about, as far as the API shows them to this person.
+ * `reviews`: this person may also read what somebody looks at afterwards.
+ */
+export function Approvals({ reviews }: { reviews: boolean }) {
   const router = useRouter();
   const wanted = useSearchParams().get("view");
   const view = APPROVAL_VIEWS.find((v) => v === wanted) ?? "to_decide";
@@ -94,7 +97,13 @@ export function Approvals() {
       <PageTitle
         title="Approvals"
         lede="Changes that somebody has asked for. Usually somebody else decides. While one person runs the platform alone, some of them happen after a waiting time instead."
-      />
+      >
+        {reviews ? (
+          <Link href="/approvals/reviews" prefetch={false} {...buttonProps({ size: "sm" })}>
+            Reviews
+          </Link>
+        ) : null}
+      </PageTitle>
       <Panel aria-labelledby="approvals-list" className="panel-flush">
         <h2 id="approvals-list" className="af-sr-only">
           Requests, newest first

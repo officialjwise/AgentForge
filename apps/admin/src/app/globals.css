@@ -1564,6 +1564,10 @@ a.row-link:hover {
 .live-dialog {
   gap: var(--af-space-4);
 }
+/* A badge beside a button keeps its own height, so it does not look like a second button. */
+.live-actions {
+  align-items: center;
+}
 
 .prio {
   flex: none;

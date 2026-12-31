@@ -25,6 +25,27 @@ releasable artifacts exist; until then entries are grouped by phase.
 - `pnpm setup:dev` adds the password `PG_POLICY_PASSWORD` to an existing `.env`. Database migration
   `0030_decisions_about_steps.sql`. Decision record: ADR-0062, Proposed.
 
+### ws 8.23.4 for rendering the explainer videos
+
+- `ws` 8.23.1 becomes 8.23.4. Version 8.23.2 is the first that fixes GHSA-rx28-c24h-x234 (memory that is
+  never freed) and GHSA-w7p6-25gg-jppr (a frame that stops the program), both high and published on
+  2026-12-30. Only `@remotion/renderer` in `apps/explainer` uses `ws`, when a video is rendered. The API,
+  the web applications, the sensor and the runtime do not use it.
+- The override now covers every version from 8.0.0 up to, but not including, 8.23.2. The earlier one
+  stopped at 8.23.0. `pnpm audit --audit-level high` finds nothing.
+- No video was rendered again with the new version.
+
+### Phase 3E-4, third slice: reviews in the staff console
+
+- `/approvals/reviews` lists what was done at once or by one person alone, for somebody else to look at
+  afterwards, and what has been reviewed. Approvals leads there when the API lets the person read it.
+- Whoever the API allows records a result, in order or something remains to be done, with a note. One
+  press sends one review. Without a confirmation the console says that it cannot tell whether it counts.
+- A request that happens by itself after a waiting time no longer names a time until which it can be
+  decided.
+- After an attempt that failed or got no answer, the dialogs of reviews and approvals no longer explain
+  what the button does, because that could be read as what has happened.
+
 ### Database connections that break
 
 - A database connection that breaks ends only the transaction that used it. The caller gets `502` with
