@@ -2,7 +2,7 @@
 
 What was checked for the process that answers whether a step may happen, with which result, and what was not checked. Why it is built like this is in [ADR-0062](../../adr/ADR-0062-entry-point-for-programs.md), the protocol in [`exchange-v1.md`](../../../packages/contracts/policy/exchange-v1.md). The first part has [a page of its own](README.md).
 
-**State: tested and in review.** Nothing asks this process yet, so it stops nobody. All organizations, people and programs in the tests are made up. The owner has not accepted it.
+**State: tested, reviewed and merged ([PR #133](https://github.com/officialjwise/AgentForge/pull/133)).** Nothing asks this process yet, so it stops nobody. All organizations, people and programs in the tests are made up. The owner has not accepted it.
 
 ## Results
 
