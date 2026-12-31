@@ -567,8 +567,9 @@ class Build(unittest.TestCase):
         self.variables = {**os.environ, "HOME": str(self.home), "SHIM_WORK": str(self.work),
                           "PATH": f"{WORK / 'bin'}:{os.environ['PATH']}"}
 
-    def call(self, *arguments, lab=None, **environment):
+    def call(self, *arguments, lab=None, user=os.getuid(), **environment):
         code = f"import os, runpy, sys, types; os.uname = lambda: types.SimpleNamespace(sysname='Linux'); " \
+               f"os.getuid = lambda: {user}; " \
                f"sys.argv = {['h0-repeat-build.py', *arguments]!r}; " \
                f"runpy.run_path({str((lab or LAB) / 'h0-repeat-build.py')!r}, run_name='__main__')"
         done = subprocess.run([sys.executable, "-B", "-I", "-c", code], env={**self.variables, **environment},
@@ -672,6 +673,61 @@ class Build(unittest.TestCase):
         self.assertEqual(self.clean(), 1)
         self.assertTrue((self.work / "moved" / "vcpkg_installed/lib/a.a").exists())
 
+    def everything(self):
+        """{path: content, or where a link leads} of all that this test has made."""
+        return {str(path): os.readlink(path) if path.is_symlink() else digest(path)
+                for top in (self.home, self.work / "precious", self.work / "moved")
+                for path in top.rglob("*") if path.is_symlink() or path.is_file()}
+
+    def test_every_kept_file_is_compared_first(self):
+        self.sources()
+        self.assertEqual(self.call("make", "--code", "A", "--build", "debug"), 0, self.said)
+        before = self.everything()
+        for name in KEPT:
+            path, aside = self.place() / name, self.work / "aside"
+            shutil.move(path, aside)
+            for what, spoil in (("missing", lambda: None), ("another", lambda: path.write_text("another")),
+                                ("a link", lambda: path.symlink_to(aside))):
+                with self.subTest(name=name, what=what):
+                    spoil()
+                    spoiled = self.everything()
+                    self.assertEqual(self.clean(), 1)
+                    self.assertEqual(self.everything(), spoiled)
+                    path.unlink(missing_ok=True)
+            shutil.move(aside, path)
+        self.assertEqual(self.everything(), before)
+        self.assertEqual(self.clean(), 0, self.said)
+
+    def test_nothing_outside_the_folder_is_reached(self):
+        self.sources()
+        self.assertEqual(self.call("make", "--code", "A", "--build", "debug"), 0, self.said)
+        # The other three folders, each not cleaned; links that lead out, to a file and to a directory.
+        for code, build in (("A", "release"), ("B", "debug"), ("B", "release")):
+            shutil.copytree(self.place(), self.place(code, build), symlinks=True)
+        (self.place() / "native/a-file").symlink_to(self.work / "precious/file")
+        (self.place() / "native/a-directory").symlink_to(self.home / repeat.CODE["B"][1])
+        before, inside = self.everything(), f"{self.place()}/"
+        for arguments in (("--code", "../..", "--build", "debug"), ("--code", "A", "--build", "../../../../precious"),
+                          ("--code", "A", "--build", "build"), ("--code", "C", "--build", "debug")):
+            self.assertEqual(self.call("clean", *arguments, "--copied", digest(self.place() / "digests.sha256")), 2)
+        self.assertEqual(self.clean(user=os.getuid() + 1), 1)
+        self.assertEqual(self.everything(), before)
+        self.assertEqual(self.clean(), 0, self.said)
+        kept = {inside + name for name in (*KEPT, "digests.sha256")}
+        self.assertEqual(self.everything(), {path: value for path, value in before.items()
+                                             if not path.startswith(inside) or path in kept})
+
+    def test_a_link_above_the_folder(self):
+        self.sources()
+        self.assertEqual(self.call("make", "--code", "A", "--build", "debug"), 0, self.said)
+        above = self.place().parent
+        shutil.move(above, self.work / "moved")
+        above.symlink_to(self.work / "moved")
+        before = self.everything()
+        self.assertEqual(self.clean(), 1)
+        self.assertIn("is not a plain directory of this user", self.said)
+        self.assertEqual(self.everything(), before)
+
     def test_a_build_that_fails_or_has_another_type(self):
         self.sources()
         self.assertEqual(self.call("make", "--code", "A", "--build", "debug", SHIM_BUILD_FAILS="1"), 1)
@@ -721,7 +777,7 @@ class Mac(unittest.TestCase):
 
         def copy(code, build, _out):
             self.asked.append(f"copy {code} {build}")
-            return "d" * 64 if copies else None
+            return "d" * 64 if copies is True or (code, build) != copies else None
         with mock.patch.object(self.start, "in_lab", in_lab), mock.patch.object(self.start, "copy_build", copy):
             return self.start.build_all(self.config, self.out, "~/r", "~/k")
 
@@ -741,17 +797,18 @@ class Mac(unittest.TestCase):
             self.assertEqual(self.build(fails), 1)
             self.assertTrue(self.asked[-1].startswith(last), self.asked)
         self.asked = []
-        self.assertEqual(self.build(copies=False), 1)
-        self.assertEqual(self.asked[-1], "copy A debug")
+        for code, build in (("A", "debug"), ("B", "debug"), ("A", "release"), ("B", "release")):
+            self.asked = []
+            self.assertEqual(self.build(copies=(code, build)), 1)
+            self.assertEqual(self.asked[-1], f"copy {code} {build}")
         self.asked = []
         with mock.patch.object(self.start.repeat, "OWNER_DECISION", None):
             self.assertEqual(self.build(), 3)
         self.assertEqual(self.asked, [])
 
-    def test_the_copy_of_a_build(self):
-        home = self.out / "lab-home"
-        make_builds(home)
-        real, copies = subprocess.run, []
+    def copier(self, home, copies, on_the_way=lambda target: None, status=None):
+        """copy_build() of B debug, with home as the lab; on_the_way may change what has arrived."""
+        real = subprocess.run
 
         def local(command, **options):
             # The lab is a directory of this machine.
@@ -759,8 +816,10 @@ class Mac(unittest.TestCase):
                 copies.append(command)
                 command = [each for each in command if each not in ("-e", "ssh -o BatchMode=yes -o ConnectTimeout=10")]
                 command = [each.replace("agentforge-lab:", f"{home}/") for each in command]
+                done = real(command, **options)
+                on_the_way(pathlib.Path(command[-1]))
+                return done if status is None else types.SimpleNamespace(returncode=status)
             return real(command, **options)
-        source = home / "src/h0-ca951cc/build/linux-integration"
 
         def output(*command, **_):
             return real(["bash", "-c", command[-1]], cwd=home, capture_output=True, text=True).stdout
@@ -769,8 +828,16 @@ class Mac(unittest.TestCase):
             with mock.patch.object(self.start.subprocess, "run", local), \
                     mock.patch.object(self.start.start, "output", output):
                 return self.start.copy_build("B", "debug", self.out / f"copy{number}")
+        return copy
+
+    def test_the_copy_of_a_build(self):
+        home, copies = self.out / "lab-home", []
+        make_builds(home)
+        copy, source = self.copier(home, copies), home / "src/h0-ca951cc/build/linux-integration"
         self.assertEqual(copy(1), digest(source / "digests.sha256"))
-        self.assertEqual(digest(self.out / "copy1/builds/B-debug" / KEPT[0]), digest(source / KEPT[0]))
+        copied = self.out / "copy1/builds/B-debug"
+        self.assertEqual({str(path.relative_to(copied)): digest(path) for path in copied.rglob("*") if path.is_file()},
+                         {name: digest(source / name) for name in (*KEPT, "digests.sha256")})
         with mock.patch.object(self.start.start, "mac_free_bytes", lambda: 10 << 30):
             self.assertIsNone(copy(2))
         (source / KEPT[0]).write_text("not as listed")
@@ -781,6 +848,29 @@ class Mac(unittest.TestCase):
             (source / "digests.sha256").write_text(f"{'0' * 64}  {name}\n")
             self.assertIsNone(copy(number))
         self.assertEqual(len(copies), 2)
+
+    def test_a_copy_that_is_not_whole(self):
+        home = self.out / "lab-home"
+        make_builds(home)
+        source, numbers = home / "src/h0-ca951cc/build/linux-integration", iter(range(100))
+        for name in KEPT:
+            text = (source / name).read_text()
+            for what, spoil in (("another in the lab", lambda path: path.write_text("another")),
+                                ("missing in the lab", pathlib.Path.unlink)):
+                with self.subTest(name=name, what=what):
+                    spoil(source / name)
+                    self.assertIsNone(self.copier(home, [])(next(numbers)))
+                    (source / name).write_text(text)
+            with self.subTest(name=name, what="damaged on the way"):
+                damage = self.copier(home, [], lambda target, name=name: (target / name).write_text("damaged"))
+                self.assertIsNone(damage(next(numbers)))
+
+        def shorter(target):
+            lines = (target / "digests.sha256").read_text().splitlines(keepends=True)
+            (target / "digests.sha256").write_text("".join(lines[1:]))
+        self.assertIsNone(self.copier(home, [], shorter)(next(numbers)))
+        self.assertIsNone(self.copier(home, [], status=23)(next(numbers)))
+        self.assertIsNotNone(self.copier(home, [])(next(numbers)))
 
     def test_the_room_on_the_mac(self):
         need = 13 * 10**9 + (10 << 30)
