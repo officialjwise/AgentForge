@@ -37333,12 +37333,1127 @@
           ]
         },
         {
-          "name": "17. Take access away and sign out",
+          "name": "17. Ask for a step and let somebody agree",
+          "description": "The rules of the platform want somebody else to agree before a run starts in staging. Nobody agrees to what they asked for themselves, and one refusal ends the request. A request opens when a program asks whether the step may be.\n\n**Who:** max, who maintains a project and asks; adam as administrator; olivia as owner; hana from another organization\n\n**Needs:** workflows 4, 5 and 6, and a program that asks about the step. Only the automated run has one.\n\n**Leaves behind:** max as a maintainer of the project, and one refused and one withdrawn request\n\n**In Postman by hand:** No program asks yet, so no request opens. The steps that need one are skipped. Asking works.",
+          "item": [
+            {
+              "name": "17.1 Max maintains the project",
+              "id": "step-17.1",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 200 with a ProjectMember\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/ProjectMember\", components });",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/projects/:project_id/members/:user_id",
+                  "host": ["{{base_url}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orgs",
+                    ":org_id",
+                    "projects",
+                    ":project_id",
+                    "members",
+                    ":user_id"
+                  ],
+                  "variable": [
+                    { "key": "org_id", "value": "{{run_org_id}}" },
+                    { "key": "project_id", "value": "{{run_project_id}}" },
+                    { "key": "user_id", "value": "{{run_user_id}}" }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"role\": \"project_maintainer\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_adam}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.2 It gets an environment for staging",
+              "id": "step-17.2",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 201 with a Environment\", () => {",
+                      "  pm.response.to.have.status(201);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/Environment\", components });",
+                      "});",
+                      "pm.environment.set(\"run_environment_id\", pm.response.json().id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotency_key}}",
+                    "description": "New for every intention. Send the same one again only to repeat a request."
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/projects/:project_id/environments",
+                  "host": ["{{base_url}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orgs",
+                    ":org_id",
+                    "projects",
+                    ":project_id",
+                    "environments"
+                  ],
+                  "variable": [
+                    { "key": "org_id", "value": "{{run_org_id}}" },
+                    { "key": "project_id", "value": "{{run_project_id}}" }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"staging\",\n  \"class\": \"staging\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_adam}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.3 A content that does not fit its hash is refused",
+              "id": "step-17.3",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Is refused: 422 request.validation_failed /content\", () => {",
+                      "  pm.response.to.have.status(422);",
+                      "  const problem = pm.response.json();",
+                      "  pm.expect(problem.code).to.equal(\"request.validation_failed\");",
+                      "  pm.expect(problem.errors.map((e) => e.pointer)).to.include(\"/content\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotency_key}}",
+                    "description": "New for every intention. Send the same one again only to repeat a request."
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/projects/:project_id/asked-steps",
+                  "host": ["{{base_url}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orgs",
+                    ":org_id",
+                    "projects",
+                    ":project_id",
+                    "asked-steps"
+                  ],
+                  "variable": [
+                    { "key": "org_id", "value": "{{run_org_id}}" },
+                    { "key": "project_id", "value": "{{run_project_id}}" }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"action\": \"run.create\",\n  \"resource\": {\n    \"type\": \"workspace\",\n    \"id\": \"wsp_01k4z6m8n0p2q4r6s8t0v2w4y6\"\n  },\n  \"request_hash\": \"sha256:09dc4d99ae9da799a906f139d392caa89f3ac4ec96986bde34366f9032378c54\",\n  \"content\": {\n    \"command\": {\n      \"argv\": [\n        \"make\",\n        \"deploy\"\n      ]\n    }\n  },\n  \"environment_id\": \"{{run_environment_id}}\",\n  \"starts\": \"program\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_max}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.4 Max asks for a run",
+              "id": "step-17.4",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 200 with a AskedStep\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/AskedStep\", components });",
+                      "});",
+                      "pm.test(\"For five minutes at most\", () => pm.expect(Date.parse(pm.response.json().expires_at) - Date.parse(pm.response.json().asked_at) <= 300000).to.equal(true));",
+                      "pm.environment.set(\"run_asked_step_id\", pm.response.json().id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotency_key}}",
+                    "description": "New for every intention. Send the same one again only to repeat a request."
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/projects/:project_id/asked-steps",
+                  "host": ["{{base_url}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orgs",
+                    ":org_id",
+                    "projects",
+                    ":project_id",
+                    "asked-steps"
+                  ],
+                  "variable": [
+                    { "key": "org_id", "value": "{{run_org_id}}" },
+                    { "key": "project_id", "value": "{{run_project_id}}" }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"action\": \"run.create\",\n  \"resource\": {\n    \"type\": \"workspace\",\n    \"id\": \"wsp_01k4z6m8n0p2q4r6s8t0v2w4y6\"\n  },\n  \"request_hash\": \"sha256:09dc4d99ae9da799a906f139d392caa89f3ac4ec96986bde34366f9032378c54\",\n  \"content\": {\n    \"command\": {\n      \"argv\": [\n        \"make\",\n        \"test\"\n      ]\n    }\n  },\n  \"environment_id\": \"{{run_environment_id}}\",\n  \"starts\": \"program\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_max}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.5 Adam finds the request in the list",
+              "id": "step-17.5",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get(\"run_approval_id\")) {",
+                      "  console.warn(\"Skipped: run_approval_id is empty. No program has asked about the step. Only the automated run has one.\");",
+                      "  pm.execution.skipRequest();",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 200 with a StepApprovalPage\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/StepApprovalPage\", components });",
+                      "});",
+                      "pm.test(\"It is there\", () => pm.expect(pm.response.json().data.some((a) => a.id === pm.environment.get(\"run_approval_id\"))).to.equal(true));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/approvals?status=open",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "orgs", ":org_id", "approvals"],
+                  "query": [{ "key": "status", "value": "open" }],
+                  "variable": [{ "key": "org_id", "value": "{{run_org_id}}" }]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_adam}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.6 Max can only take it back",
+              "id": "step-17.6",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get(\"run_approval_id\")) {",
+                      "  console.warn(\"Skipped: run_approval_id is empty. No program has asked about the step. Only the automated run has one.\");",
+                      "  pm.execution.skipRequest();",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 200 with a StepApprovalDetails\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/StepApprovalDetails\", components });",
+                      "});",
+                      "pm.test(\"Nothing else\", () => pm.expect(pm.response.json().you_can).to.eql([\"withdraw\"]));",
+                      "pm.environment.set(\"run_request_hash\", pm.response.json().request_hash);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/approvals/:approval_id",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "orgs", ":org_id", "approvals", ":approval_id"],
+                  "variable": [
+                    { "key": "org_id", "value": "{{run_org_id}}" },
+                    { "key": "approval_id", "value": "{{run_approval_id}}" }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_max}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.7 Max cannot agree, although a maintainer could",
+              "id": "step-17.7",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get(\"run_approval_id\")) {",
+                      "  console.warn(\"Skipped: run_approval_id is empty. No program has asked about the step. Only the automated run has one.\");",
+                      "  pm.execution.skipRequest();",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Is refused: 403 policy.separation_of_duties\", () => {",
+                      "  pm.response.to.have.status(403);",
+                      "  const problem = pm.response.json();",
+                      "  pm.expect(problem.code).to.equal(\"policy.separation_of_duties\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotency_key}}",
+                    "description": "New for every intention. Send the same one again only to repeat a request."
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/approvals/:approval_id/agree",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "orgs", ":org_id", "approvals", ":approval_id", "agree"],
+                  "variable": [
+                    { "key": "org_id", "value": "{{run_org_id}}" },
+                    { "key": "approval_id", "value": "{{run_approval_id}}" }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request_hash\": \"{{run_request_hash}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_max}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.8 For another organization there is no such request",
+              "id": "step-17.8",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get(\"run_approval_id\")) {",
+                      "  console.warn(\"Skipped: run_approval_id is empty. No program has asked about the step. Only the automated run has one.\");",
+                      "  pm.execution.skipRequest();",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Is refused: 404 resource.not_found\", () => {",
+                      "  pm.response.to.have.status(404);",
+                      "  const problem = pm.response.json();",
+                      "  pm.expect(problem.code).to.equal(\"resource.not_found\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/approvals/:approval_id",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "orgs", ":org_id", "approvals", ":approval_id"],
+                  "variable": [
+                    { "key": "org_id", "value": "{{run_org_id}}" },
+                    { "key": "approval_id", "value": "{{run_approval_id}}" }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_hana}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.9 What adam is asked to agree to",
+              "id": "step-17.9",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get(\"run_approval_id\")) {",
+                      "  console.warn(\"Skipped: run_approval_id is empty. No program has asked about the step. Only the automated run has one.\");",
+                      "  pm.execution.skipRequest();",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 200 with a StepApprovalDetails\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/StepApprovalDetails\", components });",
+                      "});",
+                      "pm.test(\"The whole content\", () => pm.expect(pm.response.json().content).to.eql({\"command\":{\"argv\":[\"make\",\"test\"]}}));",
+                      "pm.test(\"Adam can agree or refuse\", () => pm.expect(pm.response.json().you_can).to.eql([\"agree\",\"refuse\"]));",
+                      "pm.test(\"Nobody has said anything yet\", () => pm.expect(pm.response.json().votes).to.eql([]));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/approvals/:approval_id",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "orgs", ":org_id", "approvals", ":approval_id"],
+                  "variable": [
+                    { "key": "org_id", "value": "{{run_org_id}}" },
+                    { "key": "approval_id", "value": "{{run_approval_id}}" }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_adam}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.10 An agreement to something else does not count",
+              "id": "step-17.10",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get(\"run_approval_id\")) {",
+                      "  console.warn(\"Skipped: run_approval_id is empty. No program has asked about the step. Only the automated run has one.\");",
+                      "  pm.execution.skipRequest();",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Is refused: 409 resource.conflict request_changed\", () => {",
+                      "  pm.response.to.have.status(409);",
+                      "  const problem = pm.response.json();",
+                      "  pm.expect(problem.code).to.equal(\"resource.conflict\");",
+                      "  pm.expect(problem.reason).to.equal(\"request_changed\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotency_key}}",
+                    "description": "New for every intention. Send the same one again only to repeat a request."
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/approvals/:approval_id/agree",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "orgs", ":org_id", "approvals", ":approval_id", "agree"],
+                  "variable": [
+                    { "key": "org_id", "value": "{{run_org_id}}" },
+                    { "key": "approval_id", "value": "{{run_approval_id}}" }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request_hash\": \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_adam}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.11 Adam agrees",
+              "id": "step-17.11",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get(\"run_approval_id\")) {",
+                      "  console.warn(\"Skipped: run_approval_id is empty. No program has asked about the step. Only the automated run has one.\");",
+                      "  pm.execution.skipRequest();",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 200 with a StepApproval\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/StepApproval\", components });",
+                      "});",
+                      "pm.test(\"One is enough here\", () => pm.expect(pm.response.json().status).to.eql(\"agreed\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotency_key}}",
+                    "description": "New for every intention. Send the same one again only to repeat a request."
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/approvals/:approval_id/agree",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "orgs", ":org_id", "approvals", ":approval_id", "agree"],
+                  "variable": [
+                    { "key": "org_id", "value": "{{run_org_id}}" },
+                    { "key": "approval_id", "value": "{{run_approval_id}}" }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request_hash\": \"{{run_request_hash}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_adam}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.12 Olivia still refuses",
+              "id": "step-17.12",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get(\"run_approval_id\")) {",
+                      "  console.warn(\"Skipped: run_approval_id is empty. No program has asked about the step. Only the automated run has one.\");",
+                      "  pm.execution.skipRequest();",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 200 with a StepApproval\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/StepApproval\", components });",
+                      "});",
+                      "pm.test(\"One refusal ends it\", () => pm.expect(pm.response.json().status).to.eql(\"refused\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotency_key}}",
+                    "description": "New for every intention. Send the same one again only to repeat a request."
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/approvals/:approval_id/refuse",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "orgs", ":org_id", "approvals", ":approval_id", "refuse"],
+                  "variable": [
+                    { "key": "org_id", "value": "{{run_org_id}}" },
+                    { "key": "approval_id", "value": "{{run_approval_id}}" }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request_hash\": \"{{run_request_hash}}\",\n  \"reason\": \"Not on a Friday.\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_olivia}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.13 Nobody can agree any more",
+              "id": "step-17.13",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get(\"run_approval_id\")) {",
+                      "  console.warn(\"Skipped: run_approval_id is empty. No program has asked about the step. Only the automated run has one.\");",
+                      "  pm.execution.skipRequest();",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Is refused: 409 resource.conflict already_decided\", () => {",
+                      "  pm.response.to.have.status(409);",
+                      "  const problem = pm.response.json();",
+                      "  pm.expect(problem.code).to.equal(\"resource.conflict\");",
+                      "  pm.expect(problem.reason).to.equal(\"already_decided\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotency_key}}",
+                    "description": "New for every intention. Send the same one again only to repeat a request."
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/approvals/:approval_id/agree",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "orgs", ":org_id", "approvals", ":approval_id", "agree"],
+                  "variable": [
+                    { "key": "org_id", "value": "{{run_org_id}}" },
+                    { "key": "approval_id", "value": "{{run_approval_id}}" }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"request_hash\": \"{{run_request_hash}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_adam}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.14 The content is deleted, and who said what stays",
+              "id": "step-17.14",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get(\"run_approval_id\")) {",
+                      "  console.warn(\"Skipped: run_approval_id is empty. No program has asked about the step. Only the automated run has one.\");",
+                      "  pm.execution.skipRequest();",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 200 with a StepApprovalDetails\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/StepApprovalDetails\", components });",
+                      "});",
+                      "pm.test(\"It is gone\", () => pm.expect(pm.response.json().content_status).to.eql(\"deleted\"));",
+                      "pm.test(\"Both have said something\", () => pm.expect(pm.response.json().votes.map((v) => v.choice).join() === \"agree,refuse\").to.equal(true));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/approvals/:approval_id",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "orgs", ":org_id", "approvals", ":approval_id"],
+                  "variable": [
+                    { "key": "org_id", "value": "{{run_org_id}}" },
+                    { "key": "approval_id", "value": "{{run_approval_id}}" }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_adam}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.15 Max asks again",
+              "id": "step-17.15",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 200 with a AskedStep\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/AskedStep\", components });",
+                      "});",
+                      "pm.environment.set(\"run_asked_step_id\", pm.response.json().id);"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotency_key}}",
+                    "description": "New for every intention. Send the same one again only to repeat a request."
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/projects/:project_id/asked-steps",
+                  "host": ["{{base_url}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "orgs",
+                    ":org_id",
+                    "projects",
+                    ":project_id",
+                    "asked-steps"
+                  ],
+                  "variable": [
+                    { "key": "org_id", "value": "{{run_org_id}}" },
+                    { "key": "project_id", "value": "{{run_project_id}}" }
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"action\": \"run.create\",\n  \"resource\": {\n    \"type\": \"workspace\",\n    \"id\": \"wsp_01k4z6m8n0p2q4r6s8t0v2w4y6\"\n  },\n  \"request_hash\": \"sha256:09dc4d99ae9da799a906f139d392caa89f3ac4ec96986bde34366f9032378c54\",\n  \"content\": {\n    \"command\": {\n      \"argv\": [\n        \"make\",\n        \"test\"\n      ]\n    }\n  },\n  \"environment_id\": \"{{run_environment_id}}\",\n  \"starts\": \"program\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_max}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.16 and takes it back",
+              "id": "step-17.16",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (!pm.environment.get(\"run_approval_id\")) {",
+                      "  console.warn(\"Skipped: run_approval_id is empty. No program has asked about the step. Only the automated run has one.\");",
+                      "  pm.execution.skipRequest();",
+                      "}"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 200 with a StepApproval\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/StepApproval\", components });",
+                      "});",
+                      "pm.test(\"It is withdrawn\", () => pm.expect(pm.response.json().status).to.eql(\"withdrawn\"));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotency_key}}",
+                    "description": "New for every intention. Send the same one again only to repeat a request."
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/approvals/:approval_id/withdraw",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "orgs", ":org_id", "approvals", ":approval_id", "withdraw"],
+                  "variable": [
+                    { "key": "org_id", "value": "{{run_org_id}}" },
+                    { "key": "approval_id", "value": "{{run_approval_id}}" }
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_max}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.17 Only an owner or an administrator asks to open a folder",
+              "id": "step-17.17",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Is refused: 403 auth.forbidden\", () => {",
+                      "  pm.response.to.have.status(403);",
+                      "  const problem = pm.response.json();",
+                      "  pm.expect(problem.code).to.equal(\"auth.forbidden\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotency_key}}",
+                    "description": "New for every intention. Send the same one again only to repeat a request."
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/asked-steps",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "orgs", ":org_id", "asked-steps"],
+                  "variable": [{ "key": "org_id", "value": "{{run_org_id}}" }]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resource\": {\n    \"type\": \"backend\",\n    \"id\": \"bke_01k4z6m8n0p2q4r6s8t0v2w4y6\"\n  },\n  \"request_hash\": \"sha256:352587e612c462956280f20ea52986e211d0c0b9590683a2ce5fb76b188fc7b1\",\n  \"content\": {\n    \"path\": \"/work/storefront\"\n  }\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_max}}", "type": "string" }]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "17.18 Adam does, with a second factor from the last minutes",
+              "id": "step-17.18",
+              "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Answers 200 with a AskedStep\", () => {",
+                      "  pm.response.to.have.status(200);",
+                      "  const components = JSON.parse(pm.collectionVariables.get(\"components\"));",
+                      "  pm.response.to.have.jsonSchema({ $ref: \"#/components/schemas/AskedStep\", components });",
+                      "});",
+                      "pm.test(\"It says so\", () => pm.expect(pm.response.json().mfa_fresh).to.eql(true));"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "X-Client-Request-Id",
+                    "value": "{{$guid}}",
+                    "description": "Your own name for this request. It appears next to the server's in the logs."
+                  },
+                  {
+                    "key": "Idempotency-Key",
+                    "value": "{{idempotency_key}}",
+                    "description": "New for every intention. Send the same one again only to repeat a request."
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/v1/orgs/:org_id/asked-steps",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "v1", "orgs", ":org_id", "asked-steps"],
+                  "variable": [{ "key": "org_id", "value": "{{run_org_id}}" }]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"resource\": {\n    \"type\": \"backend\",\n    \"id\": \"bke_01k4z6m8n0p2q4r6s8t0v2w4y6\"\n  },\n  \"request_hash\": \"sha256:352587e612c462956280f20ea52986e211d0c0b9590683a2ce5fb76b188fc7b1\",\n  \"content\": {\n    \"path\": \"/work/storefront\"\n  }\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [{ "key": "token", "value": "{{token_adam}}", "type": "string" }]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "18. Take access away and sign out",
           "description": "Whoever loses a role, a membership or a session loses access with the next request.\n\n**Who:** sara, adam and max\n\n**Needs:** workflows 4, 5 and 8\n\n**Leaves behind:** max without a browser session. Run `pnpm postman:sign-in` for a new one.",
           "item": [
             {
-              "name": "17.1 Sara takes adam out of the case",
-              "id": "step-17.1",
+              "name": "18.1 Sara takes adam out of the case",
+              "id": "step-18.1",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -37385,8 +38500,8 @@
               "response": []
             },
             {
-              "name": "17.2 Adam cannot ask for evidence any more",
-              "id": "step-17.2",
+              "name": "18.2 Adam cannot ask for evidence any more",
+              "id": "step-18.2",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -37429,8 +38544,8 @@
               "response": []
             },
             {
-              "name": "17.3 Max leaves the organization",
-              "id": "step-17.3",
+              "name": "18.3 Max leaves the organization",
+              "id": "step-18.3",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -37464,8 +38579,8 @@
               "response": []
             },
             {
-              "name": "17.4 For max it does not exist any more",
-              "id": "step-17.4",
+              "name": "18.4 For max it does not exist any more",
+              "id": "step-18.4",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -37505,8 +38620,8 @@
               "response": []
             },
             {
-              "name": "17.5 Max signs out in the browser",
-              "id": "step-17.5",
+              "name": "18.5 Max signs out in the browser",
+              "id": "step-18.5",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -37546,8 +38661,8 @@
               "response": []
             },
             {
-              "name": "17.6 The cookie has stopped working",
-              "id": "step-17.6",
+              "name": "18.6 The cookie has stopped working",
+              "id": "step-18.6",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -37584,8 +38699,8 @@
               "response": []
             },
             {
-              "name": "17.7 A notice from somebody else ends nothing",
-              "id": "step-17.7",
+              "name": "18.7 A notice from somebody else ends nothing",
+              "id": "step-18.7",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -37627,8 +38742,8 @@
               "response": []
             },
             {
-              "name": "17.8 The process is alive",
-              "id": "step-17.8",
+              "name": "18.8 The process is alive",
+              "id": "step-18.8",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -37660,8 +38775,8 @@
               "response": []
             },
             {
-              "name": "17.9 The same answer under another name",
-              "id": "step-17.9",
+              "name": "18.9 The same answer under another name",
+              "id": "step-18.9",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {
@@ -37697,8 +38812,8 @@
               "response": []
             },
             {
-              "name": "17.10 It can take requests",
-              "id": "step-17.10",
+              "name": "18.10 It can take requests",
+              "id": "step-18.10",
               "protocolProfileBehavior": { "followRedirects": false, "disableCookies": true },
               "event": [
                 {

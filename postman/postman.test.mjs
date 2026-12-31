@@ -11,6 +11,7 @@ import { format } from "./collection.mjs";
 import { root } from "./contract.mjs";
 import { key, requests } from "./coverage.mjs";
 import { environments } from "./environments.mjs";
+import { questioned } from "./programs.mjs";
 import { report, unseen } from "./report.mjs";
 import { run, send } from "./run.mjs";
 
@@ -281,6 +282,7 @@ test("a report says of every operation what became of it, and what nobody has ex
   });
   const refused = { status: 401, code: "auth.unauthenticated" };
   const wrong = { tests: [{ name: "It", passed: false }] };
+  const notSent = { status: undefined, tests: [], skipped: "by its script" };
   const { text, summary, open } = report(surface, contract, [
     {
       store: false,
@@ -288,11 +290,16 @@ test("a report says of every operation what became of it, and what nobody has ex
         answer("getMe"),
         answer("getMe", refused),
         answer("finishSignIn"),
+        answer("agreeToStep"),
         answer("listCases", refused),
+        // What only this run opens has to succeed there like everything else.
+        answer("refuseStep", refused),
+        answer("withdrawApproval", wrong),
+        answer("getStepApproval", notSent),
         // At another address, not as expected, or not sent: none of them is a success.
         answer("listTeams", { address: "support_url" }),
         answer("getTeam", wrong),
-        answer("listProjects", { status: undefined, tests: [], skipped: "by its script" }),
+        answer("listProjects", notSent),
       ],
     },
     { store: true, results: [answer("getMe"), answer("listEvidence")] },
@@ -303,19 +310,47 @@ test("a report says of every operation what became of it, and what nobody has ex
     /Succeeded against the running programs \| `auth\.unauthenticated` \|$/,
   );
   assert.match(said("finishSignIn"), /after a sign-in/);
+  assert.match(said("agreeToStep"), /only this run opens/);
   assert.match(said("listEvidence"), /synthetic evidence store only/);
-  assert.match(said("listCases"), /Only refused/);
-  assert.match(said("listProjects"), /something outside is missing/);
-  for (const id of ["listTeams", "getTeam"]) assert.match(said(id), /\| Not run \|/);
+  for (const id of ["listCases", "refuseStep"]) assert.match(said(id), /Only refused/);
+  for (const id of ["listProjects", "getStepApproval"])
+    assert.match(said(id), /something outside is missing/);
+  for (const id of ["listTeams", "getTeam", "withdrawApproval"])
+    assert.match(said(id), /\| Not run \|/);
   const { operations, ...counts } = summary[title];
   assert.equal(operations, contract.operations.length);
   assert.deepEqual(counts, {
-    ...{ live: 1, person: 1, synthetic: 1, refused: 1, outside: 1 },
-    open: operations - 5,
+    ...{ live: 1, person: 1, opened: 1, synthetic: 1, refused: 2, outside: 2 },
+    open: operations - 8,
   });
-  for (const id of ["listCases", "listProjects", "listTeams"])
+  const without = ["refuseStep", "withdrawApproval", "getStepApproval"];
+  for (const id of ["listCases", "listProjects", "listTeams", ...without])
     assert.ok(open.includes(`${title}: ${id} never succeeded, and nothing says why`), id);
   assert.ok(open.includes(`${title}: no request shows auth.forbidden, and nothing says why`));
+});
+test("whatever is about a request that only the run opens is counted apart", () => {
+  const [customer, staff] = surfaces;
+  const about = load(customer).operations.filter((op) => op.path.includes("{approval_id}"));
+  assert.ok(about.length);
+  assert.deepEqual(about.map((op) => op.id).sort(), [...customer.opened].sort());
+  // The staff's requests are opened by the programs as they run outside of tests.
+  assert.deepEqual(staff.opened, []);
+});
+test("the stand-in that opens a request works on the disposable stack of the tests only", async () => {
+  const right = { NODE_ENV: "test", TEST_AUTH: "1", COMPOSE_PROJECT_NAME: "agentforge-test" };
+  for (const change of [
+    { NODE_ENV: undefined },
+    { NODE_ENV: "production" },
+    { TEST_AUTH: undefined },
+    { TEST_AUTH: "0" },
+    { COMPOSE_PROJECT_NAME: undefined },
+    { COMPOSE_PROJECT_NAME: "agentforge" },
+  ])
+    await assert.rejects(
+      questioned({}, { ...right, ...change }),
+      /^Error: Only pnpm backend:test may do this/,
+      JSON.stringify(change),
+    );
 });
 test("what no request shows is shown by a test that exists", () => {
   const read = (path) => readFileSync(root + path, "utf8");
@@ -330,6 +365,7 @@ test("what no request shows is shown by a test that exists", () => {
       const text = read(test);
       assert.ok(text.includes(id) || fixed.every((part) => text.includes(part)), test + ": " + id);
     }
-    for (const id of surface.interactive) assert.ok(contract.operations.some((op) => op.id === id));
+    for (const id of [...surface.interactive, ...surface.opened])
+      assert.ok(contract.operations.some((op) => op.id === id));
   }
 });

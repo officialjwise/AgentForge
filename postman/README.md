@@ -6,7 +6,7 @@ There are two collections, because two kinds of people use two APIs:
 
 | Collection | For | What it has |
 | --- | --- | --- |
-| [agentforge-customer](agentforge-customer.postman_collection.json) | Customers, and whoever builds for them | The customer API with 105 operations, 17 workflows and a set of data-driven checks |
+| [agentforge-customer](agentforge-customer.postman_collection.json) | Customers, and whoever builds for them | The customer API with 112 operations, 18 workflows and a set of data-driven checks |
 | [agentforge-staff](agentforge-staff.postman_collection.json) | The platform's own staff | The administration API with 74 operations, the 5 reads that support has at the customer API, and 15 workflows |
 
 A customer may get the first collection, the environments whose names start with `customer-`, and [data/](data). Do not give the staff collection or its environments to customers. Neither collection holds a secret.
@@ -52,7 +52,7 @@ You do not need the private file to sign in as a customer. The collection uses *
 
 There is no password grant and no test account that skips the sign-in, here as little as in the product.
 
-Requests with a browser session (workflows 1, 2 and 17) send the session cookie and the CSRF token. They come from `pnpm postman:sign-in`, or from the developer tools of a browser that is signed in.
+Requests with a browser session (workflows 1, 2 and 18) send the session cookie and the CSRF token. They come from `pnpm postman:sign-in`, or from the developer tools of a browser that is signed in.
 
 ## Start with the administration API
 
@@ -85,7 +85,7 @@ Run the folder *Workflows* of a collection from top to bottom. Every step checks
 | What you want to see | Customers | Staff |
 | --- | --- | --- |
 | Registration and confirming the address | 1 | |
-| Signing in, sessions, signing out | 2, 17 | 1, 15 |
+| Signing in, sessions, signing out | 2, 18 | 1, 15 |
 | Second factor and step-up | 3 | 2 |
 | Creating an organization, repeating a request safely, pages | 4 | |
 | Invitations and members | 5 | |
@@ -100,7 +100,8 @@ Run the folder *Workflows* of a collection from top to bottom. Every step checks
 | Turning a personal workspace into an organization | 14 | |
 | Tenants for the platform's services | 15 | |
 | Support looking at content with the customer's agreement | 16 | 9 |
-| Taking access away | 17 | 4, 7, 8 |
+| Asking for a step, and somebody else agreeing to it | 17 | |
+| Taking access away | 18 | 4, 7, 8 |
 | What each role of the staff may see and do | | 3 |
 | Appointing staff | | 4 |
 | Asking for a change, deciding about it, taking it back | | 5 |
@@ -121,6 +122,7 @@ Some steps need something that Postman alone cannot do. The description of each 
 | Converting a workspace (customers 14) | It cannot be undone, so no example account does it | Register somebody new and use their token |
 | Creating a tenant (customers 15) | Only the provisioning service may | Set `PROVISIONER_CLIENT_ID=svc-dev-provisioner` in `.env` and start the API again |
 | Support asks, the customer agrees (customers 16, staff 9) | It takes both sides | Send the other side's request from the other collection |
+| A step that somebody has to agree to (customers 17) | A request opens when a program asks whether the step may be, and no program does that yet | Skipped, except for asking. Only the automated run asks as a program |
 | What was approved about an account (staff 4, 8) | The relay does it at the identity provider within seconds | Send the step again after a few seconds |
 | Protecting an account (staff 8) | The account loses its password | Register somebody for it and set `customer_email` |
 | Emergency access (staff 10) | The platform's owner decides how long it may last | Skipped until `EMERGENCY_ACCESS_MINUTES` has a value, see [Owner decisions](../docs/setup/environment-variables.md#owner-decisions) |
@@ -136,7 +138,7 @@ Four operations cannot succeed from a collection at all. [execution-customer.md]
 pnpm postman:test
 ```
 
-This starts an empty database and a broker, both APIs and the relay, adds the example data, signs everybody in, runs both collections, and removes everything again. Before that it runs the tests of the administration and those against the real identity provider, which cover what a collection cannot do. It ends with an error if anything differs. The local identity stack has to be running (`pnpm services:start`), and the ports 3001 and 3002 have to be free, so stop `pnpm backend:dev` first.
+This starts an empty database and a broker, both APIs and the relay, adds the example data, signs everybody in, runs both collections, and removes everything again. For workflow 17 of the customers it also runs the application for decisions inside itself and asks it as a program would, with a stand-in that says that the records of the step can be written as evidence. Outside of tests nothing says that yet. Before the collections it runs the tests of the administration and those against the real identity provider, which cover what a collection cannot do. It ends with an error if anything differs. The local identity stack has to be running (`pnpm services:start`), and the ports 3001 and 3002 have to be free, so stop `pnpm backend:dev` first.
 
 It also compares three lists for each program: the routes that it really serves, the operations of the contracts, and the requests of the collections. Nothing may be missing, twice or invented.
 
@@ -165,6 +167,7 @@ A collection has requests and nothing else. These parts of the backend speak ano
 | Emails that the relay sends by SMTP | [Message catalogue](../packages/email/src/catalogue.v1.json) | `test/integration/mail.test.ts`, `test/live/mail.test.ts` |
 | Commands for the first owner, the recovery of a lost one and the check of an exported trail | [Running the control plane](../docs/operations/control-plane-operations.md) | `test/administration/ceremonies.test.ts`, `test/administration/audit.test.ts` |
 | The exchange with the evidence vault | [Evidence access](../packages/contracts/evidence-access/evidence-access-v1.md) | `test/integration/vault.test.ts` and `test/integration/scopes.test.ts` with a made-up vault, `infrastructure/environment/kept.test.mjs` with the real programs |
+| What a program asks the process for decisions, in messages that it signs | [Questions and answers](../packages/contracts/policy/exchange-v1.md) | `test/integration/steps.test.ts`, `test/integration/approvals.test.ts` |
 | Sign-in at the identity provider, by OpenID Connect | [Realm files](../infrastructure/identity) | `infrastructure/identity/test/journeys.test.mjs`, `test/live/keycloak.test.ts` |
 
 The tests are in [services/api-gateway](../services/api-gateway) unless the path says otherwise.

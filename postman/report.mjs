@@ -5,6 +5,7 @@ import { key } from "./coverage.mjs";
 const kinds = {
   live: "Succeeded against the running programs",
   person: "Succeeded there, after a sign-in on the pages of the identity provider",
+  opened: "Succeeded there, about something that only this run opens",
   synthetic: "Succeeded with the synthetic evidence store only",
   refused: "Only refused, as asked",
   outside: "Not run, because something outside is missing",
@@ -64,7 +65,7 @@ export const unseen = {
 };
 
 // What became of one operation in all passes of a run.
-function result(op, passes, { interactive, companions }) {
+function result(op, passes, { interactive, opened, companions }) {
   const place = key(op.method, op.path);
   const refusals = new Set();
   let live, synthetic, skipped;
@@ -81,7 +82,9 @@ function result(op, passes, { interactive, companions }) {
   const kind = live
     ? interactive.includes(op.id)
       ? "person"
-      : "live"
+      : opened.includes(op.id)
+        ? "opened"
+        : "live"
     : synthetic
       ? "synthetic"
       : refusals.size
@@ -106,7 +109,7 @@ export function report(surface, contract, passes) {
     const rows = operations.map((op) => result(op, passes, surface));
     // An operation without a success needs a reason, and the test that shows the success instead.
     for (const { op, kind, companion } of rows) {
-      const succeeded = ["live", "person", "synthetic"].includes(kind);
+      const succeeded = ["live", "person", "opened", "synthetic"].includes(kind);
       if (!succeeded && !companion)
         open.push(`${title}: ${op.id} never succeeded, and nothing says why`);
       if (succeeded && companion)
@@ -195,7 +198,7 @@ export function report(surface, contract, passes) {
     summary: Object.fromEntries(parts.map((p) => [p.title, p.summary])),
     line: parts.map(
       ({ title, summary: { operations, ...n } }) =>
-        `${title}: ${n.live + n.person} of ${operations} operations succeeded against the running programs (${n.person} after a sign-in), ${n.synthetic} with the synthetic store only, ${n.refused} were only refused, ${n.outside + n.open} did not run`,
+        `${title}: ${n.live + n.person + n.opened} of ${operations} operations succeeded against the running programs (${n.person} after a sign-in, ${n.opened} about something that only this run opens), ${n.synthetic} with the synthetic store only, ${n.refused} were only refused, ${n.outside + n.open} did not run`,
     ),
   };
 }

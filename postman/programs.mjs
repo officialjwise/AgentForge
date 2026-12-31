@@ -2,9 +2,11 @@
 // process of its own and without a test switch. And the same applications inside this process, for
 // what a program does not tell anybody.
 import { spawn } from "node:child_process";
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
+import { disposable } from "../infrastructure/environment/local.mjs";
 import { root } from "./contract.mjs";
 import { send } from "./run.mjs";
 
@@ -63,6 +65,72 @@ export async function application(name, { webOrigin, store } = {}) {
           { log },
         );
   return { app, served: [...app.getHttpAdapter().getInstance().served] };
+}
+
+// Asks about a step, as a program of the platform will before it carries one out, and gives the ID of
+// the request that opens. The application for decisions runs inside this process. Its code, its rules
+// and the signature are the real ones. Only what says that the records of the step can be written as
+// evidence is a stand-in: outside of tests nothing says that yet, and no request opens.
+export async function questioned(step, env = process.env) {
+  // A guard against a mistake, before anything is loaded or connected. Neither API nor the process for
+  // decisions starts with TEST_AUTH.
+  if (env.NODE_ENV !== "test" || env.TEST_AUTH !== "1" || !disposable(env))
+    throw Error("Only pnpm backend:test may do this, on the disposable stack of the tests");
+  const { configuration, judging } = compiled("src/config/config");
+  const { addProgram } = compiled("src/policy/owner.main");
+  const { audience, digest, kind } = compiled("src/policy/programs");
+  const { answerIn, canonical } = require("@agentforge/policy-engine");
+  const { SignJWT } = require("jose");
+  const log = compiled("src/common/logging").logger();
+  log.level = "error";
+  // The IDs of the runtime have prefixes that the API makes none of.
+  const name = (prefix) => prefix + compiled("src/common/ids").external("evt").slice(3);
+
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const db = compiled("src/db/transaction").pool(configuration(env, "owner"));
+  const app = await compiled("src/policy/app.module").createPolicy(judging(env), {
+    log,
+    evidence: { writable: () => true },
+  });
+  try {
+    const program = await addProgram(db, {
+      name: "postman-" + randomBytes(4).toString("hex"),
+      key: publicKey.export({ format: "jwk" }).x,
+      actions: [step.action],
+    });
+    const question = {
+      schema_version: "1.0",
+      question_id: name("qst"),
+      ask: "may_this_be",
+      run_id: name("run"),
+      attempt_id: name("att"),
+      ...step,
+    };
+    const body = canonical(question, { depth: 40, bytes: 512 * 1024, values: 10_000 });
+    const token = await new SignJWT({ body: digest(body) })
+      .setProtectedHeader({ alg: "EdDSA", typ: kind })
+      .setIssuer(program)
+      .setAudience(audience)
+      .setIssuedAt()
+      .sign(privateKey);
+    await app.listen(0, "127.0.0.1");
+    const { status, text } = await send({
+      method: "POST",
+      url: (await app.getUrl()) + "/policy/v1/questions",
+      headers: [
+        ["Content-Type", "application/json"],
+        ["Authorization", "Bearer " + token],
+      ],
+      body,
+    });
+    const answer = status === 200 ? answerIn(text) : undefined;
+    if (answer?.outcome !== "needs_approval" || !answer.approval)
+      throw Error(`No request opened: ${status} ${answer?.code ?? answer?.outcome ?? ""}`.trim());
+    return answer.approval.approval_id;
+  } finally {
+    await app.close();
+    await db.end();
+  }
 }
 
 // Changes one row as the administrator of the disposable database.

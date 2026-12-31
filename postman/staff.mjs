@@ -2056,6 +2056,8 @@ export const workflows = [
 // Operations whose success this collection cannot show, and the test that shows it instead.
 // Requests that succeed only after somebody has used the pages of the identity provider.
 export const interactive = ["finishStaffSignIn"];
+// Requests about something that only the automated run opens: none.
+export const opened = [];
 // What a run does not have, or has in a local form only.
 export const outside = {
   "Identity provider": "The local Keycloak with the development realms.",

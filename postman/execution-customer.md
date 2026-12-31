@@ -4,9 +4,10 @@ Written by `pnpm postman:test --write`. Every later run fails when its result di
 
 | Operations | Customer API |
 | --- | --- |
-| In the contract | 105 |
-| Succeeded against the running programs | 96 |
+| In the contract | 112 |
+| Succeeded against the running programs | 99 |
 | Succeeded there, after a sign-in on the pages of the identity provider | 1 |
+| Succeeded there, about something that only this run opens | 4 |
 | Succeeded with the synthetic evidence store only | 7 |
 | Only refused, as asked | 1 |
 | Not run, because something outside is missing | 0 |
@@ -21,6 +22,7 @@ Written by `pnpm postman:test --write`. Every later run fails when its result di
 | Google and GitHub | Not used. `services/api-gateway/test/live/providers.test.ts` signs in with simulated ones. |
 | Email | Goes to the local inbox and nowhere else. |
 | The platform's staff | A program does their part at the administration API, for workflow 16. |
+| The program that asks about a step | The run asks as one, for workflow 17. For that it runs the application for decisions inside itself, with a stand-in that says that the records of a step can be written as evidence. Outside of tests nothing says that, so there no request opens. |
 | Postman and Newman | Not used. `postman/run.mjs` sends the requests and runs their scripts. It has the part of `pm` that the collections use and fails at anything else. |
 
 ## Customer API
@@ -134,6 +136,13 @@ A refusal is a documented failure that a request asked for and got, with the exa
 | `requestCaseRecovery` | `POST /api/v1/orgs/{org_id}/historical-cases/{case_id}/recovery` | Succeeded against the running programs | `policy.denied` |
 | `approveCaseHandover` | `POST /api/v1/orgs/{org_id}/historical-cases/{case_id}/handovers/{handover_id}/approve` | Succeeded against the running programs | `auth.forbidden` |
 | `rejectCaseHandover` | `POST /api/v1/orgs/{org_id}/historical-cases/{case_id}/handovers/{handover_id}/reject` | Succeeded against the running programs | – |
+| `askForStep` | `POST /api/v1/orgs/{org_id}/projects/{project_id}/asked-steps` | Succeeded against the running programs | `request.validation_failed` |
+| `askForFolder` | `POST /api/v1/orgs/{org_id}/asked-steps` | Succeeded against the running programs | `auth.forbidden` |
+| `listStepApprovals` | `GET /api/v1/orgs/{org_id}/approvals` | Succeeded against the running programs | – |
+| `getStepApproval` | `GET /api/v1/orgs/{org_id}/approvals/{approval_id}` | Succeeded there, about something that only this run opens | `resource.not_found` |
+| `agreeToStep` | `POST /api/v1/orgs/{org_id}/approvals/{approval_id}/agree` | Succeeded there, about something that only this run opens | `policy.separation_of_duties`, `resource.conflict` |
+| `refuseStep` | `POST /api/v1/orgs/{org_id}/approvals/{approval_id}/refuse` | Succeeded there, about something that only this run opens | – |
+| `withdrawApproval` | `POST /api/v1/orgs/{org_id}/approvals/{approval_id}/withdraw` | Succeeded there, about something that only this run opens | – |
 
 ### Customer API: operations without a success
 

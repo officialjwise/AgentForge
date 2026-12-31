@@ -441,6 +441,11 @@ const missing = refuse("resource.not_found");
 const own = (o) => ({ org_id: "{{org_id}}", ...o });
 // Somebody gives the answer in Postman by hand and the runner does it in a browser of its own.
 const browser = (hook) => ({ hook });
+// About a request that a program has opened.
+const asked = {
+  needs: ["run_approval_id"],
+  unless: "No program has asked about the step. Only the automated run has one.",
+};
 
 export const workflows = [
   {
@@ -2456,6 +2461,175 @@ export const workflows = [
     ],
   },
   {
+    name: "Ask for a step and let somebody agree",
+    about:
+      "The rules of the platform want somebody else to agree before a run starts in staging. Nobody agrees to what they asked for themselves, and one refusal ends the request. A request opens when a program asks whether the step may be.",
+    who: "max, who maintains a project and asks; adam as administrator; olivia as owner; hana from another organization",
+    needs:
+      "workflows 4, 5 and 6, and a program that asks about the step. Only the automated run has one.",
+    leaves: "max as a maintainer of the project, and one refused and one withdrawn request",
+    manual:
+      "No program asks yet, so no request opens. The steps that need one are skipped. Asking works.",
+    steps: [
+      {
+        name: "Max maintains the project",
+        op: "setProjectMember",
+        as: "adam",
+        body: { role: "project_maintainer" },
+      },
+      {
+        name: "It gets an environment for staging",
+        op: "createEnvironment",
+        as: "adam",
+        body: { name: "staging", class: "staging" },
+        save: { run_environment_id: "id" },
+      },
+      {
+        name: "A content that does not fit its hash is refused",
+        op: "askForStep",
+        as: "max",
+        body: {
+          ...bodies.askForStep,
+          content: { command: { argv: ["make", "deploy"] } },
+          environment_id: "{{run_environment_id}}",
+        },
+        expect: refuse("request.validation_failed", { pointer: "/content" }),
+      },
+      {
+        name: "Max asks for a run",
+        op: "askForStep",
+        as: "max",
+        body: { ...bodies.askForStep, environment_id: "{{run_environment_id}}" },
+        check: {
+          "For five minutes at most": [
+            `=Date.parse(pm.response.json().expires_at) - Date.parse(pm.response.json().asked_at) <= 300000`,
+          ],
+        },
+        save: { run_asked_step_id: "id" },
+        ...browser("program"),
+      },
+      {
+        name: "Adam finds the request in the list",
+        op: "listStepApprovals",
+        as: "adam",
+        ...asked,
+        query: { status: "open" },
+        check: {
+          "It is there": [
+            `=pm.response.json().data.some((a) => a.id === pm.environment.get("run_approval_id"))`,
+          ],
+        },
+      },
+      {
+        name: "Max can only take it back",
+        op: "getStepApproval",
+        as: "max",
+        ...asked,
+        check: { "Nothing else": ["you_can", ["withdraw"]] },
+        save: { run_request_hash: "request_hash" },
+      },
+      {
+        name: "Max cannot agree, although a maintainer could",
+        op: "agreeToStep",
+        as: "max",
+        ...asked,
+        body: { request_hash: "{{run_request_hash}}" },
+        expect: refuse("policy.separation_of_duties"),
+      },
+      {
+        name: "For another organization there is no such request",
+        op: "getStepApproval",
+        as: "hana",
+        ...asked,
+        expect: missing,
+      },
+      {
+        name: "What adam is asked to agree to",
+        op: "getStepApproval",
+        as: "adam",
+        ...asked,
+        check: {
+          "The whole content": ["content", bodies.askForStep.content],
+          "Adam can agree or refuse": ["you_can", ["agree", "refuse"]],
+          "Nobody has said anything yet": ["votes", []],
+        },
+      },
+      {
+        name: "An agreement to something else does not count",
+        op: "agreeToStep",
+        as: "adam",
+        ...asked,
+        body: { request_hash: fingerprint },
+        expect: refuse("resource.conflict", { reason: "request_changed" }),
+      },
+      {
+        name: "Adam agrees",
+        op: "agreeToStep",
+        as: "adam",
+        ...asked,
+        body: { request_hash: "{{run_request_hash}}" },
+        check: { "One is enough here": ["status", "agreed"] },
+      },
+      {
+        name: "Olivia still refuses",
+        op: "refuseStep",
+        as: "olivia",
+        ...asked,
+        body: { request_hash: "{{run_request_hash}}", reason: "Not on a Friday." },
+        check: { "One refusal ends it": ["status", "refused"] },
+      },
+      {
+        name: "Nobody can agree any more",
+        op: "agreeToStep",
+        as: "adam",
+        ...asked,
+        body: { request_hash: "{{run_request_hash}}" },
+        expect: refuse("resource.conflict", { reason: "already_decided" }),
+      },
+      {
+        name: "The content is deleted, and who said what stays",
+        op: "getStepApproval",
+        as: "adam",
+        ...asked,
+        check: {
+          "It is gone": ["content_status", "deleted"],
+          "Both have said something": [
+            `=pm.response.json().votes.map((v) => v.choice).join() === "agree,refuse"`,
+          ],
+        },
+      },
+      {
+        name: "Max asks again",
+        op: "askForStep",
+        as: "max",
+        body: { ...bodies.askForStep, environment_id: "{{run_environment_id}}" },
+        save: { run_asked_step_id: "id" },
+        ...browser("program"),
+      },
+      {
+        name: "and takes it back",
+        op: "withdrawApproval",
+        as: "max",
+        ...asked,
+        check: { "It is withdrawn": ["status", "withdrawn"] },
+      },
+      {
+        name: "Only an owner or an administrator asks to open a folder",
+        op: "askForFolder",
+        as: "max",
+        body: bodies.askForFolder,
+        expect: denied,
+      },
+      {
+        name: "Adam does, with a second factor from the last minutes",
+        op: "askForFolder",
+        as: "adam",
+        body: bodies.askForFolder,
+        check: { "It says so": ["mfa_fresh", true] },
+      },
+    ],
+  },
+  {
     name: "Take access away and sign out",
     about: "Whoever loses a role, a membership or a session loses access with the next request.",
     who: "sara, adam and max",
@@ -2514,6 +2688,8 @@ export const workflows = [
 // Operations whose success these collections cannot show, and the test that shows it instead.
 // Requests that succeed only after somebody has used the pages of the identity provider.
 export const interactive = ["finishSignIn"];
+// Requests about something that only the automated run opens. Outside of it nothing does that yet.
+export const opened = ["getStepApproval", "agreeToStep", "refuseStep", "withdrawApproval"];
 // What a run does not have, or has in a local form only.
 export const outside = {
   "Evidence store":
@@ -2523,6 +2699,8 @@ export const outside = {
     "Not used. `services/api-gateway/test/live/providers.test.ts` signs in with simulated ones.",
   Email: "Goes to the local inbox and nowhere else.",
   "The platform's staff": "A program does their part at the administration API, for workflow 16.",
+  "The program that asks about a step":
+    "The run asks as one, for workflow 17. For that it runs the application for decisions inside itself, with a stand-in that says that the records of a step can be written as evidence. Outside of tests nothing says that, so there no request opens.",
   "Postman and Newman":
     "Not used. `postman/run.mjs` sends the requests and runs their scripts. It has the part of `pm` that the collections use and fails at anything else.",
 };

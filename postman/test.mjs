@@ -1,6 +1,9 @@
 // The collections against a running backend: a suite of pnpm backend:test, which gives it a database
-// and a broker of its own. Both APIs and the relay are the real programs without a test switch. Only
-// evidence comes from the synthetic store of the tests, in a pass of its own at the end.
+// and a broker of its own. Both APIs and the relay are the real programs without a test switch. Two
+// things are stand-ins: evidence comes from the synthetic store of the tests, in a pass of its own at
+// the end, and for one workflow this program runs the application for decisions inside itself and asks
+// it about a step, with a stand-in that says that the records of the step can be written as evidence
+// (see programs.mjs).
 //   pnpm backend:test postman [--customer] [--staff] [--write]
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

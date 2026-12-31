@@ -2,7 +2,8 @@
 // does in a browser, at a clock or on the other side of the platform between two steps.
 import { Page, random } from "../infrastructure/identity/pages.mjs";
 import * as temporary from "../infrastructure/identity/test/people.mjs";
-import { change, compiled } from "./programs.mjs";
+import { bodies } from "./customer.mjs";
+import { change, compiled, questioned } from "./programs.mjs";
 import { address, provisioning, returned, tokens, values } from "./sign-in.mjs";
 
 // These need the evidence store, or a cookie that only a browser has. Workflows cover them.
@@ -52,6 +53,17 @@ export async function prepare({ customers, colleagues, guest, settings }, enviro
         organization_id: run_org_id,
         purpose: "The projects page stays empty since a role was changed.",
         minutes: 30,
+      });
+    },
+    // The runtime asks whether the step may be that max has just asked for.
+    async program(environment) {
+      const { environment_id: _, ...step } = bodies.askForStep;
+      environment.run_approval_id = await questioned({
+        ...step,
+        tenant_id: environment.run_tenant_id,
+        project_id: environment.run_project_id,
+        principal_id: environment.run_user_id,
+        asked_id: environment.run_asked_step_id,
       });
     },
   };
