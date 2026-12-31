@@ -277,6 +277,7 @@ test("what surely is a secret is found, wherever it stands", () => {
   const secrets = [
     ["-----BEGIN", "PRIVATE KEY-----"].join(" "),
     ["-----BEGIN RSA", "PRIVATE KEY-----"].join(" "),
+    ["-----BEGIN PGP", "PRIVATE KEY BLOCK-----"].join(" "),
     "AKIA" + "A1B2C3D4E5F6G7H8",
     "ASIA" + "A1B2C3D4E5F6G7H8",
     ...["o", "p", "r", "s", "u"].map((kind) => "gh" + kind + "_" + some(36)),

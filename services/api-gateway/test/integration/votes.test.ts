@@ -395,6 +395,16 @@ test("the database refuses what neither process must do", async (t) => {
     assert.equal(await stateOf(r), "open");
   });
 
+  await t.test("a list of those who asked with a gap in it lets nobody else vote", async () => {
+    const r = await request(place),
+      gap = "UPDATE policy.approvals SET asked_by=array_append(asked_by,NULL) WHERE id=$1";
+    await f.beyond(gap, [r.uuid]);
+    for (const change of [{}, { choice: "refuse", reason: "No." }, { choice: "withdraw" }])
+      await assert.rejects(cast(r, one, change), unfit, JSON.stringify(change));
+    await cast(r, place.person, { choice: "withdraw" });
+    assert.equal(await stateOf(r), "withdrawn");
+  });
+
   await t.test("each process has the rights that it needs and no others", async () => {
     const r = await request(place);
     const refusals: readonly (readonly [

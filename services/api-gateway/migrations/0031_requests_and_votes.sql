@@ -179,8 +179,10 @@ ALTER FUNCTION policy.hold_request(uuid) OWNER TO af_policy_hold;
 ALTER FUNCTION policy.state_of(uuid,timestamptz) OWNER TO af_policy_hold;
 REVOKE CREATE ON SCHEMA policy FROM af_policy_hold;
 
--- A vote counts only while the request is open, and only from somebody who may cast it. This stands here once more,
--- so that a mistake in the API changes nothing.
+-- A vote counts only while the request is open, and whoever asked can take it back and nothing else. This stands here
+-- once more, in case the API makes a mistake. Three things are not checked here, and the API alone vouches for them:
+-- that the person has a role that the request names, that their account is active, and that they have just used their
+-- second factor. A permission will look at role and account again.
 CREATE FUNCTION policy.vote_counts() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 DECLARE r record;
 BEGIN
@@ -196,7 +198,8 @@ BEGIN
  IF r.state NOT IN ('open','agreed') THEN
   RAISE EXCEPTION 'This request is over' USING ERRCODE='AF007';
  END IF;
- IF (NEW.user_id=ANY(r.asked_by))<>(NEW.choice='withdraw') THEN
+ -- Not "<>": with a gap in the list that would be NULL, and the vote would pass.
+ IF (NEW.user_id=ANY(r.asked_by)) IS DISTINCT FROM (NEW.choice='withdraw') THEN
   RAISE EXCEPTION 'Whoever asked can take the request back and nothing else' USING ERRCODE='AF008';
  END IF;
  IF NEW.choice='agree' AND r.require_mfa_fresh AND NOT NEW.mfa_fresh THEN
@@ -231,7 +234,7 @@ CREATE TRIGGER ends_once BEFORE UPDATE OF closed_as ON policy.approvals
 CREATE POLICY scoped ON policy.approvals FOR SELECT TO af_policy USING (tenant_id=control.scope());
 CREATE POLICY ending ON policy.approvals FOR UPDATE TO af_policy
  USING (tenant_id=control.scope()) WITH CHECK (tenant_id=control.scope());
--- A request never outlasts the record that the person asked, and everybody named there has asked.
+-- A request never outlasts the record that the person asked, and that person stands among those who asked.
 CREATE POLICY opening ON policy.approvals FOR INSERT TO af_policy WITH CHECK (
  tenant_id=control.scope() AND closed_as IS NULL
  AND EXISTS (SELECT 1 FROM policy.asked k WHERE k.id=asked_id AND k.tenant_id=control.scope()

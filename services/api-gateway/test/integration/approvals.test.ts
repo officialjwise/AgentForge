@@ -1150,8 +1150,9 @@ test("somebody asks for a step and somebody else agrees", async (t) => {
           await change(place, r);
           const told = await s.told(again(r.q));
           // Another class is another step than the person asked for, and that is found first.
-          assert.ok(["approval_outdated", "asked_differs"].includes(told), told);
-          if (told === "asked_differs") return;
+          if (what === "another class of the environment")
+            return assert.equal(told, "asked_differs");
+          assert.equal(told, "approval_outdated");
           assert.equal(await s.look(r.q, r.id), "approval_outdated");
           assert.equal(await contents(r), 0);
           assert.equal(await state(place, r), "outdated");

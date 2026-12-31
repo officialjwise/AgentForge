@@ -4,7 +4,7 @@
 import type { Json } from "@agentforge/policy-engine";
 // Each begins with fixed letters and repeats one simple set, so none of them can take long.
 const forms = [
-  /-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----/,
+  /-----BEGIN [A-Z ]{0,30}PRIVATE KEY(?: BLOCK)?-----/,
   /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,
   /\bgh[opsur]_[0-9A-Za-z]{36}/,
   /\bgithub_pat_[0-9A-Za-z_]{40}/,
