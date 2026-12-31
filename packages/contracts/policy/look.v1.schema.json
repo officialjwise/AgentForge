@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:policy:look:v1",
+  "title": "Question how a request stands, version 1",
+  "description": "Draft. For a program that waits. It brings no content, and the service writes nothing down for it. Only the program that opened the request gets an answer about it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "tenant_id", "approval_id"],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "tenant_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/tenant_id"
+    },
+    "approval_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/approval_id"
+    }
+  },
+  "$defs": {
+    "answer": {
+      "description": "None of these answers lets a program act, also agreed does not.",
+      "type": "object",
+      "required": ["schema_version", "approval_id", "outcome"],
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["schema_version", "approval_id", "outcome", "expires_at"],
+          "properties": {
+            "schema_version": {
+              "const": "1.0"
+            },
+            "approval_id": {
+              "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/approval_id"
+            },
+            "outcome": {
+              "description": "open: not enough have agreed. agreed: the program can ask \"now\", and everything is judged again then.",
+              "enum": ["open", "agreed"]
+            },
+            "expires_at": {
+              "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/time"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["schema_version", "approval_id", "outcome", "code"],
+          "properties": {
+            "schema_version": {
+              "const": "1.0"
+            },
+            "approval_id": {
+              "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/approval_id"
+            },
+            "outcome": {
+              "const": "refused"
+            },
+            "code": {
+              "description": "refusals.v1.json says what each code means and what helps.",
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
