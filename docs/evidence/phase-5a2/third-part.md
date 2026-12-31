@@ -6,7 +6,7 @@ What was checked for requests and votes, with which result, and what was not che
 
 ## Results
 
-Everything ran on 31 December 2026 at commit `6e6b66c8035d2a41583b9defab69950ec3969bba`, on one MacBook (Apple M2, 8 GB), with Node 22.23.5 and PostgreSQL 17 and NATS in Docker.
+Everything ran on 31 December 2026, between 15:21 and 15:44 UTC, at commit `c70aaff0e8c0f3d0243649054e7d91f0fb949f04`, on one MacBook (Apple M2, 8 GB), with Node 22.23.5 and PostgreSQL 17 and NATS in Docker.
 
 | What has to be shown | Where | Result |
 |---|---|---|
@@ -22,7 +22,7 @@ Everything ran on 31 December 2026 at commit `6e6b66c8035d2a41583b9defab69950ec3
 | The rights in the older tables are the same before and after migration 0031. It gives up when a table is in use, and can be run again | `integration/migrations.test.ts` | Passed |
 | What each database role can see and change, column by column | `administration/boundary.test.ts` | Passed |
 | During a pause of the platform people can refuse and take back, and nothing else | `administration/effects.test.ts` | Passed |
-| A backup with a request and a vote can be restored (80 tables, 74,494 rows, both compared) | `integration/restore.ts` | Passed |
+| A backup with a request and a vote can be restored (80 tables, 73,275 rows, both compared) | `integration/restore.ts` | Passed |
 
 The complete suites passed as well:
 
@@ -31,18 +31,32 @@ The complete suites passed as well:
 | Gateway, without a database | 194 |
 | Gateway, `integration` | 544 |
 | Gateway, `administration` | 194 |
-| Local environment | 43 |
+| Local environment, and the tests of the Postman collections | 45 |
 | Contracts | 915 |
+| Policy engine | 193 |
+| Web app, unit tests | 586 |
+| `identity`, `journeys`, `live` and `seed`, with a real Keycloak | 25, 53, 51 and 12 |
+| A restart of Keycloak | 4 |
+| Postman collections | 338 requests of customers and 256 of staff, none failed |
 | Isolation of organizations | 609 cases for 117 operations |
 | Audit coverage | 62 operations, no entry missing |
 
-`crash` and `outages` passed too. No test was skipped or cancelled.
+`crash` and `outages` passed too, and so did formatting, lint, type checks and the checks of the contracts and the collections. The tests of the staff console, the website, the shared design and the emails passed as well. No test was skipped or cancelled.
 
-**The web app was not in that run, and it should have been.** Before the pull request, one of its test files had run, `live-people.test.tsx`, because this part changes it. The hosted jobs then found what the others would have shown (see below). Since then the web app has words for the four new reasons, and all its 586 unit tests pass with them. Nothing else in the code changed after the commit above.
+**Two parts of the hosted jobs were missing in the runs before the pull request, and they should have been there.** Of the web app only one test file had run, `live-people.test.tsx`, because this part changes it. The stages that need the identity provider, `identity`, `journeys`, `live`, `seed` and `postman`, had not run at all. The hosted jobs found what both would have shown (see below). All of them are in the results above.
+
+### The Postman run opens a request itself
+
+104 of 112 customer operations succeeded against the running programs (4 of them about a request that only this run opens). Seven more succeeded with the synthetic evidence store only, and one is only refused, with the reason on [its page](../../../postman/execution-customer.md).
+
+Outside of tests no request opens yet. So that somebody has a request to agree to, the run asks as a program, and the application for decisions runs inside the test program. Its code, its rules and the signature are the real ones. **A stand-in says that the records of the step can be written as evidence.** The four operations about such a request, `getStepApproval`, `agreeToStep`, `refuseStep` and `withdrawApproval`, are counted on a line of their own.
+
+- **With a stand-in that says no, no request opens, and the run fails.** That was tried at the same commit: `No request opened: 200 evidence_unavailable` at both steps in which max asks, 2 failed requests, and exit code 1.
+- **A guard keeps the stand-in from running elsewhere by mistake.** The function `questioned` in `postman/programs.mjs` refuses anything but the disposable stack of the tests, by the name of the stack and two settings of the test runner. A test shows each of the three. No setting reaches the place of the stand-in: the process for decisions passes nothing to it, and neither it nor one of the two APIs starts with the switch of the tests.
 
 ## Other runs
 
-They ran on other states of this part, on the same morning. None of them counts for the code as it is now, and none was repeated without a change.
+They ran on other states of this part, earlier on the same day. None of them counts for the code as it is now, and none was repeated without a change.
 
 | Time (UTC) | What ran | What failed, and why |
 |---|---|---|
@@ -53,7 +67,9 @@ They ran on other states of this part, on the same morning. None of them counts 
 | 04:56 | Whole suites | Nothing. The first round of planted mistakes followed |
 | 05:39 | Whole suites, at `111862853e7b1acad6e1831d88715d272ed5c211` | Nothing. The second round followed |
 | 06:02 | Whole suites, at `f3345040223a7450c7cfc4dcff44ac8c5de4a74a` | Nothing. The third round followed, and then two independent reviewers read the code. **One of them found a mistake:** if the list of those who asked had an empty place, the table did not notice a vote by somebody who may not cast it. Nothing writes such a list, and the table refuses the vote now |
-| 06:40 | Hosted jobs of the pull request, for the first time, at `af7f78b8032cb38189d5f0a5e0a0362b4d03e94a` | **One failure was right:** `problems.test.ts` of the web app. A vote can be refused for four reasons that are new in the interface, and the web app had no words for them. It has them now |
+| 06:28 | Whole suites, at `6e6b66c8035d2a41583b9defab69950ec3969bba` | Nothing. The fourth round followed |
+| 06:40 | Hosted jobs of the pull request, for the first time, at `af7f78b8032cb38189d5f0a5e0a0362b4d03e94a` | 19 of 21 passed. **Both failures were right.** `problems.test.ts` of the web app: a vote can be refused for four reasons that are new in the interface, and the web app had no words for them. And the stage `postman`: for six of the seven new operations there was neither a request that succeeds against the running programs nor a reason why not. Both are corrected |
+| 15:06 | `postman`, and the same with a stand-in that says no, with the new collections before they were committed | Nothing. The second run failed, as it has to |
 
 ## Mistakes planted in the code
 
@@ -62,9 +78,9 @@ One check, one lock, one right or one rule of a table is taken out at a time, an
 - **First round, 178 mistakes:** 146 noticed, 32 not. The code and the migration were right in all 32. For 21 of them there was no test, or one that could not notice. One of these tests had passed for the wrong reason: PostgreSQL gives the same error code when an isolation level is set too late. One mistake was planted without the test that covers it. Ten were not noticed because another check covers them.
 - **Second round**, with the new tests: all 22 noticed, and three pairs of checks that cover each other, each pair taken out together.
 - **Third round**, at `f3345040223a7450c7cfc4dcff44ac8c5de4a74a`: the other five pairs. All five noticed. The pair of the relay was in the first round.
-- **Fourth round**, at the commit in the results: the old comparison, which let a vote pass if the list had an empty place, and the checks around it. All noticed, apart from the one for a request that is not there, which others cover.
+- **Fourth round**, at `6e6b66c8035d2a41583b9defab69950ec3969bba`: the old comparison, which let a vote pass if the list had an empty place, and the checks around it. All noticed, apart from the one for a request that is not there, which others cover.
 
-**All in all, tests noticed 169 of 179.** The other ten are checks that stand there twice, and both stay:
+**All in all, tests noticed 169 of 179.** The gateway, its migrations and the policy packages have not changed since the fourth round. The other ten are checks that stand there twice, and both stay:
 
 - The browser session in which somebody asks belongs to them: in the statement and in the row policy of the table.
 - The same for the session in which somebody votes: in the row policy for votes and in the one for sessions.
@@ -78,8 +94,12 @@ One check, one lock, one right or one rule of a table is taken out at a time, an
 
 With both checks of a pair taken out, or all three, a test notices, for each of them. For three pairs that says less than it seems, because the test meets the loss of the second check at another place first: a vote after the end (the list), the role that holds a request (holding), and a list that ends with an error, because nobody can tell the state of a foreign request (the project).
 
+**A fifth round, for the Postman run**, at the commit in the results: 15 mistakes in its report, in the list of the four operations and in the guard, all 15 noticed. Among them: a request of the four that was refused, not sent or answered wrongly, and counts as a success anyway.
+
 ## Not checked
 
+- **The build of the web app (`apps/web`) and its browser tests ran nowhere for this part**, neither here nor in the hosted jobs, which lint it, check its types and run its unit tests. This part changes the words for four reasons and one unit test there.
+- **Not run here, because this part changes nothing there:** the build and the browser tests of the website, the check of the dependencies for known weaknesses, the license inventory, the runtime and the native code. The hosted jobs run them.
 - **The runtime broker.** It does not ask yet.
 - **A permission with an agreement**, and that it is used up once. The fourth part brings it.
 - **Whether an approver understands what they see.** There is no page for it, and nobody has tried it.
