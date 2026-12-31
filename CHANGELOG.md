@@ -6,6 +6,13 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Status after the third slice of Phase 4B and the second part of Phase 5A.2
+
+- Two open points of the runtime are registered: DC-RUN-004, core dumps of commands are not prevented, and
+  DC-RUN-005, the files of a workspace can be used after a settlement although the worker may still recognize
+  the process and cannot follow it.
+- The status documents name what is merged of 4B, 5A.2 and the staff console. Texts only; nothing is accepted.
+
 ### Phase 5A.2, second part: a process that answers whether a step may happen
 
 - **Nothing asks it yet.** The runtime goes on with the decisions that it has, until its own part follows.
