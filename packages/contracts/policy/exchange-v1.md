@@ -125,10 +125,10 @@ It has two more messages. Both are signed like a question, come in the canonical
 **How a request stands:** `POST /policy/v1/looks`. The answer is `open` or `agreed` with the end of the request, or `refused` with a code that says why it is over. Only the program that opened the request gets this. For any other one it is `not_found`. The service writes nothing down for it.
 
 - **None of these answers lets a program act, also `agreed` does not.** After `agreed` it goes on to the free place and then asks "now", which judges everything again.
-- Between two looks at the same request a program leaves 5 seconds. Whoever looks sooner gets `too_many_questions`.
+- Between two looks at the same request a program leaves 5 seconds. Whoever looks sooner gets `too_many_questions`. The service allows one second for timers that are not exact.
 - Looks count towards the limit on requests in a minute, like questions. With 500 attempts that wait, they are 6,000 in a minute.
 
-**That an attempt is over:** `POST /policy/v1/endings`, for starting and resuming a run only. The broker sends it when a run is cancelled or refused before its request is used, also if enough people have agreed already. Its request ends with that, and the attempt gets neither a request nor a permission any more: every later question about it gets `approval_withdrawn`. The message can end a request and never open one or agree to it. It changes nothing about a request that is used up or over, and nothing about any other step, for example settling the run.
+**That an attempt is over:** `POST /policy/v1/endings`, for starting and resuming a run only. The broker sends it when a run is cancelled or refused before its request is used, also if enough people have agreed already. Its request ends with that, and the attempt gets neither a request nor a permission any more: every later question about it is refused, with `approval_withdrawn` if no other reason comes first. The message can end a request and never open one or agree to it. It changes nothing about a request that is used up or over, and nothing about any other step, for example settling the run.
 
 - `noted`: the service knows it now, or knew it already.
 - `not_found`: this program has not asked about this attempt in this organization, and nothing was written down. If an answer to "may this be?" still arrives after that, the program sends the message again.
@@ -183,7 +183,8 @@ A vote names the fingerprint of the request (`approval-request.v1`). That finger
 - What is shown is kept encrypted while the request is open. Whoever ends the request deletes it in the same moment. If only its time ends it, a process deletes it within a minute, as long as that process runs. **The request, its fingerprints, the votes and the end stay.** An approver who looks later sees these, and that the content was deleted.
 - If what is stored does not fit its own fingerprint, the approver sees nothing of it and cannot agree. Refusing and taking back still work.
 - A request ends in exactly one way: used, refused, taken back, over, ended with its run, or outdated. An end is never changed again.
-- It is outdated if the call, the content, the terms or the reasons have changed since it was opened. A program finds that out with its next question. It never opens a second request for the same record.
+- It is outdated if the call, the content, the terms or the reasons have changed since it was opened. A program finds that out with its next question, with one exception: "now" does not notice that only the sentence of a rule has changed. That has to be settled before an agreement gives a permission. There is never a second request for the same record.
+- **A request stays as it is if the rules now refuse the step, or let it through without an agreement.** The question gets `denied`, or `allowed` to "may this be?". People can still agree until the time of the request is over or, for a run, until the message that it is over. Nothing starts from that, because "now" judges the step again. If "now" gives a permission although a request is still open, that request ends as outdated.
 - Somebody can agree while the person who asked has signed out already. Nothing comes of it: "now" answers `asked_ended`.
 
 ## 7. "Now", in one transaction
@@ -192,7 +193,7 @@ A vote names the fingerprint of the request (`approval-request.v1`). That finger
 2. Read the time from the database, after the locks.
 3. Make the call again from what is about to happen, and compare its fingerprint, and the one of what the person asked for.
 4. Judge it again.
-5. Check the request: agreed, not over, the same organization, enough votes, each from somebody who still has the role, none from anybody who counts as having asked.
+5. Check the request: agreed, not over, the same organization, opened by the same program, enough votes, each from somebody who still has the role, none from anybody who counts as having asked.
 6. Use up the request and the record that a person asked, each with one statement that names its state, its end, its organization and its fingerprint again. Exactly one row has to change.
 7. Write the permission and the entry in the audit trail, and commit. Only then answer.
 

@@ -14,7 +14,7 @@ Everything ran on 31 December 2026 at commit `f3345040223a7450c7cfc4dcff44ac8c5d
 | Whoever asked cannot agree, whatever role they have. A person counts once | `integration/approvals.test.ts`, `integration/votes.test.ts` | Passed |
 | One refusal ends a request, also after somebody has agreed | `integration/approvals.test.ts` | Passed |
 | Nobody can agree to something that they were not shown | `integration/approvals.test.ts`, `unit/requests.ts` | Passed |
-| Votes at the same moment, and a role or a session that is taken away meanwhile, in both orders | `integration/approvals.test.ts` | Passed |
+| Votes at the same moment, a role that is taken away meanwhile, in both orders, and a session or an account that is over before the vote | `integration/approvals.test.ts` | Passed |
 | A request is there for whoever asked and whoever can agree, and for nobody else | `integration/approvals.test.ts` | Passed |
 | What the database refuses by itself, whatever the two processes do | `integration/votes.test.ts` | Passed |
 | A run that is over takes its request along. A program that has ended is not heard any more | `integration/approvals.test.ts` | Passed |

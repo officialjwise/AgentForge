@@ -12,7 +12,7 @@
 
 A rule can say that somebody has to agree to a step before it happens. Until now the answer to such a step was always no, because nobody could be asked.
 
-Two processes take part. The process "policy" talks to programs and knows the rules. The customer API talks to people and knows their sessions. Neither should be able to do the other's part: whoever takes over one of them must not get an agreement out of it alone.
+Two processes take part. The process "policy" talks to programs and knows the rules. The customer API talks to people and knows their sessions. Neither should be able to do the other's part: whoever takes over one of them should not get an agreement out of it alone. That is the aim. For the customer API it is not reached (see the risks).
 
 People change their minds, two of them answer at the same moment, somebody loses a role while they vote, and a run is cancelled while its request is open. An approver has to see what they agree to. That can hold confidential things, and it should not stay in the database for longer than it is needed.
 
@@ -42,7 +42,7 @@ People change their minds, two of them answer at the same moment, somebody loses
 
 8. **How a request stands is worked out and not stored.** Refused, taken back, agreed, over: all of these follow from the votes and the time. Only three ends are written, once: `outdated`, `run_ended` and `used`. One function of the database works the state out. It has the rights of a role of its own, so that it sees every vote and says the same to everybody.
 
-9. **The table judges each vote once more.** Before a vote is stored, a trigger locks the request, reads its state by the clock of the database, and refuses a vote after the end, a vote by somebody who asked, taking back by somebody who did not, and an agreement without the second factor. What cannot be judged is refused. So a mistake in the API opens nothing.
+9. **The table judges each vote once more.** Before a vote is stored, a trigger locks the request, reads its state by the clock of the database, and refuses a vote after the end, a vote by somebody who asked, taking back by somebody who did not, and an agreement without the second factor. What cannot be judged is refused. **It does not check everything.** Whether the voter has a role that the request names, whether their account is active, and whether they have just used their second factor: for these three the API alone vouches. With the next part the policy process looks at role and account again before an agreement gives a permission.
 
 10. **Locks have one order**: the record, the request, then the organization and everything below it (`exchange-v1.md`, section 7). A vote reads role, account and session only after its locks. So a role that is taken away at the same moment either counts already or has to wait.
 
@@ -52,7 +52,7 @@ People change their minds, two of them answer at the same moment, somebody loses
 
 12. **After the end the content goes, and the rest stays.** Whoever ends the request deletes the content in the same transaction. If only its time ends it, the relay deletes it within a minute, as long as the relay runs. The request, its fingerprints, every vote with its reason, who voted and when, and the end stay. An approver who looks later sees these, and `deleted` instead of the content. **There is no period for these records yet.** Nothing deletes them until the owner decides how long such records are kept (OD-08).
 
-13. **Only those who asked or can agree see a request.** Everybody else gets the same answer as for a request that does not exist, also an owner whom the rule does not name. Auditors have the trail: each line has the ID of the request, the step, what it is about, the fingerprints and who did what. The list shows neither call nor content, so only refused reading of the list is recorded. Reading one request is always recorded.
+13. **Only those who asked or can agree see a request.** Everybody else gets the same answer as for a request that does not exist, also an owner whom the rule does not name. Auditors have the trail: reading a request and each vote stand there with the ID of the request, the step, what it is about, the fingerprints and who did what. Later answers to a program, and the end of a run, name the request and do not repeat all of it. The list shows neither call nor content, so only refused reading of the list is recorded. Reading one request is always recorded.
 
 14. **A program that waits has two more messages.** One asks how its request stands and writes nothing. The other says that an attempt to start or to resume a run is over. That ends the request, and the attempt gets no other one. Neither gives anybody more than they had.
 
@@ -75,13 +75,13 @@ People change their minds, two of them answer at the same moment, somebody loses
 
 ### Positive
 
-- A flaw in one of the two processes gives no agreement by itself. The policy process cannot vote, and the API cannot open, change or use up a request.
+- A flaw in the policy process gives no agreement by itself, because it cannot vote. The customer API cannot open, change or use up a request. It can vote for others, though (see below).
 - Two people who answer at the same moment, a role that is taken away and a run that is cancelled have one outcome each.
 - What somebody agreed to can be shown later by its fingerprints, without keeping the content.
 
 ### Negative and risks
 
-- **Whoever takes over the customer API can vote in the name of people** who have the role and are signed in. The trail helps to notice it and does not prevent it (ADR-0061).
+- **Whoever takes over the customer API can make up every agreement to an open request.** The database only wants a session that is alive, of the person in whose name the vote is. It does not look at roles. So the vote can be in the name of anybody who is signed in, also of somebody without the role or from outside the organization, and the API's word counts for the second factor. The trail helps to notice it and does not prevent it (ADR-0061). With the next part, role and account are looked at again before an agreement gives a permission. After that, votes in the name of people who have the role and are signed in are still possible.
 - **5 minutes are short.** Nobody is told by email that they are asked. That comes later.
 - Somebody can agree while the person who asked has signed out already. The request looks open until its time is over. Nothing comes of it, because "now" refuses.
 - The content of a request whose time is over stays, sealed, while the relay is stopped. Nobody is shown it.
