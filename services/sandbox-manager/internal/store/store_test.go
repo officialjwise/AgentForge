@@ -49,7 +49,7 @@ func TestMigrations(t *testing.T) {
 		t.Error("a migration that was changed after it was applied is accepted")
 	}
 	more := copied()
-	more["0006_more.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE runtime.more(id int); SELECT 1/0")}
+	more["0007_more.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE runtime.more(id int); SELECT 1/0")}
 	if err := store.Current(ctx, db.Runtime, more); err == nil {
 		t.Error("a pending migration is not noticed")
 	}
@@ -61,12 +61,12 @@ func TestMigrations(t *testing.T) {
 		t.Errorf("a failed migration left something: %v, %v", left, err)
 	}
 	fewer := copied()
-	delete(fewer, "0005_run_settlements.sql")
+	delete(fewer, "0006_run_inputs.sql")
 	if err := store.Current(ctx, db.Runtime, fewer); err == nil {
 		t.Error("an older build accepts a newer database")
 	}
 	gap := copied()
-	gap["0007_gap.sql"] = &fstest.MapFile{Data: []byte("SELECT 1")}
+	gap["0008_gap.sql"] = &fstest.MapFile{Data: []byte("SELECT 1")}
 	if _, err := store.Migrate(ctx, db.Owner, gap); err == nil {
 		t.Error("a gap in the numbers is accepted")
 	}
@@ -103,9 +103,11 @@ func TestRoles(t *testing.T) {
 	}
 	tables := []string{"backends", "used_decisions", "local_authorizations", "workspaces", "workspace_holds", "runs", "run_attempts", "run_events",
 		"artifacts", "cleanup_reports", "run_settlements", "settlement_findings", "tenant_scopes", "migrations", "outbox_events"}
-	for _, table := range tables {
-		_, err := db.Runtime.Exec(ctx, "DELETE FROM runtime."+table)
-		denied(t, "the broker deletes from "+table, err)
+	for _, table := range append(tables, "run_inputs") {
+		if table != "run_inputs" { // The one from which it deletes.
+			_, err := db.Runtime.Exec(ctx, "DELETE FROM runtime."+table)
+			denied(t, "the broker deletes from "+table, err)
+		}
 		if table != "migrations" && table != "outbox_events" {
 			_, err = db.Relay.Exec(ctx, "SELECT * FROM runtime."+table)
 			denied(t, "the relay reads "+table, err)
@@ -119,6 +121,7 @@ func TestRoles(t *testing.T) {
 		"run_events SET payload=payload", "used_decisions SET used_for=used_for", "cleanup_reports SET report=report",
 		"workspaces SET trust='trusted'", "workspace_holds SET reason='x'", "local_authorizations SET root_path='/x'", "backends SET kind='local'",
 		"run_settlements SET reason='x'", "run_settlements SET statement=statement", "settlement_findings SET finding='ended'",
+		"run_inputs SET content='x'",
 	} {
 		_, err := db.Runtime.Exec(ctx, "UPDATE runtime."+change)
 		denied(t, "the broker does UPDATE "+change, err)

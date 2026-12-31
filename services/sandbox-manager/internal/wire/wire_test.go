@@ -2,6 +2,7 @@ package wire
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,7 +32,9 @@ func full() domain.RunSpec {
 // Every field survives, so the hash that a worker computes is the one that was decided about.
 func TestRunSpecRoundTrip(t *testing.T) {
 	for _, s := range []domain.RunSpec{full(), {WorkspaceID: workspace, Trust: domain.Trusted, RequiredIsolation: domain.TrustedLocalNone,
-		Command: domain.Command{Argv: []string{"a"}}}} {
+		Command: domain.Command{Argv: []string{"a"}}},
+		{WorkspaceID: workspace, Trust: domain.Trusted, RequiredIsolation: domain.TrustedLocalNone,
+			Command: domain.Command{Mode: domain.ByShell, Shell: "/bin/sh", Script: "true", Input: domain.NewInput([]byte("x"))}}} {
 		back, err := FromRunSpec(RunSpec(s))
 		if err != nil || !reflect.DeepEqual(back, s) {
 			t.Errorf("%+v became %+v, %v", s, back, err)
@@ -73,14 +76,22 @@ func TestEnums(t *testing.T) {
 
 func TestEventsAndReports(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Millisecond)
+	hash := domain.Digest(nil)
+	details := &domain.ExitDetails{
+		CoreDumped: true, UserUS: 1, SystemUS: 2, MaxRSS: 3, EndedAt: now, OutputHeld: true, Unseen: true,
+		Stdout: domain.StreamTotals{Produced: 4, Kept: 5, Redacted: 6}, Stderr: domain.StreamTotals{Produced: 7, Kept: 8, Redacted: 9},
+	}
 	ref := &domain.ArtifactRef{ID: "art", SHA256: "sha256:x", Size: 3, MediaType: "text/plain"}
 	for _, e := range []domain.AttemptEvent{
 		{Kind: domain.Prepared}, {Kind: domain.ProcessStarted, Process: "p", PID: 7, BootID: "b"},
+		{Kind: domain.ProcessStarted, Process: "p", PID: 7, Program: &domain.Program{Path: "/bin/sh", SHA256: &hash, Script: &hash}},
+		{Kind: domain.ProcessStarted, Process: "p", PID: 7, Program: &domain.Program{Path: "tool"}},
 		{Kind: domain.OutputRecorded, Process: "p", Stream: "stderr", Offset: 1, Length: 3, Truncated: true, Artifact: ref},
 		{Kind: domain.ArtifactCreated, Artifact: ref, Artifacts: "process.stdout"}, {Kind: domain.Stopping, Cause: domain.ByTimeout},
 		{Kind: domain.ProcessExited, Process: "p", Exit: &domain.Exit{Code: 3, DurationMS: 12, Cause: domain.BySelf}},
 		{Kind: domain.ProcessExited, Process: "p", Exit: &domain.Exit{Code: -1, Signal: "SIGKILL", OutputTruncated: true, Cause: domain.ByKill}},
 		{Kind: domain.ProcessExited, Process: "p", Exit: &domain.Exit{Cause: domain.BySelf}, Recovered: true},
+		{Kind: domain.ProcessExited, Process: "p", Exit: &domain.Exit{Cause: domain.BySelf, Details: details}},
 		{Kind: domain.NotStarted, ReasonCode: domain.NotFound}, {Kind: domain.NotStarted, Cancelled: true},
 	} {
 		e.Source, e.OccurredAt = 4, now
@@ -88,8 +99,22 @@ func TestEventsAndReports(t *testing.T) {
 			t.Errorf("%+v became %+v, %v", e, back, err)
 		}
 	}
+	started := func(p *runtimev1.Program) *runtimev1.AttemptEvent {
+		return &runtimev1.AttemptEvent{OccurredAt: Time(now), Payload: &runtimev1.AttemptEvent_ProcessStarted{ProcessStarted: &runtimev1.ProcessStarted{Program: p}}}
+	}
+	ended := func(d *runtimev1.ExitDetails) *runtimev1.AttemptEvent {
+		exit := Exit(&domain.Exit{Cause: domain.BySelf})
+		exit.Details = d
+		return &runtimev1.AttemptEvent{OccurredAt: Time(now), Payload: &runtimev1.AttemptEvent_ProcessExited{ProcessExited: &runtimev1.ProcessExited{Exit: exit}}}
+	}
 	for name, p := range map[string]*runtimev1.AttemptEvent{
-		"nothing": {OccurredAt: Time(now)}, "no time": {Payload: &runtimev1.AttemptEvent_Prepared{}},
+		"program without a path":  started(&runtimev1.Program{}),
+		"program of a long path":  started(&runtimev1.Program{Path: strings.Repeat("a", 4097)}),
+		"program with a bad hash": started(&runtimev1.Program{Path: "a", Sha256: "sha256:ab"}),
+		"script with a bad hash":  started(&runtimev1.Program{Path: "a", ScriptSha256: hash[7:]}),
+		"details without an end":  ended(&runtimev1.ExitDetails{}),
+		"details below nothing":   ended(&runtimev1.ExitDetails{EndedAt: Time(now), Stderr: &runtimev1.StreamTotals{KeptBytes: 1 << 63}}),
+		"nothing":                 {OccurredAt: Time(now)}, "no time": {Payload: &runtimev1.AttemptEvent_Prepared{}},
 		"exit without outcome": {OccurredAt: Time(now), Payload: &runtimev1.AttemptEvent_ProcessExited{}},
 		"stop without cause":   {OccurredAt: Time(now), Payload: &runtimev1.AttemptEvent_Stopping{}},
 	} {
@@ -124,6 +149,8 @@ func TestEventsAndReports(t *testing.T) {
 func TestRefusedSpecs(t *testing.T) {
 	for name, change := range map[string]func(*runtimev1.RunSpec){
 		"no command":            func(p *runtimev1.RunSpec) { p.Command = nil },
+		"unknown mode":          func(p *runtimev1.RunSpec) { p.Command.Mode = 99 },
+		"empty input":           func(p *runtimev1.RunSpec) { p.Command.Input = &runtimev1.CommandInput{} },
 		"unknown trust":         func(p *runtimev1.RunSpec) { p.Trust = 9 },
 		"unknown isolation":     func(p *runtimev1.RunSpec) { p.RequiredIsolation = 99 },
 		"part of a millisecond": func(p *runtimev1.RunSpec) { p.Limits.WallTimeout = durationpb.New(1500 * time.Microsecond) },
@@ -161,7 +188,9 @@ func TestUnknownFields(t *testing.T) {
 }
 
 func FuzzRunSpecDecoding(f *testing.F) {
-	for _, s := range []domain.RunSpec{full(), {WorkspaceID: workspace, Trust: domain.Trusted, Command: domain.Command{Argv: []string{"a"}}}} {
+	script := domain.Command{Mode: domain.ByShell, Shell: "/bin/sh", Script: "cat", Input: domain.NewInput([]byte("x"))}
+	for _, s := range []domain.RunSpec{full(), {WorkspaceID: workspace, Trust: domain.Trusted, Command: domain.Command{Argv: []string{"a"}}},
+		{WorkspaceID: workspace, Trust: domain.Trusted, Command: script}} {
 		b, _ := proto.Marshal(RunSpec(s))
 		f.Add(b)
 	}

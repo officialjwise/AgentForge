@@ -118,7 +118,8 @@ message ComputeProfile {
 // Reference to a content-addressed artifact (4A-F14). Content is never inline.
 message ArtifactRef {
   string artifact_id = 1; // art_
-  string sha256 = 2; // "sha256:" and 64 lowercase hex digits of the raw bytes
+  // "sha256:" and 64 lowercase hex digits of the raw bytes. Empty for a caller without runtime.output.read.
+  string sha256 = 2;
   uint64 size_bytes = 3;
   string media_type = 4;
 }

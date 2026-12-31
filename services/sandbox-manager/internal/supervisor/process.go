@@ -102,12 +102,11 @@ func signalGroup(pid int, s syscall.Signal) {
 }
 
 // reap takes the result of a child that has ended. Only then does the system give its number out again.
-func reap(pid int) (syscall.WaitStatus, error) {
-	var status syscall.WaitStatus
+func reap(pid int) (status syscall.WaitStatus, used syscall.Rusage, err error) {
 	for {
-		_, err := syscall.Wait4(pid, &status, 0, nil)
+		_, err = syscall.Wait4(pid, &status, 0, &used)
 		if !errors.Is(err, syscall.EINTR) {
-			return status, err
+			return status, used, err
 		}
 	}
 }

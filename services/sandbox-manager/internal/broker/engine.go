@@ -227,6 +227,14 @@ func (d *driver) dispatch(r store.Run) error {
 		} else if over {
 			return no(domain.DecisionRequired)
 		}
+		var input []byte
+		if r.Spec.Command.Input != nil {
+			if input, err = tx.Input(ctx, r.ID); domain.Is(err, domain.NotFound) {
+				return no(domain.Internal) // This should not happen, and trying again would not bring it back.
+			} else if err != nil {
+				return err
+			}
+		}
 		r.Last.Journal, r.Last.Boot = conn.journal, conn.boot
 		if err := tx.Move(ctx, r, "R2", store.Outcome{}); err != nil {
 			return err
@@ -238,6 +246,7 @@ func (d *driver) dispatch(r store.Run) error {
 		}
 		request = domain.StartRequest{
 			Tenant: r.Tenant, Run: r.ID, Attempt: r.Last.ID, Previous: r.Last.Parent, Token: r.Last.Token, Spec: r.Spec, SpecHash: r.SpecHash,
+			Input: input,
 		}
 		return nil
 	})
@@ -402,7 +411,7 @@ func apply(ctx context.Context, tx *store.Tx, r *store.Run, attempt string, e do
 		}
 	case domain.ProcessStarted:
 		r.Last.Started = &e.OccurredAt
-		data := events.Started{Run: r.ID, Attempt: r.Last.ID, Process: e.Process, PID: e.PID, BootID: events.Text(e.BootID)}
+		data := events.Started{Run: r.ID, Attempt: r.Last.ID, Process: e.Process, PID: e.PID, BootID: events.Text(e.BootID), Program: e.Program}
 		if err := tx.Record(ctx, r, e.OccurredAt, data); err != nil {
 			return err
 		}

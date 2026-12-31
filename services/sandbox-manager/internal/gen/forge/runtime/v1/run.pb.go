@@ -280,6 +280,57 @@ func (CancelMode) EnumDescriptor() ([]byte, []int) {
 	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{3}
 }
 
+// How a program is started. It is part of the spec, so a decision about a program is never one about a known shell.
+type CommandMode int32
+
+const (
+	CommandMode_COMMAND_MODE_UNSPECIFIED CommandMode = 0 // the same as ARGV, and with the same hash
+	CommandMode_COMMAND_MODE_ARGV        CommandMode = 1 // argv goes to the operating system as it is
+	// A shell runs a script. It needs a decision that allows a shell (4B-F02).
+	CommandMode_COMMAND_MODE_SHELL CommandMode = 2
+)
+
+// Enum value maps for CommandMode.
+var (
+	CommandMode_name = map[int32]string{
+		0: "COMMAND_MODE_UNSPECIFIED",
+		1: "COMMAND_MODE_ARGV",
+		2: "COMMAND_MODE_SHELL",
+	}
+	CommandMode_value = map[string]int32{
+		"COMMAND_MODE_UNSPECIFIED": 0,
+		"COMMAND_MODE_ARGV":        1,
+		"COMMAND_MODE_SHELL":       2,
+	}
+)
+
+func (x CommandMode) Enum() *CommandMode {
+	p := new(CommandMode)
+	*p = x
+	return p
+}
+
+func (x CommandMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CommandMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_forge_runtime_v1_run_proto_enumTypes[4].Descriptor()
+}
+
+func (CommandMode) Type() protoreflect.EnumType {
+	return &file_forge_runtime_v1_run_proto_enumTypes[4]
+}
+
+func (x CommandMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CommandMode.Descriptor instead.
+func (CommandMode) EnumDescriptor() ([]byte, []int) {
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{4}
+}
+
 // Why a process ended. A stop that arrives after the process ended by itself changes nothing, so
 // SELF stays the truth in that case.
 type StopCause int32
@@ -321,11 +372,11 @@ func (x StopCause) String() string {
 }
 
 func (StopCause) Descriptor() protoreflect.EnumDescriptor {
-	return file_forge_runtime_v1_run_proto_enumTypes[4].Descriptor()
+	return file_forge_runtime_v1_run_proto_enumTypes[5].Descriptor()
 }
 
 func (StopCause) Type() protoreflect.EnumType {
-	return &file_forge_runtime_v1_run_proto_enumTypes[4]
+	return &file_forge_runtime_v1_run_proto_enumTypes[5]
 }
 
 func (x StopCause) Number() protoreflect.EnumNumber {
@@ -334,7 +385,7 @@ func (x StopCause) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StopCause.Descriptor instead.
 func (StopCause) EnumDescriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{4}
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{5}
 }
 
 // What a person can state about a run whose outcome nobody can determine.
@@ -374,11 +425,11 @@ func (x SettlementStatement) String() string {
 }
 
 func (SettlementStatement) Descriptor() protoreflect.EnumDescriptor {
-	return file_forge_runtime_v1_run_proto_enumTypes[5].Descriptor()
+	return file_forge_runtime_v1_run_proto_enumTypes[6].Descriptor()
 }
 
 func (SettlementStatement) Type() protoreflect.EnumType {
-	return &file_forge_runtime_v1_run_proto_enumTypes[5]
+	return &file_forge_runtime_v1_run_proto_enumTypes[6]
 }
 
 func (x SettlementStatement) Number() protoreflect.EnumNumber {
@@ -387,24 +438,85 @@ func (x SettlementStatement) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SettlementStatement.Descriptor instead.
 func (SettlementStatement) EnumDescriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{5}
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{6}
 }
 
-// The command of a run. It is started from argv, without a shell.
+// Names the bytes that a program reads from its standard input. The bytes themselves are sent beside the
+// spec. They are content of a customer and no place for secrets.
+type CommandInput struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Sha256        string                 `protobuf:"bytes,1,opt,name=sha256,proto3" json:"sha256,omitempty"`                         // 64 lowercase hex digits
+	SizeBytes     uint64                 `protobuf:"varint,2,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"` // 1 to 1048576
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CommandInput) Reset() {
+	*x = CommandInput{}
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CommandInput) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CommandInput) ProtoMessage() {}
+
+func (x *CommandInput) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CommandInput.ProtoReflect.Descriptor instead.
+func (*CommandInput) Descriptor() ([]byte, []int) {
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *CommandInput) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *CommandInput) GetSizeBytes() uint64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+// The command of a run. Without a mode it is started from argv, without a shell. A known shell as argv[0]
+// is refused.
 type Command struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	Argv             []string               `protobuf:"bytes,1,rep,name=argv,proto3" json:"argv,omitempty"`                                                 // argv[0] is resolved inside the workspace or allowlist
 	WorkingDirectory string                 `protobuf:"bytes,2,opt,name=working_directory,json=workingDirectory,proto3" json:"working_directory,omitempty"` // relative to the workspace root
 	// Environment passed to the child: an explicit allowlist. The worker's own environment is never
 	// inherited (4A-F16).
+	// HOME, XDG_CONFIG_HOME, and the variables of Git, of shells and of the loader are refused (4B-F03).
+	// Others are not judged. They are part of the hash.
 	Environment   map[string]string `protobuf:"bytes,3,rep,name=environment,proto3" json:"environment,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Mode          CommandMode       `protobuf:"varint,4,opt,name=mode,proto3,enum=forge.runtime.v1.CommandMode" json:"mode,omitempty"`
+	Shell         string            `protobuf:"bytes,5,opt,name=shell,proto3" json:"shell,omitempty"`   // only with SHELL: the full path of a shell that the backend offers
+	Script        string            `protobuf:"bytes,6,opt,name=script,proto3" json:"script,omitempty"` // only with SHELL: one argument of the shell; argv is empty then
+	Input         *CommandInput     `protobuf:"bytes,7,opt,name=input,proto3" json:"input,omitempty"`   // missing: the program finds its input closed
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Command) Reset() {
 	*x = Command{}
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[0]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -416,7 +528,7 @@ func (x *Command) String() string {
 func (*Command) ProtoMessage() {}
 
 func (x *Command) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[0]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -429,7 +541,7 @@ func (x *Command) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Command.ProtoReflect.Descriptor instead.
 func (*Command) Descriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{0}
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *Command) GetArgv() []string {
@@ -453,6 +565,34 @@ func (x *Command) GetEnvironment() map[string]string {
 	return nil
 }
 
+func (x *Command) GetMode() CommandMode {
+	if x != nil {
+		return x.Mode
+	}
+	return CommandMode_COMMAND_MODE_UNSPECIFIED
+}
+
+func (x *Command) GetShell() string {
+	if x != nil {
+		return x.Shell
+	}
+	return ""
+}
+
+func (x *Command) GetScript() string {
+	if x != nil {
+		return x.Script
+	}
+	return ""
+}
+
+func (x *Command) GetInput() *CommandInput {
+	if x != nil {
+		return x.Input
+	}
+	return nil
+}
+
 // Everything that determines what a run does. spec_hash is computed over the canonical
 // projection defined in docs/architecture/runtime-state-machines.md section 6.
 type RunSpec struct {
@@ -470,7 +610,7 @@ type RunSpec struct {
 
 func (x *RunSpec) Reset() {
 	*x = RunSpec{}
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[1]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -482,7 +622,7 @@ func (x *RunSpec) String() string {
 func (*RunSpec) ProtoMessage() {}
 
 func (x *RunSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[1]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -495,7 +635,7 @@ func (x *RunSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunSpec.ProtoReflect.Descriptor instead.
 func (*RunSpec) Descriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{1}
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *RunSpec) GetWorkspaceId() string {
@@ -552,13 +692,14 @@ type ExitStatus struct {
 	Duration        *durationpb.Duration `protobuf:"bytes,3,opt,name=duration,proto3" json:"duration,omitempty"`
 	OutputTruncated bool                 `protobuf:"varint,4,opt,name=output_truncated,json=outputTruncated,proto3" json:"output_truncated,omitempty"`
 	Cause           StopCause            `protobuf:"varint,5,opt,name=cause,proto3,enum=forge.runtime.v1.StopCause" json:"cause,omitempty"`
+	Details         *ExitDetails         `protobuf:"bytes,6,opt,name=details,proto3" json:"details,omitempty"` // absent when not known
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ExitStatus) Reset() {
 	*x = ExitStatus{}
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[2]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -570,7 +711,7 @@ func (x *ExitStatus) String() string {
 func (*ExitStatus) ProtoMessage() {}
 
 func (x *ExitStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[2]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -583,7 +724,7 @@ func (x *ExitStatus) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExitStatus.ProtoReflect.Descriptor instead.
 func (*ExitStatus) Descriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{2}
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ExitStatus) GetOutcome() isExitStatus_Outcome {
@@ -632,6 +773,13 @@ func (x *ExitStatus) GetCause() StopCause {
 	return StopCause_STOP_CAUSE_UNSPECIFIED
 }
 
+func (x *ExitStatus) GetDetails() *ExitDetails {
+	if x != nil {
+		return x.Details
+	}
+	return nil
+}
+
 type isExitStatus_Outcome interface {
 	isExitStatus_Outcome()
 }
@@ -647,6 +795,176 @@ type ExitStatus_Signal struct {
 func (*ExitStatus_ExitCode) isExitStatus_Outcome() {}
 
 func (*ExitStatus_Signal) isExitStatus_Outcome() {}
+
+// What else is known about a process that has ended (4B-F11). Times and memory are those of the program and of
+// the children that it has waited for. They include the runtime's own start of the program.
+type ExitDetails struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	CoreDumped        bool                   `protobuf:"varint,1,opt,name=core_dumped,json=coreDumped,proto3" json:"core_dumped,omitempty"`
+	UserCpu           *durationpb.Duration   `protobuf:"bytes,2,opt,name=user_cpu,json=userCpu,proto3" json:"user_cpu,omitempty"`
+	SystemCpu         *durationpb.Duration   `protobuf:"bytes,3,opt,name=system_cpu,json=systemCpu,proto3" json:"system_cpu,omitempty"`
+	MaxRssBytes       uint64                 `protobuf:"varint,4,opt,name=max_rss_bytes,json=maxRssBytes,proto3" json:"max_rss_bytes,omitempty"` // the largest of any one process, not a sum
+	EndedAt           *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
+	Stdout            *StreamTotals          `protobuf:"bytes,6,opt,name=stdout,proto3" json:"stdout,omitempty"`
+	Stderr            *StreamTotals          `protobuf:"bytes,7,opt,name=stderr,proto3" json:"stderr,omitempty"`
+	OutputHeld        bool                   `protobuf:"varint,8,opt,name=output_held,json=outputHeld,proto3" json:"output_held,omitempty"`                      // something still had an output open at the end
+	DescendantsUnseen bool                   `protobuf:"varint,9,opt,name=descendants_unseen,json=descendantsUnseen,proto3" json:"descendants_unseen,omitempty"` // a descendant may be left that nobody can see
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *ExitDetails) Reset() {
+	*x = ExitDetails{}
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExitDetails) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExitDetails) ProtoMessage() {}
+
+func (x *ExitDetails) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExitDetails.ProtoReflect.Descriptor instead.
+func (*ExitDetails) Descriptor() ([]byte, []int) {
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ExitDetails) GetCoreDumped() bool {
+	if x != nil {
+		return x.CoreDumped
+	}
+	return false
+}
+
+func (x *ExitDetails) GetUserCpu() *durationpb.Duration {
+	if x != nil {
+		return x.UserCpu
+	}
+	return nil
+}
+
+func (x *ExitDetails) GetSystemCpu() *durationpb.Duration {
+	if x != nil {
+		return x.SystemCpu
+	}
+	return nil
+}
+
+func (x *ExitDetails) GetMaxRssBytes() uint64 {
+	if x != nil {
+		return x.MaxRssBytes
+	}
+	return 0
+}
+
+func (x *ExitDetails) GetEndedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EndedAt
+	}
+	return nil
+}
+
+func (x *ExitDetails) GetStdout() *StreamTotals {
+	if x != nil {
+		return x.Stdout
+	}
+	return nil
+}
+
+func (x *ExitDetails) GetStderr() *StreamTotals {
+	if x != nil {
+		return x.Stderr
+	}
+	return nil
+}
+
+func (x *ExitDetails) GetOutputHeld() bool {
+	if x != nil {
+		return x.OutputHeld
+	}
+	return false
+}
+
+func (x *ExitDetails) GetDescendantsUnseen() bool {
+	if x != nil {
+		return x.DescendantsUnseen
+	}
+	return false
+}
+
+type StreamTotals struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ProducedBytes uint64                 `protobuf:"varint,1,opt,name=produced_bytes,json=producedBytes,proto3" json:"produced_bytes,omitempty"`
+	KeptBytes     uint64                 `protobuf:"varint,2,opt,name=kept_bytes,json=keptBytes,proto3" json:"kept_bytes,omitempty"` // after limits and redaction
+	Redactions    uint64                 `protobuf:"varint,3,opt,name=redactions,proto3" json:"redactions,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *StreamTotals) Reset() {
+	*x = StreamTotals{}
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *StreamTotals) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*StreamTotals) ProtoMessage() {}
+
+func (x *StreamTotals) ProtoReflect() protoreflect.Message {
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use StreamTotals.ProtoReflect.Descriptor instead.
+func (*StreamTotals) Descriptor() ([]byte, []int) {
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *StreamTotals) GetProducedBytes() uint64 {
+	if x != nil {
+		return x.ProducedBytes
+	}
+	return 0
+}
+
+func (x *StreamTotals) GetKeptBytes() uint64 {
+	if x != nil {
+		return x.KeptBytes
+	}
+	return 0
+}
+
+func (x *StreamTotals) GetRedactions() uint64 {
+	if x != nil {
+		return x.Redactions
+	}
+	return 0
+}
 
 type Attempt struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
@@ -670,7 +988,7 @@ type Attempt struct {
 
 func (x *Attempt) Reset() {
 	*x = Attempt{}
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[3]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -682,7 +1000,7 @@ func (x *Attempt) String() string {
 func (*Attempt) ProtoMessage() {}
 
 func (x *Attempt) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[3]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -695,7 +1013,7 @@ func (x *Attempt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Attempt.ProtoReflect.Descriptor instead.
 func (*Attempt) Descriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{3}
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Attempt) GetAttemptId() string {
@@ -815,7 +1133,7 @@ type Run struct {
 
 func (x *Run) Reset() {
 	*x = Run{}
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[4]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -827,7 +1145,7 @@ func (x *Run) String() string {
 func (*Run) ProtoMessage() {}
 
 func (x *Run) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[4]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -840,7 +1158,7 @@ func (x *Run) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Run.ProtoReflect.Descriptor instead.
 func (*Run) Descriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{4}
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Run) GetRunId() string {
@@ -1002,7 +1320,7 @@ type RunSettlement struct {
 
 func (x *RunSettlement) Reset() {
 	*x = RunSettlement{}
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[5]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1014,7 +1332,7 @@ func (x *RunSettlement) String() string {
 func (*RunSettlement) ProtoMessage() {}
 
 func (x *RunSettlement) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[5]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1027,7 +1345,7 @@ func (x *RunSettlement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunSettlement.ProtoReflect.Descriptor instead.
 func (*RunSettlement) Descriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{5}
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *RunSettlement) GetAttemptId() string {
@@ -1089,7 +1407,7 @@ type ListArtifactsResponse struct {
 
 func (x *ListArtifactsResponse) Reset() {
 	*x = ListArtifactsResponse{}
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[6]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1101,7 +1419,7 @@ func (x *ListArtifactsResponse) String() string {
 func (*ListArtifactsResponse) ProtoMessage() {}
 
 func (x *ListArtifactsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_forge_runtime_v1_run_proto_msgTypes[6]
+	mi := &file_forge_runtime_v1_run_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1114,7 +1432,7 @@ func (x *ListArtifactsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListArtifactsResponse.ProtoReflect.Descriptor instead.
 func (*ListArtifactsResponse) Descriptor() ([]byte, []int) {
-	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{6}
+	return file_forge_runtime_v1_run_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ListArtifactsResponse) GetArtifacts() []*ArtifactRef {
@@ -1135,11 +1453,19 @@ var File_forge_runtime_v1_run_proto protoreflect.FileDescriptor
 
 const file_forge_runtime_v1_run_proto_rawDesc = "" +
 	"\n" +
-	"\x1aforge/runtime/v1/run.proto\x12\x10forge.runtime.v1\x1a\x1dforge/runtime/v1/common.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xd8\x01\n" +
+	"\x1aforge/runtime/v1/run.proto\x12\x10forge.runtime.v1\x1a\x1dforge/runtime/v1/common.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"E\n" +
+	"\fCommandInput\x12\x16\n" +
+	"\x06sha256\x18\x01 \x01(\tR\x06sha256\x12\x1d\n" +
+	"\n" +
+	"size_bytes\x18\x02 \x01(\x04R\tsizeBytes\"\xef\x02\n" +
 	"\aCommand\x12\x12\n" +
 	"\x04argv\x18\x01 \x03(\tR\x04argv\x12+\n" +
 	"\x11working_directory\x18\x02 \x01(\tR\x10workingDirectory\x12L\n" +
-	"\venvironment\x18\x03 \x03(\v2*.forge.runtime.v1.Command.EnvironmentEntryR\venvironment\x1a>\n" +
+	"\venvironment\x18\x03 \x03(\v2*.forge.runtime.v1.Command.EnvironmentEntryR\venvironment\x121\n" +
+	"\x04mode\x18\x04 \x01(\x0e2\x1d.forge.runtime.v1.CommandModeR\x04mode\x12\x14\n" +
+	"\x05shell\x18\x05 \x01(\tR\x05shell\x12\x16\n" +
+	"\x06script\x18\x06 \x01(\tR\x06script\x124\n" +
+	"\x05input\x18\a \x01(\v2\x1e.forge.runtime.v1.CommandInputR\x05input\x1a>\n" +
 	"\x10EnvironmentEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xda\x02\n" +
@@ -1149,15 +1475,36 @@ const file_forge_runtime_v1_run_proto_rawDesc = "" +
 	"\acommand\x18\x03 \x01(\v2\x19.forge.runtime.v1.CommandR\acommand\x128\n" +
 	"\x06limits\x18\x04 \x01(\v2 .forge.runtime.v1.ResourceLimitsR\x06limits\x12=\n" +
 	"\aprofile\x18\x05 \x01(\v2#.forge.runtime.v1.ComputeProfileRefR\aprofile\x12O\n" +
-	"\x12required_isolation\x18\x06 \x01(\x0e2 .forge.runtime.v1.IsolationLevelR\x11requiredIsolation\"\xe5\x01\n" +
+	"\x12required_isolation\x18\x06 \x01(\x0e2 .forge.runtime.v1.IsolationLevelR\x11requiredIsolation\"\x9e\x02\n" +
 	"\n" +
 	"ExitStatus\x12\x1d\n" +
 	"\texit_code\x18\x01 \x01(\x05H\x00R\bexitCode\x12\x18\n" +
 	"\x06signal\x18\x02 \x01(\tH\x00R\x06signal\x125\n" +
 	"\bduration\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\bduration\x12)\n" +
 	"\x10output_truncated\x18\x04 \x01(\bR\x0foutputTruncated\x121\n" +
-	"\x05cause\x18\x05 \x01(\x0e2\x1b.forge.runtime.v1.StopCauseR\x05causeB\t\n" +
-	"\aoutcome\"\xe9\x03\n" +
+	"\x05cause\x18\x05 \x01(\x0e2\x1b.forge.runtime.v1.StopCauseR\x05cause\x127\n" +
+	"\adetails\x18\x06 \x01(\v2\x1d.forge.runtime.v1.ExitDetailsR\adetailsB\t\n" +
+	"\aoutcome\"\xb9\x03\n" +
+	"\vExitDetails\x12\x1f\n" +
+	"\vcore_dumped\x18\x01 \x01(\bR\n" +
+	"coreDumped\x124\n" +
+	"\buser_cpu\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\auserCpu\x128\n" +
+	"\n" +
+	"system_cpu\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\tsystemCpu\x12\"\n" +
+	"\rmax_rss_bytes\x18\x04 \x01(\x04R\vmaxRssBytes\x125\n" +
+	"\bended_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x126\n" +
+	"\x06stdout\x18\x06 \x01(\v2\x1e.forge.runtime.v1.StreamTotalsR\x06stdout\x126\n" +
+	"\x06stderr\x18\a \x01(\v2\x1e.forge.runtime.v1.StreamTotalsR\x06stderr\x12\x1f\n" +
+	"\voutput_held\x18\b \x01(\bR\n" +
+	"outputHeld\x12-\n" +
+	"\x12descendants_unseen\x18\t \x01(\bR\x11descendantsUnseen\"t\n" +
+	"\fStreamTotals\x12%\n" +
+	"\x0eproduced_bytes\x18\x01 \x01(\x04R\rproducedBytes\x12\x1d\n" +
+	"\n" +
+	"kept_bytes\x18\x02 \x01(\x04R\tkeptBytes\x12\x1e\n" +
+	"\n" +
+	"redactions\x18\x03 \x01(\x04R\n" +
+	"redactions\"\xe9\x03\n" +
 	"\aAttempt\x12\x1d\n" +
 	"\n" +
 	"attempt_id\x18\x01 \x01(\tR\tattemptId\x12\x15\n" +
@@ -1254,7 +1601,11 @@ const file_forge_runtime_v1_run_proto_rawDesc = "" +
 	"CancelMode\x12\x1b\n" +
 	"\x17CANCEL_MODE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14CANCEL_MODE_GRACEFUL\x10\x01\x12\x19\n" +
-	"\x15CANCEL_MODE_TERMINATE\x10\x02*\x87\x01\n" +
+	"\x15CANCEL_MODE_TERMINATE\x10\x02*Z\n" +
+	"\vCommandMode\x12\x1c\n" +
+	"\x18COMMAND_MODE_UNSPECIFIED\x10\x00\x12\x15\n" +
+	"\x11COMMAND_MODE_ARGV\x10\x01\x12\x16\n" +
+	"\x12COMMAND_MODE_SHELL\x10\x02*\x87\x01\n" +
 	"\tStopCause\x12\x1a\n" +
 	"\x16STOP_CAUSE_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fSTOP_CAUSE_SELF\x10\x01\x12\x18\n" +
@@ -1279,59 +1630,71 @@ func file_forge_runtime_v1_run_proto_rawDescGZIP() []byte {
 	return file_forge_runtime_v1_run_proto_rawDescData
 }
 
-var file_forge_runtime_v1_run_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_forge_runtime_v1_run_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_forge_runtime_v1_run_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
+var file_forge_runtime_v1_run_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_forge_runtime_v1_run_proto_goTypes = []any{
 	(RunState)(0),                 // 0: forge.runtime.v1.RunState
 	(RunResult)(0),                // 1: forge.runtime.v1.RunResult
 	(AttemptState)(0),             // 2: forge.runtime.v1.AttemptState
 	(CancelMode)(0),               // 3: forge.runtime.v1.CancelMode
-	(StopCause)(0),                // 4: forge.runtime.v1.StopCause
-	(SettlementStatement)(0),      // 5: forge.runtime.v1.SettlementStatement
-	(*Command)(nil),               // 6: forge.runtime.v1.Command
-	(*RunSpec)(nil),               // 7: forge.runtime.v1.RunSpec
-	(*ExitStatus)(nil),            // 8: forge.runtime.v1.ExitStatus
-	(*Attempt)(nil),               // 9: forge.runtime.v1.Attempt
-	(*Run)(nil),                   // 10: forge.runtime.v1.Run
-	(*RunSettlement)(nil),         // 11: forge.runtime.v1.RunSettlement
-	(*ListArtifactsResponse)(nil), // 12: forge.runtime.v1.ListArtifactsResponse
-	nil,                           // 13: forge.runtime.v1.Command.EnvironmentEntry
-	(Trust)(0),                    // 14: forge.runtime.v1.Trust
-	(*ResourceLimits)(nil),        // 15: forge.runtime.v1.ResourceLimits
-	(*ComputeProfileRef)(nil),     // 16: forge.runtime.v1.ComputeProfileRef
-	(IsolationLevel)(0),           // 17: forge.runtime.v1.IsolationLevel
-	(*durationpb.Duration)(nil),   // 18: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil), // 19: google.protobuf.Timestamp
-	(*ArtifactRef)(nil),           // 20: forge.runtime.v1.ArtifactRef
+	(CommandMode)(0),              // 4: forge.runtime.v1.CommandMode
+	(StopCause)(0),                // 5: forge.runtime.v1.StopCause
+	(SettlementStatement)(0),      // 6: forge.runtime.v1.SettlementStatement
+	(*CommandInput)(nil),          // 7: forge.runtime.v1.CommandInput
+	(*Command)(nil),               // 8: forge.runtime.v1.Command
+	(*RunSpec)(nil),               // 9: forge.runtime.v1.RunSpec
+	(*ExitStatus)(nil),            // 10: forge.runtime.v1.ExitStatus
+	(*ExitDetails)(nil),           // 11: forge.runtime.v1.ExitDetails
+	(*StreamTotals)(nil),          // 12: forge.runtime.v1.StreamTotals
+	(*Attempt)(nil),               // 13: forge.runtime.v1.Attempt
+	(*Run)(nil),                   // 14: forge.runtime.v1.Run
+	(*RunSettlement)(nil),         // 15: forge.runtime.v1.RunSettlement
+	(*ListArtifactsResponse)(nil), // 16: forge.runtime.v1.ListArtifactsResponse
+	nil,                           // 17: forge.runtime.v1.Command.EnvironmentEntry
+	(Trust)(0),                    // 18: forge.runtime.v1.Trust
+	(*ResourceLimits)(nil),        // 19: forge.runtime.v1.ResourceLimits
+	(*ComputeProfileRef)(nil),     // 20: forge.runtime.v1.ComputeProfileRef
+	(IsolationLevel)(0),           // 21: forge.runtime.v1.IsolationLevel
+	(*durationpb.Duration)(nil),   // 22: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil), // 23: google.protobuf.Timestamp
+	(*ArtifactRef)(nil),           // 24: forge.runtime.v1.ArtifactRef
 }
 var file_forge_runtime_v1_run_proto_depIdxs = []int32{
-	13, // 0: forge.runtime.v1.Command.environment:type_name -> forge.runtime.v1.Command.EnvironmentEntry
-	14, // 1: forge.runtime.v1.RunSpec.trust:type_name -> forge.runtime.v1.Trust
-	6,  // 2: forge.runtime.v1.RunSpec.command:type_name -> forge.runtime.v1.Command
-	15, // 3: forge.runtime.v1.RunSpec.limits:type_name -> forge.runtime.v1.ResourceLimits
-	16, // 4: forge.runtime.v1.RunSpec.profile:type_name -> forge.runtime.v1.ComputeProfileRef
-	17, // 5: forge.runtime.v1.RunSpec.required_isolation:type_name -> forge.runtime.v1.IsolationLevel
-	18, // 6: forge.runtime.v1.ExitStatus.duration:type_name -> google.protobuf.Duration
-	4,  // 7: forge.runtime.v1.ExitStatus.cause:type_name -> forge.runtime.v1.StopCause
-	2,  // 8: forge.runtime.v1.Attempt.state:type_name -> forge.runtime.v1.AttemptState
-	19, // 9: forge.runtime.v1.Attempt.started_at:type_name -> google.protobuf.Timestamp
-	19, // 10: forge.runtime.v1.Attempt.ended_at:type_name -> google.protobuf.Timestamp
-	8,  // 11: forge.runtime.v1.Attempt.exit:type_name -> forge.runtime.v1.ExitStatus
-	0,  // 12: forge.runtime.v1.Run.state:type_name -> forge.runtime.v1.RunState
-	1,  // 13: forge.runtime.v1.Run.result:type_name -> forge.runtime.v1.RunResult
-	9,  // 14: forge.runtime.v1.Run.attempts:type_name -> forge.runtime.v1.Attempt
-	19, // 15: forge.runtime.v1.Run.created_at:type_name -> google.protobuf.Timestamp
-	19, // 16: forge.runtime.v1.Run.updated_at:type_name -> google.protobuf.Timestamp
-	11, // 17: forge.runtime.v1.Run.settlement:type_name -> forge.runtime.v1.RunSettlement
-	5,  // 18: forge.runtime.v1.RunSettlement.statement:type_name -> forge.runtime.v1.SettlementStatement
-	19, // 19: forge.runtime.v1.RunSettlement.settled_at:type_name -> google.protobuf.Timestamp
-	19, // 20: forge.runtime.v1.RunSettlement.contradicted_at:type_name -> google.protobuf.Timestamp
-	20, // 21: forge.runtime.v1.ListArtifactsResponse.artifacts:type_name -> forge.runtime.v1.ArtifactRef
-	22, // [22:22] is the sub-list for method output_type
-	22, // [22:22] is the sub-list for method input_type
-	22, // [22:22] is the sub-list for extension type_name
-	22, // [22:22] is the sub-list for extension extendee
-	0,  // [0:22] is the sub-list for field type_name
+	17, // 0: forge.runtime.v1.Command.environment:type_name -> forge.runtime.v1.Command.EnvironmentEntry
+	4,  // 1: forge.runtime.v1.Command.mode:type_name -> forge.runtime.v1.CommandMode
+	7,  // 2: forge.runtime.v1.Command.input:type_name -> forge.runtime.v1.CommandInput
+	18, // 3: forge.runtime.v1.RunSpec.trust:type_name -> forge.runtime.v1.Trust
+	8,  // 4: forge.runtime.v1.RunSpec.command:type_name -> forge.runtime.v1.Command
+	19, // 5: forge.runtime.v1.RunSpec.limits:type_name -> forge.runtime.v1.ResourceLimits
+	20, // 6: forge.runtime.v1.RunSpec.profile:type_name -> forge.runtime.v1.ComputeProfileRef
+	21, // 7: forge.runtime.v1.RunSpec.required_isolation:type_name -> forge.runtime.v1.IsolationLevel
+	22, // 8: forge.runtime.v1.ExitStatus.duration:type_name -> google.protobuf.Duration
+	5,  // 9: forge.runtime.v1.ExitStatus.cause:type_name -> forge.runtime.v1.StopCause
+	11, // 10: forge.runtime.v1.ExitStatus.details:type_name -> forge.runtime.v1.ExitDetails
+	22, // 11: forge.runtime.v1.ExitDetails.user_cpu:type_name -> google.protobuf.Duration
+	22, // 12: forge.runtime.v1.ExitDetails.system_cpu:type_name -> google.protobuf.Duration
+	23, // 13: forge.runtime.v1.ExitDetails.ended_at:type_name -> google.protobuf.Timestamp
+	12, // 14: forge.runtime.v1.ExitDetails.stdout:type_name -> forge.runtime.v1.StreamTotals
+	12, // 15: forge.runtime.v1.ExitDetails.stderr:type_name -> forge.runtime.v1.StreamTotals
+	2,  // 16: forge.runtime.v1.Attempt.state:type_name -> forge.runtime.v1.AttemptState
+	23, // 17: forge.runtime.v1.Attempt.started_at:type_name -> google.protobuf.Timestamp
+	23, // 18: forge.runtime.v1.Attempt.ended_at:type_name -> google.protobuf.Timestamp
+	10, // 19: forge.runtime.v1.Attempt.exit:type_name -> forge.runtime.v1.ExitStatus
+	0,  // 20: forge.runtime.v1.Run.state:type_name -> forge.runtime.v1.RunState
+	1,  // 21: forge.runtime.v1.Run.result:type_name -> forge.runtime.v1.RunResult
+	13, // 22: forge.runtime.v1.Run.attempts:type_name -> forge.runtime.v1.Attempt
+	23, // 23: forge.runtime.v1.Run.created_at:type_name -> google.protobuf.Timestamp
+	23, // 24: forge.runtime.v1.Run.updated_at:type_name -> google.protobuf.Timestamp
+	15, // 25: forge.runtime.v1.Run.settlement:type_name -> forge.runtime.v1.RunSettlement
+	6,  // 26: forge.runtime.v1.RunSettlement.statement:type_name -> forge.runtime.v1.SettlementStatement
+	23, // 27: forge.runtime.v1.RunSettlement.settled_at:type_name -> google.protobuf.Timestamp
+	23, // 28: forge.runtime.v1.RunSettlement.contradicted_at:type_name -> google.protobuf.Timestamp
+	24, // 29: forge.runtime.v1.ListArtifactsResponse.artifacts:type_name -> forge.runtime.v1.ArtifactRef
+	30, // [30:30] is the sub-list for method output_type
+	30, // [30:30] is the sub-list for method input_type
+	30, // [30:30] is the sub-list for extension type_name
+	30, // [30:30] is the sub-list for extension extendee
+	0,  // [0:30] is the sub-list for field type_name
 }
 
 func init() { file_forge_runtime_v1_run_proto_init() }
@@ -1340,7 +1703,7 @@ func file_forge_runtime_v1_run_proto_init() {
 		return
 	}
 	file_forge_runtime_v1_common_proto_init()
-	file_forge_runtime_v1_run_proto_msgTypes[2].OneofWrappers = []any{
+	file_forge_runtime_v1_run_proto_msgTypes[3].OneofWrappers = []any{
 		(*ExitStatus_ExitCode)(nil),
 		(*ExitStatus_Signal)(nil),
 	}
@@ -1349,8 +1712,8 @@ func file_forge_runtime_v1_run_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_forge_runtime_v1_run_proto_rawDesc), len(file_forge_runtime_v1_run_proto_rawDesc)),
-			NumEnums:      6,
-			NumMessages:   8,
+			NumEnums:      7,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

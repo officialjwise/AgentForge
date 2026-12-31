@@ -160,6 +160,12 @@ func RunSpec(s domain.RunSpec) *runtimev1.RunSpec {
 	if s.Profile != nil {
 		out.Profile = &runtimev1.ComputeProfileRef{ProfileId: s.Profile.ProfileID, CatalogueVersion: s.Profile.CatalogueVersion}
 	}
+	if s.Command.Mode == domain.ByShell {
+		out.Command.Mode, out.Command.Shell, out.Command.Script = runtimev1.CommandMode_COMMAND_MODE_SHELL, s.Command.Shell, s.Command.Script
+	}
+	if i := s.Command.Input; i != nil {
+		out.Command.Input = &runtimev1.CommandInput{Sha256: i.SHA256, SizeBytes: i.Size}
+	}
 	return out
 }
 
@@ -179,12 +185,20 @@ func FromRunSpec(p *runtimev1.RunSpec) (domain.RunSpec, error) {
 		WorkspaceID: p.WorkspaceId, Trust: Name[domain.Trust]("TRUST", p.Trust),
 		Command: domain.Command{
 			Argv: p.Command.Argv, WorkingDirectory: p.Command.WorkingDirectory, Environment: p.Command.Environment,
+			Mode:  Name[domain.StartMode]("COMMAND_MODE", p.Command.Mode),
+			Shell: p.Command.Shell, Script: p.Command.Script,
 		},
 		Limits: domain.Limits{
 			CPUMillis: limit(l.GetCpuMillis()), MemoryBytes: limit(l.GetMemoryBytes()), PIDs: limit(l.GetPids()),
 			DiskBytes: limit(l.GetDiskBytes()), OpenFiles: limit(l.GetOpenFiles()), OutputBytes: limit(l.GetOutputBytes()),
 		},
 		RequiredIsolation: Name[domain.Isolation]("ISOLATION_LEVEL", p.RequiredIsolation),
+	}
+	if p.Command.Mode != 0 && s.Command.Mode == "" {
+		return s, domain.Errorf(domain.Invalid, "unknown mode of a command")
+	}
+	if i := p.Command.Input; i != nil {
+		s.Command.Input = &domain.Input{SHA256: i.Sha256, Size: i.SizeBytes}
 	}
 	if p.RequiredIsolation != 0 && s.RequiredIsolation == "" {
 		return s, domain.Errorf(domain.Invalid, "unknown isolation level")
@@ -369,6 +383,17 @@ func Exit(e *domain.Exit) *runtimev1.ExitStatus {
 	} else {
 		out.Outcome = &runtimev1.ExitStatus_ExitCode{ExitCode: int32(e.Code)}
 	}
+	if d := e.Details; d != nil {
+		totals := func(s domain.StreamTotals) *runtimev1.StreamTotals {
+			return &runtimev1.StreamTotals{ProducedBytes: uint64(s.Produced), KeptBytes: uint64(s.Kept), Redactions: uint64(s.Redacted)}
+		}
+		out.Details = &runtimev1.ExitDetails{
+			CoreDumped: d.CoreDumped, MaxRssBytes: uint64(d.MaxRSS), EndedAt: Time(d.EndedAt), OutputHeld: d.OutputHeld,
+			UserCpu:   durationpb.New(time.Duration(d.UserUS) * time.Microsecond),
+			SystemCpu: durationpb.New(time.Duration(d.SystemUS) * time.Microsecond),
+			Stdout:    totals(d.Stdout), Stderr: totals(d.Stderr), DescendantsUnseen: d.Unseen,
+		}
+	}
 	return out
 }
 
@@ -380,11 +405,45 @@ func fromExit(p *runtimev1.ExitStatus) *domain.Exit {
 	if e.Signal != "" {
 		e.Code = -1
 	}
+	if d := p.GetDetails(); d != nil {
+		totals := func(s *runtimev1.StreamTotals) domain.StreamTotals {
+			return domain.StreamTotals{Produced: int64(s.GetProducedBytes()), Kept: int64(s.GetKeptBytes()), Redacted: int64(s.GetRedactions())}
+		}
+		e.Details = &domain.ExitDetails{
+			CoreDumped: d.CoreDumped, UserUS: d.UserCpu.AsDuration().Microseconds(), SystemUS: d.SystemCpu.AsDuration().Microseconds(),
+			MaxRSS: int64(d.MaxRssBytes), EndedAt: FromTime(d.EndedAt), Stdout: totals(d.Stdout), Stderr: totals(d.Stderr),
+			OutputHeld: d.OutputHeld, Unseen: d.DescendantsUnseen,
+		}
+	}
 	return e
 }
 
 func Started(e domain.AttemptEvent) *runtimev1.ProcessStarted {
-	return &runtimev1.ProcessStarted{ProcessId: e.Process, OsPid: e.PID, BootId: e.BootID}
+	out := &runtimev1.ProcessStarted{ProcessId: e.Process, OsPid: e.PID, BootId: e.BootID}
+	if p := e.Program; p != nil {
+		out.Program = &runtimev1.Program{Path: p.Path}
+		if p.SHA256 != nil {
+			out.Program.Sha256 = *p.SHA256
+		}
+		if p.Script != nil {
+			out.Program.ScriptSha256 = *p.Script
+		}
+	}
+	return out
+}
+
+func fromProgram(p *runtimev1.Program) *domain.Program {
+	if p == nil {
+		return nil
+	}
+	out := &domain.Program{Path: p.Path}
+	if p.Sha256 != "" {
+		out.SHA256 = &p.Sha256
+	}
+	if p.ScriptSha256 != "" {
+		out.Script = &p.ScriptSha256
+	}
+	return out
 }
 
 func Output(e domain.AttemptEvent) *runtimev1.OutputRecorded {
@@ -438,6 +497,9 @@ func FromEvent(p *runtimev1.AttemptEvent) (domain.AttemptEvent, error) {
 	case *runtimev1.AttemptEvent_ProcessStarted:
 		s := v.ProcessStarted
 		e.Kind, e.Process, e.PID, e.BootID = domain.ProcessStarted, s.GetProcessId(), s.GetOsPid(), s.GetBootId()
+		if e.Program = fromProgram(s.GetProgram()); e.Program != nil && !e.Program.Valid() {
+			return bad("program")
+		}
 	case *runtimev1.AttemptEvent_OutputRecorded:
 		o := v.OutputRecorded
 		e.Kind, e.Process, e.Stream = domain.OutputRecorded, o.GetProcessId(), Name[string]("STREAM", o.GetStream())
@@ -457,7 +519,7 @@ func FromEvent(p *runtimev1.AttemptEvent) (domain.AttemptEvent, error) {
 		}
 	case *runtimev1.AttemptEvent_ProcessExited:
 		e.Kind, e.Process, e.Exit = domain.ProcessExited, v.ProcessExited.GetProcessId(), fromExit(v.ProcessExited.GetExit())
-		if v.ProcessExited.GetExit().GetOutcome() == nil || e.Exit.Cause == "" {
+		if v.ProcessExited.GetExit().GetOutcome() == nil || e.Exit.Cause == "" || e.Exit.Details != nil && !e.Exit.Details.Valid() {
 			return bad("exit")
 		}
 	case *runtimev1.AttemptEvent_NotStarted:

@@ -106,7 +106,7 @@
       "envelope_version": "2.0",
       "event_id": "evt_01kd800000e008000000000035",
       "event_type": "run.process.started",
-      "schema_version": "1.0",
+      "schema_version": "1.1",
       "tenant_id": "tnt_01kd800000e00800000000003m",
       "occurred_at": "2026-12-24T08:00:00.123Z",
       "published_at": "2026-12-24T08:00:00.123Z",
@@ -126,20 +126,21 @@
         "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
         "tracestate": null
       },
-      "data_classification": "c2",
+      "data_classification": "c3",
       "data": {
         "run_id": "run_01kd800000e00800000000003j",
         "attempt_id": "att_01kd800000e008000000000031",
         "process_id": "prc_01kd800000e00800000000003g",
         "os_pid": 4242,
-        "boot_id": null
+        "boot_id": null,
+        "program": null
       }
     },
     {
       "envelope_version": "2.0",
       "event_id": "evt_01kd800000e008000000000035",
-      "event_type": "run.output.recorded",
-      "schema_version": "1.0",
+      "event_type": "run.process.started",
+      "schema_version": "1.1",
       "tenant_id": "tnt_01kd800000e00800000000003m",
       "occurred_at": "2026-12-24T08:00:00.123Z",
       "published_at": "2026-12-24T08:00:00.123Z",
@@ -159,7 +160,83 @@
         "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
         "tracestate": null
       },
-      "data_classification": "c2",
+      "data_classification": "c3",
+      "data": {
+        "run_id": "run_01kd800000e00800000000003j",
+        "attempt_id": "att_01kd800000e008000000000031",
+        "process_id": "prc_01kd800000e00800000000003g",
+        "os_pid": 4242,
+        "boot_id": null,
+        "program": {
+          "path": "tools/check",
+          "sha256": "sha256:abababababababababababababababababababababababababababababababab",
+          "script_sha256": null
+        }
+      }
+    },
+    {
+      "envelope_version": "2.0",
+      "event_id": "evt_01kd800000e008000000000035",
+      "event_type": "run.process.started",
+      "schema_version": "1.1",
+      "tenant_id": "tnt_01kd800000e00800000000003m",
+      "occurred_at": "2026-12-24T08:00:00.123Z",
+      "published_at": "2026-12-24T08:00:00.123Z",
+      "producer": {
+        "service": "runtime-broker",
+        "version": "0.1.0",
+        "instance_id": "019b5000-0000-7000-8000-000000000000"
+      },
+      "subject": {
+        "type": "run",
+        "id": "run_01kd800000e00800000000003j"
+      },
+      "aggregate_sequence": "6",
+      "correlation_id": "req_01kd800000e00800000000003j",
+      "causation_id": "req_01kd800000e00800000000003j",
+      "trace_context": {
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": null
+      },
+      "data_classification": "c3",
+      "data": {
+        "run_id": "run_01kd800000e00800000000003j",
+        "attempt_id": "att_01kd800000e008000000000031",
+        "process_id": "prc_01kd800000e00800000000003g",
+        "os_pid": 4242,
+        "boot_id": null,
+        "program": {
+          "path": "/bin/sh",
+          "sha256": null,
+          "script_sha256": "sha256:abababababababababababababababababababababababababababababababab"
+        }
+      }
+    },
+    {
+      "envelope_version": "2.0",
+      "event_id": "evt_01kd800000e008000000000035",
+      "event_type": "run.output.recorded",
+      "schema_version": "1.0",
+      "tenant_id": "tnt_01kd800000e00800000000003m",
+      "occurred_at": "2026-12-24T08:00:00.123Z",
+      "published_at": "2026-12-24T08:00:00.123Z",
+      "producer": {
+        "service": "runtime-broker",
+        "version": "0.1.0",
+        "instance_id": "019b5000-0000-7000-8000-000000000000"
+      },
+      "subject": {
+        "type": "run",
+        "id": "run_01kd800000e00800000000003j"
+      },
+      "aggregate_sequence": "7",
+      "correlation_id": "req_01kd800000e00800000000003j",
+      "causation_id": "req_01kd800000e00800000000003j",
+      "trace_context": {
+        "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+        "tracestate": null
+      },
+      "data_classification": "c3",
       "data": {
         "run_id": "run_01kd800000e00800000000003j",
         "attempt_id": "att_01kd800000e008000000000031",
@@ -193,14 +270,14 @@
         "type": "run",
         "id": "run_01kd800000e00800000000003j"
       },
-      "aggregate_sequence": "6",
+      "aggregate_sequence": "8",
       "correlation_id": "req_01kd800000e00800000000003j",
       "causation_id": "req_01kd800000e00800000000003j",
       "trace_context": {
         "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
         "tracestate": null
       },
-      "data_classification": "c2",
+      "data_classification": "c3",
       "data": {
         "run_id": "run_01kd800000e00800000000003j",
         "attempt_id": "att_01kd800000e008000000000031",
@@ -216,7 +293,7 @@
       "envelope_version": "2.0",
       "event_id": "evt_01kd800000e008000000000035",
       "event_type": "run.process.exited",
-      "schema_version": "1.1",
+      "schema_version": "1.2",
       "tenant_id": "tnt_01kd800000e00800000000003m",
       "occurred_at": "2026-12-24T08:00:00.123Z",
       "published_at": "2026-12-24T08:00:00.123Z",
@@ -229,7 +306,7 @@
         "type": "run",
         "id": "run_01kd800000e00800000000003j"
       },
-      "aggregate_sequence": "7",
+      "aggregate_sequence": "9",
       "correlation_id": "req_01kd800000e00800000000003j",
       "causation_id": "req_01kd800000e00800000000003j",
       "trace_context": {
@@ -246,7 +323,26 @@
           "signal": null,
           "duration_ms": 5,
           "output_truncated": false,
-          "cause": "self"
+          "cause": "self",
+          "details": {
+            "core_dumped": false,
+            "user_cpu_us": 1200,
+            "system_cpu_us": 800,
+            "max_rss_bytes": 4194304,
+            "ended_at": "2026-12-24T08:00:00.123Z",
+            "stdout": {
+              "produced_bytes": 20,
+              "kept_bytes": 12,
+              "redactions": 1
+            },
+            "stderr": {
+              "produced_bytes": 12,
+              "kept_bytes": 12,
+              "redactions": 0
+            },
+            "output_held": false,
+            "descendants_unseen": false
+          }
         },
         "recovered": false
       }
@@ -255,7 +351,7 @@
       "envelope_version": "2.0",
       "event_id": "evt_01kd800000e008000000000035",
       "event_type": "run.process.exited",
-      "schema_version": "1.1",
+      "schema_version": "1.2",
       "tenant_id": "tnt_01kd800000e00800000000003m",
       "occurred_at": "2026-12-24T08:00:00.123Z",
       "published_at": "2026-12-24T08:00:00.123Z",
@@ -268,7 +364,7 @@
         "type": "run",
         "id": "run_01kd800000e00800000000003j"
       },
-      "aggregate_sequence": "8",
+      "aggregate_sequence": "10",
       "correlation_id": "req_01kd800000e00800000000003j",
       "causation_id": "req_01kd800000e00800000000003j",
       "trace_context": {
@@ -285,7 +381,8 @@
           "signal": "SIGKILL",
           "duration_ms": 0,
           "output_truncated": false,
-          "cause": "killed"
+          "cause": "killed",
+          "details": null
         },
         "recovered": true
       }
@@ -307,14 +404,14 @@
         "type": "run",
         "id": "run_01kd800000e00800000000003j"
       },
-      "aggregate_sequence": "9",
+      "aggregate_sequence": "11",
       "correlation_id": "req_01kd800000e00800000000003j",
       "causation_id": "req_01kd800000e00800000000003j",
       "trace_context": {
         "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
         "tracestate": null
       },
-      "data_classification": "c2",
+      "data_classification": "c3",
       "data": {
         "run_id": "run_01kd800000e00800000000003j",
         "attempt_id": "att_01kd800000e008000000000031",
@@ -344,7 +441,7 @@
         "type": "run",
         "id": "run_01kd800000e00800000000003j"
       },
-      "aggregate_sequence": "10",
+      "aggregate_sequence": "12",
       "correlation_id": "req_01kd800000e00800000000003j",
       "causation_id": "req_01kd800000e00800000000003j",
       "trace_context": {
@@ -378,7 +475,7 @@
         "type": "run",
         "id": "run_01kd800000e00800000000003j"
       },
-      "aggregate_sequence": "11",
+      "aggregate_sequence": "13",
       "correlation_id": "req_01kd800000e00800000000003j",
       "causation_id": "req_01kd800000e00800000000003j",
       "trace_context": {
@@ -412,7 +509,7 @@
         "type": "run",
         "id": "run_01kd800000e00800000000003j"
       },
-      "aggregate_sequence": "12",
+      "aggregate_sequence": "14",
       "correlation_id": "req_01kd800000e00800000000003j",
       "causation_id": "req_01kd800000e00800000000003j",
       "trace_context": {
@@ -443,7 +540,7 @@
         "type": "run",
         "id": "run_01kd800000e00800000000003j"
       },
-      "aggregate_sequence": "13",
+      "aggregate_sequence": "15",
       "correlation_id": "req_01kd800000e00800000000003j",
       "causation_id": "req_01kd800000e00800000000003j",
       "trace_context": {
@@ -477,7 +574,7 @@
         "type": "run",
         "id": "run_01kd800000e00800000000003j"
       },
-      "aggregate_sequence": "14",
+      "aggregate_sequence": "16",
       "correlation_id": "req_01kd800000e00800000000003j",
       "causation_id": "req_01kd800000e00800000000003j",
       "trace_context": {

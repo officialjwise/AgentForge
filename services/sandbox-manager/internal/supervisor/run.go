@@ -42,6 +42,7 @@ func (Executor) Start(spec exec.Spec, observer exec.Observer) (exec.Process, err
 	l, exited, err := launch(spec.Folder, Order{
 		Run: spec.Run, Attempt: spec.Attempt, Program: spec.Program, Argv: spec.Argv, Dir: spec.Dir, Env: spec.Env,
 		Timeout: spec.Timeout, Grace: spec.Grace, OutputLimit: spec.OutputLimit, StreamLimit: spec.StreamLimit,
+		Secrets: spec.Secrets, Input: spec.Input,
 	})
 	if err != nil {
 		return nil, err
@@ -233,6 +234,19 @@ func (p *process) finish(r Result) {
 		Code: r.Code, Signal: r.Signal, DurationMS: r.DurationMS, Cause: r.Cause,
 		// Also if less was there than the record says.
 		OutputTruncated: p.tails[0].over || p.tails[1].over,
+	}
+	if u := r.Usage; u != nil {
+		totals := func(s Stream) domain.StreamTotals {
+			return domain.StreamTotals{Produced: s.Produced, Kept: s.Kept, Redacted: s.Redacted}
+		}
+		p.exit.Details = &domain.ExitDetails{
+			CoreDumped: u.CoreDumped, UserUS: u.User.Microseconds(), SystemUS: u.System.Microseconds(), MaxRSS: u.MaxRSS,
+			EndedAt: r.EndedAt.UTC().Truncate(time.Millisecond), Stdout: totals(r.Stdout), Stderr: totals(r.Stderr),
+			OutputHeld: r.OutputHeld, Unseen: r.Unseen,
+		}
+		if !p.exit.Details.Valid() {
+			p.exit.Details = nil // The program can write into the record. Its end counts without what cannot be.
+		}
 	}
 	if p.exited != nil {
 		select {

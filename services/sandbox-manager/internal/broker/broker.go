@@ -25,7 +25,7 @@ type Config struct {
 	Store  *store.Store
 	Policy policy.DecisionVerifier
 	Log    *slog.Logger
-	// Stage is where the broker runs. The output of programs is shown in dev and test only.
+	// Stage is where the broker runs. The output of programs is shown in dev and test only, since no redaction finds every secret.
 	Stage devfile.Stage
 	// ChooseFake lets the broker choose a fake backend by itself, which is for tests. Otherwise somebody
 	// has to name it, as they have to for the local one.

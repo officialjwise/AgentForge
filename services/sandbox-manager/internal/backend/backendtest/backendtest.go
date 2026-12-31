@@ -3,6 +3,7 @@
 package backendtest
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -284,6 +285,60 @@ func Cases() []Case {
 			return errors.Join(err, equal("result", result, domain.Succeeded), equal("bytes of output", length, 6),
 				equal("second event", events[1].Kind, domain.ProcessStarted), equal("phase", status.Phase, domain.PhaseFinished),
 				equal("last number", status.LastSource, uint64(len(events))))
+		}},
+		{"a program reads its input, and only the approved one", func(ctx context.Context, b *Bench) error {
+			w, err := b.workspace(ctx)
+			if err != nil {
+				return err
+			}
+			req := b.request(w, nil, "cat")
+			req.Input = bytes.Repeat([]byte("synthetic input\n"), 1000)
+			req.Spec.Command.Input = domain.NewInput(req.Input)
+			req = seal(req)
+			for what, input := range map[string][]byte{"no input": nil, "one byte more": append(bytes.Clone(req.Input), 'x'), "another byte": append([]byte("S"), req.Input[1:]...)} {
+				other := req
+				other.Input = input
+				_, err := b.Adapter.StartRun(ctx, other)
+				if err := refused(what, err, domain.Invalid); err != nil {
+					return err
+				}
+			}
+			plain := b.request(w, nil, "cat")
+			plain.Input = req.Input
+			_, err = b.Adapter.StartRun(ctx, plain)
+			if err := refused("an input that the spec does not name", err, domain.Invalid); err != nil {
+				return err
+			}
+			result, events, err := b.finish(ctx, req)
+			if err != nil {
+				return err
+			}
+			var output []byte
+			for _, e := range events {
+				if e.Kind == domain.OutputRecorded && e.Artifact != nil {
+					part, err := b.Adapter.Artifact(ctx, req.Tenant, e.Artifact.SHA256)
+					if err != nil {
+						return err
+					}
+					output = append(output, part...)
+				}
+			}
+			return errors.Join(equal("result", result, domain.Succeeded), equal("what it read", string(output), string(req.Input)))
+		}},
+		{"variables of Git, of shells and of the loader are refused", func(ctx context.Context, b *Bench) error {
+			w, err := b.workspace(ctx)
+			if err != nil {
+				return err
+			}
+			for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "GIT_CONFIG_COUNT", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "BASH_ENV", "lower"} {
+				req := b.request(w, nil, "env")
+				req.Spec.Command.Environment = map[string]string{name: "x"}
+				_, err := b.Adapter.StartRun(ctx, seal(req))
+				if err := refused(name, err, domain.Invalid); err != nil {
+					return err
+				}
+			}
+			return nil
 		}},
 		{"a run that fails", func(ctx context.Context, b *Bench) error {
 			w, err := b.workspace(ctx)

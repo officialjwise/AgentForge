@@ -85,8 +85,17 @@ test("makes the hash of the runtime over the same content", () => {
   assert.ok(specs.valid.length >= 5);
   for (const { name, canonical, spec_hash } of specs.valid)
     assert.equal(contentHash(specs.tag, canonical), spec_hash, name);
-  for (const { projection, spec_hash } of specs.valid)
-    assert.deepEqual(contentOf(made(create({ request_hash: spec_hash })), projection), projection);
+  const seen = new Set<Way>();
+  for (const { name, projection, spec_hash } of specs.valid) {
+    const { mode: starts = "program" } = projection.command as { readonly mode?: Way };
+    seen.add(starts);
+    const read = (way: Way) =>
+      contentOf(made(create({ request_hash: spec_hash, starts: way })), projection);
+    assert.deepEqual(read(starts), projection, name);
+    if (starts !== "program")
+      assert.throws(() => read("program"), { message: "content_differs at /starts" }, name);
+  }
+  assert.deepEqual([...seen].sort(), ["program", "shell"]);
 });
 const [one] = specs.valid,
   about = (change: Partial<Facts> = {}) =>
