@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -79,16 +80,28 @@ func execute(t *testing.T, spec exec.Spec, s exec.Observer) exec.Process {
 	return p
 }
 
+// dumps says if this system makes a dump of the memory when the program ends, without any supervisor. That
+// depends on its settings, and on the folder, so no test can know it before.
+func dumps(t *testing.T, spec exec.Spec) bool {
+	t.Helper()
+	c := &osexec.Cmd{Path: spec.Program, Args: spec.Argv, Env: spec.Env, Dir: spec.Dir}
+	if err := c.Run(); c.ProcessState == nil {
+		t.Fatal(err)
+	}
+	return c.ProcessState.Sys().(syscall.WaitStatus).CoreDump()
+}
+
 func TestExecutor(t *testing.T) {
 	for text, want := range map[string]domain.Exit{
 		"echo out; echo err >&2; exit 3":        {Code: 3, Cause: domain.BySelf},
 		"echo out; echo err >&2; kill -SEGV $$": {Code: -1, Signal: "SIGSEGV", Cause: domain.BySelf},
 	} {
-		s := observer()
-		p := execute(t, script(t, text), s)
+		s, spec := observer(), script(t, text)
+		spec.Dir = t.TempDir() // A dump may be written there.
+		p := execute(t, spec, s)
 		e, err := p.Wait()
 		must(t, err)
-		if d := e.Details; d == nil || d.CoreDumped || d.UserUS+d.SystemUS <= 0 || d.MaxRSS < 1<<18 || d.MaxRSS > 1<<30 ||
+		if d := e.Details; d == nil || d.CoreDumped != dumps(t, spec) || d.UserUS+d.SystemUS <= 0 || d.MaxRSS < 1<<18 || d.MaxRSS > 1<<30 ||
 			time.Since(d.EndedAt).Abs() > time.Minute || d.Stdout != (domain.StreamTotals{Produced: 4, Kept: 4}) ||
 			d.Stderr != d.Stdout || d.OutputHeld || d.Unseen == SeesAll {
 			t.Errorf("%s: %+v", text, d)

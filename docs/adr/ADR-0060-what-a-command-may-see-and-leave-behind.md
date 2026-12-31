@@ -40,7 +40,7 @@ The hash and the length of the input are part of the run, so everybody who may s
 
 ### 5. Secrets are taken out of the output before it is stored
 
-The supervisor replaces registered values, private keys in PEM form and the formats below by `[redacted]`. This happens before the first byte is written, so neither the disk nor a reader ever has a secret that is recognized. It does not depend on how the output was cut into parts. A run cannot switch it off. The number of replacements is recorded for each output.
+The supervisor replaces registered values, private keys in PEM form and the formats below by `[redacted]`. This happens before the first byte is written, so neither the stored output nor its reader ever has a secret that is recognized. It does not depend on how the output was cut into parts. A run cannot switch it off. The number of replacements is recorded for each output.
 
 | Issuer | Recognized by its beginning |
 |---|---|
@@ -56,7 +56,7 @@ The digest of an output is shown only to those who may read the output. A part c
 
 ### 6. What is recorded about the end and the start
 
-- **The end** has the CPU time, the largest memory of one process, whether a core was dumped, the time, and for each output how much was produced, kept and redacted. It says if something still held an output open or if a descendant may be left that nobody can see, and the cleanup report repeats that. If the record of the end has details that cannot be, they are left out, and the report says that something may be left. What is not known is null.
+- **The end** has the CPU time, the largest memory of one process, whether a core of the program itself was dumped, the time, and for each output how much was produced, kept and redacted. It says if something still held an output open or if a descendant may be left that nobody can see, and the cleanup report repeats that. If the record of the end has details that cannot be, they are left out, and the report says that something may be left. What is not known is null.
 - **The start** names the program, its SHA-256 and that of a script. A program of the workspace is named by its path there. Such a path may belong to a customer, so the event is C3.
 
 The hash is taken just before the start. It says which file was found and does not prove what ran: with the same user, a program could replace the file in between. The hash of an unchanged file is remembered by its number, size and times.
@@ -84,12 +84,14 @@ The hash is taken just before the start. It says which file was found and does n
 - A copy of a shell under another name, a script of the workspace that starts one, and other interpreters (`python`, `node`, `env`) are not recognized. Their arguments and their input are in the hash of the run. The content of a file in the workspace is not.
 - A program can set any variable for the programs that it starts itself. Only the isolation of Phase 4C changes that.
 - An installation that a program starts by itself is neither seen nor stopped. An installation as the command of a run needs a decision about exactly that command. FR-TRM-004 stays partial until 4C, 5A and 6B.
+- If a program crashes, the system may write its memory to a file or hand it to a crash handler of the system (a core dump), depending on the settings of the machine. Secrets and the input can be in it. The record says so only for the program itself, not for programs that it started. The runtime does not prevent a dump, does not redact it, and does not look for it outside the workspace. If it lies in the workspace, it can be read like any other file there, without the permission to read the output. This has to be settled before anything but synthetic work is allowed.
 - The hash of a script is shown to everybody who may see the run. A short script can be found from it by trying.
 - Where nobody sees a process that has left the group, as on macOS, every cleanup report says that one may be left. The record of the end cannot take that back, since a program with the same user could have written it.
 - The CPU time and the memory include the start by the runtime. For very small programs they say little.
 
 ## Follow-ups
 
+- Before staging and before anything but synthetic work is allowed, whichever comes first: prevent core dumps, also those of programs that a program starts.
 - Phase 4C: secrets from a broker, whose values are then registered for the redaction.
 - Phase 5A and 6B: rules for installations.
 

@@ -57,7 +57,7 @@ LIMITS := TestFlood TestManyPrograms
 limits:
 	$(call must-pass,$(LIMITS))
 # What only Linux can show, and what a program finds open there. Elsewhere this fails, since the first two are skipped.
-LINUX_ONLY := TestNoNewRights TestOrphansAreReaped TestProgramGetsNothingElse
+LINUX_ONLY := TestNoNewRights TestOrphansAreReaped TestProgramGetsNothingElse TestSearchThatFails
 linux-only:
 	$(call must-pass,$(LINUX_ONLY))
 define must-pass
