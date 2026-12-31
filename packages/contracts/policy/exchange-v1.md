@@ -23,7 +23,7 @@ Shared cases: [`answers.v1.json`](../fixtures/policy/answers.v1.json), [`approva
 
 ## 1. The two questions
 
-**"May this be?"** uses up nothing, and its answer is never enough to act. It brings the content of the step. If somebody has to agree and the run has its name, this question opens the request. The answer is `needs_approval`, and its `approval` names the request, how it stands and when it ends. `approval` is `null` only if the run or the attempt has no name yet.
+**"May this be?"** uses up nothing, and its answer is never enough to act. It brings the content of the step. If somebody has to agree, this question opens the request, for a step of a run only when the run has its name. The answer is `needs_approval`, and its `approval` names the request, how it stands and when it ends. `approval` is `null` only if the run or the attempt has no name yet. `workspace.create` and `folder.open` have no run, so no name is missing there, and they open a request as well.
 
 **"Now"** comes right before the step. It brings no content, only its hash. Everything is judged again, with the rules, roles and states of this moment. If somebody had to agree, the agreement is used up. The answer can be a permission.
 
@@ -128,7 +128,7 @@ It has two more messages. Both are signed like a question, come in the canonical
 - Between two looks at the same request a program leaves 5 seconds. Whoever looks sooner gets `too_many_questions`.
 - Looks count towards the limit on requests in a minute, like questions. With 500 attempts that wait, they are 6,000 in a minute.
 
-**That an attempt is over:** `POST /policy/v1/endings`, for starting and resuming a run only. The broker sends it when a run is cancelled or refused before its request is answered. Its request ends with that, and the attempt gets neither a request nor a permission any more: every later question about it gets `approval_withdrawn`. The message can end a request and never open one or agree to it. It changes nothing about a request that is used up or over, and nothing about any other step, for example settling the run.
+**That an attempt is over:** `POST /policy/v1/endings`, for starting and resuming a run only. The broker sends it when a run is cancelled or refused before its request is used, also if enough people have agreed already. Its request ends with that, and the attempt gets neither a request nor a permission any more: every later question about it gets `approval_withdrawn`. The message can end a request and never open one or agree to it. It changes nothing about a request that is used up or over, and nothing about any other step, for example settling the run.
 
 - `noted`: the service knows it now, or knew it already.
 - `not_found`: this program has not asked about this attempt in this organization, and nothing was written down. If an answer to "may this be?" still arrives after that, the program sends the message again.
@@ -136,7 +136,7 @@ It has two more messages. Both are signed like a question, come in the canonical
 
 If the message gets lost, the request ends by itself, at most 5 minutes after the person asked. Until then somebody can still agree to it. Nothing starts from that, because nobody asks "now" for a run that is over.
 
-**What ends the waiting.** A program goes on waiting after `needs_approval`, `open`, a refusal that says `later`, `429`, `5xx` or no answer at all, and never longer than until the end of the request. `agreed` and `allowed` take it on to the free place. Everything else ends the attempt.
+**What ends the waiting.** A program goes on waiting after `needs_approval`, `open`, a refusal that says `later`, `429`, `5xx` or no answer at all, and never longer than until the end of the request. `agreed` and `allowed` take it on to the free place. Everything else ends the waiting, and for a run that was to be started or resumed the attempt as well.
 
 In the words of the runtime a question about resuming is about the run. Here its `resource` is the workspace, and the run stands in `run_id`.
 
