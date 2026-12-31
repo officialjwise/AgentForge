@@ -68,6 +68,12 @@ def lab_sample(at):
                                                         "full avg10=0.00 avg60=0.00 avg300=0.00 total=5"}}
 
 
+def snapshot(ahead_ms):
+    """As clock-guard.py leaves it: the lab's clock read in the middle of 0.2 ms between two readings of the Mac's."""
+    return {"mac_before": {"wall_ns": "1767607200000000000"}, "mac_after": {"wall_ns": "1767607200000200000"},
+            "guest": {"realtime_ns": str(1767607200000100000 + ahead_ms * 1_000_000)}}
+
+
 class Pilot(unittest.TestCase):
     def setUp(self):
         self.root = pathlib.Path(tempfile.mkdtemp(prefix="pilot-final-test."))
@@ -85,6 +91,7 @@ class Pilot(unittest.TestCase):
                           for when in ("before", "after")}
         self.verdict = {"unchanged": True}
         self.judges = {row["number"]: "PASS" for row in self.rows}
+        self.ahead = {row["number"]: (0, 0) for row in self.rows}  # the lab's clock, in ms, before and after each run
         self.leave_out = set()
         self.summary = True
 
@@ -116,6 +123,10 @@ class Pilot(unittest.TestCase):
             path.write_text("".join(json.dumps(value) + "\n" for value in values))
         for number, verdict in self.judges.items():
             (mac / "clock" / f"{number}-judge.json").write_text(json.dumps({"verdict": verdict}))
+        for number, both in self.ahead.items():
+            for phase, ahead in zip(("before", "after"), both):
+                if ahead is not None:
+                    (mac / "clock" / f"{number}-{phase}.json").write_text(json.dumps(snapshot(ahead)))
         for name, value in (("conditions", self.conditions), ("transfer", self.transfer), ("toolchain-verdict", self.verdict),
                             ("toolchain-before", self.toolchain["before"]), ("toolchain-after", self.toolchain["after"])):
             (mac / f"{name}.json").write_text(json.dumps(value))
@@ -232,6 +243,82 @@ class HostLimited(Pilot):
         for name, at in (("cpu_start", 221), ("drain_end", 229), ("cpu_end", 228)):
             self.rows[2]["window"][name]["utc"] = utc(at)
         self.assertEqual(self.reasons(), [(3, "time without a sample")] * 2)
+
+    def burst(self, ahead_ms, sample_ms):
+        """Repetition 3 as a burst of 3.3 s from 224 s on in the lab's time, with one sample of each host inside it:
+        the Mac's sample_ms after its beginning. The Mac's clock shows ahead_ms less, in its answers too."""
+        def mac_time(at_ms):
+            return utc((at_ms - ahead_ms) / 1000)
+        self.ahead[3] = (ahead_ms, ahead_ms)
+        for name, at in (("cpu_start", 224), ("cpu_end", 226.2), ("drain_end", 227.3)):
+            self.rows[2]["window"][name]["utc"] = utc(at)
+        for phase, at_ms in (("before", 223_100), ("after", 228_900)):
+            self.rows[2]["clock_guard"][phase]["utc"] = mac_time(at_ms)
+        self.lab = [lab_sample(at) for at in range(0, 3021, 10)] + [lab_sample(225)]
+        self.mac = [mac_sample(at) for at in range(0, 3021, 10)]
+        if sample_ms is not None:
+            self.mac.append({**mac_sample(0), "utc": mac_time(224_000 + sample_ms)})
+
+    def test_a_burst_with_the_lab_ahead_or_behind(self):
+        # 184 ms ahead, a sample 24 ms after the beginning: run 4 of the short pass of 31 December 2026.
+        for ahead_ms, sample_ms in ((0, 24), (184, 24), (450, 24), (900, 24), (-184, 24), (-184, 3200), (-900, 3200)):
+            with self.subTest(ahead_ms=ahead_ms, sample_ms=sample_ms):
+                self.burst(ahead_ms, sample_ms)
+                self.assertEqual(self.reasons(None), [])
+                self.assertEqual(self.result()["rows"][2]["host_figures"]["lab_ahead_s"], [ahead_ms / 1000] * 2)
+
+    def test_a_burst_without_a_sample(self):
+        # None at all, or one that only looks as if it were inside: without the difference it would count.
+        for ahead_ms, sample_ms in ((0, None), (184, None), (-184, None), (0, -20), (0, 3320), (-184, -20), (-900, -20),
+                                    (184, 3320), (900, 3320)):
+            with self.subTest(ahead_ms=ahead_ms, sample_ms=sample_ms):
+                self.burst(ahead_ms, sample_ms)
+                self.assertEqual(self.reasons(), [(3, "time without a sample")])
+
+    def test_a_disturbed_burst(self):
+        self.burst(184, 24)
+        self.mac[-1]["power"] = "battery"
+        self.assertEqual(self.reasons(), [(1, "power")])
+
+    def test_a_state_at_the_edge_of_the_window(self):
+        # On battery 100 ms before the end or after it, in the lab's time; on the Mac's clock it looks the other way.
+        for ahead_ms, sample_ms, reasons in ((-184, 3200, [(1, "power")]), (184, 3400, []),
+                                             (184, 100, [(1, "power")]), (-184, -100, [])):
+            self.burst(ahead_ms, 1000)
+            self.mac.append({**self.mac[-1], "utc": utc((224_000 + sample_ms - ahead_ms) / 1000), "power": "battery"})
+            with self.subTest(ahead_ms=ahead_ms, sample_ms=sample_ms):
+                self.assertEqual(self.reasons(3 if reasons else None), reasons)
+
+    def test_the_clocks_moved_during_a_run(self):
+        # The sample is inside with one of the two differences only: not shown to be inside.
+        self.burst(184, 24)
+        for both in ((184, 100), (100, 184)):
+            self.ahead[3] = both
+            self.assertEqual(self.reasons(), [(3, "time without a sample")])
+        self.burst(184, 500)
+        for both in ((184, 100), (100, 184)):
+            self.ahead[3] = both
+            self.assertEqual(self.reasons(None), [])
+
+    def test_the_difference_is_not_known(self):
+        for both in ((None, 0), (0, None), (None, None)):
+            self.ahead[3] = both
+            with self.subTest(both=both):
+                self.assertEqual(self.reasons(), [(3, "difference between the clocks")])
+        good = snapshot(184)
+        for bad in ({}, [], {**good, "guest": {}}, {**good, "mac_before": {}}, {**good, "mac_after": {}},
+                    {**good, "mac_after": {"wall_ns": "1767607199000000000"}}):
+            (self.root / "7-before.json").write_text(json.dumps(good))
+            (self.root / "7-after.json").write_text(json.dumps(bad))
+            self.assertEqual(final.clock_offsets(self.root, 7), [0.184, None], bad)
+
+    def test_the_answers_enclose_the_window_in_the_same_time(self):
+        # The answers come 5 s before the window and 5 s after it. Less than that is enclosed, more is not.
+        outside = [(3, "window outside the Mac's two clock answers")]
+        for ahead_ms, reasons in ((4900, []), (-4900, []), (5100, outside), (-5100, outside)):
+            self.ahead[3] = (ahead_ms, ahead_ms)
+            with self.subTest(ahead_ms=ahead_ms):
+                self.assertEqual(self.reasons(3 if reasons else None), reasons)
 
     def test_steal(self):
         # 13 000 ticks from the sample at 210 or 220 to the one at 290: 1 % is 160 of 16 000.

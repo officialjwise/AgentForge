@@ -64,8 +64,9 @@ def cpu_share(row, nanoseconds):
 
 def second_look(row, mac, lab, mac_dir):
     """(the row with the reasons of both judgements, what the second one found)"""
-    limited, why, figures = pilot.host_figures(row, mac, lab)
-    clock = member(load(os.path.join(mac_dir, "clock", f"{row.get('number')}-judge.json")), "verdict")
+    clock_dir = os.path.join(mac_dir, "clock")
+    limited, why, figures = pilot.host_figures(row, mac, lab, pilot.clock_offsets(clock_dir, row.get("number")))
+    clock = member(load(os.path.join(clock_dir, f"{row.get('number')}-judge.json")), "verdict")
     found = [name for name, holds in (("clock_guard", clock != "PASS"), ("host_limited", limited)) if holds]
     reasons = row["reasons"] + [name for name in found if name not in row["reasons"]]
     return {**row, "reasons": reasons}, {"reasons": found, "added": reasons[len(row["reasons"]):],

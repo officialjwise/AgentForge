@@ -43,6 +43,8 @@ METHOD = {
     "spread": "(largest - smallest) / median, over the counted repetitions; null with fewer than two",
     "counted": "valid and not host_limited",
     "window": "from the first CPU reading to the later of the end of the drain and the last CPU reading",
+    "clocks": "the Mac's times are converted to the lab's with the difference measured before and after each run; what "
+              "holds must hold with both",
     "host_samples": "states are judged in every sample inside the window; the CPU of other programs also in "
                     "the first sample after it, whose interval reaches into it; growing counters between the "
                     "last sample before the window and the first after it",
@@ -185,21 +187,43 @@ def lab_reasons(samples, start, end):
     return reasons, figures
 
 
-def host_figures(row, mac, lab):
+def clock_offsets(clock_dir, number):
+    """How far the lab's clock was ahead of the Mac's, in seconds, by the snapshot before a run and by the one after
+    it (clock-guard.py: against the middle of the Mac's two readings); None for one that is not known."""
+    found = []
+    for phase in ("before", "after"):
+        snapshot = load(os.path.join(clock_dir, f"{number}-{phase}.json"))
+        first, last = (integer(member(snapshot, name, "wall_ns")) for name in ("mac_before", "mac_after"))
+        guest = integer(member(snapshot, "guest", "realtime_ns"))
+        found.append(None if None in (first, last, guest) or last < first else (guest - (first + last) // 2) / 1e9)
+    return found
+
+
+def host_figures(row, mac, lab, offsets):
+    """Whether a host disturbed the run, why, and the figures. The window and the lab's samples are in the lab's
+    time, the Mac's samples and answers in the Mac's: these are converted with offsets, the two of clock_offsets().
+    What holds must hold with both."""
     window = row.get("window")
     moments = {name: seconds(member(window, name, "utc")) for name in ("cpu_start", "drain_end", "cpu_end")}
     if None in moments.values():
         return True, [{"rule": 3, "what": "window", "value": None, "limit": "known"}], {}
     start, end = moments["cpu_start"], max(moments["drain_end"], moments["cpu_end"])
     reasons, figures = lab_reasons(lab, start, end)
-    reasons = mac_reasons(mac, start, end) + reasons
-    # The window is in the guest's time, the Mac's samples in the Mac's: the Mac's own two answers must
-    # enclose the window, or its samples are not those of this repetition.
+    figures["lab_ahead_s"] = offsets
+    if None in offsets:
+        return True, reasons + [{"rule": 3, "host": "mac", "what": "difference between the clocks", "value": offsets,
+                                 "limit": "known before and after the run"}], figures
+    # The Mac's own two answers must enclose the window, or its samples are not those of this repetition.
     asked = [seconds(member(row, "clock_guard", phase, "utc")) for phase in ("before", "after")]
-    if None in asked or not asked[0] <= start <= end <= asked[1]:
-        reasons.append({"rule": 3, "host": "mac", "what": "window outside the Mac's two clock answers",
-                        "value": [member(row, "clock_guard", phase, "utc") for phase in ("before", "after")],
-                        "limit": "the window between them"})
+    found = {}
+    for offset in offsets:
+        for reason in mac_reasons([(at + offset, sample) for at, sample in mac], start, end):
+            found.setdefault((reason["rule"], reason["what"], reason.get("utc")), reason)
+        if None in asked or not asked[0] + offset <= start <= end <= asked[1] + offset:
+            found["asked"] = {"rule": 3, "host": "mac", "what": "window outside the Mac's two clock answers",
+                              "value": [member(row, "clock_guard", phase, "utc") for phase in ("before", "after")],
+                              "limit": "the window between them"}
+    reasons = [*found.values(), *reasons]
     return bool(reasons), reasons, figures
 
 
@@ -230,8 +254,8 @@ def thread_ns(row, role):
     return found[0] if len(found) == 1 else None
 
 
-def row_record(row, mac, lab):
-    limited, reasons, figures = host_figures(row, mac, lab)
+def row_record(row, mac, lab, clock_dir):
+    limited, reasons, figures = host_figures(row, mac, lab, clock_offsets(clock_dir, row.get("number")))
     record = {name: row.get(name) for name in (
         "number", "purpose", "round", "rate", "configuration", "run_dir", "step_exit", "result", "invalid_reasons")}
     record.update({
@@ -419,7 +443,7 @@ def main():
     lab_lines, lab_bad = lines(os.path.join(series_dir, "host-lab.ndjson"))
     mac, lab = timed(mac_lines), timed(lab_lines)
     rows = pilot["rows"]
-    records = [row_record(row, mac, lab) for row in rows]
+    records = [row_record(row, mac, lab, os.path.join(arguments.mac, "clock")) for row in rows]
     rates = pilot.get("rates") or []
     cells = [cell_record(rate, configuration, rows, records) for rate in rates for configuration in ("I1", "I2")]
     rules, unchanged = acceptance(pilot, rows, records, cells, arguments.mac, series_dir)

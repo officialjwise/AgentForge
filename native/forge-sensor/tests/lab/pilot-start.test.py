@@ -91,7 +91,7 @@ WAITING = ("668 /usr/bin/python3 /usr/share/unattended-upgrades/unattended-upgra
 UPGRADE = "701 /usr/bin/python3 /usr/bin/unattended-upgrade"
 FACTS = {"hostname": "agentforge-lab", "updates": "inactive\ninactive", "packages": WAITING, "boot_id": "b-1",
          "swap": "0", "architecture": "aarch64", "kernel": "6.8.0-155-generic", "free": str(12 << 30), "size": "1000"}
-CLOCK = '''import json, os, sys
+CLOCK = '''import json, os, sys, time
 arguments = sys.argv[1:]
 faults = open(os.environ["SHIM_MAC"] + "/clock-faults").read().split()
 name = arguments[arguments.index("--out" if arguments[0] == "snapshot" else "--json-out") + 1]
@@ -99,7 +99,10 @@ label = os.path.basename(name).removesuffix(".json")
 if label in faults and arguments[0] == "snapshot":
     sys.exit(2)
 with open(name, "x") as file:
-    json.dump({"label": label, "verdict": "FAIL" if label in faults else "PASS"}, file)
+    wall = time.time_ns()
+    ahead = int(os.environ.get("SHIM_LAB_AHEAD_NS", 0))
+    json.dump({"label": label, "verdict": "FAIL" if label in faults else "PASS", "mac_before": {"wall_ns": str(wall)},
+               "mac_after": {"wall_ns": str(wall)}, "guest": {"realtime_ns": str(wall + ahead)}}, file)
 sys.exit(1 if label in faults else 0)
 '''
 JUDGE = '''import json, os, sys
