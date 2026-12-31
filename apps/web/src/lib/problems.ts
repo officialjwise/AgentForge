@@ -336,7 +336,7 @@ const REASONS: Record<ProblemReason, { message: string; state?: ProblemState }> 
   request_expired: { message: "This request expired before anyone decided it. Ask again." },
   request_over: {
     message:
-      "This request is over: its run has ended, or what was asked for has changed. Nothing starts from it.",
+      "This request is over: its run has ended, or the step or the rules have changed. Nobody can agree to it or refuse it any more.",
     state: "reload",
   },
   requester_left: { message: "The person who asked has left the organization." },
