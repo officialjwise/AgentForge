@@ -836,7 +836,7 @@ class Mac(unittest.TestCase):
 
 
 class Final(unittest.TestCase):
-    def final(self, lab, quiet=True, spoil=None, mac_files=None):
+    def final(self, lab, quiet=True, spoil=None, mac_files=None, no_clock=()):
         """The final record of a copied series, with samples of both hosts every 5 s around it."""
         mac = pathlib.Path(tempfile.mkdtemp(dir=WORK, prefix="final."))
         series = mac / "lab" / lab.dir.name
@@ -851,10 +851,20 @@ class Final(unittest.TestCase):
         for name, value in files.items():
             if value is not None:
                 (mac / f"{name}.json").write_text(json.dumps(value))
+        # The lab's clock is 184 ms ahead of the Mac's, before every run and after it.
+        (mac / "clock").mkdir()
+        for name in (f"{row['number']}-{phase}" for row in rows for phase in ("before", "after")):
+            if name not in no_clock:
+                (mac / "clock" / f"{name}.json").write_text(json.dumps({
+                    "mac_before": {"wall_ns": "1767607200000000000"}, "mac_after": {"wall_ns": "1767607200000200000"},
+                    "guest": {"realtime_ns": "1767607200184100000"}}))
         out = mac / "h0-repeat-final.json"
-        # The pilot's judgement has its own tests; here only what is done with it.
-        code = ("import runpy, sys, types; m = runpy.run_path(sys.argv[1], run_name='final'); "
-                f"m['pilot'].host_figures = lambda row, mac, lab: (row['number'] in {[] if quiet else [2]}, ['made up'], {{}}); "
+        # The pilot's judgement has its own tests; here only how it is asked, and what is done with its answer.
+        code = ("import inspect, runpy, sys; m = runpy.run_path(sys.argv[1], run_name='final'); "
+                "asked = inspect.signature(m['pilot'].host_figures); "
+                "m['pilot'].host_figures = lambda *given: (lambda row, mac, lab, offsets: "
+                f"(row['number'] in {[] if quiet else [2]} or offsets != [0.184] * 2, ['made up'], {{}}))"
+                "(*asked.bind(*given).args); "
                 "sys.argv = sys.argv[1:]; sys.exit(m['main']())")
         done = subprocess.run([sys.executable, "-B", "-I", "-c", code, str(LAB / "h0-repeat-final.py"), "--series",
                                str(series), "--mac", str(mac), "--out", str(out)], capture_output=True, text=True)
@@ -878,6 +888,10 @@ class Final(unittest.TestCase):
         code, record = self.final(self.lab, quiet=False)
         self.assertEqual((code, record["changed_runs"], record["runs"][1]["reasons"]), (0, [2], ["host_limited"]))
         self.assertEqual((record["answers"]["debug"]["verdict"], record["answers"]["debug"]["valid_pairs"]), (None, 5))
+
+    def test_the_difference_between_the_clocks_of_every_run(self):
+        code, record = self.final(self.lab, no_clock=("2-before", "5-after"))
+        self.assertEqual((code, record["changed_runs"]), (0, [2, 5]), self.said)
 
     def test_changed_programs_give_no_answer(self):
         def spoil(series, _):

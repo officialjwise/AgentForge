@@ -3,11 +3,11 @@
 
   h0-repeat-final.py --series DIR --mac DIR --out FILE
 
-Both hosts are judged a second time for every run, from the complete files, by the pilot's code and limits; a
-reason that one of the two judgements found stays. The answer is then worked out again by the rules of
-h0-repeat.py. There is no answer when a start condition did not hold, when the toolchain, the installed packages
-or the programs changed, or when the copy is not verified ("checks"). H-0 stands on its own line, with its
-conditions: no figure here is an improvement over it. Every attempt is in the record.
+Both hosts are judged a second time for every run, from the complete files, by the pilot's code and limits, the
+Mac's times converted to the lab's clock; a reason that one of the two judgements found stays. The answer is then
+worked out again by the rules of h0-repeat.py. There is no answer when a start condition did not hold, when the
+toolchain, the installed packages or the programs changed, or when the copy is not verified ("checks"). H-0 stands
+on its own line, with its conditions: no figure here is an improvement over it. Every attempt is in the record.
 
 Exit status: 0 the record was written, whatever it says; 2 usage, or a series that cannot be read.
 """
@@ -35,10 +35,10 @@ H0 = {"run": "20261208T163903Z-file-net-capacity", "commit": repeat.CODE["A"][0]
       "was building other things", "note": "Not compared: the difference to A shows the surroundings, not the code."}
 
 
-def second_look(rows, mac, lab):
+def second_look(rows, mac, lab, clock_dir):
     result = []
     for row in rows:
-        limited, why, figures = pilot.host_figures(row, mac, lab)
+        limited, why, figures = pilot.host_figures(row, mac, lab, pilot.clock_offsets(clock_dir, row.get("number")))
         reasons = row["reasons"] + (["host_limited"] if limited and "host_limited" not in row["reasons"] else [])
         result.append({**row, "reasons": reasons, "result": "invalid" if reasons else "valid", "first": row["result"],
                        "host_second": {"limited": limited, "reasons": why, "figures": figures}})
@@ -80,7 +80,7 @@ def main():
         lab = pilot.timed(pilot.lines(arguments.series / "host-lab.ndjson")[0])
         if header is None:
             raise ValueError("no summary and no header")
-        judged = second_look(rows, mac, lab)
+        judged = second_look(rows, mac, lab, arguments.mac / "clock")
         answers = {build: repeat.answer(judged, build) for build in repeat.BUILDS}
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"h0-repeat-final: the series cannot be read: {error}", file=sys.stderr)
