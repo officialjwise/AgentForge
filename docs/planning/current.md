@@ -120,6 +120,7 @@ This section supersedes the fields above where they differ. Merged means the cha
 | [#125](https://github.com/officialjwise/AgentForge/pull/125) | `b85f695` (2026-12-30) | minimatch 11.0.25 for the lint tools | Merged; Dependabot alert #2 fixed |
 | [#131](https://github.com/officialjwise/AgentForge/pull/131) | `82f0862` (2026-12-31) | ws 8.23.4 for rendering the explainer videos | Merged; the audit of `main` failed on two advisories of 2026-12-30 before it |
 | [#132](https://github.com/officialjwise/AgentForge/pull/132) | `6002b5e` (2026-12-31) | Phase 4B, third slice: what a command may see and leave behind | Merged, not accepted. Core dumps are not prevented (DC-RUN-004) |
+| [#133](https://github.com/officialjwise/AgentForge/pull/133) | `477eef0` (2026-12-31) | Phase 5A.2, second part: a process that answers programs whether a step may happen | Merged, not accepted. Nothing asks it yet |
 
 Not on `main`: Phase 1D-P (performance work, local). The Phase 2B vault is on `main` since 2026-12-25 (PR #39, `3bc977a1`), and the vault process that stays open since PR #94. Phase 3B and Phase 3C are on `main` (PR #30, PR #45, with the corrections of PR #48). Of Phase 2C, the offline verifier (PR #90, `63fcceb8`), the provenance graph and the timeline (PR #109) are on `main`; the phase is not complete and not accepted. Phase 4A is on `main` (PR #57, PR #81). What is accepted for development only is in [one table](#accepted-for-development-only). No production deployment exists.
 
