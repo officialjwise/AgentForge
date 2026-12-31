@@ -4,8 +4,10 @@
 # the record is written with nulls and exit 1; compare is tested on synthetic records.
 # Run: bash native/forge-sensor/tests/lab/toolchain-record.test.sh
 #
-# Scenarios: 1 a record off the lab names what it could not read and is never overwritten;
+# Scenarios: 1 a record off the lab names what it could not read and is never overwritten; the last
+# change of a package is found in a new month too, and is unknown when the log cannot be read;
 # 2 compare: the same inputs, then each kind of difference; 3 input errors.
+# shellcheck disable=SC2016 # the conditions name jq's own variables
 set -euo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,7 +23,7 @@ done
 work="$(mktemp -d "${TMPDIR:-/tmp}/toolchain-record-test.XXXXXX")"
 # shellcheck source=scripts/testing/scenario-ledger.sh
 . "$here/../../../../scripts/testing/scenario-ledger.sh"
-# shellcheck disable=SC2016 # expanded at exit, when the ledger runs it
+# Expanded at exit, when the ledger runs it.
 ledger_on_exit 'rm -rf -- "$work"'
 ledger_init toolchain-record.test.sh 1 2 3
 passed=0
@@ -76,6 +78,74 @@ else
   fail "the record's form"
 fi
 expect_exit 2 "a record is never overwritten" python3 -I "$tool" record --out "$work/here.json"
+
+# The package log of a new month, on stand-ins for dpkg.log and dpkg.log.1.
+log="$work/log/dpkg.log"
+sed "s#\"/var/log/dpkg.log\"#\"$log\"#" "$tool" >"$work/record.py"
+# expect_log <description> <jq condition on .dpkg_history; $old, $first and $next are the entries>
+expect_log() {
+  python3 -I "$work/record.py" record --out - --since "2026-12-08 00:00:00" >"$work/log.json" 2>"$work/out" || true
+  if jq -e --arg old "$old" --arg first "$first" --arg next "$next" --arg log "$log" \
+    ".dpkg_history | $2" "$work/log.json" >/dev/null; then
+    pass
+  else
+    fail "$1: $(jq -c .dpkg_history "$work/log.json")"
+  fi
+}
+old="2026-12-07 09:00:00 status installed a:arm64 1"
+first="2026-12-09 09:00:00 status installed b:arm64 1"
+next="2027-01-02 09:00:00 status installed c:arm64 1"
+unknown='.last_entry == null and .last_entry_from == null'
+mkdir "$work/log"
+printf '%s\n' "$old" "$first" >"$log"
+expect_log "one log" '.last_entry == $first and .last_entry_from == $log and [.installed_since[].package] == ["b:arm64"]'
+mkdir "$log.1"
+expect_log "the log before cannot be read and is not needed" \
+  '.last_entry == $first and .readable and .installed_since == null'
+rmdir "$log.1"
+mv "$log" "$log.1"
+expect_log "the log is missing" "$unknown and .readable == false"
+mkdir "$log"
+expect_log "the log cannot be read" "$unknown and .readable == false"
+rmdir "$log"
+: >"$log"
+expect_log "a new month without a change" \
+  '.last_entry == $first and .last_entry_from == $log + ".1" and [.installed_since[].package] == ["b:arm64"]'
+printf '%s\n' "$next" >"$log"
+expect_log "a change in the new month" \
+  '.last_entry == $next and .last_entry_from == $log and [.installed_since[].package] == ["b:arm64", "c:arm64"]'
+: >"$log"
+: >"$log.1"
+expect_log "both empty" "$unknown and .readable"
+rm "$log.1"
+printf '%s\n' "$old" | gzip >"$log.2.gz"
+expect_log "empty, with only a compressed older log" "$unknown and .readable"
+python3 -I "$work/record.py" record --out "$work/empty.json" >"$work/out" 2>&1 || true
+expect_line '^toolchain-record: not read: dpkg_history.last_entry' "the unknown entry is named"
+# Renamed between the two readings: December's last entry, never November's.
+printf '%s\n' "$first" >"$log"
+printf '%s\n' "$old" >"$log.1"
+expect_exit 0 "renamed between the two readings" python3 -I - "$work/record.py" "$log" <<'PYTHON'
+import os, runpy, sys
+sys.argv, (program, log) = ["record"], sys.argv[1:]
+module = runpy.run_path(program)
+read, names = module["read_text"], []
+
+
+def read_and_rename(name):
+    text = read(name)
+    if not names:
+        os.replace(log, f"{log}.1")
+        open(log, "w").close()
+    names.append(name)
+    return text
+
+
+module["dpkg_history"].__globals__["read_text"] = read_and_rename
+history = module["dpkg_history"](None)
+print(history)
+sys.exit("2026-12-09" not in (history["last_entry"] or "") or len(names) != 2)
+PYTHON
 ledger_end 1
 
 ledger_begin 2
