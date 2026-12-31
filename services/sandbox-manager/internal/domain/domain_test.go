@@ -162,6 +162,19 @@ func TestNormalizeRefuses(t *testing.T) {
 		"NUL":                    func(s *RunSpec) { s.Command.Argv = []string{"a\x00b"} },
 		"not UTF-8":              func(s *RunSpec) { s.Command.Argv = []string{"\xff"} },
 		"variable name":          func(s *RunSpec) { s.Command.Environment = map[string]string{"A=B": "c"} },
+		"unknown mode":           func(s *RunSpec) { s.Command.Mode = "terminal" },
+		"script without a shell": func(s *RunSpec) { s.Command.Script = "true" },
+		"shell without a script": func(s *RunSpec) { s.Command = Command{Mode: ByShell, Shell: "/bin/sh", Script: " \n"} },
+		"shell with argv":        func(s *RunSpec) { s.Command.Mode, s.Command.Shell, s.Command.Script = ByShell, "/bin/sh", "true" },
+		"shell without a path":   func(s *RunSpec) { s.Command = Command{Mode: ByShell, Shell: "sh", Script: "true"} },
+		"shell by a detour":      func(s *RunSpec) { s.Command = Command{Mode: ByShell, Shell: "/bin/../bin/sh", Script: "true"} },
+		"script that is no text": func(s *RunSpec) { s.Command = Command{Mode: ByShell, Shell: "/bin/sh", Script: "a\x00b"} },
+		"script that is too long": func(s *RunSpec) {
+			s.Command = Command{Mode: ByShell, Shell: "/bin/sh", Script: strings.Repeat("x", maxText+1)}
+		},
+		"input without bytes":    func(s *RunSpec) { s.Command.Input = &Input{SHA256: strings.Repeat("a", 64)} },
+		"input without a digest": func(s *RunSpec) { s.Command.Input = &Input{Size: 1} },
+		"too much input":         func(s *RunSpec) { s.Command.Input = &Input{SHA256: strings.Repeat("a", 64), Size: MaxInput + 1} },
 		"zero limit":             func(s *RunSpec) { s.Limits.PIDs = &Limit{} },
 		"week-long timeout":      func(s *RunSpec) { s.Limits.WallTimeoutMS = &Limit{Value: 1 << 40} },
 		"half a profile":         func(s *RunSpec) { s.Profile = &ProfileRef{ProfileID: "small"} },
@@ -178,6 +191,95 @@ func TestNormalizeRefuses(t *testing.T) {
 	s.Command.WorkingDirectory = "../x"
 	if _, err := s.Normalize(); !Is(err, PathOutside) {
 		t.Errorf("working directory: %v", err)
+	}
+}
+
+// The usual mode may be named in a request. It means the same, and the hash is that of a run of 4A.
+func TestModeWrittenOut(t *testing.T) {
+	plain, err := spec().Normalize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := spec()
+	named.Command.Mode = "argv"
+	if named, err = named.Normalize(); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := plain.Hash()
+	b, _ := named.Hash()
+	c, _ := named.Canonical()
+	if a != b || strings.Contains(string(c), "mode") {
+		t.Errorf("%s, %s, %s", a, b, c)
+	}
+	// Stored like that it is not canonical.
+	if s, err := ParseRunSpec([]byte(strings.Replace(string(c), `"argv":`, `"mode":"argv","argv":`, 1))); err == nil {
+		t.Errorf("it is read: %+v", s)
+	}
+}
+
+// Everything that the shell and the program get is in the hash, so a decision holds for nothing else.
+func TestHashCoversTheCommand(t *testing.T) {
+	base := func() RunSpec {
+		s := spec()
+		s.Command = Command{
+			Mode: ByShell, Shell: "/bin/sh", Script: "true", Environment: map[string]string{"A": "1"},
+			Input: &Input{SHA256: strings.Repeat("a", 64), Size: 7},
+		}
+		return s
+	}
+	hashes := map[string]string{}
+	for name, change := range map[string]func(*Command){
+		"nothing":  func(*Command) {},
+		"shell":    func(c *Command) { c.Shell = "/bin/bash" },
+		"script":   func(c *Command) { c.Script = "true " },
+		"input":    func(c *Command) { c.Input.SHA256 = strings.Repeat("a", 63) + "b" },
+		"length":   func(c *Command) { c.Input.Size = 8 },
+		"no input": func(c *Command) { c.Input = nil },
+		"variable": func(c *Command) { c.Environment["A"] = "2" },
+		"same as a plan": func(c *Command) {
+			*c = Command{Argv: []string{"/bin/sh", "-c", "true"}, Environment: c.Environment, Input: c.Input}
+		},
+	} {
+		s := base()
+		change(&s.Command)
+		s, err := s.Normalize()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		hash, err := s.Hash()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if other, taken := hashes[hash]; taken {
+			t.Errorf("%s and %s have the same hash", name, other)
+		}
+		hashes[hash] = name
+		canonical, _ := s.Canonical()
+		again, err := ParseRunSpec(canonical)
+		if second, _ := again.Hash(); err != nil || second != hash {
+			t.Errorf("%s does not read back: %v", name, err)
+		}
+	}
+}
+
+func TestVariables(t *testing.T) {
+	for _, name := range []string{
+		"HOME", "XDG_CONFIG_HOME", "GIT_DIR", "GIT_CONFIG_COUNT", "GIT_SSH_COMMAND", "GIT_", "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT",
+		"DYLD_INSERT_LIBRARIES", "ENV", "BASH_ENV", "PROMPT_COMMAND", "PS4", "SHELLOPTS", "BASHOPTS", "ZDOTDIR", "GCONV_PATH", "home", "Path", "git_dir",
+	} {
+		s := spec()
+		s.Command.Environment = map[string]string{name: "x"}
+		if err := s.Command.Startable(); !Is(err, Invalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+		// A run that has it already can still be read.
+		if _, err := s.Normalize(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	allowed := Command{Environment: map[string]string{"PATH": "/x", "LANG": "C", "TMPDIR": "/x", "GITHUB_ACTIONS": "1", "HOMEPAGE": "x", "_A1": "x", "LDFLAGS": "x"}}
+	if err := allowed.Startable(); err != nil {
+		t.Error(err)
 	}
 }
 

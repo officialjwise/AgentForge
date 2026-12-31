@@ -24,6 +24,9 @@ export interface Operation {
   readonly query?: Readonly<Record<string, Schema>>;
   readonly body?: Schema;
   readonly form?: boolean;
+  // The handler gets the text of the body as it came and checks all of it by itself. For programs of the
+  // platform only, because nothing here looks at what is in it.
+  readonly raw?: boolean;
   readonly response?: Schema;
   readonly paged?: boolean;
   readonly idempotent?: boolean;
@@ -89,7 +92,7 @@ export function codesOf(op: Operation) {
   // Also for a body where none belongs.
   add(op.params || op.query || op.paged || unsafe(op.method), "request.validation_failed");
   add(unsafe(op.method), "request.too_large");
-  add(op.body, "request.unsupported_media_type");
+  add(op.body || op.raw, "request.unsupported_media_type");
   add(unsafe(op.method) && !op.form, "auth.csrf_invalid");
   add(op.access !== "public", "auth.unauthenticated", "auth.session_revoked");
   add(op.access === "user" || op.action, "auth.forbidden");
@@ -145,6 +148,8 @@ export function check(operations: readonly Operation[]) {
     if (o.historical !== (o.path.includes("/historical-cases") || undefined))
       throw Error(at + "historical cases");
     if (o.fresh && o.access === "public") throw Error(at + "a public operation has no session");
+    if (o.raw && (o.body || !o.path.startsWith("/policy/v1/")))
+      throw Error(at + "only programs that ask about a step send a text of their own");
     if (o.duty && (o.action || o.access !== "user")) throw Error(at + "a duty belongs to staff");
     if ((o.access === "ticket") !== o.path.startsWith("/support/v1/"))
       throw Error(at + "a ticket opens the addresses under /support/v1, and nothing else does");

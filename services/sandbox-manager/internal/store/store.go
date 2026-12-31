@@ -378,6 +378,7 @@ func (tx *Tx) Authorization(ctx context.Context, id string) (a Authorization, er
 	return a, known(err)
 }
 
+// RevokeAuthorization takes a permission back for good. Nothing starts in its workspaces any more.
 func (tx *Tx) RevokeAuthorization(ctx context.Context, id, by string) (Authorization, error) {
 	a, err := tx.Authorization(ctx, id)
 	if err != nil || a.Revoked != nil {
@@ -385,7 +386,10 @@ func (tx *Tx) RevokeAuthorization(ctx context.Context, id, by string) (Authoriza
 	}
 	u, _ := raw(domain.LocalAuthorization, id)
 	err = tx.QueryRow(ctx, "UPDATE runtime.local_authorizations SET revoked_at=now(),revoked_by=$2 WHERE id=$1 RETURNING revoked_at", u, by).Scan(&a.Revoked)
-	return a, err
+	if err != nil {
+		return a, err
+	}
+	return a, tx.dropInputs(ctx, "workspace_id IN (SELECT id FROM runtime.workspaces WHERE local_authorization_id=$1)", u)
 }
 
 // ---- Workspaces ----------------------------------------------------------------------------------
@@ -499,6 +503,17 @@ func (tx *Tx) MoveWorkspace(ctx context.Context, w *Workspace, rule string, reas
 	w.State = to
 	if to == statemachine.WorkspaceIdle {
 		w.LastActivity = time.Now()
+	}
+	switch to {
+	case statemachine.WorkspaceTerminating, statemachine.WorkspaceTerminated, statemachine.WorkspaceFailed:
+		// Nothing starts in it any more, not even after a hold (W15). Its removal can take long.
+		id, err := raw(domain.Workspace, w.ID)
+		if err != nil {
+			return err
+		}
+		if err := tx.dropInputs(ctx, "workspace_id=$1", id); err != nil {
+			return err
+		}
 	}
 	return tx.workspaceEvent(ctx, w, events.WorkspaceChange{
 		Workspace: w.ID, Project: w.Project, Backend: w.Backend, From: text(from), To: string(to), Reason: text(reason),

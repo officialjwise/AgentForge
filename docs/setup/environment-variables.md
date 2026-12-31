@@ -94,17 +94,18 @@ CI runs `pnpm env:templates --check`. It fails when one of these files is out of
 
 | Variable | What it is for | Value | Default | Read by | Needed | From |
 |---|---|---|---|---|---|---|
-| `NODE_ENV` | Node.js mode. Staging and production both run with production. | development, test, production | `development` | API, Administration, Relay, Commands | On a server | You, for each server |
-| `AF_STAGE` | Deployment stage. It selects the event subjects and the safety rules. Defaults to NODE_ENV. | development, test, staging, production |  | API, Administration, Relay, Commands | No | You, for each server |
+| `NODE_ENV` | Node.js mode. Staging and production both run with production. | development, test, production | `development` | API, Administration, Relay, Decisions, Commands | On a server | You, for each server |
+| `AF_STAGE` | Deployment stage. It selects the event subjects and the safety rules. Defaults to NODE_ENV. | development, test, staging, production |  | API, Administration, Relay, Decisions, Commands | No | You, for each server |
 
 ### HTTP
 
 | Variable | What it is for | Value | Default | Read by | Needed | From |
 |---|---|---|---|---|---|---|
 | `API_PORT` | Loopback port of the customer API. | 1 to 65535 | `3001` | API | No | Built in |
+| `POLICY_PORT` | Loopback port on which programs of the platform ask whether a step may happen. | 1 to 65535 | `3003` | Decisions | No | Built in |
 | `WEB_ORIGIN` | Origin of the customer web application, which proxies /api to the customer API. It decides the sign-in callback address, the accepted Origin header and the links in emails to customers. | Scheme, host and port, without a path. `https` on a server | `http://localhost:3200` | API, Administration | On a server | You, for each server |
 | `BODY_BYTES` | Largest accepted request body, in bytes. | 1 to 1048576 | `1048576` | API, Administration | No | Built in |
-| `RATE_PER_MINUTE` | Requests per minute for the whole process. | 1 to 1000000 | `6000` | API, Administration | No | Built in |
+| `RATE_PER_MINUTE` | Requests per minute for the whole process. | 1 to 1000000 | `6000` | API, Administration, Decisions | No | Built in |
 | `CALLER_RATE_PER_MINUTE` | Requests per minute for one signed-in caller. | 1 to 100000 | `600` | API, Administration | No | Built in |
 | `VISITOR_RATE_PER_MINUTE` | Requests per minute from one address to the routes that work without a session. | 1 to 100000 | `60` | API, Administration | No | Built in |
 | `TRUST_PROXY` | Whether X-Forwarded-For is believed when the request comes from this machine. Set loopback only when the web server is the only process that can reach the API port. | none, loopback | `none` | API, Administration | No | Built in |
@@ -113,15 +114,16 @@ CI runs `pnpm env:templates --check`. It fails when one of these files is out of
 
 | Variable | What it is for | Value | Default | Read by | Needed | From |
 |---|---|---|---|---|---|---|
-| `PG_PORT` | Loopback port of PostgreSQL. | 1 to 65535 | `55432` | API, Administration, Relay, Commands, Containers | No | Built in |
+| `PG_PORT` | Loopback port of PostgreSQL. | 1 to 65535 | `55432` | API, Administration, Relay, Decisions, Commands, Containers | No | Built in |
 | `PG_BOOTSTRAP_PASSWORD` | Superuser password of the local container. The container start-up and the integration tests use it, the gateway never does. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
 | `PG_OWNER_PASSWORD` | Password of af_owner, which owns the schema and runs migrations. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Commands, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
 | `PG_APP_PASSWORD` | Password of af_app, the customer API's database role. | Secret. 32 to 128 letters, digits, `-` or `_` |  | API, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
 | `PG_RELAY_PASSWORD` | Password of af_relay, the event relay's database role. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Relay, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
 | `PG_ADMIN_PASSWORD` | Password of af_admin, the administration API's database role. It cannot read customers' content. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Administration, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
-| `DB_POOL` | Database connections per process. | 1 to 50 | `5` | API, Administration, Relay, Commands | No | Built in |
-| `DB_RETRIES` | Retries after a serialization failure or deadlock. | 1 to 3 | `3` | API, Administration, Relay, Commands | No | Built in |
-| `RETRY_BASE_MS` | First retry delay, in milliseconds. | 1 to 100 | `20` | API, Administration, Relay, Commands | No | Built in |
+| `PG_POLICY_PASSWORD` | Password of af_policy, the database role of the process that decides about steps. It can change nothing that belongs to customers. | Secret. 32 to 128 letters, digits, `-` or `_` |  | Decisions, Containers | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `DB_POOL` | Database connections per process. | 1 to 50 | `5` | API, Administration, Relay, Decisions, Commands | No | Built in |
+| `DB_RETRIES` | Retries after a serialization failure or deadlock. | 1 to 3 | `3` | API, Administration, Relay, Decisions, Commands | No | Built in |
+| `RETRY_BASE_MS` | First retry delay, in milliseconds. | 1 to 100 | `20` | API, Administration, Relay, Decisions, Commands | No | Built in |
 
 ### Messaging
 
@@ -156,8 +158,8 @@ CI runs `pnpm env:templates --check`. It fails when one of these files is out of
 
 | Variable | What it is for | Value | Default | Read by | Needed | From |
 |---|---|---|---|---|---|---|
-| `TIMEOUT_MS` | Limit for one database, broker or identity-provider call, in milliseconds. | 1 to 5000 | `2000` | API, Administration, Relay, Commands | No | Built in |
-| `SHUTDOWN_MS` | Time a stopping process gives open requests, in milliseconds. | 1 to 10000 | `10000` | API, Administration, Relay, Commands | No | Built in |
+| `TIMEOUT_MS` | Limit for one database, broker or identity-provider call, in milliseconds. | 1 to 5000 | `2000` | API, Administration, Relay, Decisions, Commands | No | Built in |
+| `SHUTDOWN_MS` | Time a stopping process gives open requests, in milliseconds. | 1 to 10000 | `10000` | API, Administration, Relay, Decisions, Commands | No | Built in |
 | `CURSOR_TTL_S` | Lifetime of a pagination cursor, in seconds. | 1 to 86400 | `900` | API, Administration | No | Built in |
 | `IDEMPOTENCY_TTL_S` | How long a repeated request returns the stored answer, in seconds. | 1 to 604800 | `86400` | API, Administration | No | Built in |
 

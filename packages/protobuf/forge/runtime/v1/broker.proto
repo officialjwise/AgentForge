@@ -112,6 +112,9 @@ message CreateRunRequest {
   // policy.decision_required (4A-F05). One decision starts one attempt.
   string decision_ref = 3;
   TraceContext trace_context = 4;
+  // The bytes that spec.command.input names. They are stored apart from the run, only for as long as it can
+  // still get another attempt, and are never given back.
+  bytes input = 5;
 }
 message GetRunRequest {
   string run_id = 1;

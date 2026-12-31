@@ -11,9 +11,13 @@ For whoever runs the customer API, the administration API and the relay. It says
 | Customer API | `node dist/main.js` | `af_app` | Customers, through the web application or a token |
 | Administration API | `node dist/admin/main.js` | `af_admin` | Staff only, through the console. Keep it off the public network |
 | Relay | `node dist/outbox/relay.main.js` | `af_relay` | Nobody: it has no port |
-| Commands for migrations and ceremonies | `node dist/db/migrate.js up`, `node dist/admin/ceremony.main.js` | `af_owner` | Whoever has access to the deployment |
+| Decisions about steps | `node dist/policy/main.js` | `af_policy` | Programs of the platform, on the same machine. **Nothing asks it yet** ([ADR-0062](../adr/ADR-0062-entry-point-for-programs.md)) |
+| Commands for migrations, ceremonies, rules and programs | `node dist/db/migrate.js up`, `node dist/admin/ceremony.main.js`, `node dist/policy/owner.main.js` | `af_owner` | Whoever has access to the deployment |
 
-- `pnpm backend:dev` starts the first three on a developer's machine.
+- `pnpm backend:dev` starts the first three on a developer's machine. The fourth has to be started by hand.
+- **After every release, activate its rules:** `node dist/policy/owner.main.js rules`. `pnpm setup:dev` and `pnpm db:migrate` do it on a developer's machine. Without rules the process for decisions does not count as ready. Nothing goes back to older rules, and changed rules need a new version.
+- A program that asks about steps is added with `node dist/policy/owner.main.js program add` and its public key, and ended with `program end`. A permission that it already has lasts for 60 seconds at most.
+- **Migration 0030 gives up after one second** if one of nine tables is in use, and changes nothing then. Run it again when less is going on. The database role `af_policy_hold` has to be there before it. `pnpm services:start` makes it, also for a volume from before.
 - Each program gets only its own settings and refuses to start when one is missing. [The list of settings](../setup/environment-variables.md) says which program reads what. The password of `af_owner` and the recovery settings belong to no program that keeps running.
 - The relay does everything that can wait: events, emails, copies into the customers' audit trails, the anchors, the comparisons, the work at the identity provider and, where a vault is connected, telling it what each case may look at. It needs the event stream, the mail server and the administration address of Keycloak. Several can run at the same time.
 - **Stop every customer API and every relay before migration 0028.** Those of the release before it would go on asking the evidence vault and could not write down its answers any more. When the migration has run, start those of the new release. This matters only where a vault is connected.
@@ -399,6 +403,7 @@ The page about [restoring](control-plane-restore.md#after-restoring-an-older-sta
 - What the console says about the evidence vault in each state, and that nothing is read for an organization that it refuses, with a made-up vault (`test/integration/vault.test.ts`, `test/administration/overview.test.ts`).
 - An event that is set aside while the event stream is stopped, and released with the statement above (`test/integration/failure.ts`).
 - Every kind of disagreement with a made-up evidence vault, and going on after it, and a source that is missing or was lost (`test/integration/scopes.test.ts`).
+- Whether a step may happen: who asks, for what, once, and what happens when a role is taken away or a session ends meanwhile (`test/integration/steps.test.ts`).
 - Reading evidence and registering scopes with the real vault process, in a suite that somebody has to start by name, with a vault made for it (`test/joint`).
 
 Not tested: more than one machine, a file for the anchors on another system, and a recovery by real people with a real key.

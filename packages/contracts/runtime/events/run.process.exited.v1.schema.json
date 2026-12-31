@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The process of an attempt ended, with a code or by a signal. Version 1.1 adds recovered.",
+  "description": "The process of an attempt ended, with a code or by a signal. Version 1.1 adds recovered, version 1.2 adds exit.details.",
   "type": "object",
   "required": ["run_id", "attempt_id", "process_id", "exit"],
   "additionalProperties": false,
@@ -38,6 +38,88 @@
         },
         "cause": {
           "enum": ["self", "cancelled", "timed_out", "killed"]
+        },
+        "details": {
+          "description": "Null when not known. Times and memory are those of the program and of the children that it has waited for, and include the runtime's own start of the program. max_rss_bytes is the largest of any one process. output_held: something still had an output open at the end. descendants_unseen: a descendant may be left that nobody can see.",
+          "type": ["object", "null"],
+          "required": [
+            "core_dumped",
+            "user_cpu_us",
+            "system_cpu_us",
+            "max_rss_bytes",
+            "ended_at",
+            "stdout",
+            "stderr",
+            "output_held",
+            "descendants_unseen"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "core_dumped": {
+              "type": "boolean"
+            },
+            "user_cpu_us": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "system_cpu_us": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_rss_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ended_at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "Z$"
+            },
+            "stdout": {
+              "type": "object",
+              "required": ["produced_bytes", "kept_bytes", "redactions"],
+              "additionalProperties": false,
+              "properties": {
+                "produced_bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "kept_bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "redactions": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "stderr": {
+              "type": "object",
+              "required": ["produced_bytes", "kept_bytes", "redactions"],
+              "additionalProperties": false,
+              "properties": {
+                "produced_bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "kept_bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "redactions": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            },
+            "output_held": {
+              "type": "boolean"
+            },
+            "descendants_unseen": {
+              "type": "boolean"
+            }
+          }
         }
       },
       "oneOf": [

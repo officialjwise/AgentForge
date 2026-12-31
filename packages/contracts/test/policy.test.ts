@@ -478,5 +478,32 @@ describe("ends.v1 and refusals.v1", () => {
       "permission_ended",
     ])
       expect(refusals[code]?.again).toBe("person");
+    // Asking again does not give anybody a role.
+    expect(refusals.person_not_permitted?.again).toBe("never");
+  });
+});
+describe("askers.v1", () => {
+  type Roles = Readonly<Record<"organization" | "project", readonly string[]>>;
+  const { actions }: { actions: Readonly<Record<string, Roles>> } = read("policy/askers.v1.json");
+  const known: { actions: Readonly<Record<string, { runtime: string | null; project: string }>> } =
+    read("policy/actions.v1.json");
+  it("says for every step of the runtime who can ask for it, and for nothing else", () => {
+    const steps = Object.entries(known.actions).filter(([, a]) => a.runtime !== null);
+    expect(Object.keys(actions).sort()).toEqual(steps.map(([name]) => name).sort());
+  });
+  it("names only roles that exist, and never one that only looks on", () => {
+    const { roles }: { roles: Roles } = read("authz/permission-matrix.v1.json");
+    for (const [name, { organization, project }] of Object.entries(actions)) {
+      for (const role of organization) expect(roles.organization, name).toContain(role);
+      for (const role of project) expect(roles.project, name).toContain(role);
+      expect(organization, name).toEqual(["org_owner", "org_admin"]);
+      expect(project, name).not.toContain("project_viewer");
+      // What belongs to no project has no role of one.
+      if (known.actions[name]?.project === "never") expect(project, name).toEqual([]);
+    }
+  });
+  it("whoever may settle a run may do more than start one", () => {
+    expect(actions["run.settle"]?.project).toEqual(["project_admin", "project_maintainer"]);
+    expect(actions["run.create"]?.project).toContain("project_developer");
   });
 });

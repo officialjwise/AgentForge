@@ -166,6 +166,34 @@ func TestOfPerson(t *testing.T) {
 	}
 }
 
+// A shell needs a decision that says so, and the mark comes from the document of the decision.
+func TestMarkOfShell(t *testing.T) {
+	folder := t.TempDir()
+	v, err := NewStaticDevVerifier("test", folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := Request{Ref: domain.NewID(domain.Decision), Tenant: domain.NewID(domain.Tenant), Action: StartRun, Resource: domain.NewID(domain.Workspace), Hash: "sha256:x"}
+	for _, marked := range []bool{true, false} {
+		var d Document
+		d.Decision.ID, d.Decision.Effect, d.Decision.Action = r.Ref, "allow", r.Action
+		d.Decision.Resource.Type, d.Decision.Resource.ID, d.Decision.Resource.Tenant = "workspace", r.Resource, r.Tenant
+		d.Binding.Hash, d.Binding.Project, d.Binding.Principal = r.Hash, domain.NewID(domain.Project), domain.NewID(domain.User)
+		d.Binding.Mode, d.Binding.Grant, d.Binding.Expires, d.Binding.Shell = "agent", "grant-1", time.Now().Add(time.Minute), marked
+		write(t, folder, r.Ref, d, 0o600)
+		g, err := v.Verify(t.Context(), r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := g.ForCommand(domain.Command{Mode: domain.ByShell}); marked != (err == nil) || !marked && !domain.Is(err, domain.PolicyDenied) {
+			t.Errorf("a shell with the mark %v: %v", marked, err)
+		}
+		if err := g.ForCommand(domain.Command{Argv: []string{"true"}}); err != nil {
+			t.Errorf("a program with the mark %v: %v", marked, err)
+		}
+	}
+}
+
 // The mark comes from the document of the decision and from nowhere else.
 func TestMarkOfPerson(t *testing.T) {
 	folder := t.TempDir()

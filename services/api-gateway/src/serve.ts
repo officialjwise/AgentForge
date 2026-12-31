@@ -97,7 +97,7 @@ export async function serve(s: Serving) {
   const app = await NestFactory.create<NestFastifyApplication>(
     { module: Process, controllers: s.controllers, providers: s.providers },
     adapter,
-    { logger: false, abortOnError: false },
+    { logger: false, abortOnError: false, rawBody: s.operations.some((o) => o.raw) },
   );
   app.useGlobalFilters(new Filter(log));
   app.useGlobalInterceptors(new Replies(s.inspect));

@@ -247,6 +247,39 @@ func command(workspace string, argv ...string) domain.RunSpec {
 	return domain.RunSpec{WorkspaceID: workspace, Trust: domain.Trusted, Command: domain.Command{Argv: argv}}
 }
 
+func inShell(workspace, script string) domain.RunSpec {
+	return domain.RunSpec{
+		WorkspaceID: workspace, Trust: domain.Trusted, Command: domain.Command{Mode: domain.ByShell, Shell: "/bin/sh", Script: script},
+	}
+}
+
+// runs starts a run whose decision allows a shell, if there is one, with the input that it is given.
+func (b *bench) runs(s domain.RunSpec, input []byte) string {
+	b.Helper()
+	s.Command.Input = domain.NewInput(input)
+	q := b.request(s)
+	q.Input = input
+	if s.Command.Mode == domain.ByShell {
+		b.allowShell(q.Decision)
+	}
+	r, err := b.b.CreateRun(b.Context(), b.tenant, q)
+	if err != nil {
+		b.Fatal(err)
+	}
+	return r.ID
+}
+
+func (b *bench) allowShell(decision string) {
+	b.desk.mu.Lock()
+	defer b.desk.mu.Unlock()
+	for r, g := range b.desk.grants {
+		if r.Ref == decision {
+			g.Shell = true
+			b.desk.grants[r] = g
+		}
+	}
+}
+
 // request asks for a run with a key and a decision of its own.
 func (b *bench) request(s domain.RunSpec) RunRequest {
 	b.Helper()

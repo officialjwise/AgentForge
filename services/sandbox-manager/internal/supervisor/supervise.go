@@ -16,6 +16,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/domain"
+	"github.com/officialjwise/AgentForge/services/sandbox-manager/internal/redact"
 )
 
 // input is what a worker wants, or the news that its connection has ended.
@@ -32,6 +33,7 @@ type supervisor struct {
 	inputs  chan input
 	out     *outputs
 	began   time.Duration // When the gate opened, by the clock of the limit.
+	feed    *os.File      // Where the program's input is written. Nil if it has none.
 
 	mu      sync.Mutex
 	state   State
@@ -251,7 +253,7 @@ func (s *supervisor) attempt() error {
 	} else {
 		syscall.Kill(child.PID, syscall.SIGKILL)
 	}
-	if _, reaped := reap(child.PID); opened || reaped != nil {
+	if _, _, reaped := reap(child.PID); opened || reaped != nil {
 		return errors.Join(err, reaped)
 	}
 	return s.notStarted(err)
@@ -298,16 +300,23 @@ func (s *supervisor) place() (w *waiting, err error) {
 		}
 		mine, theirs = append(mine, r), append(theirs, w)
 	}
-	null, err := os.Open(os.DevNull)
-	if err != nil {
+	var stdin *os.File
+	if len(s.order.Input) > 0 {
+		if stdin, s.feed, err = os.Pipe(); err != nil { // Not a file, which could stay behind.
+			return nil, err
+		}
+	} else if stdin, err = os.Open(os.DevNull); err != nil {
 		return nil, err
 	}
-	theirs = append(theirs, null)
+	theirs = append(theirs, stdin)
 	gate, stdout, stderr, answer := theirs[0], theirs[1], theirs[2], theirs[3]
 
 	out := &outputs{budget: newBudget(s.order.OutputLimit, s.order.StreamLimit), changed: func() { s.change(func(*State) {}) }}
 	out.pipes = [2]*os.File{mine[1], mine[2]}
 	for i, name := range Streams {
+		if out.clean[i], err = redact.New(s.order.Secrets); err != nil {
+			return nil, err
+		}
 		f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err != nil {
 			return nil, err
@@ -316,7 +325,7 @@ func (s *supervisor) place() (w *waiting, err error) {
 	}
 	pid, err := syscall.ForkExec(path, []string{path, gateArgument}, &syscall.ProcAttr{
 		Dir: s.order.Dir, Env: []string{},
-		Files: []uintptr{null.Fd(), stdout.Fd(), stderr.Fd(), gate.Fd(), answer.Fd()},
+		Files: []uintptr{stdin.Fd(), stdout.Fd(), stderr.Fd(), gate.Fd(), answer.Fd()},
 		Sys:   &syscall.SysProcAttr{Setpgid: true},
 	})
 	if err != nil {
@@ -328,7 +337,7 @@ func (s *supervisor) place() (w *waiting, err error) {
 	}
 	if err != nil {
 		syscall.Kill(pid, syscall.SIGKILL)
-		_, reaped := reap(pid)
+		_, _, reaped := reap(pid)
 		return nil, errors.Join(err, reaped)
 	}
 	s.mu.Lock()
@@ -387,6 +396,13 @@ func (s *supervisor) watch(w *waiting) error {
 	for i := range s.out.pipes {
 		s.out.reading.Go(func() { s.out.read(i) })
 	}
+	if s.feed != nil {
+		// Nobody waits for this. A program need not read what it was given.
+		go func() {
+			s.feed.Write(s.order.Input)
+			s.feed.Close()
+		}()
+	}
 	s.change(func(st *State) { st.Phase = Running })
 	s.hooks.at("running")
 
@@ -440,9 +456,13 @@ func (s *supervisor) watch(w *waiting) error {
 	result := Result{Cause: stop.cause, Code: -1, DurationMS: (clock.Now() - began).Milliseconds(), EndedAt: time.Now().UTC()}
 	s.hooks.at("program_ended")
 	result.Unseen = !s.endAll(w.PID) || !SeesAll
-	status, err := reap(w.PID)
+	status, used, err := reap(w.PID)
 	if err != nil {
 		return err
+	}
+	result.Usage = &Usage{
+		User: time.Duration(used.Utime.Nano()), System: time.Duration(used.Stime.Nano()), MaxRSS: used.Maxrss * rssUnit,
+		CoreDumped: status.CoreDump(),
 	}
 	if status.Signaled() {
 		result.Signal = signalName(status.Signal())
@@ -475,6 +495,9 @@ func (s *supervisor) endAll(program int) bool {
 	failures := 0
 	for pause := time.Millisecond; ; pause = min(2*pause, time.Second) {
 		left, err := group(program)
+		if s.hooks.Search != nil {
+			err = errors.Join(err, s.hooks.Search())
+		}
 		if err != nil || len(left) > 0 {
 			syscall.Kill(-program, syscall.SIGKILL)
 		}
@@ -498,7 +521,7 @@ func (s *supervisor) endAll(program int) bool {
 func reapAdopted(program int) (living []int, err error) {
 	living, ended, err := adopted(program)
 	for _, pid := range ended {
-		if _, wrong := reap(pid); wrong != nil {
+		if _, _, wrong := reap(pid); wrong != nil {
 			err = errors.Join(err, wrong)
 		}
 	}

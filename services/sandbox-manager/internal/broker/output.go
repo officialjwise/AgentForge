@@ -38,7 +38,7 @@ type Piece struct {
 // part is in memory for each reader, and nothing of the output is stored here.
 func (b *Broker) Output(ctx context.Context, tenant string, q OutputRequest, send func(Piece) error) error {
 	if devfile.Allowed(b.Stage) != nil {
-		return domain.Errorf(domain.PolicyDenied, "output is not redacted yet, so it is shown in dev and test only")
+		return domain.Errorf(domain.PolicyDenied, "redaction does not find every secret, so output is shown in dev and test only")
 	}
 	if q.Stream != "stdout" && q.Stream != "stderr" {
 		return domain.Errorf(domain.Invalid, "name the output: stdout or stderr")

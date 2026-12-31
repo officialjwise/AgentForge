@@ -38,6 +38,10 @@
       "means": "It is too long ago that the person asked, or they have signed out since.",
       "again": "person"
     },
+    "person_not_permitted": {
+      "means": "The person has no role with which they can ask for this step, or their account is disabled.",
+      "again": "never"
+    },
     "mfa_not_fresh": {
       "means": "The person has not just used their second factor.",
       "again": "person"

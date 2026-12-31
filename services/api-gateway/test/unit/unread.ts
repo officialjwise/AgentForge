@@ -71,6 +71,9 @@ async function dial(port: number, path: string, headers: string[]) {
     gone: once(socket, "close"),
     send: (piece: string) => void socket.write(piece),
   };
+  // Whoever waits for it still sees an error. A client that is sending when its connection ends has one, and
+  // not every test waits for the end.
+  c.gone.catch(() => {});
   socket.on("data", (piece) => (c.text += String(piece)));
   socket.on("error", (e: NodeJS.ErrnoException) => (c.error = e.code));
   await once(socket, "connect");

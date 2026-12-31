@@ -48,6 +48,8 @@ type Started struct {
 	Process string  `json:"process_id"`
 	PID     int64   `json:"os_pid"`
 	BootID  *string `json:"boot_id"`
+	// Program may name a file of a customer, so the envelope is c3. Null if it is not known. New in version 1.1.
+	Program *domain.Program `json:"program"`
 }
 
 type Output struct {
@@ -68,6 +70,8 @@ type ExitData struct {
 	Duration  int64            `json:"duration_ms"`
 	Truncated bool             `json:"output_truncated"`
 	Cause     domain.StopCause `json:"cause"`
+	// Details are null if they are not known. New in version 1.2.
+	Details *domain.ExitDetails `json:"details"`
 }
 
 type Exited struct {
@@ -156,7 +160,7 @@ func Text[S ~string](s S) *string {
 
 // NewExit keeps the one of code and signal that is true.
 func NewExit(e domain.Exit) ExitData {
-	d := ExitData{Duration: e.DurationMS, Truncated: e.OutputTruncated, Cause: e.Cause, Signal: Text(e.Signal)}
+	d := ExitData{Duration: e.DurationMS, Truncated: e.OutputTruncated, Cause: e.Cause, Signal: Text(e.Signal), Details: e.Details}
 	if d.Signal == nil {
 		d.Code = &e.Code
 	}
@@ -165,7 +169,7 @@ func NewExit(e domain.Exit) ExitData {
 
 // Exit converts back.
 func (d ExitData) Exit() domain.Exit {
-	e := domain.Exit{Code: -1, DurationMS: d.Duration, OutputTruncated: d.Truncated, Cause: d.Cause}
+	e := domain.Exit{Code: -1, DurationMS: d.Duration, OutputTruncated: d.Truncated, Cause: d.Cause, Details: d.Details}
 	if d.Signal != nil {
 		e.Signal = *d.Signal
 	} else if d.Code != nil {
@@ -220,13 +224,16 @@ type Origin struct{ Tenant, Correlation, Traceparent string }
 
 // Seal puts an event into an envelope. PublishedAt is set by the relay.
 func Seal(p Producer, o Origin, s Subject, id string, seq int64, at time.Time, t Type, data json.RawMessage) Envelope {
-	class := "c2"
-	if t == WorkspaceFileChanged {
+	class, version := "c2", "1.0"
+	switch t {
+	case WorkspaceFileChanged:
 		class = "c3"
-	}
-	version := "1.0"
-	if t == ProcessExited {
-		version = "1.1"
+	case OutputRecorded, ArtifactCreated:
+		class = "c3" // The digest of a short output says what the output was to anybody who tries.
+	case ProcessStarted:
+		class, version = "c3", "1.1"
+	case ProcessExited:
+		version = "1.2"
 	}
 	return Envelope{
 		Version: "2.0", ID: id, Type: t, SchemaVersion: version, Tenant: o.Tenant, OccurredAt: Stamp(at), Producer: p,

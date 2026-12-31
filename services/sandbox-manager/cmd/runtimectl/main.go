@@ -37,7 +37,7 @@ const usage = `usage: runtimectl COMMAND [flags]
   workspaces destroy -workspace ID
   workspaces cleanup -workspace ID
   runs hash         -spec FILE
-  runs create       -spec FILE -decision ID -key KEY
+  runs create       -spec FILE [-input FILE] -decision ID -key KEY
   runs get          -run ID
   runs cancel       -run ID [-mode graceful|terminate]
   runs settle-hash  -run ID -statement process_ended|machine_restarted|machine_gone -reason TEXT
@@ -48,7 +48,7 @@ const usage = `usage: runtimectl COMMAND [flags]
   contract-test     -backend fake|local [-root PATH]
 
 RUNTIME_ADDRESS is the broker (http://127.0.0.1:7410), RUNTIME_TOKEN the token of a service.
-"runs output" shows what the program wrote as it is. It is not redacted and may hold secrets.
+"runs output" shows what the program wrote. Known secrets are taken out, and it may still hold others.
 A trusted local backend has no isolation`
 
 func main() {
@@ -127,6 +127,7 @@ func run(ctx context.Context, args []string, env func(string) string, out io.Wri
 	key := f.String("key", "", "")
 	workspace := f.String("workspace", "", "")
 	file := f.String("spec", "", "")
+	from := f.String("input", "", "")
 	id := f.String("run", "", "")
 	mode := f.String("mode", "graceful", "")
 	which := f.String("stream", "stdout", "")
@@ -185,7 +186,18 @@ func run(ctx context.Context, args []string, env func(string) string, out io.Wri
 		if err != nil {
 			return err
 		}
-		r, err := c.client.CreateRun(ctx, request(c, &runtimev1.CreateRunRequest{IdempotencyKey: *key, DecisionRef: *decision, Spec: wire.RunSpec(spec)}))
+		var input []byte
+		if *from != "" {
+			if input, err = os.ReadFile(*from); err != nil {
+				return err
+			}
+		}
+		if err := spec.Command.CheckInput(input); err != nil {
+			return err
+		}
+		r, err := c.client.CreateRun(ctx, request(c, &runtimev1.CreateRunRequest{
+			IdempotencyKey: *key, DecisionRef: *decision, Spec: wire.RunSpec(spec), Input: input,
+		}))
 		return done(c, r, err)
 	case "runs get":
 		r, err := c.client.GetRun(ctx, request(c, &runtimev1.GetRunRequest{RunId: *id}))

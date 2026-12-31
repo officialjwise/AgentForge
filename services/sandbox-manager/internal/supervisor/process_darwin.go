@@ -16,6 +16,9 @@ func BootID() string {
 	return id
 }
 
+// rssUnit is what the system counts the largest memory of a process in.
+const rssUnit = 1
+
 const zombie = 5 // SZOMB in <sys/proc.h>
 
 func began(p unix.KinfoProc) string {

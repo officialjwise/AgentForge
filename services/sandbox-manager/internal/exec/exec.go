@@ -27,6 +27,7 @@ type Spec struct {
 	Argv    []string // Including the name of the program.
 	Dir     string
 	Env     []string // All of it. Nothing is inherited.
+	Input   []byte   // Without one the program finds its input closed.
 
 	Timeout time.Duration
 	Grace   time.Duration
@@ -34,6 +35,9 @@ type Spec struct {
 	// not the process.
 	OutputLimit int64
 	StreamLimit int64
+	// Secrets are values that the output must not show, such as those that the run was given. With one that
+	// is too short to be recognized nothing starts.
+	Secrets [][]byte
 }
 
 // Observer is told what happens. Calls come one at a time and before Wait returns.

@@ -403,6 +403,9 @@ importers:
       '@agentforge/email':
         specifier: workspace:*
         version: link:../../packages/email
+      '@agentforge/policy-engine':
+        specifier: workspace:*
+        version: link:../../packages/policy-engine
       '@nats-io/jetstream':
         specifier: 3.5.0
         version: 3.5.0

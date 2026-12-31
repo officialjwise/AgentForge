@@ -17,6 +17,7 @@ interface Column {
   readonly app: boolean;
   readonly admin: boolean;
   readonly relay: boolean;
+  readonly policy: boolean;
 }
 // Digests of something that is no secret itself.
 const digests = [
@@ -39,15 +40,16 @@ test("data classes", async (t) => {
   const db = pool(owner);
   t.after(() => db.end());
   const { rows } = await db.query<Column>(
-    `SELECT CASE c.relnamespace WHEN 'platform'::regnamespace THEN 'platform.' ELSE '' END||c.relname AS table,
+    `SELECT CASE c.relnamespace WHEN 'control'::regnamespace THEN '' ELSE c.relnamespace::regnamespace||'.' END||c.relname AS table,
  a.attname AS column,format_type(a.atttypid,NULL) AS type,
  obj_description(c.oid,'pg_class') AS of_table,col_description(c.oid,a.attnum) AS of_column,
  c.relrowsecurity AND c.relforcerowsecurity AS forced,
  has_column_privilege('af_app',c.oid,a.attnum,'SELECT') AS app,
  has_column_privilege('af_admin',c.oid,a.attnum,'SELECT') AS admin,
- has_column_privilege('af_relay',c.oid,a.attnum,'SELECT') AS relay
+ has_column_privilege('af_relay',c.oid,a.attnum,'SELECT') AS relay,
+ has_column_privilege('af_policy',c.oid,a.attnum,'SELECT') AS policy
  FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
- WHERE c.relnamespace=ANY('{control,platform}'::regnamespace[]) AND c.relkind IN ('r','p')
+ WHERE c.relnamespace=ANY('{control,platform,policy}'::regnamespace[]) AND c.relkind IN ('r','p')
  ORDER BY 1,a.attnum`,
   );
   const name = (c: Column) => c.table + "." + c.column;
@@ -73,6 +75,7 @@ test("data classes", async (t) => {
     assert.deepEqual(secrets.filter((c) => c.relay).map(name), ["mail_messages.payload"]);
     assert.deepEqual(customers.filter((c) => !c.app).map(name), ["mail_messages.payload"]);
     assert.deepEqual(secrets.filter((c) => c.app && !customers.includes(c)).map(name), []);
+    assert.deepEqual(secrets.filter((c) => c.policy).map(name), []);
     // Of customers none, and of the ceremonies and the tickets none either.
     assert.deepEqual(secrets.filter((c) => c.admin).map(name), [
       "platform.auth_sessions.sid_hash",

@@ -4,7 +4,7 @@
 export const stages = ["development", "test", "staging", "production"] as const;
 export type Stage = (typeof stages)[number];
 // migrate: every command that somebody with access to the deployment runs, ceremonies included.
-export type Service = "api" | "admin" | "relay" | "migrate" | "compose";
+export type Service = "api" | "admin" | "relay" | "policy" | "migrate" | "compose";
 export type Group =
   | "Process"
   | "HTTP"
@@ -71,12 +71,14 @@ interface Flag extends Meta {
 export type Variable = Integer | Choice<string> | Choices<string> | Text | Flag;
 const api: readonly Service[] = ["api"];
 const admin: readonly Service[] = ["admin"];
-// Both processes that answer requests. Each reads the value for itself.
+// The process that programs ask whether a step may happen.
+const policy: readonly Service[] = ["policy"];
+// The processes that answer requests of people. Each reads the value for itself.
 const servers: readonly Service[] = ["api", "admin"];
 const relay: readonly Service[] = ["relay"];
 // The two processes that talk to the evidence store, each with a key of its own.
 const readers: readonly Service[] = ["api", "relay"];
-const everywhere: readonly Service[] = ["api", "admin", "relay", "migrate"];
+const everywhere: readonly Service[] = ["api", "admin", "relay", "policy", "migrate"];
 const integer = (
   group: Group,
   services: readonly Service[],
@@ -150,6 +152,13 @@ export const variables = {
     optional: true,
   } as Choice<Stage>,
   API_PORT: integer("HTTP", api, 3001, 65535, "Loopback port of the customer API."),
+  POLICY_PORT: integer(
+    "HTTP",
+    policy,
+    3003,
+    65535,
+    "Loopback port on which programs of the platform ask whether a step may happen.",
+  ),
   WEB_ORIGIN: {
     kind: "origin",
     group: "HTTP",
@@ -168,7 +177,7 @@ export const variables = {
   ),
   RATE_PER_MINUTE: integer(
     "HTTP",
-    servers,
+    [...servers, "policy"],
     6000,
     1000000,
     "Requests per minute for the whole process.",
@@ -229,6 +238,11 @@ export const variables = {
     ["admin", "compose"],
     "Password of af_admin, the administration API's database role. It cannot read customers' content.",
   ),
+  PG_POLICY_PASSWORD: secret(
+    "Database",
+    ["policy", "compose"],
+    "Password of af_policy, the database role of the process that decides about steps. It can change nothing that belongs to customers.",
+  ),
   DB_POOL: integer("Database", everywhere, 5, 50, "Database connections per process."),
   DB_RETRIES: integer(
     "Database",
@@ -240,7 +254,7 @@ export const variables = {
   RETRY_BASE_MS: integer("Database", everywhere, 20, 100, "First retry delay, in milliseconds."),
   NATS_PORT: integer(
     "Messaging",
-    [...everywhere, "compose"],
+    ["api", "admin", "relay", "migrate", "compose"],
     54222,
     65535,
     "Loopback port of NATS.",
