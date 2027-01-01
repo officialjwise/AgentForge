@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
+import type { PoolClient } from "pg";
 import type { Question } from "@agentforge/contracts/policy/v1";
 import { asking, prepare, actions } from "@agentforge/policy-engine";
 import { external, internal, uuid } from "../../src/common/ids";
@@ -21,9 +22,31 @@ test("somebody asks for a step and somebody else agrees", async (t) => {
   t.after(() => s.close());
   const { f } = s;
   const { run, ask, request, vote, contents, state } = requests(s);
-  // Who waits for a lock of this connection.
-  const behind = (pid: number) =>
-    run("SELECT pid FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))", [pid]);
+  // Waits until the API or the policy process stops at a lock of this connection, with this statement if one is
+  // named, and says which session it is. Another test file that ends can wait there as well (plans.ts). It does so
+  // as the administrator, and does not count.
+  const stops = async (by: number, user: "af_app" | "af_policy", statement = "", max = 5000) => {
+    let pid: number | undefined;
+    await waitFor(async () => {
+      const sql = `SELECT pid FROM pg_stat_activity
+ WHERE usename=$2 AND starts_with(query,$3) AND $1=ANY(pg_blocking_pids(pid))`;
+      pid = (await run(sql, [by, user, statement]))[0]?.pid;
+      return pid !== undefined;
+    }, max);
+    return pid!;
+  };
+  const voting = "INSERT INTO policy.votes ";
+  const pidOf = async (held: PoolClient) =>
+    (await held.query<{ pid: number }>("SELECT pg_backend_pid() AS pid")).rows[0]!.pid;
+  // Nobody can write a vote until this transaction is over. Every test file locks all tables for a moment when it
+  // ends (plans.ts), and two files run at a time. So this connection takes their turn first, for as long as it is
+  // open. Whoever calls this does it before a request whose time counts.
+  const undisturbed = async (held: PoolClient) => {
+    await held.query("SET statement_timeout=0");
+    await held.query("SELECT pg_advisory_lock(hashtext('explain'))");
+    return pidOf(held);
+  };
+  const noVotes = "BEGIN; LOCK TABLE policy.votes IN SHARE MODE";
   // Until the time of this request is over, or almost, by the clock of the database.
   const passed = (r: Request, sooner = 0) =>
     waitFor(async () => {
@@ -856,23 +879,80 @@ test("somebody asks for a step and somebody else agrees", async (t) => {
   await t.test("a vote that waited until the time was over does not count", async () => {
     const place = await s.scene(),
       one = await place.member("project_maintainer");
-    const r = await request(place, {}, "staging", place.person, 5);
     const held = await s.root.connect();
     try {
+      const pid = await undisturbed(held);
+      const r = await request(place, {}, "staging", place.person, 5);
       // Only shortly before the end, because the API lets no statement wait for long.
       await passed(r, 1000);
-      await held.query("BEGIN; LOCK TABLE policy.votes IN SHARE MODE");
-      const { rows } = await held.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      await held.query(noVotes);
       const voted = vote(place, one, r, "agree");
-      await waitFor(async () => (await behind(rows[0]!.pid)).length === 1, 4000);
+      await stops(pid, "af_app", voting, 4000);
       await passed(r);
       await held.query("COMMIT");
       assert.equal(why(await voted), "request_expired");
+      assert.deepEqual(await run("SELECT id FROM policy.votes WHERE approval_id=$1", [r.uuid]), []);
+      assert.equal(await state(place, r), "ended");
     } finally {
       held.release(true);
     }
-    assert.deepEqual(await run("SELECT id FROM policy.votes WHERE approval_id=$1", [r.uuid]), []);
-    assert.equal(await state(place, r), "ended");
+  });
+
+  await t.test("a vote that the time limit cancels leaves nothing behind", async (t) => {
+    // Before it is written, and after that, when its transaction waits for the trail of the organization.
+    const turn = "SELECT pg_advisory_xact_lock(hashtextextended($1,1))";
+    for (const [where, statement, written] of [
+      ["at the table", voting, false],
+      ["at the trail", turn, true],
+    ] as const)
+      await t.test(where, async () => {
+        const place = await s.scene(),
+          one = await place.member("project_maintainer");
+        const held = await s.root.connect();
+        try {
+          const pid = await undisturbed(held);
+          const r = await request(place);
+          const trail = async () =>
+            (
+              await run("SELECT action FROM control.audit_events WHERE tenant_id=$1 ORDER BY seq", [
+                place.org.tenant,
+              ])
+            ).map((e) => e.action as string);
+          const stored = async () =>
+            (await run("SELECT id FROM policy.votes WHERE approval_id=$1", [r.uuid])).length;
+          const before = await trail(),
+            key = uuid();
+          const agree = () =>
+            place.as(one)("POST", r.url + "/agree", { key, body: { request_hash: r.hash } });
+          await held.query(written ? "BEGIN" : noVotes);
+          if (written) await held.query(turn, [place.org.tenant]);
+          const cancelled = agree();
+          const session = await stops(pid, "af_app", statement);
+          // Whoever has written into a table keeps this lock until the end of the transaction.
+          const locks = await run(
+            `SELECT 1 FROM pg_locks WHERE pid=$1 AND relation='policy.votes'::regclass
+ AND mode='RowExclusiveLock' AND granted`,
+            [session],
+          );
+          assert.equal(locks.length, written ? 1 : 0);
+          const no = await cancelled;
+          assert.equal(no.code, "dependency.unavailable", JSON.stringify(no.json));
+          await held.query("COMMIT");
+          assert.equal(await stored(), 0);
+          assert.deepEqual(await trail(), before);
+          assert.equal(await contents(r), 1);
+          assert.equal(await state(place, r), "open");
+          // Reading it is on record as well.
+          const looked = await trail();
+          assert.deepEqual(looked, [...before, "approval.read"]);
+          // Nothing was counted, so the same request can be sent again.
+          assert.equal((await agree()).json.status, "agreed");
+          assert.equal(await stored(), 1);
+          assert.deepEqual(await trail(), [...looked, "approval.agreed"]);
+        } finally {
+          held.release(true);
+        }
+      });
   });
 
   await t.test("whoever takes a role away waits for the vote that came first", async () => {
@@ -881,16 +961,15 @@ test("somebody asks for a step and somebody else agrees", async (t) => {
     const r = await request(place);
     const held = await s.root.connect();
     try {
+      const mine = await undisturbed(held);
       // Nobody can write a vote now, so this one stops after it has taken its locks.
-      await held.query("BEGIN; LOCK TABLE policy.votes IN SHARE MODE");
-      const { rows } = await held.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
+      await held.query(noVotes);
       const voted = vote(place, one, r, "agree");
-      await waitFor(async () => (await behind(rows[0]!.pid)).length === 1, 5000);
-      const [{ pid }] = (await behind(rows[0]!.pid)) as [{ pid: number }];
+      const pid = await stops(mine, "af_app", voting);
       const gone = place.as(place.owner)("DELETE", place.org.url + "/members/" + one.wire);
-      await waitFor(async () => (await behind(pid)).length === 1, 5000);
+      await stops(pid, "af_app");
       const told = s.told(now(r.q));
-      await waitFor(async () => (await behind(pid)).length === 2, 5000);
+      await stops(pid, "af_policy");
       await held.query("COMMIT");
       // The vote was there first. The others go on after it, and none of them waits forever.
       assert.equal((await voted).json.status, "agreed");
@@ -1082,9 +1161,8 @@ test("somebody asks for a step and somebody else agrees", async (t) => {
     const waits = async <T>(send: () => Promise<T>) => {
       await held.query("BEGIN");
       await holdAttempt(held, q.attempt_id!);
-      const { rows } = await held.query<{ pid: number }>("SELECT pg_backend_pid() AS pid");
       const answer = send();
-      await waitFor(async () => (await behind(rows[0]!.pid)).length === 1, 1500);
+      await stops(await pidOf(held), "af_policy", "", 1500);
       await held.query("COMMIT");
       return answer;
     };
