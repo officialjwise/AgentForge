@@ -13,9 +13,10 @@ import { Courier } from "../mail/courier";
 import { Broker } from "../messaging/nats";
 import { EvidenceVault } from "../vault/client";
 import { Registrations } from "../vault/registrations";
-import { tidy } from "./housekeeping";
+import { forget, tidy } from "./housekeeping";
 import { Relay } from "./relay";
-const hour = 3600000;
+const minute = 60000,
+  hour = 60 * minute;
 interface Worker {
   readonly metrics: object;
   step(): Promise<boolean>;
@@ -45,16 +46,20 @@ async function main() {
       if (count < cfg.batch) await pause(cfg.poll);
     }
   }
-  async function clean() {
+  async function clean(some: typeof tidy, every: number) {
     while (!signal.aborted) {
-      await tidy(db, log, () => signal.aborted);
-      await pause(hour);
+      await some(db, log, () => signal.aborted);
+      await pause(every);
     }
   }
   const signs = new Signs(db, "relay", log);
   // Nothing waits for it: a database that does not answer yet is asked again by everything here.
   void signs.start();
-  const work = [run("relay", new Relay(db, cfg, broker, log)), clean()];
+  const work = [
+    run("relay", new Relay(db, cfg, broker, log)),
+    clean(tidy, hour),
+    clean(forget, minute),
+  ];
   for (const [name, worker] of Object.entries(workers(db, cfg, operations(process.env), log)))
     work.push(run(name, worker));
   if (post) {

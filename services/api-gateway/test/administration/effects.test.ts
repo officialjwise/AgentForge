@@ -10,7 +10,7 @@ import type { PublishedKey } from "../../src/settings/platform";
 import { account, issuer } from "../issuer";
 import { Browser } from "../integration/browser";
 import { parties, setup } from "../integration/setup";
-import { send, world } from "../integration/world";
+import { requested, send, world } from "../integration/world";
 import { bureau, type Bureau } from "./staff";
 const reason = "Agreed with the people on duty today";
 async function office(t: TestContext, options: Parameters<typeof setup>[0] = {}) {
@@ -58,8 +58,10 @@ test("a pause stops every change and leaves every way out open", async (t) => {
     "endOtherSessions",
     "lookupInvitation",
     "receiveLogout",
+    "refuseStep",
     "revokeSupportAccess",
     "signOut",
+    "withdrawApproval",
   ]);
   await set("maintenance.customer_changes", true);
   const page = await w.member.as("GET", "/api/v1/notices");
@@ -94,6 +96,25 @@ test("a pause stops every change and leaves every way out open", async (t) => {
   assert.equal(no.json.state, "declined");
   assert.equal((await w.owner.as("DELETE", "/api/v1/me/sessions/" + w.ids.session_id)).status, 204);
   assert.equal((await w.owner.as("POST", "/api/v1/me/sessions/revoke-others", {})).status, 204);
+  // Nobody can agree to a step meanwhile, and everybody can still stop one.
+  const second = await requested(
+    c,
+    { ...w, project: internal("prj", w.ids.project_id!)! },
+    w.member,
+  );
+  const [owner, member] = [await c.signedIn(w.owner), await c.signedIn(w.member)];
+  const refusal = { body: { request_hash: w.request_hash, reason: "Not during the pause" } };
+  const stopped = [
+    await owner.as("POST", `${url}/approvals/${w.ids.approval_id}/refuse`, refusal),
+    await member.as("POST", `${url}/approvals/${second.id}/withdraw`),
+  ];
+  assert.deepEqual(
+    stopped.map(({ status, json }) => [status, json.status]),
+    [
+      [200, "refused"],
+      [200, "withdrawn"],
+    ],
+  );
   // The same key, once the pause is over: it was never used up.
   const key = randomUUID();
   const body = { name: "Aurora " + key.slice(0, 8), slug: "p-" + key };

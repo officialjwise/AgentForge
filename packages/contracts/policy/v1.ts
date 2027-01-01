@@ -146,6 +146,28 @@ export type Answer =
     >
   | Said<"refused", { readonly code: string }>
   | Said<"permission", { readonly permission: Permission }>;
+// Says that an attempt to start or to resume a run is over.
+export interface Ending {
+  readonly schema_version: "1.0";
+  readonly tenant_id: string;
+  readonly run_id: string;
+  readonly attempt_id: string;
+}
+export interface EndingAnswer {
+  readonly schema_version: "1.0";
+  readonly attempt_id: string;
+  readonly outcome: "noted" | "not_found";
+}
+// Asks how a request stands.
+export interface Look {
+  readonly schema_version: "1.0";
+  readonly tenant_id: string;
+  readonly approval_id: string;
+}
+export type LookAnswer = { readonly schema_version: "1.0"; readonly approval_id: string } & (
+  | { readonly outcome: "open" | "agreed"; readonly expires_at: string }
+  | { readonly outcome: "refused"; readonly code: string }
+);
 export interface Asked {
   readonly schema_version: "1.0";
   readonly asked_id: string;

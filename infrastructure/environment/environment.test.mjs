@@ -83,6 +83,33 @@ test("a file from before a password was added says how to get it, and gets it", 
     assert.ok(read(file)[name].length >= 32);
   }
 });
+test("a secret that was added later is made, and nothing else in the file changes", () => {
+  const file = join(folder, "before-a-secret"),
+    line = /^APPROVAL_SECRET=.*\n/m;
+  complete(file, template(""));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(line, "") + "# A note of my own\nMINE=1\n",
+  );
+  const before = readFileSync(file, "utf8");
+  assert.ok(!line.test(before));
+  const { created, missing } = complete(file, template(""));
+  assert.deepEqual([created, missing], [false, ["APPROVAL_SECRET"]]);
+  const after = readFileSync(file, "utf8");
+  assert.ok(read(file).APPROVAL_SECRET.length >= 32);
+  assert.deepEqual(
+    after
+      .split("\n")
+      .filter((l) => !l.startsWith("APPROVAL_SECRET="))
+      .join("\n")
+      .trim(),
+    before.trim(),
+  );
+  for (const process of processes) assert.deepEqual(problems(read(file), process), []);
+  // A second time changes nothing, also not the new value.
+  assert.deepEqual(complete(file, template("")).missing, []);
+  assert.equal(readFileSync(file, "utf8"), after);
+});
 test("the owner's values for development come from a private file, and each database has its anchors", () => {
   const [file, decisions] = [join(folder, "decided"), join(folder, "decisions.env")];
   const anchors = (project) => join(folder, "anchors", project + ".jsonl");

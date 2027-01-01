@@ -14,6 +14,7 @@ interface Rights {
   readonly sees?: string;
   readonly changes?: string;
   readonly adds?: true;
+  readonly deletes?: true;
 }
 const nothing: Rights = {};
 const customers: Readonly<Record<string, Rights>> = {
@@ -163,6 +164,14 @@ const judged: Readonly<Record<string, Rights>> = {
 // Its own tables. What it has written down once stays as it is.
 const deciding: Readonly<Record<string, Rights>> = {
   active_rules: { sees: "tenant_id rule_id activated_at" },
+  // Of a request it can add only an end, and that once.
+  approvals: {
+    sees: `id tenant_id project_id program_id question_id decision_id effect asked_id action run_id attempt_id
+ call_hash shown_hash request hash asked_by approver_role approver_count require_mfa_fresh opened_at expires_at
+ closed_as closed_at`,
+    changes: "closed_as",
+    adds: true,
+  },
   asked: {
     sees: `id tenant_id user_id environment_id session_id session_ref mfa_fresh asked_hash asked_at expires_at
  taken_by used_at`,
@@ -172,17 +181,37 @@ const deciding: Readonly<Record<string, Rights>> = {
     sees: "id tenant_id question_id call_hash effect decision decided_at",
     adds: true,
   },
+  endings: { sees: "tenant_id attempt_id run_id program_id ended_at", adds: true },
   permissions: {
     sees: "id tenant_id question_id decision_id asked_id call_hash effect given_at expires_at",
     adds: true,
   },
   programs: { sees: "id public_key actions for_itself ended_at" },
   questions: {
-    sees: "id tenant_id program_id question_hash ask action outcome code answer answered_at",
+    sees: "id tenant_id program_id question_hash ask action outcome code answer answered_at attempt_id",
     adds: true,
   },
   rule_versions: { sees: "id tenant_id bundle_id version hash bundle added_at" },
+  // What it has sealed for an approver it cannot read back.
+  shown: { sees: "approval_id tenant_id", adds: true, deletes: true },
   things: { sees: "id tenant_id project_id part_of seen_at", adds: true },
+  // Who said what, without the reason that somebody gave. It never says anything itself.
+  votes: { sees: "id tenant_id approval_id request_hash user_id choice mfa_fresh voted_at" },
+};
+// What the customer API may do there: write down that somebody asked, show a request, and add what a person says
+// about it. It opens no request, ends none and changes nothing.
+const asked: Readonly<Record<string, Rights>> = {
+  approvals: {
+    sees: `id tenant_id project_id action run_id attempt_id call_hash shown_hash request hash asked_by
+ approver_role approver_count require_mfa_fresh opened_at expires_at closed_as closed_at`,
+  },
+  asked: { sees: "id tenant_id user_id asked_at expires_at used_at", adds: true },
+  shown: { sees: "approval_id tenant_id sealed expires_at", deletes: true },
+  votes: {
+    sees: `id tenant_id approval_id request_hash user_id choice reason session_id session_ref mfa_fresh
+ decision_id policy_version voted_at`,
+    adds: true,
+  },
 };
 // The role that owns the one function with which it locks rows. PostgreSQL wants the right to change a column
 // for that, and the row policies refuse the change.
@@ -198,6 +227,11 @@ const holding: Readonly<Record<string, Rights>> = {
   "control.tenants": { sees: "id", changes: "id" },
   "control.users": { sees: "id", changes: "id" },
   "policy.active_rules": { sees: "tenant_id", changes: "tenant_id" },
+  "policy.approvals": { sees: "id tenant_id approver_count expires_at closed_as", changes: "id" },
+};
+// It says in which state a request is, so it counts the votes. It holds none of them.
+const counting: Readonly<Record<string, Rights>> = {
+  "policy.votes": { sees: "tenant_id approval_id choice" },
 };
 // Tables of the platform to which the administration adds, and in which it never changes anything.
 const final = [
@@ -272,11 +306,11 @@ async function rightsOf(db: Pool, name: string, columns: readonly Column[]) {
 const none = { sees: [], changes: [], adds: false, deletes: false };
 // Holds a role against its list, column by column.
 async function hold(db: Pool, name: string, columns: readonly Column[], rights: Rights = nothing) {
-  const { sees, changes, adds = false } = rights,
+  const { sees, changes, adds = false, deletes = false } = rights,
     found = await rightsOf(db, name, columns);
   assert.deepEqual(
     { ...found, sees: found.sees.sort(), changes: found.changes.sort() },
-    { sees: words(sees).sort(), changes: words(changes).sort(), adds, deletes: false },
+    { sees: words(sees).sort(), changes: words(changes).sort(), adds, deletes },
     name,
   );
 }
@@ -340,15 +374,16 @@ test("the process that decides about steps sees what stands here, and nothing el
   assert.deepEqual([...own.keys()].sort(), Object.keys(deciding).sort(), "Decide about it here");
   for (const [table, all] of own) await hold(policy, "policy." + table, all, deciding[table]);
 });
-test("no other process sees what the one for steps has written", async (t) => {
+test("the other processes see of what the one for steps has written what stands here, and nothing else", async (t) => {
   const { admin, app, columns } = await open(t);
   const relay = uncounted(pool(worker));
   t.after(() => relay.end());
   for (const [table, all] of await columns("policy")) {
     await hold(admin, "policy." + table, all);
-    await hold(relay, "policy." + table, all);
-    // The customer API writes down that somebody asked, and cannot even read that again.
-    await hold(app, "policy." + table, all, table === "asked" ? { adds: true } : nothing);
+    // It deletes what nobody has to be shown any more, and sees only when that is.
+    const over: Rights = { sees: "approval_id expires_at", deletes: true };
+    await hold(relay, "policy." + table, all, table === "shown" ? over : nothing);
+    await hold(app, "policy." + table, all, asked[table]);
   }
   const { rows } = await app
     .query(
@@ -367,7 +402,7 @@ test("the role that locks rows can do nothing else, and nobody signs in as it", 
   ]);
   for (const schema of ["control", "platform", "policy"])
     for (const [table, all] of await columns(schema))
-      await hold(db, schema + "." + table, all, holding[schema + "." + table]);
+      await hold(db, schema + "." + table, all, { ...holding, ...counting }[schema + "." + table]);
   const { rows } = await root.query(
     `SELECT rolcanlogin,rolinherit,ARRAY(SELECT nspname::text FROM pg_namespace n
   WHERE has_schema_privilege(r.oid,n.oid,'CREATE')) AS creates,
@@ -420,11 +455,11 @@ test("no process can become another one", async (t) => {
   // locks rows to its role. The owner of the tables gets none of the rights of that role.
   const { rows: members } = await root.query(
     `SELECT member::regrole::text AS member,roleid::regrole::text AS role,admin_option AS admin,
- inherit_option AS inherits FROM pg_auth_members
+ inherit_option AS inherits,set_option AS becomes FROM pg_auth_members
  WHERE member::regrole::text LIKE 'af\\_%' OR roleid::regrole::text LIKE 'af\\_%'`,
   );
   assert.deepEqual(members, [
-    { member: "af_owner", role: "af_policy_hold", admin: false, inherits: false },
+    { member: "af_owner", role: "af_policy_hold", admin: false, inherits: false, becomes: true },
   ]);
   for (const [role, own] of Object.entries(processes)) {
     const db = uncounted(pool(own));
@@ -451,10 +486,17 @@ test("a function with the rights of another role does one thing each", async (t)
  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
  WHERE p.prosecdef AND n.nspname=ANY('{control,platform,policy,public}') ORDER BY 1`,
   );
-  // Holds the rows that a decision about a step relies on, with a role that can do nothing else.
+  const owner = "af_policy_hold";
   assert.deepEqual(
     all.filter((f) => f.owner !== "af_owner"),
-    [{ name: "policy.hold", owner: "af_policy_hold", roles: ["af_policy"] }],
+    [
+      // Holds the rows that a decision about a step relies on, with a role that can do nothing else.
+      { name: "policy.hold", owner, roles: ["af_policy"] },
+      // Holds a request while somebody votes about it.
+      { name: "policy.hold_request", owner, roles: ["af_app"] },
+      // Says in which state a request is, and says the same to everybody.
+      { name: "policy.state_of", owner, roles: ["af_app", "af_policy"] },
+    ],
   );
   // The others have the rights of the tables' owner, and answer one question each.
   const rows = all.flatMap(({ owner, ...f }) => (owner === "af_owner" ? [f] : []));

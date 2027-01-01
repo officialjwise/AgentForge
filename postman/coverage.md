@@ -4,11 +4,11 @@ Written by `pnpm postman:build`. It compares the published contracts with the co
 
 | Contract | Operations | In the reference | Missing | Twice | Not in the contract | Other uses of an operation | Workflow steps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Customer API | 105 | 105 | 0 | 0 | 0 | 14 | 255 |
+| Customer API | 112 | 112 | 0 | 0 | 0 | 14 | 273 |
 | Administration API | 74 | 74 | 0 | 0 | 0 | 11 | 198 |
 | Support access | 5 | 5 | 0 | 0 | 0 | 0 | 12 |
 
-Together 184 of 184 operations. They have 181 different combinations of method and path, because each program has health checks of its own.
+Together 191 of 191 operations. They have 188 different combinations of method and path, because each program has health checks of its own.
 
 ## AgentForge customer API
 
@@ -30,6 +30,7 @@ Together 184 of 184 operations. They have 181 different combinations of method a
 | Projects | 8 | 0 |
 | Project environments | 4 | 0 |
 | Service identities | 6 | 0 |
+| Steps and approvals | 7 | 0 |
 | Settings | 3 | 0 |
 | Entitlements | 1 | 0 |
 | Support access | 4 | 1 |
@@ -60,7 +61,8 @@ Together 184 of 184 operations. They have 181 different combinations of method a
 | 14. Turn a personal workspace into an organization | 25 |
 | 15. Tenants for the platform's services | 5 |
 | 16. Let support look, and stop it | 11 |
-| 17. Take access away and sign out | 10 |
+| 17. Ask for a step and let somebody agree | 18 |
+| 18. Take access away and sign out | 10 |
 
 Requests that do not go to an API of AgentForge: 5.18 The letter in the local inbox; 5.19 Open it; 13.3 The program gets a token; 13.9 The former secret has stopped working.
 

@@ -29,7 +29,7 @@ test("only explicit synthetic test mode permits the fixture; the standalone entr
     assert.equal(result.status, 1);
     assert.match(
       result.stderr,
-      /^Invalid configuration for TEST_AUTH\. See docs\/setup\/[\w-]+\.md$/m,
+      /^Invalid configuration for TEST_AUTH\. .* See docs\/setup\/[\w-]+\.md$/m,
     );
   }
 });

@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "policy_version": "authz-2026.3",
+  "policy_version": "authz-2026.4",
   "roles": {
     "organization": [
       "org_owner",
@@ -57,6 +57,31 @@
     "team.read"
   ],
   "actions": {
+    "approval.agree": {
+      "allow": ["project_maintainer", "project_admin", "security_admin", "org_admin", "org_owner"],
+      "conditions": ["approver_not_requester", "approval_role", "approval_mfa"],
+      "record": "always"
+    },
+    "approval.list": {
+      "allow": ["org_owner", "org_admin", "security_admin", "billing_admin", "auditor", "member"],
+      "conditions": [],
+      "record": "denied"
+    },
+    "approval.read": {
+      "allow": ["org_owner", "org_admin", "security_admin", "billing_admin", "auditor", "member"],
+      "conditions": ["approval_party"],
+      "record": "always"
+    },
+    "approval.refuse": {
+      "allow": ["project_maintainer", "project_admin", "security_admin", "org_admin", "org_owner"],
+      "conditions": ["approver_not_requester", "approval_role"],
+      "record": "always"
+    },
+    "approval.withdraw": {
+      "allow": ["org_owner", "org_admin", "security_admin", "billing_admin", "auditor", "member"],
+      "conditions": ["approval_requester"],
+      "record": "always"
+    },
     "audit.read": {
       "allow": ["org_owner", "org_admin", "security_admin", "auditor"],
       "conditions": [],
@@ -287,6 +312,27 @@
     "setting.write.security": {
       "allow": ["org_owner", "security_admin"],
       "conditions": ["mfa_fresh_15m"],
+      "record": "always"
+    },
+    "step.ask": {
+      "allow": [
+        "org_owner",
+        "org_admin",
+        "project_admin",
+        "project_maintainer",
+        "project_developer"
+      ],
+      "conditions": ["project_visible"],
+      "record": "always"
+    },
+    "step.folder": {
+      "allow": ["org_owner", "org_admin"],
+      "conditions": ["mfa_fresh_15m"],
+      "record": "always"
+    },
+    "step.settle": {
+      "allow": ["org_owner", "org_admin", "project_admin", "project_maintainer"],
+      "conditions": ["project_visible", "mfa_fresh_15m"],
       "record": "always"
     },
     "support_access.decide": {

@@ -35,6 +35,8 @@ export const limits = {
   caseSources: 100,
   evidenceRanges: 64,
   pendingExports: 20,
+  // Records that one person has asked for a step, as long as they are neither over nor used up.
+  openAsked: 100,
 } as const;
 export type Environment = Record<string, string | undefined>;
 const complaint = "Invalid configuration for ";
@@ -44,7 +46,8 @@ export function invalid(...names: string[]): never {
 // What a process prints when it cannot start. Any other error could repeat a secret.
 export const reason = (e: unknown, other: string) =>
   e instanceof Error && e.message.startsWith(complaint)
-    ? e.message + ". See docs/setup/environment-variables.md"
+    ? e.message +
+      ". On a developer's computer, pnpm setup:dev adds what is missing. See docs/setup/environment-variables.md"
     : other;
 type Value<V> = V extends { kind: "integer" }
   ? number
@@ -268,6 +271,9 @@ export function configuration(env: Environment, role: Exclude<Role, "admin" | "p
               ? [get("STAFF_MAIL_SECRET"), get("STAFF_MAIL_SECRET_PREVIOUS")]
               : []),
           ),
+    // The first one belongs to the process for decisions as well, which seals with it.
+    approvalSecrets:
+      role === "app" ? some(get("APPROVAL_SECRET"), get("APPROVAL_SECRET_PREVIOUS")) : [],
     nats: {
       servers: "nats://127.0.0.1:" + get("NATS_PORT"),
       user: role,
@@ -509,6 +515,11 @@ export type Shared = ReturnType<typeof administration>;
 export function judging(env: Environment) {
   const shared = common(env, "policy");
   const get = reader(env, shared.stage, "policy");
-  return { ...shared, body: 512 * 1024, port: get("POLICY_PORT") };
+  return {
+    ...shared,
+    body: 512 * 1024,
+    port: get("POLICY_PORT"),
+    approvalSecret: get("APPROVAL_SECRET"),
+  };
 }
 export type Judging = ReturnType<typeof judging>;

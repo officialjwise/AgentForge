@@ -40,6 +40,7 @@ test("a server needs its own settings, and says at once which ones are missing",
     "CURSOR_SECRET",
     "SESSION_SECRET",
     "MAIL_SECRET",
+    "APPROVAL_SECRET",
     ...identity,
   ]);
   const sender = ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURITY", "MAIL_FROM"];
@@ -75,8 +76,9 @@ test("a server needs its own settings, and says at once which ones are missing",
     ...staff,
     "STAFF_MAIL_SECRET",
   ]);
-  // Only its own password, and nobody else needs to know that one.
-  assert.deepEqual(problems(bare, "policy"), ["PG_POLICY_PASSWORD"]);
+  // Only its own password, which nobody else needs to know, and the secret with which it seals what an approver
+  // is shown.
+  assert.deepEqual(problems(bare, "policy"), ["PG_POLICY_PASSWORD", "APPROVAL_SECRET"]);
   const { PG_POLICY_PASSWORD: _, ...without } = live;
   for (const service of ["api", "admin", "relay", "migrate"] as const) {
     verify(live, service);
@@ -84,6 +86,14 @@ test("a server needs its own settings, and says at once which ones are missing",
   }
   verify(live, "policy");
   assert.throws(() => verify(without, "policy"), /PG_POLICY_PASSWORD/);
+  // Whoever has an older .env reads which value is missing and what adds it.
+  const { APPROVAL_SECRET: __, ...old } = live;
+  for (const service of ["api", "policy"] as const)
+    assert.throws(
+      () => verify(old, service),
+      (e: Error) => /^Invalid.*APPROVAL_SECRET.*pnpm setup:dev/.test(reason(e, "Failed")),
+    );
+  for (const service of ["admin", "relay", "migrate"] as const) verify(old, service);
 });
 // A transaction may wait for three calls, and each of them for as long as TIMEOUT_MS allows.
 test("the database does not end a transaction while a call that it waits for may still answer", () => {
@@ -156,6 +166,21 @@ test("what is wrong is named, whatever it is, and its value never is", () => {
 test("no two secrets are the same", () => {
   const twice = { ...live, MAIL_SECRET: live.SESSION_SECRET };
   assert.deepEqual(problems(twice, "api"), ["MAIL_SECRET"]);
+  // Two processes know this one, so it opens nothing else in either of them.
+  for (const other of [
+    "SESSION_SECRET",
+    "CURSOR_SECRET",
+    "MAIL_SECRET",
+    "PG_APP_PASSWORD",
+  ] as const)
+    assert.deepEqual(
+      problems({ ...live, APPROVAL_SECRET: live[other] }, "api"),
+      ["APPROVAL_SECRET"],
+      other,
+    );
+  assert.deepEqual(problems({ ...live, APPROVAL_SECRET: live.PG_POLICY_PASSWORD }, "policy"), [
+    "APPROVAL_SECRET",
+  ]);
   assert.deepEqual(problems({ ...live, OIDC_API_KEY: live.OIDC_CLIENT_KEY }, "api"), [
     "OIDC_API_KEY",
   ]);
@@ -201,6 +226,6 @@ test("other errors are not printed, because they could repeat a secret", () => {
   assert.equal(reason(Error("password authentication failed for x"), "Failed"), "Failed");
   assert.equal(
     reason(Error("Invalid configuration for A, B"), "Failed"),
-    "Invalid configuration for A, B. See docs/setup/environment-variables.md",
+    "Invalid configuration for A, B. On a developer's computer, pnpm setup:dev adds what is missing. See docs/setup/environment-variables.md",
   );
 });

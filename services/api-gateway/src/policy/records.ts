@@ -101,6 +101,7 @@ export async function belongs(tx: PoolClient, q: Question, project: string | nul
           },
         ]),
   ];
+  // The policy engine comes first: it refuses a call whose project is not the one that the step is about.
   if (q.resource.type === "project" && internal("prj", q.resource.id) !== project) return false;
   if (!all.length) return true;
   const names = JSON.stringify(all);

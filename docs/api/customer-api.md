@@ -2,7 +2,7 @@
 
 For people who write a client: the web application, the command line, an extension or a test.
 
-**State:** 105 operations work on a development machine. Nothing is deployed, so there is no public address. The questions about evidence are complete on this side and answer 503 until an evidence store is connected.
+**State:** 112 operations work on a development machine. Nothing is deployed, so there is no public address. The questions about evidence are complete on this side and answer 503 until an evidence store is connected.
 
 The [OpenAPI document](../../packages/contracts/openapi/control-plane.v1.json) describes every operation: input, answer, errors and the permission it needs. This page explains what a description of single operations cannot show. General rules, such as paging and errors, are in the [conventions](conventions.md). Whoever connects the web application finds each of its screens in [Connecting Forge Web](customer-web-integration.md).
 

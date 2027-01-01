@@ -10,7 +10,11 @@ import type {
   Bundle,
   Decision,
   Effect,
+  Ending,
+  EndingAnswer,
   EnvironmentClass,
+  Look,
+  LookAnswer,
   Mode,
   Obligations,
   Question,
@@ -41,6 +45,14 @@ const isDecision = ajv.compile<Decision>(read("policy/decision.v1.schema.json"))
 ajv.addSchema(read("policy/common.v1.schema.json"));
 const isQuestion = ajv.compile<Question>(read("policy/question.v1.schema.json"));
 const isAsked = ajv.compile<Asked>(read("policy/asked.v1.schema.json"));
+const isEnding = ajv.compile<Ending>(read("policy/ending.v1.schema.json"));
+const isLook = ajv.compile<Look>(read("policy/look.v1.schema.json"));
+const isNoted = ajv.compile<EndingAnswer>({
+  $ref: "urn:agentforge:contracts:policy:ending:v1#/$defs/answer",
+});
+const isSeen = ajv.compile<LookAnswer>({
+  $ref: "urn:agentforge:contracts:policy:look:v1#/$defs/answer",
+});
 const platform: Bundle = read("policy/bundles/platform-default.v1.json");
 
 describe("bundle.v1", () => {
@@ -444,6 +456,54 @@ describe("asked.v1", () => {
     expect(isAsked(record)).toBe(false);
   });
 });
+describe("ending.v1 and look.v1", () => {
+  const ending = {
+    schema_version: "1.0",
+    tenant_id: id("tnt"),
+    run_id: id("run"),
+    attempt_id: id("att"),
+  };
+  const look = { schema_version: "1.0", tenant_id: id("tnt"), approval_id: id("apr") };
+  const open = {
+    schema_version: "1.0",
+    approval_id: id("apr"),
+    outcome: "open",
+    expires_at: "2027-01-04T10:15:00Z",
+  };
+  const refused = { ...without(open, "expires_at"), outcome: "refused", code: "approval_refused" };
+  it("accepts both messages and their answers", () => {
+    expect(isEnding(ending), ajv.errorsText(isEnding.errors)).toBe(true);
+    expect(isLook(look), ajv.errorsText(isLook.errors)).toBe(true);
+    for (const outcome of ["noted", "not_found"])
+      expect(isNoted({ schema_version: "1.0", attempt_id: id("att"), outcome })).toBe(true);
+    for (const seen of [open, { ...open, outcome: "agreed" }, refused])
+      expect(isSeen(seen), ajv.errorsText(isSeen.errors)).toBe(true);
+  });
+  it.each<[string, object]>([
+    ["no run", without(ending, "run_id")],
+    ["no attempt", without(ending, "attempt_id")],
+    ["no organization", without(ending, "tenant_id")],
+    ["a reason, which nobody asked for", { ...ending, reason: "The machine is gone." }],
+  ])("refuses an ending with %s", (_, message) => {
+    expect(isEnding(message)).toBe(false);
+  });
+  it.each<[string, object]>([
+    ["no organization", without(look, "tenant_id")],
+    ["the ID of a question", { ...look, approval_id: id("qst") }],
+    ["a content", { ...look, content: {} }],
+  ])("refuses a look with %s", (_, message) => {
+    expect(isLook(message)).toBe(false);
+  });
+  it.each<[string, object]>([
+    ["a yes without its end", without(open, "expires_at")],
+    ["a no without its reason", without(refused, "code")],
+    ["a no that looks like time is left", { ...refused, expires_at: open.expires_at }],
+    ["a permission", { ...open, outcome: "permission" }],
+    ["who has voted", { ...open, votes: 1 }],
+  ])("refuses an answer with %s", (_, answer) => {
+    expect(isSeen(answer)).toBe(false);
+  });
+});
 describe("ends.v1 and refusals.v1", () => {
   it("nothing that is used up lasts longer than what it came out of", () => {
     const { seconds }: { seconds: Readonly<Record<string, number>> } = read("policy/ends.v1.json");
@@ -453,6 +513,7 @@ describe("ends.v1 and refusals.v1", () => {
       same_question: 60,
       most_waiting: 600,
       most_approval: 86400,
+      between_looks: 5,
     });
     const { maximum } = obligations.properties.approval_valid_seconds as { maximum?: number };
     expect(maximum).toBe(seconds.most_approval);

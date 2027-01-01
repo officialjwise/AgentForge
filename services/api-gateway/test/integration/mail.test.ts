@@ -10,7 +10,7 @@ import { delivery } from "../../src/config/config";
 import { pool, scoped } from "../../src/db/transaction";
 import { Courier } from "../../src/mail/courier";
 import { Mailer } from "../../src/mail/queue";
-import { tidy } from "../../src/outbox/housekeeping";
+import { forget, tidy } from "../../src/outbox/housekeeping";
 import { cfg, id, quiet, setup, sink, worker, type Person } from "./setup";
 const { sender } = delivery({ ...process.env, MAIL_DELIVERY: "smtp" })!;
 const vault = new Vault(cfg.mailSecrets),
@@ -433,7 +433,8 @@ test("housekeeping", async (t) => {
     }
   });
   await t.test("what is old enough goes, and only that", async () => {
-    const removed = await tidy(f.relay, quiet);
+    // What an approver was shown goes sooner than the rest, so it has a turn of its own.
+    const removed = { ...(await tidy(f.relay, quiet)), ...(await forget(f.relay, quiet)) };
     // Whatever this role may remove has a statement here, and nothing else has one.
     const mine = await f.beyond(
       `SELECT table_schema||'.'||table_name AS name FROM information_schema.table_privileges

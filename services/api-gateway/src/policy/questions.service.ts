@@ -23,10 +23,13 @@ import {
   Refused,
   type Call,
   type Facts,
+  type Json,
 } from "@agentforge/policy-engine";
 import type { Context } from "../common/correlation/context";
+import type { Vault } from "../common/crypto";
 import { Problem } from "../common/errors/problem";
 import { external, internal, uuid } from "../common/ids";
+import { utc as time } from "../common/time";
 import { append } from "../db/audit";
 import { scoped, see, type Retry } from "../db/transaction";
 import type { Evidence } from "./evidence";
@@ -41,7 +44,24 @@ import {
   type Standing,
   type State,
 } from "./records";
-import type { Rules } from "./rules";
+import {
+  covers,
+  end,
+  endable,
+  holdAttempt,
+  holdRequest,
+  isOver,
+  open,
+  opening,
+  requestAt,
+  show,
+  termsOf,
+  whyOver,
+  type Opening,
+  type Request,
+} from "./requests";
+import type { Active, Rules } from "./rules";
+import { hasSecret } from "./secrets";
 import { Bill, Full, type Turns } from "./turns";
 const askers: Readonly<
   Record<RuntimeAction, Readonly<Record<"organization" | "project", readonly string[]>>>
@@ -67,7 +87,9 @@ interface Judged {
   readonly answer: Answer;
   readonly decided?: Decided;
   readonly permission?: { readonly id: string; readonly given: Date; readonly ends: Date };
+  readonly opening?: Opening;
 }
+type Needed = Extract<Answer, { readonly outcome: "needs_approval" }>["approval"];
 interface Given {
   readonly answer: Answer;
   // The database's time at a moment of this process. Nothing that happens after it makes an end later.
@@ -84,14 +106,13 @@ interface Known {
 interface Found {
   asked?: Asked;
   state?: State;
+  request?: Request;
   at: number;
 }
 const grade: readonly Standing[] = ["active", "suspended", "pending_deletion"];
 // A state that is not in this list counts like the last one.
 export const worst = (all: readonly Standing[]) =>
   grade.filter((g) => all.some((s) => s === g || !grade.includes(s))).at(-1) ?? "pending_deletion";
-// UTC, without zeros at the end of a fraction.
-export const time = (at: Date) => at.toISOString().replace(/\.?0+Z$/, "Z");
 const step = (q: Question): Step => ({
   action: q.action,
   tenant_id: q.tenant_id,
@@ -118,9 +139,15 @@ export class Questions {
     private readonly rules: Rules,
     private readonly turns: Turns,
     private readonly evidence: Evidence,
+    private readonly vault: Vault,
     private readonly log: Logger,
   ) {}
-  async answer(program: string, text: string, value: unknown, ctx: Context): Promise<Answer> {
+  async answer(
+    program: string,
+    text: string | undefined,
+    value: unknown,
+    ctx: Context,
+  ): Promise<Answer> {
     const bill = new Bill();
     const asking = bill.time(() => questionIn(text, value));
     if (!("question" in asking)) {
@@ -223,11 +250,15 @@ export class Questions {
     const about = actions[q.action],
       project = q.project_id === null ? null : internal("prj", q.project_id);
     if (!program.actions.includes(q.action) || project === undefined) throw new No("not_found");
+    const attempt = endable(q.action) ? q.attempt_id : undefined;
+    if (attempt !== undefined) await holdAttempt(tx, attempt);
     const asked = await this.asked(tx, q);
+    let held: string | undefined;
     if (asked) {
       found.asked = asked;
       known(asked.user_id);
       await see(tx, { actor: asked.user_id });
+      held = await holdRequest(tx, asked.id);
     }
     await tx.query("SELECT policy.hold($1,$2,$3,$4)", [
       project,
@@ -243,11 +274,13 @@ export class Questions {
     if (project && state.project !== "active" && !(state.project && q.action === "run.settle"))
       throw new No("not_found");
     if (asked?.environment_id && !state.class) throw new No("not_found");
-    const taker = q.attempt_id ?? (q.ask === "now" ? q.question_id : undefined);
-    if (asked) this.person(q, asked, state, taker);
+    if (asked) this.person(q, asked, state);
     const call = bill.time(() => this.call(q, program, asked, state));
-    await this.rightful(tx, q, project, asked, taker);
-    const { platform, tenant: theirs } = await this.rules.active(tx, bill);
+    await this.rightful(tx, q, project, asked);
+    if (attempt !== undefined && (await isOver(tx, attempt, program.id)))
+      throw new No("approval_withdrawn");
+    const rules = await this.rules.active(tx, bill),
+      { platform, tenant: theirs } = rules;
     const decision = bill.time(() => evaluate(call, platform, theirs));
     const evidence = await this.evidence.writable(),
       { question_id } = q;
@@ -256,6 +289,13 @@ export class Questions {
       why = { decision_id: decided.id, reasons: decision.reasons };
     if (decision.effect === "deny")
       return { answer: { ...said, outcome: "denied", ...why }, decided };
+    // Whoever refused or took it back is heard, also if the rules would let it through by now.
+    const request = held === undefined ? undefined : await requestAt(tx, held, state.now);
+    if (request) {
+      found.request = request;
+      const why = whyOver(request.state);
+      if (why) throw new No(why, decided);
+    }
     // For a step that only a person can ask for, the second factor is always about them as well. A rule that
     // wants somebody's agreement cannot move it to whoever agrees.
     const wanted =
@@ -264,10 +304,29 @@ export class Questions {
     if (wanted && !asked?.mfa_fresh) throw new No("mfa_not_fresh", decided);
     if (decision.high_risk && !evidence) throw new No("evidence_unavailable", decided);
     if (decision.effect === "require_approval") {
-      // Nobody can be asked to agree yet. That comes with the requests.
-      if (q.ask === "now" || q.attempt_id !== undefined || !about.run.endsWith("for_permission"))
-        throw new No("approval_missing", decided);
-      return { answer: { ...said, outcome: "needs_approval", ...why, approval: null }, decided };
+      const needs = (approval: Needed) =>
+        ({ ...said, outcome: "needs_approval", ...why, approval }) as const;
+      // Nobody can agree to a run without a name.
+      const named = q.attempt_id !== undefined || !about.run.endsWith("for_permission");
+      if (q.ask === "may_this_be" && !named) return { answer: needs(null), decided };
+      if (request) {
+        await this.agreeing(tx, q, request, decided, rules, bill);
+        const { id, expires_at } = request;
+        const approval = {
+          approval_id: external("apr", id),
+          state: request.state as "open" | "agreed",
+          expires_at: time(expires_at),
+        };
+        return { answer: needs(approval), decided };
+      }
+      if (!asked || q.ask === "now") throw new No("approval_missing", decided);
+      const opened = this.opened(q, state, decided, rules, bill);
+      const { approval_id, expires_at } = opened.request;
+      return {
+        answer: needs({ approval_id, state: "open", expires_at }),
+        decided,
+        opening: opened,
+      };
     }
     if (q.ask === "may_this_be")
       return { answer: { ...said, outcome: "allowed", ...why }, decided };
@@ -275,7 +334,9 @@ export class Questions {
       last = now.getTime() + seconds.permission * 1000,
       over = new Date(Math.min(last, state.ends?.getTime() ?? last));
     if (over.getTime() - now.getTime() < 1000) throw new No("asked_ended", decided);
-    if (asked) await this.use(tx, asked, taker!, now);
+    if (asked) await this.use(tx, asked, q, now);
+    // The rules have changed, and nobody has to agree any more. What the person asked for is used up.
+    if (request) await end(tx, request.id, "outdated");
     const permission: Permission = {
       schema_version: "1.0",
       permission_id: external("prm"),
@@ -298,6 +359,49 @@ export class Questions {
       permission: { id: permission.permission_id, given: now, ends: over },
     };
   }
+  // Whether the request that belongs to this record still covers the step. If not, it ends here, and the person
+  // has to ask again. An agreement gives no permission yet: that comes with the next part.
+  private async agreeing(
+    tx: PoolClient,
+    q: Question,
+    request: Request,
+    decided: Decided,
+    { platform, tenant }: Active,
+    bill: Bill,
+  ) {
+    const { call, decision } = decided;
+    const same = bill.time(() => {
+      const seen =
+        q.ask === "now" ? undefined : show(call, q.content, decision, platform, tenant).hash;
+      return covers(request, termsOf(call, decision), seen);
+    });
+    if (!same) {
+      await end(tx, request.id, "outdated");
+      throw new No("approval_outdated", decided);
+    }
+    if (q.ask === "now")
+      throw new No(request.state === "open" ? "approval_open" : "approval_missing", decided);
+  }
+  // What is asked of the approvers, and until when. It never outlasts the record that the person asked.
+  private opened(
+    q: Question,
+    { now, ends }: State,
+    decided: Decided,
+    { platform, tenant }: Active,
+    bill: Bill,
+  ) {
+    const { id, call, decision } = decided,
+      terms = termsOf(call, decision);
+    const last = new Date(
+      Math.min(now.getTime() + terms.seconds * 1000, ends?.getTime() ?? now.getTime()),
+    );
+    if (last.getTime() - now.getTime() < 1000) throw new No("asked_ended", decided);
+    return bill.time(() => {
+      const seen = show(call, q.content, decision, platform, tenant);
+      if (hasSecret(seen.shown.content as Json)) throw new No("secret_in_content", decided);
+      return opening(q, id, terms, seen, now, last, time);
+    });
+  }
   private async asked(tx: PoolClient, q: Question) {
     if (q.asked_id === undefined) return;
     const id = internal("ask", q.asked_id),
@@ -306,7 +410,7 @@ export class Questions {
     if (external("usr", asked.user_id) !== q.principal_id) throw new No("asked_differs");
     return asked;
   }
-  private person(q: Question, asked: Asked, s: State, taker: string | undefined) {
+  private person(q: Question, asked: Asked, s: State) {
     if (!s.in_organization.length) throw new No("not_found");
     const { organization, project } = askers[q.action];
     if (
@@ -317,7 +421,7 @@ export class Questions {
       )
     )
       throw new No("person_not_permitted");
-    if (asked.used || (asked.taken_by !== null && asked.taken_by !== taker))
+    if (asked.used || (asked.taken_by !== null && asked.taken_by !== q.attempt_id))
       throw new No("asked_used");
     if (!s.ends || s.now >= s.ends || !s.signed_in) throw new No("asked_ended");
   }
@@ -374,35 +478,40 @@ export class Questions {
     q: Question,
     project: string | null,
     asked: Asked | undefined,
-    taker: string | undefined,
   ) {
     if (!(await belongs(tx, q, project))) throw new No("not_found");
-    if (asked && taker !== undefined && asked.taken_by === null)
+    if (asked?.taken_by === null && q.attempt_id !== undefined)
       await tx.query(
         "UPDATE policy.asked SET taken_by=$2 WHERE id=$1 AND tenant_id=control.scope()",
-        [asked.id, taker],
+        [asked.id, q.attempt_id],
       );
   }
-  // The conditions stand here once more, so that a mistake above changes nothing.
-  private async use(tx: PoolClient, asked: Asked, taker: string, now: Date) {
+  // The conditions stand here once more, so that a mistake above changes nothing. A step without an attempt
+  // takes the record only here, so a no leaves it to the next question.
+  private async use(
+    tx: PoolClient,
+    asked: Asked,
+    { attempt_id, question_id }: Question,
+    now: Date,
+  ) {
     const { rowCount } = await tx.query(
-      `UPDATE policy.asked SET used_at=$3 WHERE id=$1 AND tenant_id=control.scope() AND taken_by=$2
- AND used_at IS NULL AND expires_at>$3 AND asked_hash=$4`,
-      [asked.id, taker, now, asked.asked_hash],
+      `UPDATE policy.asked SET taken_by=$2,used_at=$3 WHERE id=$1 AND tenant_id=control.scope()
+ AND taken_by IS NOT DISTINCT FROM $5 AND used_at IS NULL AND expires_at>$3 AND asked_hash=$4`,
+      [asked.id, attempt_id ?? question_id, now, asked.asked_hash, attempt_id ?? null],
     );
     if (rowCount !== 1) throw Error("The record was used up by somebody else");
   }
   private async keep(
     tx: PoolClient,
     { tenant, program, asking: { question: q, hash }, ctx }: Known,
-    { asked, state }: Found,
-    { answer, decided, permission }: Judged,
+    { asked, state, request }: Found,
+    { answer, decided, permission, opening: opened }: Judged,
   ) {
     const code = answer.outcome === "refused" ? answer.code : null;
     await tx.query(
       `INSERT INTO policy.questions
- (id,tenant_id,program_id,question_hash,ask,action,outcome,code,answer,answered_at)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp())`,
+ (id,tenant_id,program_id,question_hash,ask,action,outcome,code,answer,attempt_id,answered_at)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,clock_timestamp())`,
       [
         q.question_id,
         tenant,
@@ -413,6 +522,7 @@ export class Questions {
         answer.outcome,
         code,
         JSON.stringify(answer),
+        q.attempt_id ?? null,
       ],
     );
     const { id, call, decision } = decided ?? {},
@@ -447,6 +557,15 @@ export class Questions {
           permission.ends,
         ],
       );
+    if (asked && opened) await open(tx, this.vault, q, program.id, asked.id, opened);
+    const about = opened
+      ? {
+          approval_id: opened.request.approval_id,
+          request_hash: opened.hash,
+          call_hash,
+          shown_hash: opened.request.shown_hash,
+        }
+      : request && { approval_id: external("apr", request.id) };
     await append(tx, tenant, {
       actor_type: "service",
       actor_id: program.id,
@@ -466,6 +585,7 @@ export class Questions {
         question_id: q.question_id,
         ...(asked ? { principal_id: external("usr", asked.user_id) } : {}),
         ...(permission ? { permission_id: permission.id } : {}),
+        ...about,
         ...(decided && !decided.evidence ? { evidence: "unavailable" } : {}),
       },
       correlation_id: ctx.request_id,

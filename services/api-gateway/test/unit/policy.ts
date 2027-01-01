@@ -18,13 +18,14 @@ import { operations as staff } from "../../src/admin/app.module";
 import type { Operation } from "../../src/api/operation";
 import { administration, configuration, judging } from "../../src/config/config";
 import { external } from "../../src/common/ids";
+import { utc as time } from "../../src/common/time";
 import { createPolicy } from "../../src/policy/app.module";
 import { undecided } from "../../src/policy/evidence";
 import { operations } from "../../src/policy/operations";
 import { activate, addProgram, endProgram } from "../../src/policy/owner.main";
 import { audience, digest, kind, Programs } from "../../src/policy/programs";
-import { ordered, questionIn, room } from "../../src/policy/question";
-import { time, worst } from "../../src/policy/questions.service";
+import { ordered, questionIn, room, textOf } from "../../src/policy/question";
+import { worst } from "../../src/policy/questions.service";
 import type { Standing } from "../../src/policy/records";
 import { Rules } from "../../src/policy/rules";
 import { Bill, Full, shares, Turns, type Shares } from "../../src/policy/turns";
@@ -166,6 +167,14 @@ test("a question is taken only in its one spelling", () => {
     text({ ...question, content: {} }),
   ])
     assert.deepEqual(read(sent), invalid, sent.slice(0, 80));
+  // Bytes that are no UTF-8, and a mark for the order of the bytes. Others could read another text out of them.
+  const bytes = Buffer.from(text({ ...question, ask: "may_this_be", content: { a: "?" } })),
+    value = (sent: Buffer) => questionIn(textOf(sent), JSON.parse(sent.toString("utf8")));
+  assert.ok("question" in value(bytes));
+  const mark = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), bytes]);
+  assert.deepEqual(questionIn(textOf(mark), JSON.parse(bytes.toString("utf8"))), invalid);
+  bytes[bytes.indexOf("?")] = 0xff;
+  assert.deepEqual(value(bytes), invalid);
   // More than a question can hold is refused as well, and not looked through to its end.
   let deep: unknown = 1;
   for (let i = 0; i < 40; i++) deep = [deep];
@@ -353,15 +362,15 @@ test("reading rules counts for whoever has them, and wrong ones judge nothing", 
     await assert.rejects(active(new Rules(), new Bill(), ...wrong), /not what they were/);
 });
 
-test("only a question to this process is read as it was sent", () => {
+test("only what a program sends to this process is read as it was sent", () => {
   const all: readonly Operation[] = [...customers, ...delegatedOperations, ...staff, ...operations];
   assert.ok(all.length > 100);
   // Whoever adds one here reads its text without the checks that every other body goes through.
   assert.deepEqual(
     all.filter((o) => o.raw).map((o) => o.id),
-    ["askAboutStep"],
+    ["askAboutStep", "askHowRequestStands", "sayAttemptIsOver"],
   );
-  // It takes half of what the others take, and theirs is what it was.
+  // They take half of what the others take, and theirs is what it was.
   assert.equal(judging(fixture).body, 512 * 1024);
   assert.equal(configuration(fixture).body, 1024 * 1024);
   assert.equal(administration(fixture).body, 1024 * 1024);
@@ -421,7 +430,7 @@ test("nothing can be written as evidence until the owner has decided what that m
   assert.equal(await undecided.writable(), false);
 });
 
-test("the process does not start without its own password, and never with a test sign-in", () => {
+test("the process does not start without its two secrets, and never with a test sign-in", () => {
   const start = (file: string, env: NodeJS.ProcessEnv) => {
     const { status, stderr } = spawnSync(process.execPath, ["coverage/src/" + file], {
       env: { PATH: process.env.PATH, ...env },
@@ -435,6 +444,15 @@ test("the process does not start without its own password, and never with a test
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /PG_POLICY_PASSWORD/);
   assert.match(missing.stderr, /docs\/setup\//);
+  // It needs this one to seal what an approver is shown. The customer API needs it to open that.
+  const { APPROVAL_SECRET: sealing, ...unsealed } = { ...without, PG_POLICY_PASSWORD: password };
+  for (const file of ["policy/main.js", "main.js"]) {
+    const { status, stderr } = start(file, unsealed);
+    assert.equal(status, 1, file);
+    assert.match(stderr, /APPROVAL_SECRET/);
+    assert.match(stderr, /pnpm setup:dev/);
+    assert.ok(!stderr.includes(password) && !stderr.includes(sealing), file);
+  }
   const synthetic = start("policy/main.js", { ...fixture });
   assert.equal(synthetic.status, 1);
   assert.match(synthetic.stderr, /TEST_AUTH/);

@@ -77,6 +77,7 @@ Every value that a process relies on is also written to the database, with a rev
 |---|---|
 | `SESSION_SECRET` | Move the old value to `SESSION_SECRET_PREVIOUS`, set a new one and restart the API. People stay signed in. Remove the old value after 12 hours, the longest a session lasts. |
 | `MAIL_SECRET` | The same with `MAIL_SECRET_PREVIOUS`, for the API and the relay. Remove the old value once the emails that were waiting are delivered. |
+| `APPROVAL_SECRET` | Move the old value to `APPROVAL_SECRET_PREVIOUS`, set a new one and restart the API. Then restart the process for decisions. Remove the old value after five minutes, the longest a request lasts. In the other order nobody can agree to new requests until the API has started again. |
 | `CURSOR_SECRET` | Set a new one and restart the API. A list that someone is paging through has to be started again. |
 
 ## Adding or changing a variable
@@ -172,6 +173,8 @@ CI runs `pnpm env:templates --check`. It fails when one of these files is out of
 | `SESSION_SECRET_PREVIOUS` | The former SESSION_SECRET during a rotation. Values sealed with it can still be opened. | Secret. 32 to 128 letters, digits, `-` or `_` |  | API | No | Built in |
 | `MAIL_SECRET` | Seals queued emails. The API writes them and the relay process reads them. | Secret. 32 to 128 letters, digits, `-` or `_` |  | API, Relay | Always | `pnpm setup:dev`; on a server, your secret manager |
 | `MAIL_SECRET_PREVIOUS` | The former MAIL_SECRET during a rotation, until the messages sealed with it are delivered. | Secret. 32 to 128 letters, digits, `-` or `_` |  | API, Relay | No | Built in |
+| `APPROVAL_SECRET` | Seals what an approver is shown. The process for decisions writes it and the API reads it. | Secret. 32 to 128 letters, digits, `-` or `_` |  | API, Decisions | Always | `pnpm setup:dev`; on a server, your secret manager |
+| `APPROVAL_SECRET_PREVIOUS` | The former APPROVAL_SECRET during a rotation, until the requests sealed with it are over. | Secret. 32 to 128 letters, digits, `-` or `_` |  | API | No | Built in |
 
 ### Sign-in
 

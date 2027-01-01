@@ -5,11 +5,24 @@
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import Ajv from "ajv/dist/2020";
 import formats from "ajv-formats";
+import type { PoolClient } from "pg";
+import type { Question } from "@agentforge/contracts/policy/v1";
+import {
+  actions,
+  asking,
+  binding,
+  canonical,
+  contentHash,
+  prepare,
+  shown,
+} from "@agentforge/policy-engine";
 import type { Operation } from "../../src/api/operation";
 import type { Schema } from "../../src/api/schema";
-import { sha256 } from "../../src/common/crypto";
+import { sha256, Vault } from "../../src/common/crypto";
 import { external, internal, uuid, type Prefix } from "../../src/common/ids";
+import { utc } from "../../src/common/time";
 import { scoped } from "../../src/db/transaction";
+import { open, opening } from "../../src/policy/requests";
 import { cfg, type Answer, type Asker, type Person, type Setup } from "./setup";
 import { source } from "./synthetic-evidence";
 export type World = Awaited<ReturnType<typeof world>>;
@@ -222,7 +235,9 @@ export async function world(
       [session, owner.id, randomBytes(32)],
     ),
   );
+  const request = await requested(f, { ...place, project }, member);
   const ids: Record<string, string> = {
+    approval_id: request.id,
     session_id: external("ses", session),
     tenant_id: place.tenant_id,
     org_id: place.id,
@@ -243,7 +258,100 @@ export async function world(
   };
   // The IDs for the path of an operation. Two kinds of cases are addressed by the same name.
   const at = (op: Operation) => (op.historical ? { ...ids, case_id: ids.waiting_case_id! } : ids);
-  return { ...place, owner, member, former, ids, at };
+  return { ...place, owner, member, former, ids, at, request_hash: request.hash };
+}
+// What a step of the runtime is about, as its program sends it.
+const content = { command: { argv: ["make", "test"] } };
+const stepOf = (action: "run.create" | "folder.open") => {
+  const type = action === "folder.open" ? ("backend" as const) : ("workspace" as const),
+    id = (type === "backend" ? "bke" : "wsp") + external("evt").slice(3);
+  const text = canonical(content, { depth: 9, bytes: 999, values: 99 });
+  return {
+    action,
+    resource: { type, id },
+    request_hash: contentHash(actions[action].hash_tag!, text),
+    content,
+  };
+};
+// Somebody asked to start a run, and everybody with one of these roles can agree. Only the process for
+// decisions writes this, so other tests cover the real way.
+export async function requested(
+  f: Setup,
+  w: { readonly tenant: string; readonly tenant_id: string; readonly project: string },
+  who: Person,
+) {
+  const { content: _, ...step } = stepOf("run.create"),
+    program = "svc_" + "0".repeat(26),
+    asked = uuid(),
+    decision = uuid(),
+    opened = new Date(),
+    ends = new Date(opened.getTime() + 3600000);
+  const q: Question = {
+    schema_version: "1.0",
+    question_id: "qst" + external("evt").slice(3),
+    ask: "may_this_be",
+    tenant_id: w.tenant_id,
+    project_id: external("prj", w.project),
+    principal_id: who.wire,
+    ...step,
+    starts: "program",
+    run_id: "run" + external("evt").slice(3),
+    attempt_id: "att" + external("evt").slice(3),
+    content,
+  } as Question;
+  const call = prepare({
+    action: q.action,
+    request_hash: q.request_hash,
+    starts: "program",
+    tenant: { id: q.tenant_id, state: "active", kind: "managed" },
+    project_id: q.project_id,
+    subject: { type: "user", principal_id: who.wire },
+    mode: actions[q.action].mode!,
+    resources: [{ ...q.resource, tenant_id: q.tenant_id }],
+    environment: "none",
+    run: { run_id: q.run_id!, attempt_id: q.attempt_id! },
+    budget: "not_tracked",
+  });
+  if ("refused" in call) throw Error("No sample of a step: " + call.refused);
+  const seen = shown(call, content, [{ code: "synthetic", reason: "Synthetic reason." }]);
+  const terms = {
+    call_hash: binding(call).hash,
+    approver_role: [
+      "project_maintainer",
+      "project_admin",
+      "security_admin",
+      "org_admin",
+      "org_owner",
+    ],
+    approver_count: 1,
+    require_mfa_fresh: false,
+    seconds: 3600,
+  };
+  const all = opening(q, external("pdc", decision), terms, seen, opened, ends, utc);
+  await f.beyond(
+    `INSERT INTO policy.programs (id,name,public_key,actions) VALUES ($1,'synthetic',$2,'{run.create}')
+ ON CONFLICT (id) DO UPDATE SET name=excluded.name`,
+    [program, "A".repeat(43)],
+  );
+  await f.beyond(
+    `INSERT INTO policy.asked (id,tenant_id,user_id,session_id,session_ref,mfa_fresh,asked_hash)
+ VALUES ($1,$2,$3,$4,$5,true,$6)`,
+    [asked, w.tenant, who.id, uuid(), who.principal.sessionRef, asking(call).hash],
+  );
+  await f.beyond(
+    `INSERT INTO policy.questions
+ (id,tenant_id,program_id,question_hash,ask,action,outcome,answer,answered_at,attempt_id)
+ VALUES ($1,$2,$3,$4,$5,$6,'needs_approval','{}',$7,$8)`,
+    [q.question_id, w.tenant, program, terms.call_hash, q.ask, q.action, opened, q.attempt_id],
+  );
+  await f.beyond(
+    `INSERT INTO policy.decisions (id,tenant_id,question_id,call_hash,effect,decision,decided_at)
+ VALUES ($1,$2,$3,$4,'require_approval','{}',$5)`,
+    [decision, w.tenant, q.question_id, terms.call_hash, opened],
+  );
+  const past = { query: f.beyond } as unknown as PoolClient;
+  await open(past, new Vault(cfg.approvalSecrets), q, program, asked, all);
+  return { id: all.request.approval_id, hash: all.hash };
 }
 // Gives somebody a role in the case or the project of a world. Other tests cover the real way in.
 export const assigned = (f: Setup, w: World, who: Person, role: string) => {
@@ -344,13 +452,22 @@ export function sample(schema: Schema, name = ""): unknown {
   if (s.type === "boolean") return true;
   if (s.format === "date-time") return new Date().toISOString();
   if (prefixOf(s.pattern)) return unknownId(schema);
+  if (s.pattern?.startsWith("^sha256:")) return "sha256:" + "0".repeat(64);
   if (name === "token") return randomBytes(32).toString("base64url");
   if (name === "email") return randomUUID() + "@example.test";
   return "synthetic-" + randomUUID().slice(0, 8);
 }
+// Bodies whose members have to fit each other.
+const whole: Readonly<Record<string, () => object>> = {
+  askForStep: () => ({ ...stepOf("run.create"), environment_id: null, starts: "program" }),
+  askForFolder() {
+    const { action: _, ...rest } = stepOf("folder.open");
+    return rest;
+  },
+};
 export function bodyOf(op: Operation) {
   if (!op.body) return;
-  const value = sample(op.body);
+  const value = whole[op.id]?.() ?? sample(op.body);
   if (!ajv.validate(op.body, value))
     throw Error("No valid sample for " + op.id + ": " + ajv.errorsText());
   return value;

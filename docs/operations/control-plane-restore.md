@@ -8,7 +8,7 @@ For whoever runs the control plane and its database. It says how to save and res
 
 - It holds the whole database `agentforge`: customer data, the staff and their decisions, both kinds of audit trail, and secrets in sealed form. Treat the file like the database itself: keep it outside the repository and readable for you alone.
 - Only the administrator of the PostgreSQL server can make one. Row-level security holds back every other role, the owner of the tables included.
-- The keys are not in it. `SESSION_SECRET` opens the stored browser sessions and the credentials for managing service identities. `MAIL_SECRET` opens emails that are still waiting. `STAFF_SESSION_SECRET` and `STAFF_MAIL_SECRET` do the same for the staff. Keep all four, separately from the backup. Without them the data is still there, but everybody signs in again, waiting emails fail with `content_unreadable`, and clients of service identities have to be removed in Keycloak by hand.
+- The keys are not in it. `SESSION_SECRET` opens the stored browser sessions and the credentials for managing service identities. `MAIL_SECRET` opens emails that are still waiting. `STAFF_SESSION_SECRET` and `STAFF_MAIL_SECRET` do the same for the staff. Keep all four, separately from the backup. Without them the data is still there, but everybody signs in again, waiting emails fail with `content_unreadable`, and clients of service identities have to be removed in Keycloak by hand. `APPROVAL_SECRET` need not be kept: what it seals is over after five minutes.
 - Keycloak has a database of its own. The event stream, the evidence vault and the file with the anchors of the audit trail are separate too. None of them is in this backup.
 
 ## On your own machine
@@ -48,6 +48,7 @@ Everything since the backup is gone from the database. Other systems still know 
 | Browser sessions that ended after the backup | Keycloak knows they ended, so they stay ended | Nothing, unless Keycloak was restored too |
 | Command-line sessions that were ended in AgentForge | They work again until Keycloak ends them | End them in Keycloak: Sessions, sign out |
 | Service identities | A credential that was replaced or disabled after the backup no longer exists in Keycloak, so the program cannot sign in | Rotate or disable the identity again |
+| What people asked for, and their votes | A request that was open at the time of the backup is open again. A refusal from after the backup is missing, and something that was used up is not used up any more. All of it is over five minutes after the person asked | Start the process for decisions only when the backup is older than five minutes |
 | Emails and events that were waiting | They go out again. An email keeps its Message-ID, an event keeps its ID | Nothing. Consumers have to ignore an event ID they know |
 | The order of events | Numbers per subject start again where the backup was, so consumers see numbers they already had | No consumer exists yet. The first one has to settle this |
 | Requests sent again with the same `Idempotency-Key` | A request from after the backup runs again | Nothing. Its effects are gone as well |

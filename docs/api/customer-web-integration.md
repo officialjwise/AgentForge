@@ -154,6 +154,7 @@ These operations work, and no screen uses them yet.
 | What | Operations | Why it matters |
 |---|---|---|
 | **Support access** | `listOrganizationSupportAccess`, `grantSupportAccess`, `declineSupportAccess`, `revokeSupportAccess` | The platform's switch for support access has to stay off until a customer can decide in the application. The email about a request leads to the start page |
+| **Requests for an agreement** | `listStepApprovals`, `getStepApproval`, `agreeToStep`, `refuseStep`, `withdrawApproval`; `askForStep` and `askForFolder` write down that somebody asked | Somebody else has to agree to a step within five minutes. `you_can` says which buttons to draw. Send back the `request_hash` that was shown. If `content_status` is not `available`, nobody can agree. **No request exists yet**, because no program asks ([ADR-0063](../adr/ADR-0063-requests-and-votes.md)) |
 | Notices | `listNotices` | Says that changes are paused, and what is planned. Without it people only meet refused changes |
 | Personal workspace | `ensurePersonalWorkspace`, `convertOrganization` | Somebody who works alone needs no organization with roles. `governance` says which kind it is. Say what a conversion ends before the button is pressed |
 | Cases from before a conversion | `listHistoricalCases`, `requestCaseHandover`, `requestCaseRecovery`, `approveCaseHandover`, `rejectCaseHandover` | Without this page they stay closed after a conversion |

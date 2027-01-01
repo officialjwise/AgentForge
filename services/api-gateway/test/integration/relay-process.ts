@@ -2,10 +2,11 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import type { Pool } from "pg";
 import { transaction } from "../../src/db/transaction";
-export function launch() {
-  const child = spawn(process.execPath, ["dist/outbox/relay.main.js"], {
+export function launch(from: "dist" | "coverage/src" = "dist") {
+  const { TEST_AUTH: _, ...env } = process.env;
+  const child = spawn(process.execPath, [from + "/outbox/relay.main.js"], {
     // The other suites leave messages in the queue that nobody should receive.
-    env: { ...process.env, MAIL_DELIVERY: "off" },
+    env: { ...env, MAIL_DELIVERY: "off" },
     stdio: ["ignore", "ignore", "inherit"],
   });
   const done = once(child, "exit");

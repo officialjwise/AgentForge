@@ -4,6 +4,7 @@
 import type { Logger } from "pino";
 import type { Inspect } from "../api/http";
 import { check } from "../api/operation";
+import { Vault } from "../common/crypto";
 import { Limiter } from "../common/limiter";
 import { logger } from "../common/logging";
 import type { Judging } from "../config/config";
@@ -18,6 +19,7 @@ import { QuestionsController } from "./questions.controller";
 import { Questions } from "./questions.service";
 import { Rules } from "./rules";
 import { shares, Turns, type Shares } from "./turns";
+import { Waiting } from "./waiting.service";
 // For tests only: the program passes none of them.
 export interface Options {
   readonly inspect?: Inspect;
@@ -30,6 +32,7 @@ export async function createPolicy(cfg: Judging, options: Options = {}) {
   const { log = logger(), now = Date.now, evidence = undecided } = options;
   const db = pool(cfg);
   const turns = new Turns({ ...shares(cfg.db.max, cfg.timeout), ...options.shares }, now);
+  const vault = new Vault([cfg.approvalSecret]);
   const checks = new Readiness({
     postgres: async () => !!(await db.query("SELECT 1")).rowCount,
     migrations: () => current(db),
@@ -45,7 +48,8 @@ export async function createPolicy(cfg: Judging, options: Options = {}) {
     controllers: [Health, QuestionsController],
     providers: [
       provide(Readiness, checks),
-      provide(Questions, new Questions(db, cfg, new Rules(), turns, evidence, log)),
+      provide(Questions, new Questions(db, cfg, new Rules(), turns, evidence, vault, log)),
+      provide(Waiting, new Waiting(db, cfg, turns, log, now)),
     ],
     rules: {
       auth: new Programs(db, cfg, now),

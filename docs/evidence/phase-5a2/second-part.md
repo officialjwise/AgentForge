@@ -2,7 +2,7 @@
 
 What was checked for the process that answers whether a step may happen, with which result, and what was not checked. Why it is built like this is in [ADR-0062](../../adr/ADR-0062-entry-point-for-programs.md), the protocol in [`exchange-v1.md`](../../../packages/contracts/policy/exchange-v1.md). The first part has [a page of its own](README.md).
 
-**State: tested and in review.** Nothing asks this process yet, so it stops nobody. All organizations, people and programs in the tests are made up. The owner has not accepted it.
+**State: tested, reviewed and merged ([PR #133](https://github.com/officialjwise/AgentForge/pull/133)).** Nothing asks this process yet, so it stops nobody. All organizations, people and programs in the tests are made up. The owner has not accepted it.
 
 ## Results
 
@@ -54,9 +54,9 @@ With both checks of a pair taken out, a test notices.
 ## Not checked
 
 - **The runtime broker.** It does not ask this process yet.
-- **An agreement.** Nobody can be asked for one, so a step that needs one is refused.
-- **Asking again for a step without an attempt after a no.** The record that the person asked stays with the first question. The contract says so in section 3, and no test shows it.
-- **A question with bytes that are no UTF-8.** The process reads them as a replacement character instead of refusing the text. The signature covers the bytes as they came. The next part refuses them, with a test.
-- **A browser session that runs out** while something that the person asked for in it is still good.
+- **An agreement.** Nobody could be asked for one with this part, so a step that needs one was refused.
+- **Asking again for a step without an attempt after a no.** With this part the record that the person asked stayed with the first question. The [third part](third-part.md) changed that.
+- **A question with bytes that are no UTF-8.** The process reads them as a replacement character instead of refusing the text. The signature covers the bytes as they came. The third part refuses them, with a test.
+- **A browser session that runs out** while something that the person asked for in it is still good. Since the third part such a record ends with the session.
 - **More than one process.** The turns and shares are counted in one.
 - **How long an answer takes.** That needs a quiet computer on its charger.

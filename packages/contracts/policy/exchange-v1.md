@@ -1,6 +1,6 @@
 # Asking whether a step may happen, version 1
 
-**Status:** draft (Phase 5A.2). A process of the control plane answers these questions ([ADR-0062](../../../docs/adr/ADR-0062-entry-point-for-programs.md)). It opens no request yet, so nothing to which somebody has to agree gets a permission. No program asks it yet either: the runtime broker keeps its development decisions until its own part of Phase 5A.2. Why it is built this way: [ADR-0061](../../../docs/adr/ADR-0061-decisions-approvals-and-permissions.md).
+**Status:** draft (Phase 5A.2). A process of the control plane answers these questions ([ADR-0062](../../../docs/adr/ADR-0062-entry-point-for-programs.md)). If somebody has to agree, it opens a request, and people vote on it in the customer API ([ADR-0063](../../../docs/adr/ADR-0063-requests-and-votes.md)). **An agreement gives no permission yet**: that comes with the next part. Outside of tests no request is opened either, because the records of such a step cannot be written as evidence yet. No program asks this service so far: the runtime broker keeps its development decisions until its own part of Phase 5A.2. Why it is built this way: [ADR-0061](../../../docs/adr/ADR-0061-decisions-approvals-and-permissions.md).
 
 A **program** is a part of AgentForge, for example the runtime broker. A **person** is somebody who signed in. An **agreement** means that a person has said yes to one exact call. A **permission** is what a program needs to act: for one step, once, for 60 seconds at most.
 
@@ -13,6 +13,8 @@ A **program** is a part of AgentForge, for example the runtime broker. A **perso
 | [`asked.v1.schema.json`](asked.v1.schema.json) | The record that a person asked for a step |
 | [`askers.v1.json`](askers.v1.json) | Which roles let a person ask for a step |
 | [`approval-request.v1.schema.json`](approval-request.v1.schema.json) | What somebody is asked to agree to, and what they are shown |
+| [`look.v1.schema.json`](look.v1.schema.json) | How a program that waits asks how a request stands |
+| [`ending.v1.schema.json`](ending.v1.schema.json) | How a program says that an attempt is over |
 | [`ends.v1.json`](ends.v1.json) | How long each of these is good |
 | [`refusals.v1.json`](refusals.v1.json) | Why there is no decision or no permission, and what helps |
 | [`decision.v1.schema.json`](decision.v1.schema.json) | What the engine says about a call. The service keeps it; a program gets its ID and its reasons |
@@ -21,7 +23,7 @@ Shared cases: [`answers.v1.json`](../fixtures/policy/answers.v1.json), [`approva
 
 ## 1. The two questions
 
-**"May this be?"** uses up nothing, and its answer is never enough to act. It brings the content of the step. If somebody has to agree and the run has its name, this question opens the request.
+**"May this be?"** uses up nothing, and its answer is never enough to act. It brings the content of the step. If somebody has to agree, this question opens the request, for a step of a run only when the run has its name. The answer is `needs_approval`, and its `approval` names the request, how it stands and when it ends. `approval` is `null` only if the run or the attempt has no name yet. `workspace.create` and `folder.open` have no run, so no name is missing there, and they open a request as well.
 
 **"Now"** comes right before the step. It brings no content, only its hash. Everything is judged again, with the rules, roles and states of this moment. If somebody had to agree, the agreement is used up. The answer can be a permission.
 
@@ -91,9 +93,11 @@ An automation that has a run started through the broker is none of these yet. Th
 
 The record that a person asked holds a fingerprint (`asked_hash`). It covers every part of the call: organization, project, person, kind of who asked, action, way of starting, specification, the thing it is about, environment, the attempt before, and the run and the attempt if they existed when the person asked. "Now" makes the fingerprint of what is about to happen and compares. One changed part means that the person asked for something else.
 
-The record belongs to the first run and attempt that ask with it, and to no second one. A permission uses it up. It covers the start of a run, and nothing that a tool does inside that run. **It ends with the session in which the person asked**: whoever signs out, or whose session somebody ends, has taken back what they asked for, unless it is used up already. The answer is then `asked_ended`. Section 5 says what does not count as ending it yet.
+The record belongs to the first run and attempt that ask with it, and to no second one. A permission uses it up. It covers the start of a run, and nothing that a tool does inside that run. **It ends with the session in which the person asked**: whoever signs out, or whose session somebody ends, has taken back what they asked for, unless it is used up already. The answer is then `asked_ended`.
 
-**A step without an attempt** (`workspace.create`, `folder.open`) has nothing to which the record could belong but the question itself. So the first "now" that fits what the person asked for keeps it, also if the answer is a no in the end. After `later` another question gets `asked_used`, and the person has to ask once more. That is stricter than it has to be, and it changes before anybody can be asked to agree: then only a permission will take the record.
+**A step without an attempt** (`workspace.create`, `folder.open`) has nothing to which the record could belong but the question itself. So no question takes it. Only a permission does, and after a no the next question can come with the same record until it ends.
+
+**A person can ask for less than a program can bring.** The customer API reads a body with at most 512 values in at most six levels, and each object and each list counts as one more. A content with more in it is refused there, although it would fit into a question.
 
 Settling a run and opening a folder can be asked for by a person only, in the mode `edit`, with a second factor that was just used. No rule can leave the second factor out. A rule that asks for an agreement cannot move it either: then both whoever asks and whoever agrees need one.
 
@@ -114,7 +118,25 @@ Every permission has an ID of its own, also when the same person asks for the sa
 
 For settling a run, the broker first asks the worker what it knows and then asks "now", right before it stores the statement. If more has become known by then, it refuses, and the record that the person asked is used up all the same. The person looks again and decides again.
 
-**When a run is over before its request is answered**, because it was cancelled or refused, the broker tells the service, which ends the request. That message comes with the requests. It can end a request and never open one or agree to it. If it gets lost, the request ends by itself, at most 5 minutes after the person asked. Until then somebody can still agree to it. Nothing starts from that, because nobody asks "now" for a run that is over.
+### While a program waits
+
+It has two more messages. Both are signed like a question, come in the canonical spelling and get the same statuses. One that cannot be read gets `422`.
+
+**How a request stands:** `POST /policy/v1/looks`. The answer is `open` or `agreed` with the end of the request, or `refused` with a code that says why it is over. Only the program that opened the request gets this. For any other one it is `not_found`. The service writes nothing down for it.
+
+- **None of these answers lets a program act, also `agreed` does not.** After `agreed` it goes on to the free place and then asks "now", which judges everything again.
+- Between two looks at the same request a program leaves 5 seconds. Whoever looks sooner gets `too_many_questions`. The service allows one second for timers that are not exact.
+- Looks count towards the limit on requests in a minute, like questions. With 500 attempts that wait, they are 6,000 in a minute.
+
+**That an attempt is over:** `POST /policy/v1/endings`, for starting and resuming a run only. The broker sends it when a run is cancelled or refused before its request is used, also if enough people have agreed already. Its request ends with that, and the attempt gets neither a request nor a permission any more: every later question about it is refused, with `approval_withdrawn` if no other reason comes first. The message can end a request and never open one or agree to it. It changes nothing about a request that is used up or over, and nothing about any other step, for example settling the run.
+
+- `noted`: the service knows it now, or knew it already.
+- `not_found`: this program has not asked about this attempt in this organization, and nothing was written down. If an answer to "may this be?" still arrives after that, the program sends the message again.
+- `503`: the organization has used up its share for the moment. The program sends it again.
+
+If the message gets lost, the request ends by itself, at most 5 minutes after the person asked. Until then somebody can still agree to it. Nothing starts from that, because nobody asks "now" for a run that is over.
+
+**What ends the waiting.** A program goes on waiting after `needs_approval`, `open`, a refusal that says `later`, `429`, `5xx` or no answer at all, and never longer than until the end of the request. `agreed` and `allowed` take it on to the free place. Everything else ends the waiting, and for a run that was to be started or resumed the attempt as well.
 
 In the words of the runtime a question about resuming is about the run. Here its `resource` is the workspace, and the run stands in `run_id`.
 
@@ -122,13 +144,15 @@ In the words of the runtime a question about resuming is about the run. Here its
 
 | What | Good for |
 |---|---|
-| The record that a person asked | 5 minutes, always. It is over at once when the person signs out or somebody ends the session |
+| The record that a person asked | 5 minutes at most, and never longer than the browser session in which they asked. It is over at once when the person signs out or somebody ends the session |
 | A request, for agreeing and for using the agreement | What the rule says, and never longer than the record |
 | A permission | 60 seconds, and never longer than the two above |
 
 **An end is fixed when it is written, and nothing moves it later.** No waiting does, no agreement, no restart and no second question. The latest start of an attempt is the earliest of these ends.
 
-**A browser session that runs out does not end the record yet.** It can run out because nobody used it for too long, or because its longest time is over. This service sees neither, so the record can outlast such a session, by less than 5 minutes. That is settled where the customer API writes the record, before anything relies on it.
+**The end of the browser session counts as it was when the person asked.** A browser session runs out when nobody uses it for too long, or when its longest time is over. The customer API works out the earlier of the two when it writes the record. Whoever goes on using the session does not make the record last longer. A program that carries a person's token has no browser session. For its records only the 5 minutes count, and whoever ends the session at the sign-in service.
+
+**So whoever has to agree has 5 minutes at most**, also if the rule gives an hour. The approver sees the end that counts.
 
 A run may wait for a free place for 10 minutes at most, if somebody sets that. This makes nothing last longer: today the record ends first.
 
@@ -146,13 +170,22 @@ If it is over, nothing is started, and the run is refused with a code of its own
 
 A vote names the fingerprint of the request (`approval-request.v1`). That fingerprint covers the call, what was shown, who may agree, how many, who counts as having asked, the end and a number made by chance. So a vote is about exactly this and about nothing else.
 
-- **Nobody agrees to their own request, whatever a rule says.** As having asked count the person of the run, the person behind an agent, whoever made the call, and both persons after a handoff. These are persons and not memberships.
-- One person counts once towards the number that is needed.
-- A program or an agent cannot vote.
+- **Nobody agrees to their own request, whatever a rule says.** As having asked count the person of the run, the person behind an agent, whoever made the call, and both persons after a handoff. These are persons and not memberships. If a request names nobody who asked, nobody can agree to it.
+- One record that a person asked gives one request and never a second one. After a refusal the person has to ask again.
+- Only a person who is signed in can vote. A program or an agent cannot.
+- They need one of the roles that the request names, in the organization or in the project of the request. A role in another project counts for nothing here.
+- One person counts once towards the number that is needed. Whoever has agreed can still refuse, and one refusal ends the request, whoever else has agreed.
+- Whoever asked can take the request back and do nothing else with it.
+- Whoever neither asked nor can agree gets the same answer as for a request that does not exist.
 - The approver sees the call, its content, and the sentence of each rule that asks for the agreement. The input of a run is not shown, only its length and its hash, and a note says so. Another note says that nobody has checked what the program does: an interpreter can do everything that a shell can.
+- If the content has something in it that surely is a secret, for example a private key or a token whose form is known, no request is opened. The answer is `secret_in_content`, and the content is not stored.
 - An argument or a variable can hold a secret that nobody recognizes. So the page shows the names of the variables, and a value only when the approver opens it.
-- What is shown is kept encrypted while the request is open, and deleted when it ends. Its hash stays.
+- What is shown is kept encrypted while the request is open. Whoever ends the request deletes it in the same moment. If only its time ends it, a process deletes it within a minute, as long as that process runs. **The request, its fingerprints, the votes and the end stay.** An approver who looks later sees these, and that the content was deleted.
+- If what is stored does not fit its own fingerprint, the approver sees nothing of it and cannot agree. Refusing and taking back still work.
 - A request ends in exactly one way: used, refused, taken back, over, ended with its run, or outdated. An end is never changed again.
+- It is outdated if the call, the content, the terms or the reasons have changed since it was opened. A program finds that out with its next question, with one exception: "now" does not notice that only the sentence of a rule has changed. That has to be settled before an agreement gives a permission. There is never a second request for the same record.
+- **A request stays as it is if the rules now refuse the step, or let it through without an agreement.** The question gets `denied`, or `allowed` to "may this be?". People can still agree until the time of the request is over or, for a run, until the message that it is over. Nothing starts from that, because "now" judges the step again. If "now" gives a permission although a request is still open, that request ends as outdated.
+- Somebody can agree while the person who asked has signed out already. Nothing comes of it: "now" answers `asked_ended`.
 
 ## 7. "Now", in one transaction
 
@@ -160,25 +193,30 @@ A vote names the fingerprint of the request (`approval-request.v1`). That finger
 2. Read the time from the database, after the locks.
 3. Make the call again from what is about to happen, and compare its fingerprint, and the one of what the person asked for.
 4. Judge it again.
-5. Check the request: agreed, not over, the same organization, enough votes, each from somebody who still has the role, none from anybody who counts as having asked.
+5. Check the request: agreed, not over, the same organization, opened by the same program, enough votes, each from somebody who still has the role, none from anybody who counts as having asked.
 6. Use up the request and the record that a person asked, each with one statement that names its state, its end, its organization and its fingerprint again. Exactly one row has to change.
 7. Write the permission and the entry in the audit trail, and commit. Only then answer.
 
+For the request, steps 5 and 6 come with the next part. Until then "now" answers `approval_open` while votes are missing, and `approval_missing` when enough people have agreed.
+
 **The order of the locks**, for everything that touches a request:
 
-1. the request;
+1. the attempt, if a run is started or resumed. It is a number and not a row;
 2. the record that a person asked;
-3. the tenant;
-4. the organization;
-5. the project and its environment;
-6. the persons, sorted by ID: the one of the run and those who agreed;
-7. the session in which the person asked;
-8. the roles of these persons in this organization and its project, sorted by ID;
-9. the row that says which rules are active.
+3. the request that belongs to it;
+4. the tenant;
+5. the organization;
+6. the project and its environment;
+7. the persons, sorted by ID: the one of the run and those who agreed;
+8. the session in which the person asked;
+9. the roles of these persons in this organization and its project, sorted by ID;
+10. the row that says which rules are active.
 
-All but the first two are locked for reading only. Whoever takes a role away through the customer API locks the organization first, so today the fourth lock already makes them wait. The eighth one is there for every other way.
+Nobody needs all of them, and everybody keeps to the order. "May this be?" and "now" take all. A vote takes the request and then the organization. Only after that it reads the role, the account and the session of the person who votes, and judges how old their second factor is. The message that an attempt is over takes the attempt and then its request.
 
-**The role of the database for programs can change none of these rows, except the first two.** PostgreSQL lets nobody lock a row, not even for reading, who cannot change a column of it. So a function takes the locks and does nothing else. It has a role of its own, as which nobody can sign in, and that role cannot change a row either.
+From the fourth one on they are locked for reading only. Whoever takes a role away through the customer API locks the organization first, so today the fifth lock already makes them wait. The ninth one is there for every other way.
+
+**The role of the database for programs can change none of these rows, except the record and the end of the request.** PostgreSQL lets nobody lock a row, not even for reading, who cannot change a column of it. So a function takes the locks and does nothing else. It has a role of its own, as which nobody can sign in, and that role cannot change a row either.
 
 **The same question again** gets the same answer, except for `seconds_left` (section 5). It gets it only from the same program, for the same organization and with the same content, and only for 60 seconds. The same ID with anything else is refused and logged. If an answer got lost on its way, the program asks again with the same ID and does not act before it has the answer.
 

@@ -2,6 +2,12 @@
 // network. Callers load the facts, and the same facts always give the same decision.
 import source from "@agentforge/contracts/authz/permission-matrix.v1.json";
 export const conditions = [
+  // About a request to agree to a step: whoever asked or can agree; whoever can agree; whoever asked; and a
+  // second factor that was just used, if the request wants one.
+  "approval_mfa",
+  "approval_party",
+  "approval_requester",
+  "approval_role",
   "approver_not_requester",
   "case_member",
   "handover_party",
@@ -92,6 +98,15 @@ export type Facts = {
   readonly project?: { readonly visibility: "organization" | "private" } | undefined;
   readonly environment_class?: string | undefined;
   readonly requested_by?: string | undefined;
+  // The request to agree to a step that an action is about.
+  readonly approval?:
+    | {
+        // Everybody who counts as having asked. If nobody does, nobody can do anything with it.
+        readonly asked_by: readonly string[];
+        readonly approver_role: readonly string[];
+        readonly mfa: boolean;
+      }
+    | undefined;
   // About cases from before the organization was managed: where the person is now whose personal
   // workspace it was.
   readonly personal_owner?: "caller" | "member" | "gone" | undefined;
@@ -127,6 +142,9 @@ export type Decision = {
 export const oversight = ["org_owner", "org_admin", "security_admin", "auditor"];
 // Roles that see which cases from the time of a personal workspace are still closed.
 const guardians = ["org_owner", "security_admin"];
+// Whether the caller proved a second factor a moment ago.
+export const fresh = ({ now, mfa_at, mfa_max_age }: Facts) =>
+  mfa_at !== undefined && mfa_at <= now + 60 && now - mfa_at <= mfa_max_age;
 export function authorize(m: Matrix, action: string, f: Facts): Decision {
   const decide = (reason_code: Reason, obligations: string[] = []): Decision => ({
     effect: reason_code === "allowed" ? "allow" : "deny",
@@ -162,12 +180,12 @@ export function authorize(m: Matrix, action: string, f: Facts): Decision {
     return decide(
       rule.conditions.includes("case_member") ? "case_membership_required" : "role_not_permitted",
     );
-  const fresh = (age: number) =>
-    f.mfa_at !== undefined && f.mfa_at <= f.now + 60 && f.now - f.mfa_at <= age;
   const strict =
     f.mfa_required === "everyone" ||
     (rule.record === "always" && roles.every((r) => m.privileged_roles.includes(r)));
   if (strict && f.mfa_at === undefined) return decide("mfa_required");
+  const asked = f.approval?.asked_by ?? [],
+    can_agree = asked.length > 0 && f.approval!.approver_role.some((r) => held.has(r));
   for (const c of rule.conditions) {
     if (c === "project_visible") {
       if (
@@ -179,8 +197,20 @@ export function authorize(m: Matrix, action: string, f: Facts): Decision {
       if (![...held].some((r) => m.roles.case.includes(r)))
         return decide("case_membership_required");
     } else if (c === "approver_not_requester") {
-      if (!f.missing && (f.requested_by === undefined || f.requested_by === f.principal.id))
+      const all = rule.conditions.includes("approval_role")
+        ? asked
+        : f.requested_by === undefined
+          ? []
+          : [f.requested_by];
+      if (!f.missing && (!all.length || all.includes(f.principal.id)))
         return decide("approver_is_requester");
+    } else if (c === "approval_role") {
+      if (!f.missing && !can_agree) return decide("role_not_permitted");
+    } else if (c === "approval_requester") {
+      if (!f.missing && !asked.includes(f.principal.id)) return decide("role_not_permitted");
+    } else if (c === "approval_party") {
+      if (!f.missing && !can_agree && !asked.includes(f.principal.id))
+        return decide("role_not_permitted");
     } else if (c === "personal_owner") {
       if (!f.missing && f.personal_owner !== "caller") return decide("not_personal_owner");
     } else if (c === "personal_owner_gone") {
@@ -199,6 +229,7 @@ export function authorize(m: Matrix, action: string, f: Facts): Decision {
   for (const c of rule.conditions) {
     const needed =
       c === "mfa_fresh_15m" ||
+      (c === "approval_mfa" && !f.missing && f.approval?.mfa !== false) ||
       (c === "mfa_for_privileged_role" &&
         f.target?.roles.some((r) => m.privileged_roles.includes(r))) ||
       (c === "production_change" && f.environment_class === "production");
@@ -208,7 +239,7 @@ export function authorize(m: Matrix, action: string, f: Facts): Decision {
       !["org_owner", "org_admin", "project_admin"].some((r) => held.has(r))
     )
       return decide("role_not_permitted");
-    if (needed && !fresh(f.mfa_max_age)) return decide("mfa_required");
+    if (needed && !fresh(f)) return decide("mfa_required");
   }
   return decide("allowed", action === "evidence.read_metadata" ? ["redact"] : []);
 }
@@ -226,6 +257,8 @@ export function permissions(
     const asked = (c: Condition) => m.actions[action]!.conditions.includes(c);
     if (asked("managed_organization")) return governance === "managed";
     if (action === "organization.convert") return governance === "personal";
+    // Nobody else is there who could agree, so no request is ever opened.
+    if (action.startsWith("approval.")) return governance === "managed";
     if (!action.startsWith("case.handover.")) return true;
     if (asked("personal_owner")) return converted && own;
     if (asked("personal_owner_gone")) return converted && !own;
