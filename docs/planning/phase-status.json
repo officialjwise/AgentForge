@@ -1,6 +1,6 @@
 {
   "about": "The one source for the status of each phase. The meanings and the roadmap table in README.md are written from this file by `node scripts/phase-status.mjs --write`, and CI fails when they differ, or when this file disagrees with current.md, ROADMAP.md or prompts/PHASE-INDEX.md. A person decides what is accepted; this file only records it.",
-  "updated": "2026-12-29",
+  "updated": "2027-01-01",
   "statuses": {
     "Planned": "Approved as a plan. There is no code yet.",
     "In progress": "Work has started. Parts of it may already be on main.",
@@ -148,9 +148,15 @@
     },
     {
       "id": "5A.1",
-      "line": "Rules that decide about one tool call. The API can ask them, but no agent does yet",
+      "line": "Rules that decide about one tool call, as a library. No agent uses them yet",
       "status": "Built",
       "details": "docs/evidence/phase-5a1/README.md"
+    },
+    {
+      "id": "5A.2",
+      "line": "Answers for programs that ask the rules, and people who agree to a step or refuse it. No program asks yet",
+      "status": "In progress",
+      "details": "docs/evidence/phase-5a2/README.md"
     },
     {
       "id": "6",

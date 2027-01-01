@@ -6,6 +6,12 @@ releasable artifacts exist; until then entries are grouped by phase.
 
 ## [Unreleased]
 
+### Status after the third part of Phase 5A.2
+
+- The roadmap has a row for Phase 5A.2, and the status documents name its third part and the staff pages of the staff
+  console. Row I-05 of the threat model says more exactly what its tests show. Texts only, apart from one list in the
+  check of the roadmap. Nothing is accepted.
+
 ### Phase 5A.2, third part: asking somebody else, and votes
 
 - **Nobody is asked yet.** No program uses it, and outside of tests every step that needs an agreement is still refused.

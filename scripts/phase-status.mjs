@@ -24,7 +24,7 @@ const SAME = {
 // The records give Phase 1 the result of its baseline gate, "Verified", while later parts are open.
 const OWN_GATE = ["1"];
 // Parts that a record describes only in other words. The matrix of current.md has a row for each.
-const INDEX_WITHOUT = ["3D", "3E", "5A.1"];
+const INDEX_WITHOUT = ["3D", "3E", "5A.1", "5A.2"];
 const ROADMAP_WITHOUT = ["1D-P", ...INDEX_WITHOUT];
 const ACCEPTED =
   /^(Yes\b|Development only\b|Accepted for development only\b|Engineering acceptance\b)/;
