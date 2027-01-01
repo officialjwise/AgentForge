@@ -6,7 +6,7 @@ What was checked for requests and votes, with which result, and what was not che
 
 ## Results
 
-Everything ran on 31 December 2026, between 15:21 and 15:44 UTC, at commit `c70aaff0e8c0f3d0243649054e7d91f0fb949f04`, on one MacBook (Apple M2, 8 GB), with Node 22.23.5 and PostgreSQL 17 and NATS in Docker.
+Everything ran on 31 December 2026, between 15:21 and 15:44 UTC, at commit `c70aaff0e8c0f3d0243649054e7d91f0fb949f04`, on one MacBook (Apple M2, 8 GB), with Node 22.23.5 and PostgreSQL 17 and NATS in Docker. **`integration` is the exception.** One of its test files was corrected after a hosted run (see [below](#the-hosted-run-that-failed-in-one-test)), so the whole suite ran again on 1 January 2027, between 01:50 and 01:53 UTC, at commit `60ddf3e0d83ac8c3454a97927ebb37c9c4387aa9`. The other suites were not repeated, because nothing but that file changed and none of them uses it. Formatting, lint and type checks did run again.
 
 | What has to be shown | Where | Result |
 |---|---|---|
@@ -29,9 +29,10 @@ The complete suites passed as well:
 | Suite | Tests |
 |---|---|
 | Gateway, without a database | 194 |
-| Gateway, `integration` | 544 |
+| Gateway, `integration` | 547 |
 | Gateway, `administration` | 194 |
-| Local environment, and the tests of the Postman collections | 45 |
+| Local environment, and the tests of the Postman collections | 36 |
+| Scripts of the gateway: compatible contracts, one license, separation of the callers | 9 |
 | Contracts | 915 |
 | Policy engine | 193 |
 | Web app, unit tests | 586 |
@@ -56,7 +57,7 @@ Outside of tests no request opens yet. So that somebody has a request to agree t
 
 ## Other runs
 
-They ran on other states of this part, earlier on the same day. None of them counts for the code as it is now, and none was repeated without a change.
+They ran on other states of this part, on 31 December 2026. None of them counts for the code as it is now, and none was repeated without a change.
 
 | Time (UTC) | What ran | What failed, and why |
 |---|---|---|
@@ -70,6 +71,18 @@ They ran on other states of this part, earlier on the same day. None of them cou
 | 06:28 | Whole suites, at `6e6b66c8035d2a41583b9defab69950ec3969bba` | Nothing. The fourth round followed |
 | 06:40 | Hosted jobs of the pull request, for the first time, at `af7f78b8032cb38189d5f0a5e0a0362b4d03e94a` | 19 of 21 passed. **Both failures were right.** `problems.test.ts` of the web app: a vote can be refused for four reasons that are new in the interface, and the web app had no words for them. And the stage `postman`: for six of the seven new operations there was neither a request that succeeds against the running programs nor a reason why not. Both are corrected |
 | 15:06 | `postman`, and the same with a stand-in that says no, with the new collections before they were committed | Nothing. The second run failed, as it has to |
+| After 15:45 | Hosted jobs of the pull request, for the second time, at `8ace7e866a7e158c067736309ee1ce8cc0bb3779` | 20 of 21 passed. One test of `integration` failed, because of a mistake in the test. The next section says more |
+
+### The hosted run that failed in one test
+
+In `a vote that waited until the time was over does not count`, a vote waits for a lock that the test holds until the time of the request is over. The answer has to be `request_expired`. In the hosted run it was `dependency.unavailable`.
+
+**The cause is in the test.** It went on as soon as exactly one session waited for its lock. Two test files run at a time, and each of them locks all tables for a moment when it ends. With such a second session the test saw two, and kept its lock until the time limit of the API cancelled the vote.
+
+- **Shown:** the old test fails in the same way, with the same answer, when a second session locks the tables just after the vote was sent. It also fails when the second session has the tables first. The corrected test passes in both cases. Each ran once, as part of the whole file.
+- **Inferred:** that this is what happened in the hosted run. Its log does not name the sessions that waited. The times fit: the test took about one second longer than in the other runs, and the test file beside it lost two seconds at its end.
+- **Corrected:** three tests of this file counted the sessions that waited, and one of them took the first for the vote. They now recognize the session that they mean. Whoever locks the table of votes takes the turn of the other files first. No limit and no expected result is different. Reading the other test files that wait for a lock showed no other place with this mistake.
+- **New test:** a vote that the time limit cancels leaves nothing behind, both while it waits to be written and after it was written. No vote is stored and nothing is added to the audit trail, the content stays, the request stays open, and the same request can be sent again with the same key.
 
 ## Mistakes planted in the code
 
@@ -96,9 +109,11 @@ With both checks of a pair taken out, or all three, a test notices, for each of 
 
 **A fifth round, for the Postman run**, at the commit in the results: 15 mistakes in its report, in the list of the four operations and in the guard, all 15 noticed. Among them: a request of the four that was refused, not sent or answered wrongly, and counts as a success anyway.
 
+**A sixth round, for the new test**, with the corrected test file before it was committed: a vote that is written outside the transaction of its entry in the trail, and a cancelled statement that is not reported as `dependency.unavailable`. The test that failed in the hosted run got one too: the database does not look whether the request is over. All three noticed. The first had to be planted again, at `60ddf3e0d83ac8c3454a97927ebb37c9c4387aa9`, because in its first form it broke every vote. The second time only the new test failed, and it also failed without its look at the lock, because a vote was stored.
+
 ## Not checked
 
-- **The build of the web app (`apps/web`) and its browser tests ran nowhere for this part**, neither here nor in the hosted jobs, which lint it, check its types and run its unit tests. This part changes the words for four reasons and one unit test there.
+- **The hosted jobs do not build the web app (`apps/web`) and do not run its browser tests.** They lint it, check its types and run its unit tests. Both ran on 31 December, between 16:22 and 16:29 UTC, on the same computer at `8ace7e866a7e158c067736309ee1ce8cc0bb3779`: two builds, 9 tests of the build that is meant for the real API, and 438 browser tests of the preview. None failed, and 4 browser tests were skipped. Nothing in `apps/web` has changed since.
 - **Not run here, because this part changes nothing there:** the build and the browser tests of the website, the check of the dependencies for known weaknesses, the license inventory, the runtime and the native code. The hosted jobs run them.
 - **The runtime broker.** It does not ask yet.
 - **A permission with an agreement**, and that it is used up once. The fourth part brings it.
