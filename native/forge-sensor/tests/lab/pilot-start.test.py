@@ -158,6 +158,13 @@ class Bench(unittest.TestCase):
                      "capacity-pilot-lib.sh", "capacity-classify.jq", "pilot-final.py"):
             shutil.copy(HERE / name, self.mac / "tools")
         (self.mac / "tools" / "clock-guard.py").write_text(CLOCK)
+        # The Mac's copy of toolchain-record.py is the one that runs in the lab; the lab has a package log.
+        self.package_log = self.lab / "facts" / "dpkg.log"
+        self.package_log.write_text("2026-12-19 06:00:00 status installed libc6:arm64 2.39\n")
+        record = self.mac / "tools" / "toolchain-record.py"
+        text = record.read_text()
+        self.assertEqual(text.count('"/var/log/dpkg.log"'), 1)
+        record.write_text(text.replace('"/var/log/dpkg.log"', repr(str(self.package_log))))
         self.state = {"battery": BATTERY, "heat": HEAT, "kernel": KERNEL, "settings": " lowpowermode         0\n",
                       "log": log_line(90, "Using Batt") + log_line(45, "Using AC"), "ioreg": "",
                       "vm": 'VMState="running"\n', "names": "launchd\nnode\nVBoxHeadless\n",
@@ -341,6 +348,18 @@ class Conditions(Bench):
         driver.write_text(text)
         self.config["commit"] = "f" * 40
         self.assertEqual(self.failed(), (3, ["tools_commit", "lab_commit"]))
+
+    def test_the_package_log_of_a_new_month(self):
+        before, entry = self.package_log.with_name("dpkg.log.1"), self.package_log.read_text().strip()
+        self.package_log.rename(before)
+        self.package_log.write_text("")
+        self.assertEqual(self.failed(), (0, []))
+        self.assertEqual(self.read("toolchain-before.json")["dpkg_history"]["last_entry"], entry)
+        for spoil, reason in ((before.unlink, "is empty and dpkg.log.1 gives none"),
+                              (self.package_log.unlink, "cannot be read")):
+            spoil()
+            self.assertEqual(self.failed(), (3, ["lab_toolchain"]))
+            self.assertIn(f"lab_toolchain: the last package change is not known: dpkg.log {reason}", self.screen)
 
     def test_not_started(self):
         (self.mac / "names").write_text("Safari\n")

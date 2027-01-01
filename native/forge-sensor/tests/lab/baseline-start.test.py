@@ -82,10 +82,6 @@ class Bench(bench.Bench):
             (self.lab / "bin" / name).write_text(f"#!/bin/sh\n{text}\n")
             (self.lab / "bin" / name).chmod(0o755)
         (self.lab / "facts" / "size").write_text("5000\n")
-        # The Mac's copy of toolchain-record.py is the one that runs in the lab; the lab has a package log.
-        packages = self.lab / "facts" / "dpkg.log"
-        packages.write_text("2026-12-19 06:00:00 status installed libc6:arm64 2.39\n")
-        self.change(self.mac / "tools" / "toolchain-record.py", '"/var/log/dpkg.log"', repr(str(packages)))
         # As rsync --exclude: the original stays behind.
         rsync = self.mac / "bin" / "rsync"
         rsync.write_text(rsync.read_text().replace('|| exit 1\n', '|| exit 1\ncase "$exclude" in *=events.ndjson) '
@@ -119,7 +115,14 @@ class Bench(bench.Bench):
 
 class Whole(Bench):
     def test_a_baseline(self):
+        # A new month begins during the series: the lab's package log is renamed and an empty one begins.
+        step, log, entry = self.lab / "home/src" / start.start.LAB_PATH / "run-file-net.sh", self.package_log, \
+            self.package_log.read_text().strip()
+        step.write_text(f"[ -e '{log}.1' ] || {{ mv '{log}' '{log}.1'; : >'{log}'; }}\n{step.read_text()}")
         self.assertEqual(self.go("baseline"), 0)
+        self.assertEqual((log.read_text(), log.with_name("dpkg.log.1").read_text().strip()), ("", entry))
+        self.assertEqual([self.read(f"toolchain-{when}.json")["dpkg_history"]["last_entry"]
+                          for when in ("before", "after")], [entry] * 2)
         rows = self.rows()
         self.assertEqual([row["result"] for row in rows], ["valid"] * 10)
         for row in rows:

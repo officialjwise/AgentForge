@@ -341,7 +341,8 @@ def as_int(text):
 
 
 def toolchain(config, target):
-    """Writes the lab's toolchain record; True when it equals the build's own record."""
+    """Writes the lab's toolchain record; True when it equals the build's own record and names the last change of a
+    package, which the final record needs."""
     command = (f"python3 -I - record --out - --build-path {lab_path(config['build_dir'])} "
                f"--repo {lab_path(config['checkout'])}")
     with open(HERE / "toolchain-record.py", "rb") as program, open(target, "wb") as record:
@@ -352,6 +353,11 @@ def toolchain(config, target):
             return False, ["the lab did not answer"]
     done = subprocess.run([sys.executable, "-I", str(HERE / "toolchain-record.py"), "compare",
                            config["toolchain"], str(target)], capture_output=True, text=True, check=False)
+    if done.returncode == 0:
+        history = json.loads(target.read_text(encoding="utf-8")).get("dpkg_history") or {}
+        if history.get("last_entry") is None:
+            return False, ["the last package change is not known: dpkg.log " + (
+                "is empty and dpkg.log.1 gives none" if history.get("readable") else "cannot be read")]
     return done.returncode == 0, (done.stdout + done.stderr).strip().splitlines()[-1:] or ["no result"]
 
 

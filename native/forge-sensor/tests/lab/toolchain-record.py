@@ -12,6 +12,8 @@ Lab tooling, not product code and not sensor evidence. Reads only; runs as the n
     the boot ID; the absolute build path; the repository commit and whether its tree is clean;
     the state of the unattended upgrades and their next run; and the package history from
     /var/log/dpkg.log (its last entry and, with --since, every installed-state change after it).
+    Once a month logrotate renames that log to dpkg.log.1 and begins an empty one: while it is empty,
+    the last entry is that of dpkg.log.1. A log that cannot be read is never replaced by the other.
 
   toolchain-record.py compare <earlier> <later>
     Lists every difference in the build inputs (packages, tool versions, vcpkg commit, kernel,
@@ -111,14 +113,19 @@ def package_versions() -> dict:
 
 def dpkg_history(since: str | None) -> dict:
     log = "/var/log/dpkg.log"
+    # The log first: were it renamed between the two readings, the other order would miss a month.
     text = read_text(log)
+    earlier = read_text(f"{log}.1")
     history: dict = {"path": log, "readable": text is not None, "last_entry": None,
-                     "since": since, "installed_since": None}
+                     "last_entry_from": None, "since": since, "installed_since": None}
     if text is None:
         return history
-    lines = text.splitlines()
-    history["last_entry"] = lines[-1] if lines else None
-    if since is not None:
+    for path, content in ((log, text), (f"{log}.1", earlier)):
+        if content:
+            history.update(last_entry=content.splitlines()[-1], last_entry_from=path)
+            break
+    if since is not None and (earlier is not None or not os.path.lexists(f"{log}.1")):
+        lines = (earlier or "").splitlines() + text.splitlines()
         changes = []
         for line in lines:
             match = re.match(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) status installed (\S+) (\S+)$",
