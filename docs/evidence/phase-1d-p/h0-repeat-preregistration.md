@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | **Written 30 December 2026, before any build or run of it. Not run.** The rules are fixed from the first build on. A later change is a new pre-registration with its reason, never an edit of this one |
 | Basis | [Phase 1D-P plan](../../planning/phase-1d-p-plan.md), section 3 and slice 1D-P.1; methodology revision 2; the conditions of the [baseline pre-registration](baseline-preregistration.md) |
-| Needs | The owner's decision on the two removals of section 6. Until then the programs refuse to build, run or remove anything |
+| Needs | The owner's decision on the two removals of section 6: given on 30 and 31 December 2026 (DEC-1D-329, DEC-1D-333). Nothing is built or run before the baseline |
 
 ## 1. The question
 
@@ -23,7 +23,7 @@ Each is built in Debug (preset `linux-integration`, as on 8 December) and in Rel
 
 Compiler, linker and libraries of the lab have had updates since 8 December. A against B is not touched by that, because both use today's versions. Before any run the machine code (`.text`) of A's new Debug loader and load program is compared with the two programs of 8 December, which are kept in the lab. If it differs, nothing runs.
 
-**Shared libraries on 8 December 2026 and today.** H-0's own record does not name them: "not recorded" stays true for it. The lab's package log (`dpkg.log`, read on 30 December 2026) shows: libc6 was 2.39-0ubuntu8.12 on 8 December and has been 2.39-0ubuntu8.13 since 9 December; libstdc++6 and libgcc-s1 were 14.2.0-4ubuntu2~24.04.1 and have been 14.2.0-4ubuntu2~24.04.2 since 19 December. A and B both run with today's libraries, so the comparison of A with B is not touched. It is one more reason why H-0 stands on its own line and is not compared. The comparison of the machine code with the programs of 8 December covers `.text` of the programs, not the shared libraries that they load.
+**Shared libraries on 8 December 2026 and today.** H-0's own record does not name them: "not recorded" stays true for it. The lab's package log (`dpkg.log`, read on 30 December 2026) shows: libc6 was 2.39-0ubuntu8.12 on 8 December and has been 2.39-0ubuntu8.13 since 9 December; libstdc++6 and libgcc-s1 were 14.2.0-4ubuntu2~24.04.1 and have been 14.2.0-4ubuntu2~24.04.2 since 19 December. libbpf1, which the loader links and which reads the kernel's ring, was replaced on 19 December at 08:59:17 UTC: 1:1.3.0-2ubuntu0.1 instead of 1:1.3.0-2build2 ([record](../phase-1d/lab-runs/checks-da0c3bd/toolchain-upgrade-2026-12-19.txt)). Not looked up yet, and to be read in the package log before the first build: whether 1:1.3.0-2build2 was also the version on 8 December, and whether libelf1t64 and zlib1g, which libbpf uses, have changed since that day. A and B both run with today's libraries, so the comparison of A with B is not touched. It is one more reason why H-0 stands on its own line and is not compared. The comparison of the machine code with the programs of 8 December covers `.text` of the programs, not the shared libraries that they load.
 
 ## 3. Runs and order
 
