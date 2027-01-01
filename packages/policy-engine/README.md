@@ -3,9 +3,12 @@
 Judges one exact call of an agent by reviewed rules: it may happen now, somebody has to agree first, or it
 is denied. It also gives the call the fingerprint to which an agreement is bound.
 
-**Status: in progress (Phases 5A.1 and 5A.2), a library only.** Nothing uses it yet, so it enforces nothing. It
-has no database, no API, no network and no clock. Storing decisions, asking people and carrying calls out come
-with the next parts of 5A.2 and with 5A.3 and 5A.4. The contracts are drafts. Decisions:
+**Status: in progress (Phases 5A.1 and 5A.2).** This is a library, without a database, an API, a network or a
+clock. The policy process of [`services/api-gateway`](../../services/api-gateway/README.md) judges the
+questions of programs with it and stores what was decided. The customer API makes the fingerprint of what a
+person asks for with it. No program asks the policy process yet, so no rule protects anything yet. People can
+be asked to agree since the third part of 5A.2, and an agreement gives no permission yet. Tool calls come with
+5A.3 and 5A.4. The contracts are drafts. Decisions:
 [ADR-0049](../../docs/adr/ADR-0049-policy-rules-and-evaluation.md) (rules),
 [ADR-0050](../../docs/adr/ADR-0050-canonical-form-and-fingerprint-of-a-call.md) (fingerprint) and
 [ADR-0061](../../docs/adr/ADR-0061-decisions-approvals-and-permissions.md) (approvals and permissions).

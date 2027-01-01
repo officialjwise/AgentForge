@@ -5,7 +5,9 @@ import { generateKeyPairSync, randomBytes, type KeyObject } from "node:crypto";
 import table from "@agentforge/contracts/policy/actions.v1.json";
 import type {
   Answer,
+  EndingAnswer,
   EnvironmentClass,
+  LookAnswer,
   Permission,
   Question,
 } from "@agentforge/contracts/policy/v1";
@@ -46,6 +48,7 @@ export interface Sent {
   readonly type?: string;
   readonly authorization?: string | null;
 }
+type Path = "questions" | "looks" | "endings";
 export type Steps = Awaited<ReturnType<typeof steps>>;
 export type Scene = Awaited<ReturnType<Steps["scene"]>>;
 export type Change = Partial<Record<keyof Question, unknown>>;
@@ -54,9 +57,11 @@ export async function steps(options: Options = {}) {
   await activate(f.admin);
   const root = uncounted(pool({ db: { ...tables.db, ...superuser } }));
   const lines: string[] = [];
+  // The clock of the process, which a test can put forward. The database has its own.
+  const clock = { ahead: 0, now: () => Date.now() + clock.ahead };
   const app = await createPolicy(
     { ...judging(process.env), rate: 1_000_000 },
-    { log: sink((line) => void lines.push(line)), ...options },
+    { log: sink((line) => void lines.push(line)), now: clock.now, ...options },
   );
   await app.listen(0, "127.0.0.1");
   const url = await app.getUrl();
@@ -69,22 +74,22 @@ export async function steps(options: Options = {}) {
   }
   const broker = await program();
   // Sends exactly this text, signed by this program.
-  async function post(body: string, sent: Sent = {}) {
+  async function post(body: string | Buffer, sent: Sent = {}, to: Path = "questions") {
     const { program: from = broker, claims = {}, header = {}, type = "application/json" } = sent;
     const token = await new SignJWT({
       iss: from.id,
       aud: audience,
-      iat: Math.floor(Date.now() / 1000),
+      iat: Math.floor(clock.now() / 1000),
       body: digest(body),
       ...claims,
     })
       .setProtectedHeader({ alg: "EdDSA", typ: kind, ...header })
       .sign(sent.key ?? from.key);
     const { authorization = "Bearer " + token } = sent;
-    const r = await fetch(url + "/policy/v1/questions", {
+    const r = await fetch(url + "/policy/v1/" + to, {
       method: "POST",
       headers: { "content-type": type, ...(authorization === null ? {} : { authorization }) },
-      body,
+      body: typeof body === "string" ? body : new Uint8Array(body),
     });
     return { status: r.status, text: await r.text() };
   }
@@ -100,6 +105,27 @@ export async function steps(options: Options = {}) {
   const told = async (q: Question, sent?: Sent) => {
     const answer = await send(q, sent);
     return answer.outcome === "refused" ? answer.code : answer.outcome;
+  };
+  // The other two messages. Their answers come in the one spelling that a program reads as well.
+  async function message<T>(to: Path, value: object, sent?: Sent) {
+    const { status, text: said } = await post(text({ schema_version: "1.0", ...value }), sent, to);
+    assert.equal(status, 200, said);
+    assert.equal(text(JSON.parse(said)), said);
+    return JSON.parse(said) as T;
+  }
+  // How a request stands, or the code of a refusal. As if the program had waited long enough.
+  const look = async (q: Question, approval_id: string, sent?: Sent) => {
+    clock.ahead += 5000;
+    const { tenant_id } = q;
+    const seen = await message<LookAnswer>("looks", { tenant_id, approval_id }, sent);
+    assert.equal(seen.approval_id, approval_id);
+    return seen.outcome === "refused" ? seen.code : seen.outcome;
+  };
+  const over = async ({ tenant_id, run_id, attempt_id }: Question, sent?: Sent) => {
+    const ending = { tenant_id, run_id, attempt_id };
+    const said = await message<EndingAnswer>("endings", ending, sent);
+    assert.equal(said.attempt_id, attempt_id);
+    return said.outcome;
   };
   const permitted = async (q: Question, from = broker): Promise<Permission> => {
     const answer = await send(q, { program: from });
@@ -154,6 +180,50 @@ export async function steps(options: Options = {}) {
       [owner.id, await session(owner)],
       [person.id, await session(person)],
     ]);
+    // Somebody else in the organization, with one more role there or in the project.
+    async function member(role?: string, name = "Efua Owusu") {
+      const who = await f.person(name),
+        whole = role !== undefined && !role.startsWith("project_");
+      await f.join(org, who, whole ? role : "member");
+      if (role !== undefined && !whole) await grant(who, role);
+      sessions.set(who.id, await session(who));
+      return who;
+    }
+    // The way a signed-in person talks to the customer API: in a session that is on record.
+    const as = (who: Person, changes: Parameters<Person["session"]>[0] = {}) =>
+      who.session({ session: sessions.get(who.id), ...changes });
+    // Asks for the step of this question there, and the question names the record.
+    const wants = (
+      q: Question,
+      environment: string | null = "staging",
+      who: Person = q.principal_id === owner.wire ? owner : person,
+      changes?: Parameters<Person["session"]>[0],
+    ) => {
+      const given = environments[environment as EnvironmentClass];
+      const { action, resource, request_hash, content, starts, run_id, attempt_id } = q,
+        { run, previous_attempt } = actions[action],
+        folder = q.project_id === null;
+      return as(who, changes)(
+        "POST",
+        org.url + (folder ? "" : "/projects/" + q.project_id) + "/asked-steps",
+        {
+          ...(changes?.csrf
+            ? { headers: { "x-csrf-token": changes.csrf, "sec-fetch-site": "same-origin" } }
+            : {}),
+          body: {
+            resource,
+            request_hash,
+            content,
+            ...(folder ? {} : { action, environment_id: given ? external("env", given) : null }),
+            ...(starts ? { starts } : {}),
+            // A run that begins has no name yet when somebody asks for it.
+            ...(run === "always" || previous_attempt ? { run_id } : {}),
+            ...(run === "always" ? { attempt_id } : {}),
+            ...(previous_attempt ? { previous_attempt_id: q.previous_attempt_id } : {}),
+          },
+        },
+      );
+    };
     const workspace = thing("wsp");
     // A run that has its name already, unless something else is said.
     function question(change: Change = {}): Question {
@@ -259,7 +329,21 @@ export async function steps(options: Options = {}) {
         id,
       ]);
     }
-    return { org, owner, person, project, environments, sessions, grant, question, asked, rules };
+    return {
+      org,
+      owner,
+      person,
+      project,
+      environments,
+      sessions,
+      grant,
+      member,
+      as,
+      wants,
+      question,
+      asked,
+      rules,
+    };
   }
   // As if the record had been written this many seconds earlier.
   const older = (q: Question, seconds: number) =>
@@ -275,7 +359,11 @@ export async function steps(options: Options = {}) {
     url,
     broker,
     program,
+    clock,
     post,
+    message,
+    look,
+    over,
     send,
     told,
     permitted,

@@ -298,10 +298,10 @@ test("what the evidence store was asked before is still on record", async (t) =>
 
 // Who may do what with the older tables, columns, functions and schemas, and which rows they are shown.
 // Nothing of it may change for a role that was there before the process that decides about steps.
-async function rights(db: Pool) {
+async function rights(db: Pool, schemas: readonly string[] = ["control", "platform", "public"]) {
   const { rows } = await db.query<{ role: string; line: string }>(
     `WITH ours AS (SELECT oid,nspname,nspowner,nspacl FROM pg_namespace
-  WHERE nspname IN ('control','platform','public')),
+  WHERE nspname=ANY($1)),
  tables AS (SELECT * FROM pg_class WHERE relnamespace IN (SELECT oid FROM ours) AND relkind IN ('r','p','S','v')),
  given AS (
   SELECT 'schema '||nspname AS name,a.* FROM ours,
@@ -322,6 +322,7 @@ async function rights(db: Pool) {
  UNION ALL SELECT proowner::regrole::text,concat_ws(' ','owns',oid::regprocedure,prosecdef,proconfig,
   md5(prosrc)) FROM pg_proc WHERE pronamespace IN (SELECT oid FROM ours)
  ORDER BY 1,2`,
+    [schemas],
   );
   return rows;
 }
@@ -484,6 +485,163 @@ test("that file gives up if somebody uses one of the tables, and can be run agai
   assert.equal(await current(admin), true);
   assert.deepEqual(await content(root), before[2]);
   // A second time it has nothing to do.
+  const done = await all();
+  await migrate(admin);
+  assert.deepEqual(await all(), done);
+});
+
+const voting = files.indexOf("0031_requests_and_votes.sql");
+// A step that somebody asked for and a question about it, as they were stored before there were requests.
+async function earlier(root: Pool) {
+  const { tenant, person } = await filled(root, "alpha"),
+    program = "svc_" + "0".repeat(26),
+    hash = "sha256:" + "0".repeat(64);
+  for (const [text, values] of [
+    [
+      "INSERT INTO policy.programs (id,name,public_key,actions) VALUES ($1,'synthetic',$2,'{run.create}')",
+      [program, "A".repeat(43)],
+    ],
+    [
+      `INSERT INTO policy.asked (id,tenant_id,user_id,session_id,session_ref,mfa_fresh,asked_hash)
+ VALUES ($1,$2,$3,$4,$5,true,$6)`,
+      [uuid(), tenant, person, uuid(), "a".repeat(43), hash],
+    ],
+    [
+      `INSERT INTO policy.questions (id,tenant_id,program_id,question_hash,ask,action,outcome,answer,answered_at)
+ VALUES ($1,$2,$3,$4,'now','run.create','denied','{}',now())`,
+      ["qst_" + "0".repeat(26), tenant, program, hash],
+    ],
+  ] as const)
+    await root.query(text, [...values]);
+  const kept = async () =>
+    (
+      await root.query(
+        `SELECT to_jsonb(a) AS row FROM policy.asked a UNION ALL
+ SELECT to_jsonb(q)-'attempt_id' FROM policy.questions q`,
+      )
+    ).rows;
+  return { kept };
+}
+test("requests and votes give nobody more in the older tables, and take nothing away", async (t) => {
+  const { admin, root } = await scratch(t);
+  await migrate(admin, voting);
+  const { kept } = await earlier(root);
+  const [before, own, rows] = [await rights(root), await rights(root, ["policy"]), await kept()];
+  assert.ok(before.length > 500);
+  await migrate(admin, voting + 1);
+  assert.deepEqual(await rights(root), before);
+  const lines = (all: typeof own) => all.map((r) => r.role + ": " + r.line);
+  const now = new Set(lines(await rights(root, ["policy"])));
+  assert.deepEqual(
+    lines(own).filter((line) => !now.has(line)),
+    [],
+    "Nothing is taken away or changed",
+  );
+  // What the new rights are stands in test/administration/boundary.test.ts, column by column.
+  const old = new Set(lines(own));
+  const added = [...now].filter((line) => !old.has(line)).map((line) => line.split(":")[0]!);
+  assert.deepEqual([...new Set(added)].sort(), [
+    "af_app",
+    "af_owner",
+    "af_policy",
+    "af_policy_hold",
+    "af_relay",
+  ]);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(await kept(), rows);
+});
+test("the header of that file names every older table that it holds", async (t) => {
+  const { admin, root } = await scratch(t);
+  await migrate(admin, voting);
+  const sql = readFileSync("migrations/" + files[voting], "utf8");
+  const tx = await admin.connect();
+  try {
+    await tx.query("BEGIN");
+    await tx.query(sql);
+    const { rows } = await root.query<{ name: string; everybody: boolean }>(
+      `SELECT n.nspname||'.'||c.relname AS name,bool_or(mode='AccessExclusiveLock') AS everybody
+ FROM pg_locks l JOIN pg_class c ON c.oid=l.relation JOIN pg_namespace n ON n.oid=c.relnamespace
+ WHERE l.database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND c.relkind='r'
+  AND n.nspname=ANY('{control,platform,policy}')
+  AND mode=ANY('{ShareLock,ShareRowExclusiveLock,ExclusiveLock,AccessExclusiveLock}')
+ GROUP BY 1 ORDER BY 1`,
+    );
+    const header = sql.slice(0, sql.indexOf("SET LOCAL")).replace(/\n-- /g, " ");
+    const named = (sentence: RegExp) =>
+      sentence
+        .exec(header)?.[1]!
+        .match(/(control|platform|policy)\.[a-z_]+/g)
+        ?.sort();
+    assert.deepEqual(
+      named(/Everybody waits for (.+?) meanwhile/),
+      rows.filter((r) => r.everybody).map((r) => r.name),
+    );
+    assert.deepEqual(
+      named(/Whoever writes to (.+?) waits/),
+      rows.filter((r) => !r.everybody).map((r) => r.name),
+    );
+  } finally {
+    await tx.query("ROLLBACK");
+    tx.release();
+  }
+});
+test("and it gives up if somebody writes to one of them, and can be run again", async (t) => {
+  const { admin, root } = await scratch(t);
+  await migrate(admin, voting);
+  const { kept } = await earlier(root);
+  const all = async () => [
+    await shape(root),
+    await rights(root),
+    await rights(root, ["policy"]),
+    await content(root),
+    await kept(),
+  ];
+  const before = await all();
+  const busy = async (table: string, work: () => Promise<void>) => {
+    const writer = await root.connect();
+    try {
+      await writer.query("BEGIN");
+      await writer.query("LOCK TABLE " + table + " IN ROW EXCLUSIVE MODE");
+      await work();
+    } finally {
+      await writer.query("ROLLBACK");
+      writer.release();
+    }
+    assert.deepEqual(await all(), before, table);
+    assert.equal(await current(admin), false);
+  };
+  for (const table of [
+    "policy.asked",
+    "policy.questions",
+    "policy.programs",
+    "policy.decisions",
+    "control.tenants",
+    "control.projects",
+    "control.users",
+  ])
+    await busy(table, async () => {
+      const from = performance.now();
+      await assert.rejects(migrate(admin), { code: "55P03", migration: files[voting] }, table);
+      const waited = performance.now() - from;
+      assert.ok(waited > 900 && waited < 5000, `${table}: ${waited} ms`);
+    });
+  // Once its connection is cut off while it waits for the last of them.
+  await busy("policy.decisions", async () => {
+    const cut = assert.rejects(migrate(admin), { code: "57P01", migration: files[voting] });
+    let ended = 0;
+    for (const until = performance.now() + 900; !ended && performance.now() < until;)
+      ended = (
+        await root.query(
+          `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=current_database()
+ AND usename='af_owner' AND wait_event_type='Lock'`,
+        )
+      ).rowCount!;
+    assert.equal(ended, 1, "It was waiting");
+    await cut;
+  });
+  await migrate(admin);
+  assert.equal(await current(admin), true);
+  assert.deepEqual([await content(root), await kept()], before.slice(3));
   const done = await all();
   await migrate(admin);
   assert.deepEqual(await all(), done);

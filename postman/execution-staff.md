@@ -7,6 +7,7 @@ Written by `pnpm postman:test --write`. Every later run fails when its result di
 | In the contract | 74 | 5 |
 | Succeeded against the running programs | 70 | 5 |
 | Succeeded there, after a sign-in on the pages of the identity provider | 1 | 0 |
+| Succeeded there, about something that only this run opens | 0 | 0 |
 | Succeeded with the synthetic evidence store only | 0 | 0 |
 | Only refused, as asked | 3 | 0 |
 | Not run, because something outside is missing | 0 | 0 |

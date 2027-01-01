@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:agentforge:contracts:policy:asked:v1",
   "title": "Record that a person asked, version 1",
-  "description": "Draft. The customer API writes it when a signed-in person asks for one step, and nobody else can. It is good for exactly this step, once, for 5 minutes. A program that names it proves with it who asked. It says nothing about whether the step is allowed.",
+  "description": "Draft. The customer API writes it when a signed-in person asks for one step, and nobody else can. It is good for exactly this step, once, for 5 minutes at most, and never longer than the browser session in which they asked. A program that names it proves with it who asked. It says nothing about whether the step is allowed.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -54,7 +54,7 @@
       "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/time"
     },
     "expires_at": {
-      "description": "asked_at and the seconds of ends.v1.json. Nothing moves it.",
+      "description": "At most the seconds of ends.v1.json after asked_at, and earlier if the browser session ends before that. Nothing moves it later.",
       "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/time"
     },
     "asked_hash": {

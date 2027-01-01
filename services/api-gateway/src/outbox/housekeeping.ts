@@ -3,6 +3,11 @@
 import type { Pool } from "pg";
 import type { Logger } from "pino";
 const batch = 1000;
+// What an approver was shown. A request that somebody ends takes it along; this is for those that time ends.
+const contents = {
+  "policy.shown": `DELETE FROM policy.shown WHERE approval_id IN
+ (SELECT approval_id FROM policy.shown WHERE expires_at<=now() ORDER BY expires_at LIMIT $1)`,
+} as const;
 // In this order: a provider session goes after the browser sessions on top of it.
 const statements = {
   "control.idempotency_keys": `DELETE FROM control.idempotency_keys WHERE (scope_key,idem_key) IN
@@ -39,9 +44,17 @@ const statements = {
  (SELECT id FROM platform.provider_jobs WHERE state='done' AND finished_at<now()-interval '30 days'
   ORDER BY finished_at LIMIT $1)`,
 } as const;
-export async function tidy(db: Pool, log: Logger, stopped = () => false) {
+type Tidying = (db: Pool, log: Logger, stopped?: () => boolean) => Promise<Record<string, number>>;
+export const tidy: Tidying = (...at) => remove(statements, ...at);
+export const forget: Tidying = (...at) => remove(contents, ...at);
+async function remove(
+  all: typeof statements | typeof contents,
+  db: Pool,
+  log: Logger,
+  stopped = () => false,
+) {
   const removed: Record<string, number> = {};
-  for (const [table, statement] of Object.entries(statements)) {
+  for (const [table, statement] of Object.entries(all)) {
     try {
       for (let more = true; more && !stopped();) {
         const { rowCount } = await db.query(statement, [batch]);
@@ -49,7 +62,7 @@ export async function tidy(db: Pool, log: Logger, stopped = () => false) {
         more = rowCount === batch;
       }
     } catch (e) {
-      // The others still get their turn, and this one again in an hour.
+      // The others still get their turn, and this one again the next time.
       log.error({ event: "housekeeping.failed", table, code: (e as { code?: string }).code });
     }
   }

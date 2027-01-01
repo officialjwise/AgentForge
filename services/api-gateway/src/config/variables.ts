@@ -445,6 +445,20 @@ export const variables = {
     source: "default",
     optional: true,
   },
+  APPROVAL_SECRET: secret(
+    "Secrets",
+    ["api", "policy"],
+    "Seals what an approver is shown. The process for decisions writes it and the API reads it.",
+  ),
+  APPROVAL_SECRET_PREVIOUS: {
+    ...secret(
+      "Secrets",
+      api,
+      "The former APPROVAL_SECRET during a rotation, until the requests sealed with it are over.",
+    ),
+    source: "default",
+    optional: true,
+  },
   OIDC_ISSUER: {
     kind: "issuer",
     group: "Sign-in",

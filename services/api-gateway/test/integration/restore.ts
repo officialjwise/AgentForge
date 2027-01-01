@@ -18,7 +18,7 @@ import { account, issuer } from "../issuer";
 import { Browser } from "./browser";
 import { cfg, id, parties, quiet, setup, waitFor, worker, type Setup } from "./setup";
 import { compose, docker, start } from "./stack";
-import { world } from "./world";
+import { requested, world } from "./world";
 const project = process.env.COMPOSE_PROJECT_NAME ?? "";
 const { sender } = delivery({ ...process.env, MAIL_DELIVERY: "smtp" })!;
 // Row policies hold back everybody but the administrator of the server, so only they can save it.
@@ -79,10 +79,7 @@ async function complete(f: Setup, tenant: string) {
  (request_id,tenant_id,case_id,vault_id,result,held_version,held_digest)
  SELECT request_id,tenant_id,case_id,vault_id,'confirmed',revision::text,digest
  FROM control.vault_case_requests WHERE tenant_id=$1 AND vault_id='vault-drill' RETURNING 1`,
-    // A program that asked for one step, with everything that a permission leads back to.
-    `INSERT INTO policy.programs (id,name,public_key,actions)
- SELECT 'svc_00000000000000000000000000','drill',repeat('a',43),'{run.create}'
- WHERE $1::uuid IS NOT NULL RETURNING 1`,
+    // One step with everything that a permission leads back to. Its program and a request are there already.
     `INSERT INTO policy.asked
  (id,tenant_id,user_id,session_id,session_ref,mfa_fresh,asked_hash,taken_by,used_at)
  SELECT gen_random_uuid(),tenant_id,created_by,gen_random_uuid(),repeat('a',43),true,
@@ -101,7 +98,10 @@ async function complete(f: Setup, tenant: string) {
  (id,tenant_id,question_id,decision_id,asked_id,call_hash,given_at,expires_at)
  SELECT gen_random_uuid(),d.tenant_id,d.question_id,d.id,a.id,d.call_hash,now(),
  now()+interval '60 seconds' FROM policy.decisions d JOIN policy.asked a USING (tenant_id)
- WHERE d.tenant_id=$1 RETURNING 1`,
+ WHERE d.tenant_id=$1 AND d.effect='allow' AND a.taken_by='drill' RETURNING 1`,
+    `INSERT INTO policy.endings (tenant_id,attempt_id,run_id,program_id)
+ VALUES ($1,'att_00000000000000000000000000','run_00000000000000000000000000',
+ 'svc_00000000000000000000000000') RETURNING 1`,
   ])
     await f.beyond(statement, [tenant]);
   const tables = await f.beyond(
@@ -147,6 +147,27 @@ async function main() {
     assert.equal(made.status, 201, JSON.stringify(made.json));
     const url = "/api/v1/orgs/" + made.json.id,
       org = { tenant: internal("tnt", made.json.tenant_id)! };
+    // Somebody asked for a step there, and whoever is signed in agrees to it.
+    const harbour = await browser.ask("POST", url + "/projects", {
+      key: randomUUID(),
+      body: { name: "Harbour", slug: "harbour" },
+    });
+    assert.equal(harbour.status, 201, JSON.stringify(harbour.json));
+    const step = await requested(
+      f,
+      {
+        ...org,
+        tenant_id: made.json.tenant_id,
+        project: internal("prj", harbour.json.id)!,
+      },
+      other.member,
+    );
+    const approval = `${url}/approvals/${step.id}`;
+    const agreed = await browser.ask("POST", approval + "/agree", {
+      key: randomUUID(),
+      body: { request_hash: step.hash },
+    });
+    assert.deepEqual([agreed.status, agreed.json.status], [200, "agreed"]);
     const chain = (await f.trail(org)).length,
       waiting = (await f.events(org)).map((e) => e.event_id);
     const [welcome] = await f.mails(ama.email, "account.welcome");
@@ -179,6 +200,12 @@ async function main() {
     // The browser is still signed in: its cookie and the sealed tokens belong to the same keys.
     assert.equal((await browser.ask("GET", url)).json.name, "Northwind Labs");
     assert.equal((await browser.ask("GET", other.url)).status, 404);
+    // Whoever agreed to a step before has agreed to it now, and once.
+    const { json: request } = await browser.ask("GET", approval);
+    assert.deepEqual(
+      [request.status, request.content_status, request.votes.length],
+      ["agreed", "available", 1],
+    );
     // The backup knows nothing of the sign-out, but the identity provider does. A process that starts
     // now has to ask it.
     const next = await createApp(

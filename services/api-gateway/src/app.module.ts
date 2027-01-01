@@ -21,6 +21,11 @@ import { customers } from "./identity/realm";
 import { Registrar } from "./identity/registrar";
 import { Mailer } from "./mail/queue";
 import { Broker } from "./messaging/nats";
+import { ApprovalsController } from "./modules/approvals/approvals.controller";
+import { Approvals } from "./modules/approvals/approvals.service";
+import { approvalOperations } from "./modules/approvals/operations";
+import { StepsController } from "./modules/approvals/steps.controller";
+import { Steps } from "./modules/approvals/steps.service";
 import { AuditController } from "./modules/audit/audit.controller";
 import { Audit } from "./modules/audit/audit.service";
 import { auditOperations } from "./modules/audit/operations";
@@ -92,6 +97,7 @@ export const operations = check([
   ...supportOperations,
   ...noticeOperations,
   ...evidenceOperations,
+  ...approvalOperations,
 ]);
 // What the platform's support can read with a ticket. It has a contract and a client of its own, so
 // nothing of it reaches a customer's client.
@@ -185,6 +191,8 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
       EvidenceController,
       ExportsController,
       HandoversController,
+      StepsController,
+      ApprovalsController,
     ],
     providers: [
       provide(Readiness, checks),
@@ -215,6 +223,8 @@ export async function createApp(cfg: Config, id: Identity, options: Options = {}
       provide(Evidence, new Evidence(access, accesses)),
       provide(Exports, copies),
       provide(Handovers, new Handovers(access)),
+      provide(Steps, new Steps(access)),
+      provide(Approvals, new Approvals(access, new Vault(cfg.approvalSecrets))),
     ],
     rules: {
       auth,

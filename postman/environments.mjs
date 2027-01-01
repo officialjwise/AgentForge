@@ -35,6 +35,7 @@ const ids = {
   export_id: "exp",
   handover_id: "hov",
   grant_id: "sup",
+  approval_id: "apr",
   tenant_id: "tnt",
   session_id: "ses",
 };

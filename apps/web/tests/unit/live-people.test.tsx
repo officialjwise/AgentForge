@@ -276,12 +276,12 @@ describe("the role descriptions", () => {
     const billing = can("billing_admin");
     for (const a of ["entitlement.read", "member.read", "project.read", "setting.read"])
       expect(billing.has(a), a).toBe(true);
-    // An auditor reads; nothing it may do changes the organization.
+    // An auditor reads. What else it may do concerns only this person: leaving, asking to hand over a
+    // case, and taking back a request of their own.
     const auditor = can("auditor");
     expect(auditor.has("audit.read")).toBe(true);
-    const writes = [...auditor].filter(
-      (a) => !a.endsWith(".read") && a !== "member.leave" && a !== "case.handover.request",
-    );
+    const own = ["member.leave", "case.handover.request", "approval.withdraw"];
+    const writes = [...auditor].filter((a) => !/\.(read|list)$/.test(a) && !own.includes(a));
     expect(writes).toEqual([]);
     const plain = can("member");
     for (const a of ["project.create", "member.read", "setting.read"])

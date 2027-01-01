@@ -4,6 +4,7 @@ import Ajv from "ajv/dist/2020";
 import fc from "fast-check";
 import contract from "@agentforge/contracts/authz/decision.v1.schema.json";
 import source from "@agentforge/contracts/authz/permission-matrix.v1.json";
+import askers from "@agentforge/contracts/policy/askers.v1.json";
 import { external } from "../../src/common/ids";
 import {
   authorize,
@@ -27,6 +28,11 @@ import {
 const roles: readonly string[] = Object.values(roleNames).flat();
 const actions = Object.keys(matrix.actions);
 const at = 1800000000;
+// A request to agree to a step that names every role it can.
+const naming = ["project_maintainer", "project_admin", "security_admin", "org_admin", "org_owner"];
+const request = (asked_by: readonly string[], changes: Partial<Facts["approval"]> = {}) => ({
+  approval: { asked_by, approver_role: naming, mfa: true, ...changes },
+});
 const grant = (role: string) => ({ role, valid_from: at - 60, valid_until: null });
 // Every fact a condition could ask about is in order.
 const facts = (held: readonly string[], changes: Partial<Facts> = {}): Facts => ({
@@ -42,6 +48,7 @@ const facts = (held: readonly string[], changes: Partial<Facts> = {}): Facts => 
   project: { visibility: "organization" },
   environment_class: "development",
   requested_by: "someone else",
+  ...request(["someone else"]),
   personal_owner: "caller",
   target: { principal_id: "someone else", roles: [] },
   ...changes,
@@ -51,8 +58,12 @@ const facts = (held: readonly string[], changes: Partial<Facts> = {}): Facts => 
 const inOrder = (held: readonly string[], action: string, changes: Partial<Facts> = {}) =>
   facts(held, {
     ...(asks("that person is gone", action) ? { personal_owner: "gone" } : {}),
+    ...(asks(asker, action) || asks(party, action) ? request(["me", "someone else"]) : {}),
     ...changes,
   });
+const asker = "whoever asked for the step",
+  party = "whoever asked for the step or can agree to it",
+  named = "one of the roles that the request names";
 const asks = (condition: string, action: string) => conditional[condition]!.includes(action);
 const oversight = ["org_owner", "org_admin", "security_admin", "auditor"];
 const unknownRole = (action: string): Reason =>
@@ -64,7 +75,15 @@ interface Toggle {
   readonly effect: (role: string, action: string) => Reason | undefined;
 }
 const always = (reason: Reason) => () => reason;
-const recent = (action: string) => asks("recent second factor", action);
+// The request in these facts wants a second factor, unless something else is said.
+const recent = (action: string) =>
+  asks("recent second factor", action) ||
+  asks("recent second factor if the request wants one", action);
+// What somebody who did not ask can do with a request. They need one of the roles that it names.
+const outside = (role: string, action: string, names = naming): Reason | undefined =>
+  asks(asker, action) || ((asks(party, action) || asks(named, action)) && !names.includes(role))
+    ? "role_not_permitted"
+    : undefined;
 const together = (action: string) => asks("managed organization", action);
 // Whose workspace it was does not matter to anybody else's actions.
 const former = (action: string, caller: Reason | undefined, gone: Reason | undefined) =>
@@ -131,15 +150,38 @@ const toggles: readonly Toggle[] = [
   },
   {
     name: "own request",
-    change: () => ({ requested_by: "me" }),
+    change: () => ({ requested_by: "me", ...request(["someone else", "me"]) }),
     effect: (_, action) =>
       asks("someone else asked", action) ? "approver_is_requester" : undefined,
   },
   {
     name: "requester unknown",
-    change: () => ({ requested_by: undefined }),
-    effect: (_, action) =>
-      asks("someone else asked", action) ? "approver_is_requester" : undefined,
+    change: () => ({ requested_by: undefined, approval: undefined }),
+    effect: (role, action) =>
+      asks("someone else asked", action) ? "approver_is_requester" : outside(role, action, []),
+  },
+  {
+    name: "nobody counts as having asked for the step",
+    change: () => request([]),
+    effect: (role, action) =>
+      asks(named, action) ? "approver_is_requester" : outside(role, action, []),
+  },
+  {
+    name: "somebody else asked for the step",
+    change: () => request(["someone else"]),
+    effect: outside,
+  },
+  {
+    name: "the request names another role",
+    change: (role) =>
+      request(["someone else"], { approver_role: naming.filter((r) => r !== role) }),
+    effect: (role, action) => outside(role, action, []),
+  },
+  {
+    name: "an old second factor, and the request wants none",
+    change: () => ({ mfa_at: at - 901, ...request(["someone else"], { mfa: false }) }),
+    effect: (role, action) =>
+      outside(role, action) ?? (asks("recent second factor", action) ? "mfa_required" : undefined),
   },
   {
     name: "the person whose workspace it was is somebody else",
@@ -199,6 +241,7 @@ const toggles: readonly Toggle[] = [
       target: undefined,
       project: undefined,
       requested_by: undefined,
+      approval: undefined,
       personal_owner: undefined,
       environment_class: undefined,
     }),
@@ -275,6 +318,28 @@ test("permission matrix", async (t) => {
           may && role !== personal && !together(action),
           role + " " + action,
         );
+      }
+  });
+  await t.test("whoever may ask for a step is whoever the process for decisions lets ask", () => {
+    const [ask, settle, folder] = ["step.ask", "step.settle", "step.folder"].map((a) =>
+      [...matrix.actions[a]!.allow].sort(),
+    );
+    for (const [step, { organization, project }] of Object.entries(askers.actions))
+      assert.deepEqual(
+        [...organization, ...project].sort(),
+        step === "run.settle" ? settle : step === "folder.open" ? folder : ask,
+        step,
+      );
+  });
+  await t.test("no program can ask for a step, see a request or say anything about one", () => {
+    for (const action of actions.filter((a) => /^(approval|step)\./.test(a)))
+      for (const id of ["me", "robot"]) {
+        const f = facts(roles, {
+          principal: { type: "service", id },
+          service_actions: actions,
+          ...request(["someone else"]),
+        });
+        assert.equal(decide(action, f).reason_code, "service_not_permitted", action);
       }
   });
   await t.test("every role that could be given or taken away", () => {
@@ -364,6 +429,13 @@ test("permission matrix", async (t) => {
         fc.constantFrom("caller" as const, "member" as const, "gone" as const),
       ),
       requested_by: optional(fc.constantFrom("me", "someone else")),
+      approval: optional(
+        fc.record({
+          asked_by: fc.subarray(["me", "someone else"]),
+          approver_role: fc.subarray(naming),
+          mfa: fc.boolean(),
+        }),
+      ),
       target: optional(
         fc.record({
           principal_id: optional(fc.constantFrom("me", "someone else")),
@@ -404,7 +476,11 @@ test("permission matrix", async (t) => {
       // The caller's own personal workspace.
       [
         { governance: "personal", personal_owner: "caller" },
-        () => [...conditional["managed organization"]!, ...handovers],
+        () => [
+          ...conditional["managed organization"]!,
+          ...handovers,
+          ...actions.filter((a) => a.startsWith("approval.")),
+        ],
       ],
       // One that used to be the caller's personal workspace.
       [

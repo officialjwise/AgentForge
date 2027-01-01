@@ -130,6 +130,51 @@ test("whether a step may happen", async (t) => {
     assert.equal(await permissions(place), 1);
   });
 
+  await t.test("only a permission takes the record of a step without an attempt", async () => {
+    const place = await s.scene();
+    await place.rules([
+      {
+        id: "somebody_else",
+        reason: "Somebody else looks at it first.",
+        effect: "require_approval",
+        when: { actions: ["workspace.create", "folder.open"] },
+        obligations: {
+          approver_role: ["org_owner"],
+          approver_count: 1,
+          separation_of_duties: true,
+          approval_valid_seconds: 900,
+        },
+      },
+    ]);
+    const all: Question[] = [];
+    for (const action of ["workspace.create", "folder.open"])
+      all.push(
+        await place.asked(place.question({ action, principal_id: place.owner.wire }), {
+          who: place.owner,
+        }),
+      );
+    // A no after which asking later helps. The record stays with the person.
+    await writable(async () => {
+      for (const q of all) {
+        assert.equal(await s.told(q), "approval_missing", q.action);
+        assert.deepEqual(await record(q), { taken_by: null, used: false }, q.action);
+      }
+    });
+    await f.beyond("DELETE FROM policy.active_rules WHERE tenant_id=$1", [place.org.tenant]);
+    for (const q of all) {
+      // Two questions at the same moment, and one of them gets it.
+      const two = [thing("qst"), thing("qst")].map((question_id) => ({ ...q, question_id }));
+      const told = await Promise.all(two.map((one) => s.told(one)));
+      assert.deepEqual([...told].sort(), ["asked_used", "permission"], q.action);
+      assert.deepEqual(
+        await record(q),
+        { taken_by: two[told.indexOf("permission")]!.question_id, used: true },
+        q.action,
+      );
+    }
+    assert.equal(await permissions(place), 2);
+  });
+
   // One thing is wrong each time, and everything else is as in the test above.
   type Wrong = (place: Scene, q: Question) => Promise<Question | void> | Question;
   const elsewhere = () => s.scene();
@@ -400,7 +445,7 @@ test("whether a step may happen", async (t) => {
     },
   );
 
-  await t.test("somebody has to agree, and nobody can be asked yet", async () => {
+  await t.test("somebody has to agree, and only about a run that has a name", async () => {
     const place = await s.scene();
     const at = (change: Change = {}, r: Parameters<Scene["asked"]>[1] = {}) =>
       place.asked(place.question(change), { class: "staging", ...r });
@@ -413,9 +458,10 @@ test("whether a step may happen", async (t) => {
       const answer = await s.send(q);
       assert.equal(answer.outcome, "needs_approval");
       assert.equal(answer.outcome === "needs_approval" && answer.approval, null);
-      // Once the attempt has a name there has to be a request, and there are none.
+      // Once the attempt has a name there is a request, which a question right before the step does not open.
       const names = { run_id: thing("run"), attempt_id: thing("att"), question_id: thing("qst") };
-      assert.equal(await s.told({ ...q, ...names }), "approval_missing");
+      const named = await s.send({ ...q, ...names });
+      assert.equal(named.outcome === "needs_approval" && named.approval?.state, "open");
       // Right before the step it always has one.
       const { attempt_id: ___, ...nameless } = await at();
       assert.equal(await s.told(nameless as Question), "question_invalid");
@@ -832,7 +878,7 @@ test("whether a step may happen", async (t) => {
   await t.test("a question that cannot be read is no question", async () => {
     const place = await s.scene(),
       q = await place.asked(place.question());
-    const code = async (body: string, sent?: Parameters<typeof s.post>[1]) => {
+    const code = async (body: string | Buffer, sent?: Parameters<typeof s.post>[1]) => {
       const { status, text: said } = await s.post(body, sent);
       const { code, outcome } = JSON.parse(said) as Record<string, string>;
       // Also a refusal has the one spelling that a program reads.
@@ -842,6 +888,12 @@ test("whether a step may happen", async (t) => {
     assert.deepEqual(await code(" " + text(q)), [200, "refused", "question_invalid"]);
     assert.deepEqual(await code(text({ ...q, more: 1 })), [200, "refused", "question_invalid"]);
     assert.deepEqual(await code("{}"), [422, "none", "request.validation_failed"]);
+    // Signed as they are, but no text, or one with a mark for the order of the bytes before it.
+    const bytes = Buffer.from(text(place.question({ ask: "may_this_be", content: { a: "?" } })));
+    const mark = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(text(q))]);
+    bytes[bytes.indexOf("?")] = 0xff;
+    for (const sent of [bytes, mark])
+      assert.deepEqual(await code(sent), [200, "refused", "question_invalid"]);
     assert.deepEqual(await code(text(q), { type: "text/plain" }), [
       415,
       "none",
@@ -1189,11 +1241,16 @@ test("the database refuses what the process must not do", async (t) => {
       { session_id: sessions.get(other.id) },
       { session_id: uuid() },
       { asked_at: new Date() },
-      { expires_at: new Date() },
       { taken_by: "x" },
       { used_at: new Date() },
     ])
       await assert.rejects(write(change), no, JSON.stringify(change));
+    // It can end before its five minutes are over, with the browser session, and never after them.
+    const { rows } = await s.root.query<{ now: Date }>("SELECT now() AS now");
+    const now = rows[0]!.now;
+    const at = (seconds: number) => ({ expires_at: new Date(now.getTime() + seconds * 1000) });
+    await write(at(60));
+    for (const seconds of [-1, 310]) await assert.rejects(write(at(seconds)), { code: "23514" });
     await f.beyond(
       `UPDATE control.auth_sessions SET revoked_at=now(),revoke_reason='signed_out' WHERE user_id=$1`,
       [person.id],

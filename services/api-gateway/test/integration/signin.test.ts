@@ -755,8 +755,11 @@ test("staying signed in", async (t) => {
         .map((op) => op.id)
         .sort(),
       [
+        "agreeToStep",
         "approveCaseHandover",
         "approveExport",
+        "askForFolder",
+        "askForStep",
         "convertOrganization",
         "getRawEvidence",
         "rejectCaseHandover",

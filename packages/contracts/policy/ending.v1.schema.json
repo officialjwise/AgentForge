@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:agentforge:contracts:policy:ending:v1",
+  "title": "Message that an attempt is over, version 1",
+  "description": "Draft. The program that asked about an attempt to start or to resume a run says that this attempt is over. Its request ends with that, and the attempt gets no request and no permission any more. It changes nothing about a request that is over or used already, and nothing about any other step.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "tenant_id", "run_id", "attempt_id"],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "tenant_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/tenant_id"
+    },
+    "run_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/run_id"
+    },
+    "attempt_id": {
+      "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/attempt_id"
+    }
+  },
+  "$defs": {
+    "answer": {
+      "description": "noted: the service knows it now, or knew it already. not_found: this program has not asked about such an attempt in this organization, and nothing was written down.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "attempt_id", "outcome"],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "attempt_id": {
+          "$ref": "urn:agentforge:contracts:policy:common:v1#/$defs/attempt_id"
+        },
+        "outcome": {
+          "enum": ["noted", "not_found"]
+        }
+      }
+    }
+  }
+}

@@ -16,4 +16,30 @@ export const question = {
   response: { type: "object" },
   errors: ["request.validation_failed", "service.unavailable"],
 } as const satisfies Operation;
-export const operations = [...healthOperations, question] as const;
+export const look = {
+  id: "askHowRequestStands",
+  method: "POST",
+  path: "/policy/v1/looks",
+  tag: "Policy",
+  summary: "How a request to agree to a step stands",
+  access: "principal",
+  serviceOnly: true,
+  status: 200,
+  raw: true,
+  response: { type: "object" },
+  errors: ["request.validation_failed", "service.unavailable"],
+} as const satisfies Operation;
+export const ending = {
+  id: "sayAttemptIsOver",
+  method: "POST",
+  path: "/policy/v1/endings",
+  tag: "Policy",
+  summary: "Say that an attempt to start or to resume a run is over",
+  access: "principal",
+  serviceOnly: true,
+  status: 200,
+  raw: true,
+  response: { type: "object" },
+  errors: ["request.validation_failed", "service.unavailable"],
+} as const satisfies Operation;
+export const operations = [...healthOperations, question, look, ending] as const;

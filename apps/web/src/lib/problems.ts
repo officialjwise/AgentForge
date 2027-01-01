@@ -48,8 +48,10 @@ export const PROBLEM_REASONS = [
   "already_decided",
   "already_invited",
   "already_member",
+  "already_voted",
   "archived",
   "case_closed",
+  "content_unavailable",
   "current_session",
   "email_unverified",
   "exceeds_restriction",
@@ -63,7 +65,9 @@ export const PROBLEM_REASONS = [
   "personal_owner_present",
   "personal_workspace",
   "personal_workspace_exists",
+  "request_changed",
   "request_expired",
+  "request_over",
   "requester_left",
   "scope_changed",
   "scope_not_permitted",
@@ -279,8 +283,17 @@ const REASONS: Record<ProblemReason, { message: string; state?: ProblemState }> 
   already_decided: { message: "This has been decided already.", state: "reload" },
   already_invited: { message: "This person already has a pending invitation. Resend it instead." },
   already_member: { message: "This person is already a member." },
+  already_voted: {
+    message:
+      "You have already agreed to this request. You can still refuse it while it is open or agreed.",
+    state: "reload",
+  },
   archived: { message: "This project is archived and read-only. Restore it first." },
   case_closed: { message: "This case is closed. Reopen it first." },
+  content_unavailable: {
+    message:
+      "What was asked for can’t be shown, so nobody can agree to it. You can still refuse it.",
+  },
   current_session: { message: "This is the session you are using. Sign out instead." },
   email_unverified: {
     message: "Confirm your email address first. The link is in the message we sent you.",
@@ -316,7 +329,16 @@ const REASONS: Record<ProblemReason, { message: string; state?: ProblemState }> 
   personal_workspace_exists: {
     message: "Another account with this email address already has a personal workspace.",
   },
+  request_changed: {
+    message: "This isn’t the request you were shown. Reload it and read it again.",
+    state: "reload",
+  },
   request_expired: { message: "This request expired before anyone decided it. Ask again." },
+  request_over: {
+    message:
+      "This request is over: its run has ended, or the step or the rules have changed. Nobody can agree to it or refuse it any more.",
+    state: "reload",
+  },
   requester_left: { message: "The person who asked has left the organization." },
   scope_changed: { message: "The case’s scope changed after you read it.", state: "reload" },
   scope_not_permitted: { message: "This can’t be changed at this level." },
